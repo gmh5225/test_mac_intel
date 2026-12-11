@@ -1,100 +1,422 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c45cee6f73c60930a3fe29891c82709b378a7982..3f1843d6becfc328418ced9ef388faf4b8a85359 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1451,6 +1451,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_MAPPING_EXTENT>")
+             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
++            set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INTEL_STREAM_REGISTER_RECORDS>")
+             target_sources(capstone_x86_printer_access PRIVATE
+                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+diff --git a/arch/X86/X86GenRegisterName1.inc b/arch/X86/X86GenRegisterName1.inc
+index 51f2e2addeaeeca37c10e9dedf67d05827d2e589..d4814e63dc6010dce27a7c6ee6ff67ce450522b5 100644
+--- a/arch/X86/X86GenRegisterName1.inc
++++ b/arch/X86/X86GenRegisterName1.inc
+@@ -303,3 +303,287 @@ static inline unsigned getRegisterNameLength(unsigned RegNo)
+   return 0;
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ }
++
++/* Fixed-width stream names for the prechecked Intel writer. */
++#ifdef X86_INTEL_STREAM_REGISTER_WORDS
++/* Seven spelling bytes leave byte seven available for the length. */
++static const unsigned char intel_register_words[][8]
++  __attribute__((section(".cs_x86_intel_stream_register_names"))) = {
++  { 97, 104, 0, 0, 0, 0, 0, 2 },
++  { 97, 108, 0, 0, 0, 0, 0, 2 },
++  { 97, 120, 0, 0, 0, 0, 0, 2 },
++  { 98, 104, 0, 0, 0, 0, 0, 2 },
++  { 98, 108, 0, 0, 0, 0, 0, 2 },
++  { 98, 112, 0, 0, 0, 0, 0, 2 },
++  { 66, 80, 72, 0, 0, 0, 0, 3 },
++  { 98, 112, 108, 0, 0, 0, 0, 3 },
++  { 98, 120, 0, 0, 0, 0, 0, 2 },
++  { 99, 104, 0, 0, 0, 0, 0, 2 },
++  { 99, 108, 0, 0, 0, 0, 0, 2 },
++  { 99, 115, 0, 0, 0, 0, 0, 2 },
++  { 99, 120, 0, 0, 0, 0, 0, 2 },
++  { 100, 105, 114, 102, 108, 97, 103, 7 },
++  { 100, 104, 0, 0, 0, 0, 0, 2 },
++  { 100, 105, 0, 0, 0, 0, 0, 2 },
++  { 68, 73, 72, 0, 0, 0, 0, 3 },
++  { 100, 105, 108, 0, 0, 0, 0, 3 },
++  { 100, 108, 0, 0, 0, 0, 0, 2 },
++  { 100, 115, 0, 0, 0, 0, 0, 2 },
++  { 100, 120, 0, 0, 0, 0, 0, 2 },
++  { 101, 97, 120, 0, 0, 0, 0, 3 },
++  { 101, 98, 112, 0, 0, 0, 0, 3 },
++  { 101, 98, 120, 0, 0, 0, 0, 3 },
++  { 101, 99, 120, 0, 0, 0, 0, 3 },
++  { 101, 100, 105, 0, 0, 0, 0, 3 },
++  { 101, 100, 120, 0, 0, 0, 0, 3 },
++  { 102, 108, 97, 103, 115, 0, 0, 5 },
++  { 101, 105, 112, 0, 0, 0, 0, 3 },
++  { 101, 105, 122, 0, 0, 0, 0, 3 },
++  { 101, 115, 0, 0, 0, 0, 0, 2 },
++  { 101, 115, 105, 0, 0, 0, 0, 3 },
++  { 101, 115, 112, 0, 0, 0, 0, 3 },
++  { 102, 112, 115, 119, 0, 0, 0, 4 },
++  { 102, 115, 0, 0, 0, 0, 0, 2 },
++  { 103, 115, 0, 0, 0, 0, 0, 2 },
++  { 72, 65, 88, 0, 0, 0, 0, 3 },
++  { 72, 66, 80, 0, 0, 0, 0, 3 },
++  { 72, 66, 88, 0, 0, 0, 0, 3 },
++  { 72, 67, 88, 0, 0, 0, 0, 3 },
++  { 72, 68, 73, 0, 0, 0, 0, 3 },
++  { 72, 68, 88, 0, 0, 0, 0, 3 },
++  { 72, 73, 80, 0, 0, 0, 0, 3 },
++  { 72, 83, 73, 0, 0, 0, 0, 3 },
++  { 72, 83, 80, 0, 0, 0, 0, 3 },
++  { 105, 112, 0, 0, 0, 0, 0, 2 },
++  { 114, 97, 120, 0, 0, 0, 0, 3 },
++  { 114, 98, 112, 0, 0, 0, 0, 3 },
++  { 114, 98, 120, 0, 0, 0, 0, 3 },
++  { 114, 99, 120, 0, 0, 0, 0, 3 },
++  { 114, 100, 105, 0, 0, 0, 0, 3 },
++  { 114, 100, 120, 0, 0, 0, 0, 3 },
++  { 114, 105, 112, 0, 0, 0, 0, 3 },
++  { 114, 105, 122, 0, 0, 0, 0, 3 },
++  { 114, 115, 105, 0, 0, 0, 0, 3 },
++  { 114, 115, 112, 0, 0, 0, 0, 3 },
++  { 115, 105, 0, 0, 0, 0, 0, 2 },
++  { 83, 73, 72, 0, 0, 0, 0, 3 },
++  { 115, 105, 108, 0, 0, 0, 0, 3 },
++  { 115, 112, 0, 0, 0, 0, 0, 2 },
++  { 83, 80, 72, 0, 0, 0, 0, 3 },
++  { 115, 112, 108, 0, 0, 0, 0, 3 },
++  { 115, 115, 0, 0, 0, 0, 0, 2 },
++  { 115, 115, 112, 0, 0, 0, 0, 3 },
++  { 98, 110, 100, 48, 0, 0, 0, 4 },
++  { 98, 110, 100, 49, 0, 0, 0, 4 },
++  { 98, 110, 100, 50, 0, 0, 0, 4 },
++  { 98, 110, 100, 51, 0, 0, 0, 4 },
++  { 99, 114, 48, 0, 0, 0, 0, 3 },
++  { 99, 114, 49, 0, 0, 0, 0, 3 },
++  { 99, 114, 50, 0, 0, 0, 0, 3 },
++  { 99, 114, 51, 0, 0, 0, 0, 3 },
++  { 99, 114, 52, 0, 0, 0, 0, 3 },
++  { 99, 114, 53, 0, 0, 0, 0, 3 },
++  { 99, 114, 54, 0, 0, 0, 0, 3 },
++  { 99, 114, 55, 0, 0, 0, 0, 3 },
++  { 99, 114, 56, 0, 0, 0, 0, 3 },
++  { 99, 114, 57, 0, 0, 0, 0, 3 },
++  { 99, 114, 49, 48, 0, 0, 0, 4 },
++  { 99, 114, 49, 49, 0, 0, 0, 4 },
++  { 99, 114, 49, 50, 0, 0, 0, 4 },
++  { 99, 114, 49, 51, 0, 0, 0, 4 },
++  { 99, 114, 49, 52, 0, 0, 0, 4 },
++  { 99, 114, 49, 53, 0, 0, 0, 4 },
++  { 100, 114, 48, 0, 0, 0, 0, 3 },
++  { 100, 114, 49, 0, 0, 0, 0, 3 },
++  { 100, 114, 50, 0, 0, 0, 0, 3 },
++  { 100, 114, 51, 0, 0, 0, 0, 3 },
++  { 100, 114, 52, 0, 0, 0, 0, 3 },
++  { 100, 114, 53, 0, 0, 0, 0, 3 },
++  { 100, 114, 54, 0, 0, 0, 0, 3 },
++  { 100, 114, 55, 0, 0, 0, 0, 3 },
++  { 100, 114, 56, 0, 0, 0, 0, 3 },
++  { 100, 114, 57, 0, 0, 0, 0, 3 },
++  { 100, 114, 49, 48, 0, 0, 0, 4 },
++  { 100, 114, 49, 49, 0, 0, 0, 4 },
++  { 100, 114, 49, 50, 0, 0, 0, 4 },
++  { 100, 114, 49, 51, 0, 0, 0, 4 },
++  { 100, 114, 49, 52, 0, 0, 0, 4 },
++  { 100, 114, 49, 53, 0, 0, 0, 4 },
++  { 102, 112, 48, 0, 0, 0, 0, 3 },
++  { 102, 112, 49, 0, 0, 0, 0, 3 },
++  { 102, 112, 50, 0, 0, 0, 0, 3 },
++  { 102, 112, 51, 0, 0, 0, 0, 3 },
++  { 102, 112, 52, 0, 0, 0, 0, 3 },
++  { 102, 112, 53, 0, 0, 0, 0, 3 },
++  { 102, 112, 54, 0, 0, 0, 0, 3 },
++  { 102, 112, 55, 0, 0, 0, 0, 3 },
++  { 107, 48, 0, 0, 0, 0, 0, 2 },
++  { 107, 49, 0, 0, 0, 0, 0, 2 },
++  { 107, 50, 0, 0, 0, 0, 0, 2 },
++  { 107, 51, 0, 0, 0, 0, 0, 2 },
++  { 107, 52, 0, 0, 0, 0, 0, 2 },
++  { 107, 53, 0, 0, 0, 0, 0, 2 },
++  { 107, 54, 0, 0, 0, 0, 0, 2 },
++  { 107, 55, 0, 0, 0, 0, 0, 2 },
++  { 109, 109, 48, 0, 0, 0, 0, 3 },
++  { 109, 109, 49, 0, 0, 0, 0, 3 },
++  { 109, 109, 50, 0, 0, 0, 0, 3 },
++  { 109, 109, 51, 0, 0, 0, 0, 3 },
++  { 109, 109, 52, 0, 0, 0, 0, 3 },
++  { 109, 109, 53, 0, 0, 0, 0, 3 },
++  { 109, 109, 54, 0, 0, 0, 0, 3 },
++  { 109, 109, 55, 0, 0, 0, 0, 3 },
++  { 114, 56, 0, 0, 0, 0, 0, 2 },
++  { 114, 57, 0, 0, 0, 0, 0, 2 },
++  { 114, 49, 48, 0, 0, 0, 0, 3 },
++  { 114, 49, 49, 0, 0, 0, 0, 3 },
++  { 114, 49, 50, 0, 0, 0, 0, 3 },
++  { 114, 49, 51, 0, 0, 0, 0, 3 },
++  { 114, 49, 52, 0, 0, 0, 0, 3 },
++  { 114, 49, 53, 0, 0, 0, 0, 3 },
++  { 115, 116, 40, 48, 41, 0, 0, 5 },
++  { 115, 116, 40, 49, 41, 0, 0, 5 },
++  { 115, 116, 40, 50, 41, 0, 0, 5 },
++  { 115, 116, 40, 51, 41, 0, 0, 5 },
++  { 115, 116, 40, 52, 41, 0, 0, 5 },
++  { 115, 116, 40, 53, 41, 0, 0, 5 },
++  { 115, 116, 40, 54, 41, 0, 0, 5 },
++  { 115, 116, 40, 55, 41, 0, 0, 5 },
++  { 120, 109, 109, 48, 0, 0, 0, 4 },
++  { 120, 109, 109, 49, 0, 0, 0, 4 },
++  { 120, 109, 109, 50, 0, 0, 0, 4 },
++  { 120, 109, 109, 51, 0, 0, 0, 4 },
++  { 120, 109, 109, 52, 0, 0, 0, 4 },
++  { 120, 109, 109, 53, 0, 0, 0, 4 },
++  { 120, 109, 109, 54, 0, 0, 0, 4 },
++  { 120, 109, 109, 55, 0, 0, 0, 4 },
++  { 120, 109, 109, 56, 0, 0, 0, 4 },
++  { 120, 109, 109, 57, 0, 0, 0, 4 },
++  { 120, 109, 109, 49, 48, 0, 0, 5 },
++  { 120, 109, 109, 49, 49, 0, 0, 5 },
++  { 120, 109, 109, 49, 50, 0, 0, 5 },
++  { 120, 109, 109, 49, 51, 0, 0, 5 },
++  { 120, 109, 109, 49, 52, 0, 0, 5 },
++  { 120, 109, 109, 49, 53, 0, 0, 5 },
++  { 120, 109, 109, 49, 54, 0, 0, 5 },
++  { 120, 109, 109, 49, 55, 0, 0, 5 },
++  { 120, 109, 109, 49, 56, 0, 0, 5 },
++  { 120, 109, 109, 49, 57, 0, 0, 5 },
++  { 120, 109, 109, 50, 48, 0, 0, 5 },
++  { 120, 109, 109, 50, 49, 0, 0, 5 },
++  { 120, 109, 109, 50, 50, 0, 0, 5 },
++  { 120, 109, 109, 50, 51, 0, 0, 5 },
++  { 120, 109, 109, 50, 52, 0, 0, 5 },
++  { 120, 109, 109, 50, 53, 0, 0, 5 },
++  { 120, 109, 109, 50, 54, 0, 0, 5 },
++  { 120, 109, 109, 50, 55, 0, 0, 5 },
++  { 120, 109, 109, 50, 56, 0, 0, 5 },
++  { 120, 109, 109, 50, 57, 0, 0, 5 },
++  { 120, 109, 109, 51, 48, 0, 0, 5 },
++  { 120, 109, 109, 51, 49, 0, 0, 5 },
++  { 121, 109, 109, 48, 0, 0, 0, 4 },
++  { 121, 109, 109, 49, 0, 0, 0, 4 },
++  { 121, 109, 109, 50, 0, 0, 0, 4 },
++  { 121, 109, 109, 51, 0, 0, 0, 4 },
++  { 121, 109, 109, 52, 0, 0, 0, 4 },
++  { 121, 109, 109, 53, 0, 0, 0, 4 },
++  { 121, 109, 109, 54, 0, 0, 0, 4 },
++  { 121, 109, 109, 55, 0, 0, 0, 4 },
++  { 121, 109, 109, 56, 0, 0, 0, 4 },
++  { 121, 109, 109, 57, 0, 0, 0, 4 },
++  { 121, 109, 109, 49, 48, 0, 0, 5 },
++  { 121, 109, 109, 49, 49, 0, 0, 5 },
++  { 121, 109, 109, 49, 50, 0, 0, 5 },
++  { 121, 109, 109, 49, 51, 0, 0, 5 },
++  { 121, 109, 109, 49, 52, 0, 0, 5 },
++  { 121, 109, 109, 49, 53, 0, 0, 5 },
++  { 121, 109, 109, 49, 54, 0, 0, 5 },
++  { 121, 109, 109, 49, 55, 0, 0, 5 },
++  { 121, 109, 109, 49, 56, 0, 0, 5 },
++  { 121, 109, 109, 49, 57, 0, 0, 5 },
++  { 121, 109, 109, 50, 48, 0, 0, 5 },
++  { 121, 109, 109, 50, 49, 0, 0, 5 },
++  { 121, 109, 109, 50, 50, 0, 0, 5 },
++  { 121, 109, 109, 50, 51, 0, 0, 5 },
++  { 121, 109, 109, 50, 52, 0, 0, 5 },
++  { 121, 109, 109, 50, 53, 0, 0, 5 },
++  { 121, 109, 109, 50, 54, 0, 0, 5 },
++  { 121, 109, 109, 50, 55, 0, 0, 5 },
++  { 121, 109, 109, 50, 56, 0, 0, 5 },
++  { 121, 109, 109, 50, 57, 0, 0, 5 },
++  { 121, 109, 109, 51, 48, 0, 0, 5 },
++  { 121, 109, 109, 51, 49, 0, 0, 5 },
++  { 122, 109, 109, 48, 0, 0, 0, 4 },
++  { 122, 109, 109, 49, 0, 0, 0, 4 },
++  { 122, 109, 109, 50, 0, 0, 0, 4 },
++  { 122, 109, 109, 51, 0, 0, 0, 4 },
++  { 122, 109, 109, 52, 0, 0, 0, 4 },
++  { 122, 109, 109, 53, 0, 0, 0, 4 },
++  { 122, 109, 109, 54, 0, 0, 0, 4 },
++  { 122, 109, 109, 55, 0, 0, 0, 4 },
++  { 122, 109, 109, 56, 0, 0, 0, 4 },
++  { 122, 109, 109, 57, 0, 0, 0, 4 },
++  { 122, 109, 109, 49, 48, 0, 0, 5 },
++  { 122, 109, 109, 49, 49, 0, 0, 5 },
++  { 122, 109, 109, 49, 50, 0, 0, 5 },
++  { 122, 109, 109, 49, 51, 0, 0, 5 },
++  { 122, 109, 109, 49, 52, 0, 0, 5 },
++  { 122, 109, 109, 49, 53, 0, 0, 5 },
++  { 122, 109, 109, 49, 54, 0, 0, 5 },
++  { 122, 109, 109, 49, 55, 0, 0, 5 },
++  { 122, 109, 109, 49, 56, 0, 0, 5 },
++  { 122, 109, 109, 49, 57, 0, 0, 5 },
++  { 122, 109, 109, 50, 48, 0, 0, 5 },
++  { 122, 109, 109, 50, 49, 0, 0, 5 },
++  { 122, 109, 109, 50, 50, 0, 0, 5 },
++  { 122, 109, 109, 50, 51, 0, 0, 5 },
++  { 122, 109, 109, 50, 52, 0, 0, 5 },
++  { 122, 109, 109, 50, 53, 0, 0, 5 },
++  { 122, 109, 109, 50, 54, 0, 0, 5 },
++  { 122, 109, 109, 50, 55, 0, 0, 5 },
++  { 122, 109, 109, 50, 56, 0, 0, 5 },
++  { 122, 109, 109, 50, 57, 0, 0, 5 },
++  { 122, 109, 109, 51, 48, 0, 0, 5 },
++  { 122, 109, 109, 51, 49, 0, 0, 5 },
++  { 114, 56, 98, 0, 0, 0, 0, 3 },
++  { 114, 57, 98, 0, 0, 0, 0, 3 },
++  { 114, 49, 48, 98, 0, 0, 0, 4 },
++  { 114, 49, 49, 98, 0, 0, 0, 4 },
++  { 114, 49, 50, 98, 0, 0, 0, 4 },
++  { 114, 49, 51, 98, 0, 0, 0, 4 },
++  { 114, 49, 52, 98, 0, 0, 0, 4 },
++  { 114, 49, 53, 98, 0, 0, 0, 4 },
++  { 82, 56, 66, 72, 0, 0, 0, 4 },
++  { 82, 57, 66, 72, 0, 0, 0, 4 },
++  { 82, 49, 48, 66, 72, 0, 0, 5 },
++  { 82, 49, 49, 66, 72, 0, 0, 5 },
++  { 82, 49, 50, 66, 72, 0, 0, 5 },
++  { 82, 49, 51, 66, 72, 0, 0, 5 },
++  { 82, 49, 52, 66, 72, 0, 0, 5 },
++  { 82, 49, 53, 66, 72, 0, 0, 5 },
++  { 114, 56, 100, 0, 0, 0, 0, 3 },
++  { 114, 57, 100, 0, 0, 0, 0, 3 },
++  { 114, 49, 48, 100, 0, 0, 0, 4 },
++  { 114, 49, 49, 100, 0, 0, 0, 4 },
++  { 114, 49, 50, 100, 0, 0, 0, 4 },
++  { 114, 49, 51, 100, 0, 0, 0, 4 },
++  { 114, 49, 52, 100, 0, 0, 0, 4 },
++  { 114, 49, 53, 100, 0, 0, 0, 4 },
++  { 114, 56, 119, 0, 0, 0, 0, 3 },
++  { 114, 57, 119, 0, 0, 0, 0, 3 },
++  { 114, 49, 48, 119, 0, 0, 0, 4 },
++  { 114, 49, 49, 119, 0, 0, 0, 4 },
++  { 114, 49, 50, 119, 0, 0, 0, 4 },
++  { 114, 49, 51, 119, 0, 0, 0, 4 },
++  { 114, 49, 52, 119, 0, 0, 0, 4 },
++  { 114, 49, 53, 119, 0, 0, 0, 4 },
++  { 82, 56, 87, 72, 0, 0, 0, 4 },
++  { 82, 57, 87, 72, 0, 0, 0, 4 },
++  { 82, 49, 48, 87, 72, 0, 0, 5 },
++  { 82, 49, 49, 87, 72, 0, 0, 5 },
++  { 82, 49, 50, 87, 72, 0, 0, 5 },
++  { 82, 49, 51, 87, 72, 0, 0, 5 },
++  { 82, 49, 52, 87, 72, 0, 0, 5 },
++  { 82, 49, 53, 87, 72, 0, 0, 5 },
 +};
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 7bb29556032e9e1da954ee83ef810eed499f183c..6e5b656b2ed4b5b1ef3bcc2695330bef62e1999f 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -75,6 +75,11 @@ __asm__(".pushsection .text,\"ax\",@progbits\n"
+ 
+ #include "X86BaseInfo.h"
+ 
++#if defined(CAPSTONE_SSTREAM_PRECHECKED) && defined(X86_INTEL_STREAM_REGISTER_RECORDS)
++#define X86_INTEL_STREAM_REGISTER_WORDS
++#include "X86GenRegisterName1.inc"
 +#endif
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ #if defined(CAPSTONE_SSTREAM_PRECHECKED) && defined(__GNUC__)
+ #define X86_OPTIONAL_PRINTER __attribute__((unused))
+ #else
+@@ -322,9 +327,21 @@ static void printRegName(SStream *OS, unsigned RegNo)
+ 
+ 	if (extension_name)
+ 		(SStream_concat0)(OS, extension_name);
+-	else
++	else {
++#ifdef X86_INTEL_STREAM_REGISTER_WORDS
++		/* The prechecked printer reserves room past the longest output
++		 * for a complete zero-padded register token. */
++		uint64_t token;
++		memcpy(&token, intel_register_words[RegNo - 1], sizeof(token));
++		const size_t length = token >> 56;
++		token &= UINT64_C(0x00ffffffffffffff);
++		memcpy(OS->buffer + OS->index, &token, sizeof(token));
++		OS->index += length;
++#else
+ 		SStream_concat0_small(OS, getRegisterName(RegNo),
+ 				      getRegisterNameLength(RegNo));
++#endif
++	}
+ }
+ 
+ // for MASM syntax, 0x123 = 123h, 0xA123 = 0A123h
+@@ -864,7 +881,11 @@ void X86_Intel_printInst(MCInst *MI, SStream *O, void *Info)
+ 		// neither call a custom formatter nor change the stream flags.
+ 		if (cs_vsnprintf == cs_default_vsnprintf && !O->is_closed &&
+ 		    !O->markup_stream && !O->prefixed_by_markup &&
+-		    O->index <= SSTREAM_BUF_LEN - 1 - X86_PRINTER_MAX_LENGTH)
++		    O->index <= SSTREAM_BUF_LEN - 1 - X86_PRINTER_MAX_LENGTH
++#ifdef X86_INTEL_STREAM_REGISTER_RECORDS
++				    - 7
++#endif
++		)
+ 			X86_Intel_printInstructionPrechecked(MI, O);
+ 		else
+ #endif
+@@ -1341,7 +1362,10 @@ static X86_OPTIONAL_PRINTER void printanymem(MCInst *MI, unsigned OpNo,
+ #include "X86GenAsmWriter1.inc"
+ #endif
+ 
++#ifndef X86_INTEL_STREAM_REGISTER_WORDS
+ #include "X86GenRegisterName1.inc"
++#endif
++#undef X86_INTEL_STREAM_REGISTER_WORDS
+ 
+ #undef X86_OPTIONAL_PRINTER
+ 
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 494e381e539b847585b83213ad8b6a98ffbef25c..2841cb6f9d656770e5ab171a49172032a53823bf 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -336,5 +336,9 @@ SECTIONS
+     *(.cs_mips_mixed_scan_text)
+     *(.cs_mips_mixed_scan_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_intel_stream_names :
++  {
++    *(.cs_x86_intel_stream_register_names)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/suite/synctools/x86_register_name_sizes.py b/suite/synctools/x86_register_name_sizes.py
+index d735f83c7d5673c8be4cb09b3b690bd8a5e748e7..4df127a0187614e17b7ccbc369e05b53ca2416f8 100644
+--- a/suite/synctools/x86_register_name_sizes.py
++++ b/suite/synctools/x86_register_name_sizes.py
+@@ -31,6 +31,7 @@ GET_LENGTH = """static inline unsigned getRegisterNameLength(unsigned RegNo)
+ #endif
+ }
+ """
++WORD_MARKER = "/* Fixed-width stream names for the prechecked Intel writer. */\n"
+ RETURN = "return AsmStrs+RegAsmOffset[RegNo-1];"
+ PACKED_RETURN = "return AsmStrs+(RegAsmOffset[RegNo-1] & 8191);"
+ 
+@@ -54,6 +55,9 @@ def register_count(enum_text):
+ 
+ 
+ def generate(text, enum_text):
++    if WORD_MARKER in text:
++        require(text.count(WORD_MARKER) == 1, "Duplicate short-name records")
++        text = text[:text.index(WORD_MARKER)].rstrip() + "\n"
+     strings = string_bytes(text)
+     tables = list(TABLE.finditer(text))
+     require(len(tables) == 1, "Expected one uint16 register offset table")
+@@ -115,6 +119,17 @@ def generate(text, enum_text):
+     text = text.replace(anchor, block + anchor, 1)
+     text = text.replace(RETURN, PACKED_RETURN, 1)
+     result = text.rstrip() + "\n\n" + GET_LENGTH
++    result += "\n" + WORD_MARKER + """#ifdef X86_INTEL_STREAM_REGISTER_WORDS
++/* Seven spelling bytes leave byte seven available for the length. */
++static const unsigned char intel_register_words[][8]
++  __attribute__((section(".cs_x86_intel_stream_register_names"))) = {
++"""
++    for record in records:
++        offset, length = record & MASK, record >> SHIFT
++        name = list(strings[offset : offset + length]) + [0] * (7 - length)
++        name.append(length)
++        result += "  { " + ", ".join(map(str, name)) + " },\n"
++    result += "};\n#endif\n"
+     require(string_bytes(result) == strings, "Register string bytes changed")
+     return result
+ 
