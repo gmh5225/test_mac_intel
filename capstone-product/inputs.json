@@ -1,14 +1,38 @@
 {
-  "arm64-busybox": {
-    "url": "https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.35.0-4+deb12u1+b1_arm64.deb",
-    "command": "busybox",
-    "package": "732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5",
-    "binary": "61781806ad3650b0b9d2b3fc6971e2bffdca967af1a95375abd0578bafff14fb"
+  "libmvec-amd64": {
+    "url": "https://snapshot.debian.org/file/27904cc1b58dd79f0768ba6aa6dd993edc411b97",
+    "package": "967aa62605721081c3eb2a17650611a792aa802d76a6511d1840242623d204c9",
+    "member": "usr/lib/x86_64-linux-gnu/libmvec.so.1",
+    "binary": "cd2f99df70ed0fa44f79bd6322396180d19eaa1fb527b1b6e2aec9cdfc034d9d",
+    "extension": ".so",
+    "text_address": 26608,
+    "starts": [
+      28576,
+      43654,
+      60794,
+      86307,
+      140922
+    ],
+    "short_starts": [
+      34574
+    ]
   },
-  "arm64-ls": {
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_arm64.deb",
-    "command": "ls",
-    "package": "99b2531e8d16e4f2d3f239ae3cb57913ec1f43764d2d6cd5c69154cbb1e57f3e",
-    "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5"
+  "putty-amd64": {
+    "url": "https://the.earth.li/~sgtatham/putty/0.85/w64/putty.exe",
+    "binary": "d01fdb5aae8f112526040a39b0bfb9e27d813003178645e65f8d1cfdb2a26c87",
+    "extension": ".exe",
+    "starts": [
+      5368730224,
+      5368734528,
+      5368744112,
+      5368757712,
+      5368773824
+    ],
+    "check_entry": true
+  },
+  "putty-pe32": {
+    "url": "https://the.earth.li/~sgtatham/putty/0.85/w32/putty.exe",
+    "binary": "4c70267ca03a00ea761ec358498b990a7221decb36eace9b7dbe6a751be0fb3b",
+    "extension": ".exe"
   }
 }

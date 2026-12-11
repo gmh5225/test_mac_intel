@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+import io
 import json
 import os
 import platform
@@ -9,6 +10,7 @@ import subprocess as sp
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from elftools.elf.elffile import ELFFile
 
 import corpus
 
@@ -58,16 +60,24 @@ try:
     samples = json.loads((root / "inputs.json").read_bytes())
     inputs = {}
     for name, sample in samples.items():
-        package = work / (name + ".deb")
+        package = work / (name + ".download")
         run(["curl", "--fail", "--location", "--silent", "--show-error",
              "--retry", "4", "--max-time", "120", sample["url"], "-o", package], "download-" + name)
-        assert hashlib.sha256(package.read_bytes()).hexdigest() == sample["package"]
-        binary = corpus.deb_binary(package, sample["command"])
+        image = package.read_bytes()
+        if "member" in sample:
+            assert hashlib.sha256(image).hexdigest() == sample["package"]
+            binary = corpus.deb_binary(package, name, sample["member"])
+            text = corpus.elf_text(binary)
+            elf = ELFFile(io.BytesIO(binary))
+            assert elf.get_section_by_name(".text")["sh_addr"] == sample["text_address"]
+        else:
+            binary = image
+            text = corpus.pe_text(binary)
         assert hashlib.sha256(binary).hexdigest() == sample["binary"]
-        (work / (name + ".elf")).write_bytes(binary)
-        inputs[name] = dict(elf=sample["binary"], text=hashlib.sha256(corpus.elf_text(binary)).hexdigest())
+        (work / (name + sample["extension"])).write_bytes(binary)
+        inputs[name] = dict(binary=sample["binary"], text=hashlib.sha256(text).hexdigest())
         package.unlink()
-    (work / "samples.json").write_text(json.dumps(list(samples)))
+    (work / "samples.json").write_text(json.dumps(samples))
     save("inputs", inputs)
 
     build = work / "build"
