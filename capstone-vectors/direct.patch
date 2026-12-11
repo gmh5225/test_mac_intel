@@ -1,82 +1,133 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index e565d13fcde7ee779fc49256900b60803446fee0..635ce7b91d8cf943adeb200809988f8d99651c01 100644
+index c405005cbd2284b5751ba8e8e29d797d63e89999..d313e6c6bb4982067df0a5fefbb518f80b0f4975 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1140,6 +1140,11 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-    AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-     target_compile_definitions(capstone_build_settings INTERFACE
-         "$<$<CONFIG:Release>:CAPSTONE_X86_COMPACT_SCALAR_ROWS>")
-+    if(CAPSTONE_USE_DEFAULT_ALLOC AND NOT CAPSTONE_OSXKERNEL_SUPPORT)
-+        set(capstone_public_text_iter ON)
-+        target_compile_definitions(capstone_build_settings INTERFACE
-+            "$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TEXT_ITER>")
-+    endif()
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-@@ -1190,14 +1195,14 @@ if(CAPSTONE_X86_SUPPORT AND (CAPSTONE_BUILD_STATIC_LIBS OR CAPSTONE_BUILD_CSTEST
-     add_library(capstone_x86_native OBJECT arch/X86/X86MemoryFallback32.c arch/X86/X86BatchScan.c arch/X86/X86VectorFallback64.c arch/X86/X86VexRegisterImmediate.c arch/X86/X86PlainEvexOutput.c arch/X86/X86RegisterFallback32.c)
-     target_link_libraries(capstone_x86_native PRIVATE capstone_build_settings)
-     set_target_properties(capstone_x86_native PROPERTIES C_STANDARD 99 POSITION_INDEPENDENT_CODE ON)
--    if(capstone_enabled_architectures STREQUAL "X86" OR
-+    if(capstone_enabled_architectures STREQUAL "X86" OR capstone_public_text_iter OR
-        (capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_C_COMPILER_ID MATCHES "Clang"
-         AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS
-         AND NOT CAPSTONE_BUILD_DIET AND NOT CAPSTONE_X86_REDUCE))
-         if(capstone_enabled_architectures STREQUAL "X86")
-             target_sources(capstone_x86_native PRIVATE arch/X86/X86PublicOutput.c)
--        else()
-+        elseif(NOT capstone_public_text_iter)
-             target_compile_definitions(capstone_build_settings INTERFACE CAPSTONE_STATIC_X86_READERS)
-         endif()
-         set(capstone_x86_objects
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..5afd8997f091fcddcdc10c06f8dac9798122d566 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3800,6 +3800,11 @@ X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- 				 uint64_t *address, cs_insn *insn)
- {
-+#ifdef CS_HAS_X86_TEXT_ITER
-+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+	if (handle && use_native_x86_text(handle))
-+		return X86_disasmIterText(ud, code, size, address, insn);
-+#endif
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
+@@ -1466,6 +1466,10 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PUBLIC_TEXT_DISPATCH>")
++            set_property(SOURCE arch/X86/X86Sse64Output.c arch/X86/X86Vex32Output.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ENABLE_PUBLIC_TEXT_ENTRY>")
+             target_sources(capstone_x86_native PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 206c71bb039d30e54a569f9051b38acf8e9d8a02..b62a7e29776448413bba2af360fe628a690760a5 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -367,5 +367,9 @@ SECTIONS
+     *(.cs_thumb_mixed_scan_text)
+     *(.cs_thumb_mixed_scan_rodata)
+   }
++  .cs_x86_public_output :
++  {
++    *(.cs_x86_public_output_text)
++  }
  }
- 
-diff --git a/cs_priv.h b/cs_priv.h
-index 19ecedbafdb6e15760d9e149631381df98f5e5fb..04d51b5f962a3e0c589c1bc06b6e347654fab6c8 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -108,6 +108,13 @@ typedef struct insn_map {
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..0a2115c0c64b36be47aa4f615547cc73557eff8d 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,39 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
  #endif
- } insn_map;
+ #endif
  
-+#if defined(CAPSTONE_X86_PUBLIC_TEXT_ITER) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(_KERNEL_MODE) && !defined(_WIN32_WCE) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(CAPSTONE_DIET) && \
-+	!defined(CAPSTONE_X86_REDUCE)
-+#define CS_HAS_X86_TEXT_ITER
-+#endif
++#ifdef X86_ENABLE_PUBLIC_TEXT_ENTRY
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicATT32Text(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, bool batch);
 +
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -157,6 +164,14 @@ struct cs_struct {
- #endif
- };
- 
-+#ifdef CS_HAS_X86_TEXT_ITER
-+static inline bool use_native_x86_text(const cs_struct *handle)
++/* The public iterator has already set the address and hidden inactive detail. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable, section(".cs_x86_public_output_text"))) bool
++X86_decodePublicText(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length, bool batch)
 +{
-+	return handle->arch == CS_ARCH_X86 && !handle->no_text && !handle->skipdata &&
-+	       (handle->mode == CS_MODE_32 || handle->mode == CS_MODE_64);
++	if (!code || !size || handle->no_text || handle->skipdata)
++		__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
++								  length, batch);
++	if (handle->mode == CS_MODE_32 && handle->syntax == CS_OPT_SYNTAX_ATT)
++		__attribute__((musttail)) return X86_decodePublicATT32Text(handle, code, size,
++								      insn, length, batch);
++	if (handle->mode == CS_MODE_64 && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++	    handle->disasm == X86_getInstruction &&
++	    handle->insn_id == X86_get_insn_id &&
++	    handle->printer == X86_Intel_printInst &&
++	    handle->post_printer == X86_postprinter &&
++	    cs_vsnprintf == cs_default_vsnprintf &&
++	    !X86_OUTPUT_OPTIONS_UNSUPPORTED(handle)) {
++		if (tryOutput64(handle, code, size, insn, length))
++			return true;
++		__attribute__((musttail)) return X86_decodeOutputMiss64(handle, code, size,
++								       insn, length, batch);
++	}
++	__attribute__((musttail)) return cs_decode_full_insn(handle, code, size, insn,
++							    length, batch);
 +}
 +#endif
 +
- #define MAX_ARCH CS_ARCH_MAX
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 48468aada4b00b18cb4edf74ab86481812db34c9..836da7cd126070e9443c85a093e6fd9bfc261ee7 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -468,4 +468,14 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
+ #endif
+ 	return X86_disasmIter(ud, code, size, address, insn);
+ }
++#if defined(X86_ENABLE_PUBLIC_TEXT_ENTRY) && defined(CAPSTONE_X86_ATT_PRIVATE_RECORDS)
++__asm__(".pushsection .cs_x86_public_output_text,\"ax\",@progbits\n"
++	".globl X86_decodePublicATT32Text\n"
++	".hidden X86_decodePublicATT32Text\n"
++	".type X86_decodePublicATT32Text,@function\n"
++	"X86_decodePublicATT32Text:\n"
++	"jmp decodeOtherPrinter32\n"
++	".size X86_decodePublicATT32Text, .-X86_decodePublicATT32Text\n"
++	".popsection");
++#endif
+ #endif
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..422671c369ec40c78d1979bb554044b9c8bae10f 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -22,6 +22,11 @@
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
++#ifdef X86_PUBLIC_TEXT_DISPATCH
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicText(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *length, bool batch);
++#endif
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -227,7 +232,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  
- // Returns a bool (0 or 1) whether big endian is enabled for a mode
+ 	handle->errnum = CS_ERR_OK;
+ 
+-#ifndef CS_PUBLIC_ITER_SELECT
++#if !defined(CS_PUBLIC_ITER_SELECT) && !defined(X86_PUBLIC_TEXT_DISPATCH)
+ 	const bool scan = use_x86_scan(handle);
+ #endif
+ 	insn->address = *address;
+@@ -252,6 +257,15 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+ 		break;
+ 	}
++#elif defined(X86_PUBLIC_TEXT_DISPATCH)
++	if (handle->arch == CS_ARCH_X86) {
++		if (CS_DECODE_LIKELY(handle->no_text && !handle->detail_opt))
++			r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
++		else
++			r = X86_decodePublicText(handle, *code, *size, insn, &insn_size, false);
++	} else {
++		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++	}
+ #else
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
