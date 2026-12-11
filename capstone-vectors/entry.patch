@@ -1,110 +1,134 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..fd8d87e791ab1ef3416336105b7626dad5d28c12 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -1035,6 +1035,7 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	//   4. displacement  (immediate) 0, or the displacement if there is one
+ 	//   5. segmentreg    (register)  x86_registerNONE for now, but could be set
+ 	//                                if we have segment overrides
++	unsigned baseReg;
+ 	int scaleAmount, indexReg;
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+ 	if (insn->eaBase == EA_BASE_sib || insn->eaBase == EA_BASE_sib64) {
+@@ -1050,15 +1051,14 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 					16 | (extension << 3) |
+ 					(insn->sib & 7);
+ 
+-				if (appendFeatureGpr(mcInst, number,
+-						     insn->addressSize,
+-						     emitOperands))
++				baseReg = X86_featureExtensionMCGPR(number, insn->addressSize);
++				if (!baseReg)
+ 					return true;
+ 			} else {
+ 				switch (insn->sibBase) {
+ #define ENTRY(x) \
+ 	case SIB_BASE_##x: \
+-		createRegisterOperand(mcInst, X86_##x, emitOperands); \
++		baseReg = X86_##x; \
+ 		break;
+ 					ALL_SIB_BASES
+ #undef ENTRY
+@@ -1068,7 +1068,7 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 				}
+ 			}
+ 		} else {
+-			createRegisterOperand(mcInst, 0, emitOperands);
++			baseReg = 0;
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
+ 
+ 		if (type == TYPE_M &&
+@@ -1137,8 +1137,8 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 				16 | (extension << 3) |
+ 				(insn->orgModRM & 7);
+ 
+-			if (appendFeatureGpr(mcInst, number, insn->addressSize,
+-					     emitOperands))
++			baseReg = X86_featureExtensionMCGPR(number, insn->addressSize);
++			if (!baseReg)
+ 				return true;
+ 			indexReg = 0;
+ 		} else {
+@@ -1149,38 +1149,29 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 				return true;
+ 			}
+ 			if (insn->mode == MODE_64BIT) {
+-				if (insn->prefix3 ==
+-				    0x67) // address-size prefix overrides RIP relative addressing
+-					createRegisterOperand(mcInst, X86_EIP,
+-							      emitOperands);
+-				else
+-					// Section 2.2.1.6
+-					createRegisterOperand(
+-						mcInst,
+-						insn->addressSize == 4 ?
+-							X86_EIP :
+-							X86_RIP,
+-						emitOperands);
++				baseReg = insn->prefix3 == 0x67 || insn->addressSize == 4
++						  ? X86_EIP
++						  : X86_RIP;
+ 			} else {
+-				createRegisterOperand(mcInst, 0, emitOperands);
++				baseReg = 0;
+ 			}
+ 
+ 			indexReg = 0;
+ 			break;
+ 		case EA_BASE_BX_SI:
+-			createRegisterOperand(mcInst, X86_BX, emitOperands);
++			baseReg = X86_BX;
+ 			indexReg = X86_SI;
+ 			break;
+ 		case EA_BASE_BX_DI:
+-			createRegisterOperand(mcInst, X86_BX, emitOperands);
++			baseReg = X86_BX;
+ 			indexReg = X86_DI;
+ 			break;
+ 		case EA_BASE_BP_SI:
+-			createRegisterOperand(mcInst, X86_BP, emitOperands);
++			baseReg = X86_BP;
+ 			indexReg = X86_SI;
+ 			break;
+ 		case EA_BASE_BP_DI:
+-			createRegisterOperand(mcInst, X86_BP, emitOperands);
++			baseReg = X86_BP;
+ 			indexReg = X86_DI;
+ 			break;
+ 		default:
+@@ -1195,7 +1186,7 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 				//   placeholders to keep the compiler happy.
+ #define ENTRY(x) \
+ 	case EA_BASE_##x: \
+-		createRegisterOperand(mcInst, X86_##x, emitOperands); \
++		baseReg = X86_##x; \
+ 		break;
+ 				ALL_EA_BASES
+ #undef ENTRY
+@@ -1212,13 +1203,19 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 		scaleAmount = 1;
  	}
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+-	createImmediateOperand(mcInst, scaleAmount, emitOperands);
+-	createRegisterOperand(mcInst, indexReg, emitOperands);
+-	createImmediateOperand(mcInst, insn->displacement, emitOperands);
+-
+-	createRegisterOperand(mcInst, segmentRegnums[insn->segmentOverride],
+-			      emitOperands);
+-
++	if (emitOperands) {
++		// A memory operand occupies five consecutive internal slots.
++		// Validate the full extent before writing any of them.
++		CS_ASSERT_RET_VAL(mcInst->size <= MAX_MC_OPS - 5, true);
++		MCOperand *ops = &mcInst->Operands[mcInst->size];
++		ops[0] = (MCOperand){ kRegister, kRegister, { .RegVal = baseReg } };
++		ops[1] = (MCOperand){ kImmediate, kImmediate, { .ImmVal = scaleAmount } };
++		ops[2] = (MCOperand){ kRegister, kRegister, { .RegVal = indexReg } };
++		ops[3] = (MCOperand){ kImmediate, kImmediate, { .ImmVal = insn->displacement } };
++		ops[4] = (MCOperand){ kRegister, kRegister,
++				      { .RegVal = segmentRegnums[insn->segmentOverride] } };
++		mcInst->size += 5;
++	}
+ 	return false;
+ }
+ 
