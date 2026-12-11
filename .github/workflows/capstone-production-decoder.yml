@@ -1,7 +1,7 @@
-name: Verify AArch64 code text and control flow in a NeverD source build
+name: Verify NeverD function disassembly across both published AMD64 EVEX changes
 on:
   push:
-    branches: [codex/neverd-aarch64-callback-frames]
+    branches: [codex/neverd-amd64-packed-evex]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: a68332e711ff0870f11e24c1d69ec9c537ddaef7
+          ref: 65330431a43b8f7b336c3d911f3aad4f98ff5cf1
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-aarch64-callback-frames-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-amd64-packed-evex-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

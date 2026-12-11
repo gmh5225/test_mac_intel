@@ -1,87 +1,243 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
+index 3ea51d5025170d9ade022e919a89468c267a643b..f2b233b8ac21dbf15b49a362947c97be339daede 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
+@@ -1544,7 +1544,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                     "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
+                 set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86EvexScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
+-                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicScan.c arch/X86/X86Mapping.c APPEND PROPERTY
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Disassembler.c
++                    arch/X86/X86PublicScan.c arch/X86/X86Mapping.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EARLY_BARE_SCAN>")
+                 set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
+                     COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 26ef55bc964ee2af8d4d81e63528c0ff707b9bc8..d1ebc2c33e3ba7efec5786311101b5ae6594c2c6 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -828,6 +828,14 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 					     extension_opcode, true);
  }
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Bypass only the mixed link's projected reader after a proven miss. */
++CAPSTONE_INTERNAL bool X86_decodeCanonicalEVEXScan(csh ud, const uint8_t *code,
++					size_t size, MCInst *instr, uint16_t *length,
++					uint8_t opcode)
++	__attribute__((alias("X86_getInstructionAfterExtensions")));
 +#endif
 +
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
+ #undef X86_BACKEND_INLINE
  
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
-+#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
+ #endif
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..cfb05fac7a9e14fd8a0078b848c99b9147297e48 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -81,6 +81,14 @@ bool X86_getInstructionScanResult(csh handle, const uint8_t *code,
+ 				  size_t code_len, cs_insn *insn,
+ 				  X86ScanResult *result);
+ 
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Real records have a length of at least six and a nonzero ID. */
++enum { X86_EARLY_EVEX_CANONICAL = 1 };
++CAPSTONE_INTERNAL bool X86_decodeCanonicalEVEXScan(csh ud, const uint8_t *code,
++					size_t size, MCInst *instr, uint16_t *length,
++					uint8_t opcode);
 +#endif
- 	}
++
+ /* Scan-only entry after source extension dispatch. */
+ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 				       size_t code_len, MCInst *instr,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 79709c54e378ac81d6386d00eb5fe9b5fe6a995f..24deb1541800583c007f6d3a02e5f2d1a300fb4b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3381,6 +3381,32 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+ 	return 0;
  }
  
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
-   }
-+  .cs_aarch64_closed_alias :
-+  {
-+    *(.cs_aarch64_closed_alias_text)
-+  }
++/* The early reader has excluded source extensions and tested the union
++ * of the projected forms. Enter the normal operand decoder directly. */
++static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
++decodeCanonicalEVEXScanResult(csh ud, const uint8_t *code, size_t size,
++			      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++			      bool tryExtension)
++{
++	(void)tryExtension;
++	MCInst instr;
++	instr.Opcode = 0;
++	instr.OpcodePub = 0;
++	instr.size = 0;
++	instr.popcode_adjust = 0;
++	instr.csh = (cs_struct *)(uintptr_t)ud;
++	instr.address = insn->address;
++	instr.flat_insn = insn;
++	uint16_t length;
++	if (!X86_decodeCanonicalEVEXScan(ud, code, size, &instr, &length, opcode))
++		return false;
++	result->opcode = instr.Opcode;
++	result->opcode_pub = instr.OpcodePub;
++	result->length = length;
++	result->popcode_adjust = instr.popcode_adjust;
++	return true;
++}
++
+ /* Keep the EVEX-only prologue off every other scan fallback. */
+ static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
+ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+@@ -3392,6 +3418,9 @@ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+ 	if (opcode == 0x62 && code_len >= 6 && code[0] == 0x62 &&
+ 	    handle->mode == CS_MODE_64) {
+ 		const uint32_t record = X86_decodeEarlyEVEXScan(code, code_len);
++		if (record == X86_EARLY_EVEX_CANONICAL)
++			__attribute__((musttail)) return decodeCanonicalEVEXScanResult(
++				ud, code, code_len, insn, result, opcode, tryExtension);
+ 		if (record) {
+ 			result->opcode = 0;
+ 			result->opcode_pub = record >> 8;
+diff --git a/arch/X86/X86EvexScanPlan.h b/arch/X86/X86EvexScanPlan.h
+index a60fc08943443229c74837038a2bc3ae2c5a1582..1646a0f0e446c9a2dc7b7968f8d0795e4fbcc826 100644
+--- a/arch/X86/X86EvexScanPlan.h
++++ b/arch/X86/X86EvexScanPlan.h
+@@ -24,34 +24,42 @@
+ 
+ /* Callers provide six bytes of bare EVEX in 64-bit mode. Return the same
+  * generated public ID and extent to the ordinary and batch scan entries. */
++#ifdef X86_EVEX_SCAN_PACKED_RESULT
++#define X86_EVEX_SCAN_NO_RECORD 0
++/* The public scan consumes the same ID and byte length as one integer. */
++static inline uint32_t X86_readEvexScanPlanPacked(const uint8_t *code,
++						size_t code_len)
++#else
++#define X86_EVEX_SCAN_NO_RECORD false
+ static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
+ 					unsigned *instruction_id,
+ 					unsigned *instruction_length)
++#endif
+ {
+ 	const unsigned pp = code[2] & 3;
+ 	if (X86_EVEX_PREFIX_REJECTS(code, code_len, pp))
+-		return false;
++		return X86_EVEX_SCAN_NO_RECORD;
+ 	const unsigned map = code[1] & 15;
+ 	const unsigned index = evex_scan_index[code[4]];
+ 	unsigned id, length;
+ 	if (index & 128) {
+ 		if (X86_EVEX_EXTRACT_SOURCE_REJECTS(code))
+-			return false;
++			return X86_EVEX_SCAN_NO_RECORD;
+ 		unsigned kind;
+ 		if (index == EVEX_SCAN_MOVE) {
+ 			if (map != 1 || !pp)
+-				return false;
++				return X86_EVEX_SCAN_NO_RECORD;
+ 			kind = pp;
+ 
+ #ifdef X86_EVEX_BATCH_PACKED
+ 		} else if (index >= EVEX_SCAN_PACKED) {
+ 			if (map != 1 || pp > 1)
+-				return false;
++				return X86_EVEX_SCAN_NO_RECORD;
+ 			kind = 4 + (index - EVEX_SCAN_PACKED) * 2 + pp;
+ #endif
+ 		} else {
+ 			if (map != 2 || pp != 1 || code[5] >= 0xc0)
+-				return false;
++				return X86_EVEX_SCAN_NO_RECORD;
+ 			kind = 0;
+ 		}
+ 		id = evex_transfer_scan_ids[kind][code[2] >> 7][code[3] >> 5];
+@@ -61,25 +69,30 @@ static inline bool X86_readEvexScanPlan(const uint8_t *code, size_t code_len,
+ 		 * the extent. Every other ordinary SIB value is valid. */
+ 		if (!length) {
+ 			if (code_len < 7)
+-				return false;
++				return X86_EVEX_SCAN_NO_RECORD;
+ 			length = 7 + 4 * ((code[6] & 7) == 5);
+ 		}
+ 	} else {
+ 		if (pp != 1 || code[5] < 0xc0)
+-			return false;
++			return X86_EVEX_SCAN_NO_RECORD;
+ 		const struct EvexScanPlan *plan = &evex_scan_plans[index];
+ 		if (plan->map != map)
+-			return false;
++			return X86_EVEX_SCAN_NO_RECORD;
+ 		if ((plan->length_flags & EVEX_SCAN_RESERVED_SOURCE) &&
+ 		    X86_EVEX_EXTRACT_SOURCE_REJECTS(code))
+-			return false;
++			return X86_EVEX_SCAN_NO_RECORD;
+ 		id = plan->ids[code[2] >> 7][code[3] >> 5];
+ 		length = plan->length_flags & ~EVEX_SCAN_RESERVED_SOURCE;
+ 	}
+ 	if (!id || length > code_len)
+-		return false;
++		return X86_EVEX_SCAN_NO_RECORD;
++#ifdef X86_EVEX_SCAN_PACKED_RESULT
++	return (id << 8) | length;
++#else
+ 	*instruction_id = id;
+ 	*instruction_length = length;
+ 	return true;
++#endif
  }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
++#undef X86_EVEX_SCAN_NO_RECORD
+ #endif
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+index a5e9c7c93aecee0e94af199bfb895f2bab6eed9a..6a5aaf211854670d86aa69cfa700ac4018aaa981 100644
+--- a/arch/X86/X86PublicScan.c
++++ b/arch/X86/X86PublicScan.c
+@@ -9,7 +9,9 @@
+ #define X86_EVEX_SCAN_RODATA ".cs_x86_single_scan_rodata"
+ #define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
+ #define X86_EVEX_BATCH_PACKED
++#define X86_EVEX_SCAN_PACKED_RESULT
+ #include "X86EvexScanPlan.h"
++#undef X86_EVEX_SCAN_PACKED_RESULT
+ #undef X86_EVEX_BATCH_PACKED
+ 
+ #define X86_ROUNDED_SCAN_IDS
+@@ -157,9 +159,9 @@ static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
+ 		if (row)
+ 			return ((uint32_t)evex_shift_ids[row] << 8) | 7;
+ 	}
+-	unsigned id, length;
+-	if (X86_readEvexScanPlan(code, size, &id, &length))
+-		return (id << 8) | length;
++	const uint32_t projected = X86_readEvexScanPlanPacked(code, size);
++	if (projected)
++		return projected;
+ 	if (code[3] & 7)
+ 		return readMaskedEvexTransfer64(code, size);
+ 	if (code[5] < 0xc0) {
+@@ -208,6 +210,7 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+ 	const unsigned map = code[1] & 15;
+ 	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+ 		return 0;
+-	return readEvexPublicScan(code, size);
++	const uint32_t record = readEvexPublicScan(code, size);
++	return record ? record : X86_EARLY_EVEX_CANONICAL;
+ }
+ #endif
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 9ce12ea71feb30655c279f15f892e57afde724f2..b79d877f1e6adad23fb0d27d29ee1642ee98e163 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -497,9 +497,12 @@ when the input starts with a complete AMD64 EVEX header in maps 1–3 and
+ the source-owned extension table leaves the opcode to the generated
+ decoder. The record validates the prefix and ModR/M and uses the SIB base
+ when it affects the displacement length. A hit returns the public ID and
+-instruction length. Other encodings keep the existing extension and
+-generic decoder order. The standalone archive provides a weak empty
+-reader, so consumers without the companion archive use the generic path.
++instruction length in a single integer. If the lookup misses after checking
++the map and opcode, the iterator enters the canonical scan decoder directly.
++The early lookup covers both register and memory forms also recognized by
++the later scan helpers. Encodings that may belong to an extension,
++short input, and other prefix forms keep the ordinary extension order.
++The standalone archive uses its weak empty reader and the generic path.
+ 
+ The register projection is generated by
+ `suite/synctools/x86_operand_specializations.py` from the verified EVEX
