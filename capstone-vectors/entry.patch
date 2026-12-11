@@ -1,110 +1,222 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..773ad2e6e10f204edf55ee0c7faed810afb7a28b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3104,7 +3104,8 @@ X86_DECODE_INLINE int trySimpleLegacyScan(const uint8_t *code, size_t codeSize,
+ 					  size_t opcodeOffset,
+ 					  unsigned *instructionID,
+ 					  uint16_t *size, bool publicID,
+-					  bool readerFlags)
++					  bool readerFlags,
++					  bool publicIterator)
+ {
+ 	if (opcodeOffset >= 2)
+ 		return X86_SCAN_NOT_HANDLED;
+@@ -3116,6 +3117,31 @@ X86_DECODE_INLINE int trySimpleLegacyScan(const uint8_t *code, size_t codeSize,
+ 	if ((feature_prefix_flags[opcode] & prefixMask) ||
+ 	    (opcodeOffset && !isREX(&insn, code[0])))
+ 		return X86_SCAN_NOT_HANDLED;
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++	if (readerFlags && publicIterator && publicID && mode == CS_MODE_64) {
++		const unsigned rex = opcodeOffset ? code[0] : 0;
++		const bool escaped = opcode == 0x0f;
++		size_t cursor = opcodeOffset + 1;
++		if (escaped) {
++			if (cursor == codeSize)
++				return X86_SCAN_INVALID;
++			opcode = code[cursor++];
++			if (opcode == 0x38 || opcode == 0x3a || opcode == 0x0f)
++				return X86_SCAN_NOT_HANDLED;
++		} else if (opcode == 0x90 && bFromREX(rex)) {
++			return X86_SCAN_NOT_HANDLED;
++		}
++		const uint64_t terminal = x86LegacyPublicDecisions[
++			X86_TERMINAL_64 + wFromREX(rex)][escaped][opcode];
++		if (!terminal)
++			return X86_SCAN_NOT_HANDLED;
++		insn.rexPrefix = rex;
++		insn.readerCursor = cursor;
++		setInstructionSizes(&insn, false, false);
++		return decodeLegacyTerminal(&insn, NULL, size, terminal, true,
++					    instructionID, true);
++	}
++#endif
+ 	readSimpleLegacyPrefix(&insn, opcodeOffset);
+ 	int opcodeResult = readOpcode(&insn, true, true);
+ 	if (opcodeResult)
+@@ -3268,7 +3294,7 @@ bool X86_getInstructionScan(csh ud, const uint8_t *code, size_t code_len,
+ 	unsigned instructionID;
+ 	int terminal = trySimpleLegacyScan(code, code_len, handle->mode, opcode,
+ 					   opcodeOffset, &instructionID, size,
+-					   false, false);
++					   false, false, false);
+ 	if (terminal != X86_SCAN_NOT_HANDLED) {
+ 		if (terminal != X86_SCAN_COMPLETE)
+ 			return false;
+@@ -3637,7 +3663,7 @@ X86_DECODE_INLINE int scanInitialPublicTerminal(const uint8_t *code,
+ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
+ 					   cs_mode mode, bool feature64,
+ 					   unsigned *instructionID,
+-					   uint16_t *size, bool readerFlags)
++					   uint16_t *size, bool readerFlags, bool publicIterator)
+ {
+ 	if (!code_len || (mode == CS_MODE_64) != feature64)
+ 		return X86_SCAN_NOT_HANDLED;
+@@ -3664,35 +3690,35 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
+ 						 instructionID, size);
+ #endif
+ 	return trySimpleLegacyScan(code, code_len, mode, opcode, offset,
+-				   instructionID, size, true, readerFlags);
++				   instructionID, size, true, readerFlags, publicIterator);
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 					   const uint8_t *code, size_t code_len,
+ 					   unsigned *instructionID,
+-					   uint16_t *length, bool readerFlags)
++					   uint16_t *length, bool readerFlags, bool publicIterator)
+ {
+ 	int initial;
+ 	const bool feature64 = (handle->mode & CS_MODE_64) != 0;
+ 	if (!(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+ 		initial = tryInitialLegacyScan(code, code_len, CS_MODE_64,
+ 					       feature64, instructionID, length,
+-					       readerFlags);
++					       readerFlags, publicIterator);
+ 	else if (handle->mode & CS_MODE_16)
+ 		initial = tryInitialLegacyScan(code, code_len, CS_MODE_16,
+ 					       feature64, instructionID, length,
+-					       readerFlags);
++					       readerFlags, publicIterator);
+ 	else
+ 		initial = tryInitialLegacyScan(code, code_len, CS_MODE_32,
+ 					       feature64, instructionID, length,
+-					       readerFlags);
++					       readerFlags, publicIterator);
+ 	return initial;
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ X86_DECODE_INLINE bool
+ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     size_t code_len, cs_insn *insn,
+-				     X86ScanResult *result, bool readerFlags)
++				     X86ScanResult *result, bool readerFlags, bool publicIterator)
+ {
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	uint8_t opcode;
+@@ -3716,17 +3742,17 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 		status = trySimpleLegacyScan(code, code_len, CS_MODE_64, opcode,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+-					     readerFlags);
++					     readerFlags, publicIterator);
+ 	else if (handle->mode & CS_MODE_16)
+ 		status = trySimpleLegacyScan(code, code_len, CS_MODE_16, opcode,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+-					     readerFlags);
++					     readerFlags, publicIterator);
+ 	else
+ 		status = trySimpleLegacyScan(code, code_len, CS_MODE_32, opcode,
+ 					     opcodeOffset, &instructionID,
+ 					     &result->length, true,
+-					     readerFlags);
++					     readerFlags, publicIterator);
+ 	if (status != X86_SCAN_NOT_HANDLED)
+ 		return completeTerminalScanResult(result, instructionID,
+ 						  status);
+@@ -3744,24 +3770,24 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ X86_DECODE_INLINE bool getInstructionScanResult(csh ud, const uint8_t *code,
+ 						size_t code_len, cs_insn *insn,
+ 						X86ScanResult *result,
+-						bool readerFlags)
++						bool readerFlags, bool publicIterator)
+ {
+ 	unsigned instructionID = 0;
+ 	int initial = tryInitialScanResult((cs_struct *)(uintptr_t)ud, code,
+ 					   code_len, &instructionID,
+-					   &result->length, readerFlags);
++					   &result->length, readerFlags, publicIterator);
+ 	if (initial != X86_SCAN_NOT_HANDLED)
+ 		return completeTerminalScanResult(result, instructionID,
+ 						  initial);
+ 	return getInstructionScanResultAfterInitial(ud, code, code_len, insn,
+-						    result, readerFlags);
++						    result, readerFlags, publicIterator);
+ }
+ 
+ bool X86_getInstructionScanResult(csh ud, const uint8_t *code, size_t code_len,
+ 				  cs_insn *insn, X86ScanResult *result)
+ {
+ 	return getInstructionScanResult(ud, code, code_len, insn, result,
+-					false);
++					false, false);
+ }
+ 
+ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+@@ -3808,12 +3834,12 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	}
+ #endif
+ 	int initial = tryInitialScanResult(handle, code, size, &instructionID,
+-					   &length, true);
++					   &length, true, true);
+ 	if (initial == X86_SCAN_NOT_HANDLED) {
+ 		X86ScanResult result;
+ 		if (!getInstructionScanResultAfterInitial(
+ 			    (csh)(uintptr_t)handle, code, size, insn, &result,
+-			    true))
++			    true, true))
+ 			return false;
+ 		*insn_size = result.length;
+ 		finish_x86_scan(handle, insn, &result, code, batch, true);
+@@ -3827,6 +3853,13 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++__attribute__((naked, used, nouwtable, aligned(128))) static void X86_iterator_head_extent(void)
++{
++	__asm__(".fill 128, 1, 0x90");
++}
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+@@ -3835,6 +3868,13 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++__attribute__((naked, used, nouwtable, aligned(128))) static void X86_iterator_tail_extent(void)
++{
++	__asm__(".fill 768, 1, 0x90");
++}
++#endif
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ 						   size_t size,
+@@ -3853,7 +3893,7 @@ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ 		X86ScanResult result;
+ 		insn.address = address;
+ 		if (!getInstructionScanResult(ud, code, size, &insn, &result,
+-					      false))
++					      false, false))
+ 			break;
+ 		finish_x86_scan(handle, &insn, &result, code, false, false);
+ 		output[batch.count++] = (insn.id << 8) | result.length;
+@@ -3865,6 +3905,13 @@ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ 	return batch;
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++__attribute__((naked, used, nouwtable, aligned(16))) static void X86_legacy_batch_tail_extent(void)
++{
++	__asm__(".fill 960, 1, 0x90");
++}
++#endif
++
+ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ 					      size_t size, uint64_t address,
+ 					      uint64_t *target)
