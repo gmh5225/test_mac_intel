@@ -1,110 +1,112 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index d1ebc2c33e3ba7efec5786311101b5ae6594c2c6..3e78afee6faeed17eeef609450cc4accb3029fc7 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -636,7 +636,11 @@ decodeBareOrNormalizedEVEX(InternalInstruction *insn, const uint8_t *code,
+ 			  uint8_t *original_compare)
+ {
+ 	if (bareEvexNeedsNoNormalization(code, size, mode))
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++		return X86_decodeOrdinaryEVEX64(insn, code, size, mode);
++#else
+ 		return decodeInstruction(insn, code, size, mode);
++#endif
+ 	__attribute__((musttail)) return decodeEVEXInstruction(
+ 		insn, code, size, mode, compare_normalized, original_compare);
+ }
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 24deb1541800583c007f6d3a02e5f2d1a300fb4b..b41b3496f71b83acfffae3a4994519a3540b31eb 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3981,6 +3981,59 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ #undef CS_DECODE_LIKELY
+ #undef CS_DECODE_UNLIKELY
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* The backend owns the normalized, prefixed and truncated cases. */
++__attribute__((noinline, nouwtable, section(".cs_x86_ordinary_evex_text")))
++static int decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++				 size_t size, cs_mode mode)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	const unsigned map = mmFromEVEX2of4(code[1]);
++	if (map == 0 || (code[1] & 4) || (mode & (CS_MODE_16 | CS_MODE_32)))
++		return decodeInstruction(insn, code, size, mode);
++
++	insn->code = code;
++	insn->codeSize = size;
++	insn->readerCursor = 5;
++	insn->mode = MODE_64BIT;
++	insn->numImmediatesConsumed = 0;
++	insn->vectorExtensionType = TYPE_EVEX;
++	memcpy(insn->vectorExtensionPrefix, code, 4);
++	insn->rexPrefix = 0x40 | (wFromEVEX3of4(code[2]) << 3) |
++			  (rFromEVEX2of4(code[1]) << 2) |
++			  (xFromEVEX2of4(code[1]) << 1) | bFromEVEX2of4(code[1]);
++	setInstructionSizes(insn, false, false);
++
++	/* EVEX map selectors match the first three escaped opcode types. */
++	typedef char X86EVEXMapTypes[TWOBYTE == 1 && THREEBYTE_38 == 2 &&
++				    THREEBYTE_3A == 3 ? 1 : -1];
++	(void)sizeof(X86EVEXMapTypes);
++	insn->opcodeType = (OpcodeType)map;
++	insn->opcode = code[4];
++
++	const unsigned flags = code[3];
++	const uint16_t attributes = ATTR_64BIT | ATTR_EVEX |
++		mandatoryPrefixAttributes(ppFromEVEX3of4(code[2])) |
++		((flags & 0x80) ? ATTR_EVEXKZ : 0) |
++		((flags & 0x10) ? ATTR_EVEXB : 0) |
++		((flags & 0x07) ? ATTR_EVEXK : 0) |
++		((flags & 0x20) ? ATTR_EVEXL : 0) |
++		((flags & 0x40) ? ATTR_EVEXL2 : 0) |
++		((insn->rexPrefix & 8) ? ATTR_REXW : 0);
++	if (getIDWithAttrMask(&insn->instructionID, insn, attributes) ||
++	    !insn->instructionID)
++		return X86_SCAN_INVALID;
++	insn->spec = specifierForUID(insn->instructionID);
++	if (readOperands(insn) || finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	return X86_SCAN_RAW_READY;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
++CAPSTONE_INTERNAL int
++X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++			 size_t size, cs_mode mode)
++	__attribute__((alias("decodeOrdinaryEVEX64")));
++#endif
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #undef X86_DECODE_INLINE
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ #endif
+diff --git a/arch/X86/X86DisassemblerDecoder.h b/arch/X86/X86DisassemblerDecoder.h
+index ae3428b5a30578da7609e1cd0b96c86b82b97d11..a27e97fcdec2d5349553a41190544bcdbf9d88e9 100644
+--- a/arch/X86/X86DisassemblerDecoder.h
++++ b/arch/X86/X86DisassemblerDecoder.h
+@@ -692,6 +692,13 @@ typedef struct InternalInstruction {
+ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
+ 		      size_t codeSize, cs_mode mode);
+ 
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Decode with a fresh raw state and a complete, unprefixed EVEX header. */
++CAPSTONE_INTERNAL int
++X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++			 size_t size, cs_mode mode);
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ struct MCInst;
+ 
+ /* Private scan result; raw decoding retains its existing 0/-1 contract. */
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index b7c493a571dfc81867eb0117866fac1218bee48e..0703e31009eb7d8e02779ea6c3978a85a29038cb 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -386,5 +386,9 @@ SECTIONS
+   {
+     *(.cs_ppc_short_metadata_text)
+   }
++  .cs_x86_ordinary_evex :
++  {
++    *(.cs_x86_ordinary_evex_text)
++  }
+ }
+ INSERT AFTER .bss;
