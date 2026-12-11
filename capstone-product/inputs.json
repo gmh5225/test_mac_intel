@@ -1,78 +1,14 @@
 {
-  "neverd": "0893dbab19fb16ec3b78cd40fd73d75ff1cc7fb1",
-  "capstone": "38d0847fb739b95708e6929af78ffdf1ebc806b5",
-  "variants": {
-    "qualified": {
-      "commit": "2bdc2fc940d9c2275728c89e76b50bf838434658",
-      "tree": "bbeb544c19500a29869c564f36bde486ff970e15",
-      "capstone_patch": "qualified-capstone.patch",
-      "capstone_sha256": "d084cc5a47342f09bc35c69d43b363d0fff2b983e3b8476b1aabdb47fa94d73e",
-      "build_blob": "8400cf801d37d98088097cb8db4d6f06a64fd8da",
-      "blobs": {
-        "lib/decode/Decoder.cpp": "54af15350b3312361fd58beee1dbcac5156f232f",
-        "include/neverd/decode/Decoder.h": "37f99e55389dbb58607df6995cdc66de556f1f17",
-        "lib/decode/CMakeLists.txt": "5ce02fbc60d798c2730c2d88cc47e9c6c81f26e1"
-      },
-      "neverd_tree": "946cf709f787dd13417883143345af6dd491b09a"
-    },
-    "rounded": {
-      "commit": "7c14b20abe5ce949a6239a3fc0ded8024532ed0b",
-      "tree": "2bf12eb0c4db4dfcc71931b71e7a7bed5df1acbd",
-      "capstone_patch": "rounded-capstone.patch",
-      "capstone_sha256": "8fc19bd2d24b8996255a1d0c0bdb821e29d9775a315b3533ea1c94d5d2468f4d",
-      "build_blob": "8400cf801d37d98088097cb8db4d6f06a64fd8da",
-      "blobs": {
-        "lib/decode/Decoder.cpp": "54af15350b3312361fd58beee1dbcac5156f232f",
-        "include/neverd/decode/Decoder.h": "37f99e55389dbb58607df6995cdc66de556f1f17",
-        "lib/decode/CMakeLists.txt": "5ce02fbc60d798c2730c2d88cc47e9c6c81f26e1"
-      },
-      "neverd_tree": "946cf709f787dd13417883143345af6dd491b09a"
-    },
-    "combined": {
-      "commit": "e41ed2cc9e8bacfc2e020dcb0deafca1ce1a251b",
-      "tree": "0b941e1fdb8d61796b3ca876ef3ef442efbf5b2c",
-      "capstone_patch": "combined-capstone.patch",
-      "capstone_sha256": "49d14af7e1d9f2a2519f2031b8ff5056f0461283eab7fcf0be6a55bc96ce87e0",
-      "build_blob": "8400cf801d37d98088097cb8db4d6f06a64fd8da",
-      "blobs": {
-        "lib/decode/Decoder.cpp": "54af15350b3312361fd58beee1dbcac5156f232f",
-        "include/neverd/decode/Decoder.h": "37f99e55389dbb58607df6995cdc66de556f1f17",
-        "lib/decode/CMakeLists.txt": "5ce02fbc60d798c2730c2d88cc47e9c6c81f26e1"
-      },
-      "neverd_tree": "946cf709f787dd13417883143345af6dd491b09a"
-    }
+  "arm64-busybox": {
+    "url": "https://deb.debian.org/debian/pool/main/b/busybox/busybox-static_1.35.0-4+deb12u1+b1_arm64.deb",
+    "command": "busybox",
+    "package": "732c9135564fc71337e0e05fb4da4d11e6c28c1834bce3e405e575afef2a52f5",
+    "binary": "61781806ad3650b0b9d2b3fc6971e2bffdca967af1a95375abd0578bafff14fb"
   },
-  "llvm": "Live NeverSight main from source, prebuilt OFF. Identity checked across variants.",
-  "timing_protocol": {
-    "cycles": 7,
-    "calibration_cpu_ms": 45
-  },
-  "scope": "Compare four real NeverD products and isolate EVEX register rounding and packed branch text on the same development branch.",
-  "parent": "5a90d0a716001930f3d0496e96932f4bc17027a8",
-  "build_blob": "8400cf801d37d98088097cb8db4d6f06a64fd8da",
-  "base_blobs": {
-    "lib/decode/Decoder.cpp": "54af15350b3312361fd58beee1dbcac5156f232f",
-    "include/neverd/decode/Decoder.h": "37f99e55389dbb58607df6995cdc66de556f1f17",
-    "lib/decode/CMakeLists.txt": "5ce02fbc60d798c2730c2d88cc47e9c6c81f26e1"
-  },
-  "changed_members": {
-    "base": [],
-    "qualified": [
-      "X86Vex32Output.c.o"
-    ],
-    "rounded": [
-      "X86Vex32Output.c.o",
-      "X86Sse64Output.c.o"
-    ],
-    "combined": [
-      "X86Vex32Output.c.o",
-      "X86Sse64Output.c.o"
-    ]
-  },
-  "extra_arm64_samples": [
-    "arm64-ls",
-    "arm64-cp",
-    "arm64-sort",
-    "libjpeg-arm64"
-  ]
+  "arm64-ls": {
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_arm64.deb",
+    "command": "ls",
+    "package": "99b2531e8d16e4f2d3f239ae3cb57913ec1f43764d2d6cd5c69154cbb1e57f3e",
+    "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5"
+  }
 }

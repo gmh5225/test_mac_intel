@@ -1,0 +1,88 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
++            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..8deaf52721b2807b2ceb31bef0267d36820dc724 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -124,6 +124,21 @@ const char *getRegName(unsigned Reg)
+ 	return getRegisterName(Reg, AArch64_NoRegAltName);
+ }
+ 
++#ifdef AARCH64_MIXED_CLOSED_DETAIL
++/* Closed output can still collect operands and invoke public callbacks. */
++static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
++void printClosedRealOperands(MCInst *MI, uint64_t Address, SStream *O)
++{
++	if (!O->is_closed && !map_fill_detail_ops(MI) &&
++	    cs_vsnprintf == cs_default_vsnprintf &&
++	    cs_mem_calloc == calloc && cs_mem_free == free)
++		return;
++	SStream_Close(O);
++	printInstruction(MI, Address, O);
++	SStream_Open(O);
++}
++#endif
++
+ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
+ {
+ 	bool isAlias = false;
+@@ -637,11 +652,21 @@ add_real_detail:
+ 
+ 	if (!isAlias || !useAliasDetails) {
+ 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
++#ifdef AARCH64_MIXED_CLOSED_DETAIL
++		if (isAlias) {
++			printClosedRealOperands(MI, Address, O);
++			return;
++		}
++		/* Keep the generated printer and the following backends in place. */
++		__asm__ volatile (".p2align 4");
++		printInstruction(MI, Address, O);
++#else
+ 		if (isAlias)
+ 			SStream_Close(O);
+ 		printInstruction(MI, Address, O);
+ 		if (isAlias)
+ 			SStream_Open(O);
++#endif
+ 	}
+ }
+ 
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -367,5 +367,9 @@ SECTIONS
+     *(.cs_thumb_mixed_scan_text)
+     *(.cs_thumb_mixed_scan_rodata)
+   }
++  .cs_aarch64_closed_alias :
++  {
++    *(.cs_aarch64_closed_alias_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index edb8894997144a96a571ebfc12d6cd9b10709db7..b740968dea93056e4713b4b705265a062df443cb 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -394,7 +394,7 @@
+     },
+     "printInst": {
+       "apply_type": "OLD",
+-      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
++      "old_hash": "b439022da0743bb5c8cc4cc29acf0eb76c4252abaffa286d582415abcb02dae6",
+       "new_hash": "",
+       "edit": ""
+     },
