@@ -1,110 +1,256 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c405005cbd2284b5751ba8e8e29d797d63e89999..aa84463cf1cfdaa32aa8083ec48020ec3774fecc 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1268,6 +1268,12 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CACHED_OPERAND_ACCESS>")
+         set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_CHECK_EVEX_WRITEMASK>")
++        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
++            set_property(SOURCE arch/X86/X86Disassembler.c arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_GROUP_MEMORY_OPERANDS_LAYOUT>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_GROUP_MEMORY_OPERAND_SEAM>")
++        endif()
+         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
+         set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+diff --git a/arch/X86/X86DisassemblerTranslator.h b/arch/X86/X86DisassemblerTranslator.h
+index a56ed4862a9dce0721c77e74d9eb014be404ebdb..4ddf027bf7cdcd837e153866130ff992a2843f22 100644
+--- a/arch/X86/X86DisassemblerTranslator.h
++++ b/arch/X86/X86DisassemblerTranslator.h
+@@ -1035,6 +1035,189 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	//   4. displacement  (immediate) 0, or the displacement if there is one
+ 	//   5. segmentreg    (register)  x86_registerNONE for now, but could be set
+ 	//                                if we have segment overrides
++#ifdef X86_GROUP_MEMORY_OPERANDS_LAYOUT
++	unsigned baseReg;
++	int scaleAmount, indexReg;
++
++	if (insn->eaBase == EA_BASE_sib || insn->eaBase == EA_BASE_sib64) {
++		if (insn->sibBase != SIB_BASE_NONE) {
++			if (insn->apxEvexB4 ||
++			    (insn->hasRex2 &&
++			     b4FromREX2(insn->rex2Prefix))) {
++				const unsigned int extension = insn->hasRex2 ?
++					b3FromREX2(insn->rex2Prefix) :
++					bFromEVEX2of4(
++						insn->vectorExtensionPrefix[1]);
++				const unsigned int number =
++					16 | (extension << 3) |
++					(insn->sib & 7);
++
++				baseReg = X86_featureExtensionMCGPR(number, insn->addressSize);
++				if (!baseReg)
++					return true;
++			} else {
++				switch (insn->sibBase) {
++#define ENTRY(x) \
++	case SIB_BASE_##x: \
++		baseReg = X86_##x; \
++		break;
++					ALL_SIB_BASES
++#undef ENTRY
++				default:
++					//debug("Unexpected sibBase");
++					return true;
++				}
++			}
++		} else {
++			baseReg = 0;
++		}
++
++		if (type == TYPE_M &&
++		    (insn->apxEvexX4 ||
++		     (insn->hasRex2 && x4FromREX2(insn->rex2Prefix)))) {
++			const unsigned int extension = insn->hasRex2 ?
++				x3FromREX2(insn->rex2Prefix) :
++				xFromEVEX2of4(insn->vectorExtensionPrefix[1]);
++			const unsigned int number =
++				16 | (extension << 3) |
++				((insn->sib >> 3) & 7);
++
++			indexReg = (int)X86_featureExtensionMCGPR(
++				number, insn->addressSize);
++			if (indexReg == 0)
++				return true;
++			if (!insn->hasRex2)
++				insn->apxEvexGprIndex = true;
++		} else if (insn->sibIndex != SIB_INDEX_NONE) {
++			switch (insn->sibIndex) {
++			default:
++				//debug("Unexpected sibIndex");
++				return true;
++#define ENTRY(x) \
++	case SIB_INDEX_##x: \
++		indexReg = X86_##x; \
++		break;
++				EA_BASES_32BIT
++				EA_BASES_64BIT
++				REGS_XMM
++				REGS_YMM
++				REGS_ZMM
++#undef ENTRY
++			}
++		} else {
++			// Use EIZ/RIZ for a few ambiguous cases where the SIB byte is present,
++			// but no index is used and modrm alone should have been enough.
++			// -No base register in 32-bit mode. In 64-bit mode this is used to
++			//  avoid rip-relative addressing.
++			// -Any base register used other than ESP/RSP/R12D/R12. Using these as a
++			//  base always requires a SIB byte.
++			// -A scale other than 1 is used.
++			if (insn->sibScale != 1 ||
++			    (insn->sibBase == SIB_BASE_NONE &&
++			     insn->mode != MODE_64BIT) ||
++			    (insn->sibBase != SIB_BASE_NONE &&
++			     insn->sibBase != SIB_BASE_ESP &&
++			     insn->sibBase != SIB_BASE_RSP &&
++			     insn->sibBase != SIB_BASE_R12D &&
++			     insn->sibBase != SIB_BASE_R12)) {
++				indexReg = insn->addressSize == 4 ? X86_EIZ :
++								    X86_RIZ;
++			} else
++				indexReg = 0;
++		}
++
++		scaleAmount = insn->sibScale;
++	} else {
++		if ((insn->apxEvexB4 ||
++		     (insn->hasRex2 && b4FromREX2(insn->rex2Prefix))) &&
++		    insn->eaBase != EA_BASE_NONE) {
++			const unsigned int extension = insn->hasRex2 ?
++				b3FromREX2(insn->rex2Prefix) :
++				bFromEVEX2of4(insn->vectorExtensionPrefix[1]);
++			const unsigned int number =
++				16 | (extension << 3) |
++				(insn->orgModRM & 7);
++
++			baseReg = X86_featureExtensionMCGPR(number, insn->addressSize);
++			if (!baseReg)
++				return true;
++			indexReg = 0;
++		} else {
++			switch (insn->eaBase) {
++		case EA_BASE_NONE:
++			if (insn->eaDisplacement == EA_DISP_NONE) {
++				//debug("EA_BASE_NONE and EA_DISP_NONE for ModR/M base");
++				return true;
++			}
++			if (insn->mode == MODE_64BIT) {
++				baseReg = insn->prefix3 == 0x67 || insn->addressSize == 4
++						  ? X86_EIP
++						  : X86_RIP;
++			} else {
++				baseReg = 0;
++			}
++
++			indexReg = 0;
++			break;
++		case EA_BASE_BX_SI:
++			baseReg = X86_BX;
++			indexReg = X86_SI;
++			break;
++		case EA_BASE_BX_DI:
++			baseReg = X86_BX;
++			indexReg = X86_DI;
++			break;
++		case EA_BASE_BP_SI:
++			baseReg = X86_BP;
++			indexReg = X86_SI;
++			break;
++		case EA_BASE_BP_DI:
++			baseReg = X86_BP;
++			indexReg = X86_DI;
++			break;
++		default:
++			indexReg = 0;
++			switch (insn->eaBase) {
++			default:
++				//debug("Unexpected eaBase");
++				return true;
++				// Here, we will use the fill-ins defined above.  However,
++				//   BX_SI, BX_DI, BP_SI, and BP_DI are all handled above and
++				//   sib and sib64 were handled in the top-level if, so they're only
++				//   placeholders to keep the compiler happy.
++#define ENTRY(x) \
++	case EA_BASE_##x: \
++		baseReg = X86_##x; \
++		break;
++				ALL_EA_BASES
++#undef ENTRY
++#define ENTRY(x) case EA_REG_##x:
++				ALL_REGS
++#undef ENTRY
++				//debug("A R/M memory operand may not be a register; "
++				//      "the base field must be a base.");
++				return true;
++			}
++			}
++		}
++
++		scaleAmount = 1;
++	}
++
++	if (emitOperands) {
++		// A memory operand occupies five consecutive internal slots.
++		// Validate the full extent before writing any of them.
++		CS_ASSERT_RET_VAL(mcInst->size <= MAX_MC_OPS - 5, true);
++		MCOperand *ops = &mcInst->Operands[mcInst->size];
++		ops[0] = (MCOperand){ kRegister, kRegister, { .RegVal = baseReg } };
++		ops[1] = (MCOperand){ kImmediate, kImmediate, { .ImmVal = scaleAmount } };
++		ops[2] = (MCOperand){ kRegister, kRegister, { .RegVal = indexReg } };
++		ops[3] = (MCOperand){ kImmediate, kImmediate, { .ImmVal = insn->displacement } };
++		ops[4] = (MCOperand){ kRegister, kRegister,
++				      { .RegVal = segmentRegnums[insn->segmentOverride] } };
++		mcInst->size += 5;
++	}
++#else
+ 	int scaleAmount, indexReg;
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ 	if (insn->eaBase == EA_BASE_sib || insn->eaBase == EA_BASE_sib64) {
+@@ -1219,6 +1402,7 @@ X86_TRANSLATE_INLINE bool translateRMMemoryImpl(MCInst *mcInst,
+ 	createRegisterOperand(mcInst, segmentRegnums[insn->segmentOverride],
+ 			      emitOperands);
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++#endif
+ 	return false;
+ }
+ 
+@@ -1227,6 +1411,20 @@ static bool translateRMMemoryFull(MCInst *mcInst, InternalInstruction *insn,
+ {
+ 	return translateRMMemoryImpl(mcInst, insn, type, true);
+ }
++#if defined(X86_GROUP_MEMORY_OPERAND_SEAM)
++static __attribute__((naked, noinline, nouwtable, aligned(16))) void keepRMMemoryFullExtent(void)
++{
++	__asm__(".fill 3936, 1, 0x90");
++}
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#if defined(X86_GROUP_MEMORY_OPERANDS_LAYOUT) && !defined(X86_GROUP_MEMORY_OPERAND_SEAM)
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 3936, 1, 0x90\n"
++	".popsection");
++#endif
+ 
+ static bool validateRMMemory(MCInst *mcInst, InternalInstruction *insn,
+ 			     OperandType type)
+@@ -1238,8 +1436,13 @@ X86_TRANSLATE_INLINE bool translateRMMemory(MCInst *mcInst,
+ 					    InternalInstruction *insn,
+ 					    OperandType type, bool emitOperands)
+ {
+-	if (emitOperands)
+-		return translateRMMemoryFull(mcInst, insn, type);
++	if (emitOperands) {
++		const bool invalid = translateRMMemoryFull(mcInst, insn, type);
++#if defined(X86_GROUP_MEMORY_OPERAND_SEAM)
++		__asm__("" : : "i"(keepRMMemoryFullExtent));
++#endif
++		return invalid;
++	}
+ 	return validateRMMemory(mcInst, insn, type);
+ }
+ 
