@@ -1,100 +1,112 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3ea51d5025170d9ade022e919a89468c267a643b..f2b233b8ac21dbf15b49a362947c97be339daede 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1544,7 +1544,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                     "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
+                 set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86EvexScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
+-                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicScan.c arch/X86/X86Mapping.c APPEND PROPERTY
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Disassembler.c
++                    arch/X86/X86PublicScan.c arch/X86/X86Mapping.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EARLY_BARE_SCAN>")
+                 set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
+                     COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 26ef55bc964ee2af8d4d81e63528c0ff707b9bc8..d1ebc2c33e3ba7efec5786311101b5ae6594c2c6 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -828,6 +828,14 @@ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 					     extension_opcode, true);
+ }
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Bypass only the mixed link's projected reader after a proven miss. */
++CAPSTONE_INTERNAL bool X86_decodeCanonicalEVEXScan(csh ud, const uint8_t *code,
++					size_t size, MCInst *instr, uint16_t *length,
++					uint8_t opcode)
++	__attribute__((alias("X86_getInstructionAfterExtensions")));
 +#endif
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ #undef X86_BACKEND_INLINE
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
  #endif
+diff --git a/arch/X86/X86Disassembler.h b/arch/X86/X86Disassembler.h
+index 4a7b8218ae016f601a0aab679d23a8ed7598caef..cfb05fac7a9e14fd8a0078b848c99b9147297e48 100644
+--- a/arch/X86/X86Disassembler.h
++++ b/arch/X86/X86Disassembler.h
+@@ -81,6 +81,14 @@ bool X86_getInstructionScanResult(csh handle, const uint8_t *code,
+ 				  size_t code_len, cs_insn *insn,
+ 				  X86ScanResult *result);
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Real records have a length of at least six and a nonzero ID. */
++enum { X86_EARLY_EVEX_CANONICAL = 1 };
++CAPSTONE_INTERNAL bool X86_decodeCanonicalEVEXScan(csh ud, const uint8_t *code,
++					size_t size, MCInst *instr, uint16_t *length,
++					uint8_t opcode);
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
+ /* Scan-only entry after source extension dispatch. */
+ bool X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 				       size_t code_len, MCInst *instr,
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 79709c54e378ac81d6386d00eb5fe9b5fe6a995f..24deb1541800583c007f6d3a02e5f2d1a300fb4b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3381,6 +3381,32 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+ 	return 0;
+ }
+ 
++/* The early reader has excluded source extensions and tested the union
++ * of the projected forms. Enter the normal operand decoder directly. */
++static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
++decodeCanonicalEVEXScanResult(csh ud, const uint8_t *code, size_t size,
++			      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++			      bool tryExtension)
++{
++	(void)tryExtension;
++	MCInst instr;
++	instr.Opcode = 0;
++	instr.OpcodePub = 0;
++	instr.size = 0;
++	instr.popcode_adjust = 0;
++	instr.csh = (cs_struct *)(uintptr_t)ud;
++	instr.address = insn->address;
++	instr.flat_insn = insn;
++	uint16_t length;
++	if (!X86_decodeCanonicalEVEXScan(ud, code, size, &instr, &length, opcode))
++		return false;
++	result->opcode = instr.Opcode;
++	result->opcode_pub = instr.OpcodePub;
++	result->length = length;
++	result->popcode_adjust = instr.popcode_adjust;
++	return true;
++}
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+ /* Keep the EVEX-only prologue off every other scan fallback. */
+ static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
+ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+@@ -3392,6 +3418,9 @@ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+ 	if (opcode == 0x62 && code_len >= 6 && code[0] == 0x62 &&
+ 	    handle->mode == CS_MODE_64) {
+ 		const uint32_t record = X86_decodeEarlyEVEXScan(code, code_len);
++		if (record == X86_EARLY_EVEX_CANONICAL)
++			__attribute__((musttail)) return decodeCanonicalEVEXScanResult(
++				ud, code, code_len, insn, result, opcode, tryExtension);
+ 		if (record) {
+ 			result->opcode = 0;
+ 			result->opcode_pub = record >> 8;
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+index a5e9c7c93aecee0e94af199bfb895f2bab6eed9a..0d1259cfefeb54cd9b0dc1d8f0e7c32aadbf7039 100644
+--- a/arch/X86/X86PublicScan.c
++++ b/arch/X86/X86PublicScan.c
+@@ -208,6 +208,7 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+ 	const unsigned map = code[1] & 15;
+ 	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+ 		return 0;
+-	return readEvexPublicScan(code, size);
++	const uint32_t record = readEvexPublicScan(code, size);
++	return record ? record : X86_EARLY_EVEX_CANONICAL;
+ }
+ #endif
