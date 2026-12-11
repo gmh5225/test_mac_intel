@@ -1,100 +1,87 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
++            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
+             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
+index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
+--- a/arch/AArch64/AArch64InstPrinter.c
++++ b/arch/AArch64/AArch64InstPrinter.c
+@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
+ 	return getRegisterName(Reg, AArch64_NoRegAltName);
+ }
+ 
++#ifdef AARCH64_MIXED_CLOSED_DETAIL
++/* Decide with the stream open. The existing caller keeps its frame while
++ * invoking the canonical printer and any user hooks. */
++static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
++bool needsClosedRealOperands(MCInst *MI, SStream *O)
++{
++	return O->is_closed || map_fill_detail_ops(MI) ||
++	       cs_vsnprintf != cs_default_vsnprintf ||
++	       cs_mem_calloc != calloc || cs_mem_free != free;
++}
++#endif
++
+ void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
  {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+ 	bool isAlias = false;
+@@ -637,11 +649,23 @@ add_real_detail:
+ 
+ 	if (!isAlias || !useAliasDetails) {
+ 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
++#ifdef AARCH64_MIXED_CLOSED_DETAIL
++		if (isAlias) {
++			if (!needsClosedRealOperands(MI, O))
++				return;
++			O->is_closed = true;
++		}
++		/* Preserve alignment of the canonical printer and later backends. */
++		__asm__ volatile (".p2align 4");
++		printInstruction(MI, Address, O);
++		O->is_closed = false;
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ 		if (isAlias)
+ 			SStream_Close(O);
+ 		printInstruction(MI, Address, O);
+ 		if (isAlias)
+ 			SStream_Open(O);
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+ 	}
+ }
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -367,5 +367,9 @@ SECTIONS
+     *(.cs_thumb_mixed_scan_text)
+     *(.cs_thumb_mixed_scan_rodata)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_aarch64_closed_alias :
++  {
++    *(.cs_aarch64_closed_alias_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
+--- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
++++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
+@@ -394,7 +394,7 @@
+     },
+     "printInst": {
+       "apply_type": "OLD",
+-      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
++      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
+       "new_hash": "",
+       "edit": ""
+     },
