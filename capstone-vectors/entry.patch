@@ -1,110 +1,158 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 623e61ce9373905d805e68f57d0bfdf6e57cb77a..4d4ec19938958a8dbfddca84f942f178fa49e9e1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1540,6 +1540,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                     "$<$<CONFIG:Release>:arch/X86/X86PE32VectorScan.c>")
+                 set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86EvexScan.c APPEND PROPERTY
+                     COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PE32_PUBLIC_VECTOR_SCAN>")
++                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86PublicScan.c arch/X86/X86Mapping.c APPEND PROPERTY
++                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_EARLY_BARE_SCAN>")
+                 set_property(SOURCE arch/X86/X86PE32VectorScan.c APPEND PROPERTY
+                     COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
+                 target_sources(capstone_x86_printer_access PRIVATE
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..79709c54e378ac81d6386d00eb5fe9b5fe6a995f 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3366,6 +3366,44 @@ decodeScanResultGeneric(csh ud, const uint8_t *code, size_t code_len,
+ 	return true;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* The raw archive has no public EVEX table reader. The mixed printer
++ * archive supplies the strong definition alongside the scan wrapper. */
++CAPSTONE_INTERNAL uint32_t
++X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size);
++
++CAPSTONE_INTERNAL __attribute__((weak, nouwtable,
++    section(".cs_x86_early_evex_scan_text"))) uint32_t
++X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	(void)code;
++	(void)size;
++	return 0;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++/* Keep the EVEX-only prologue off every other scan fallback. */
++static CS_PRESERVE_MOST __attribute__((noinline, nouwtable, section(".cs_x86_early_evex_scan_text"))) bool
++decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
++			  cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++			  bool tryExtension)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	/* Check table records before initializing the fallback's operands. */
++	if (opcode == 0x62 && code_len >= 6 && code[0] == 0x62 &&
++	    handle->mode == CS_MODE_64) {
++		const uint32_t record = X86_decodeEarlyEVEXScan(code, code_len);
++		if (record) {
++			result->opcode = 0;
++			result->opcode_pub = record >> 8;
++			result->length = (uint8_t)record;
++			result->popcode_adjust = 0;
++			return true;
++		}
 +	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	__attribute__((musttail)) return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode, tryExtension);
 +}
++#endif
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
+@@ -3395,6 +3433,10 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 			return true;
  		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
++#endif
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++	if (__builtin_expect(opcode == 0x62, 0))
++		__attribute__((musttail)) return decodeEarlyEVEXScanResult(ud, code, code_len, insn, result, opcode, tryExtension);
+ #endif
+ 	if (tryExtension && (code_len >= 4 && code[0] == 0xc4 &&
+ 			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 1172ce4c778b1886026d4488c4765cbb01acabbf..1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -4823,7 +4823,12 @@ static bool has_duplicate_feature_evex_prefixes(const uint8_t *code,
+ #if defined(__ELF__) && defined(__GNUC__)
+ __attribute__((section(".cs_x86_feature_rodata")))
+ #endif
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256] = {
++#define evex_feature_maps X86_evex_feature_maps
++#else
+ static const uint8_t evex_feature_maps[256] = {
++#endif
+ 	/* 0x00 */ 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	/* 0x10 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 	/* 0x20 */ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 76e533e80d294769f0e3658544aa9e14503d5b9f..248573d2ca3ae6e92491e48fb852eceec14e3b7e 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -303,6 +303,9 @@ SECTIONS
+   {
+     *(.cs_x86_single_scan_text)
+     *(.cs_x86_single_scan_rodata)
++    /* Keep the adjacent PE32 and RISC-V scan sections at their existing
++       addresses when the FMA reader is in the late EVEX section. */
++    . = . == 0 ? 0 : MAX(., 0x4690);
+   }
+   .cs_x86_pe32_fallback :
+   {
+@@ -371,5 +374,9 @@ SECTIONS
+   {
+     *(.cs_aarch64_closed_alias_text)
+   }
++  .cs_x86_early_evex_scan :
++  {
++    *(.cs_x86_early_evex_scan_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+index 99130d3219d178700d64dc6cf91e384aea1d0ad0..a5e9c7c93aecee0e94af199bfb895f2bab6eed9a 100644
+--- a/arch/X86/X86PublicScan.c
++++ b/arch/X86/X86PublicScan.c
+@@ -43,6 +43,9 @@ static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ /* The existing EVEX FMA rows use the same ID at every legal length. */
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++__attribute__((noinline, section(".cs_x86_early_evex_scan_text")))
++#endif
+ static uint32_t readEvexFmaRecord64(const uint8_t *code, size_t size)
+ {
+ 	const unsigned opcode = code[4];
+@@ -130,7 +133,10 @@ static uint32_t readPlainEvexPublicRecord64(const uint8_t *code, size_t size)
+ 	return ((word >> 2) << 8) | length;
+ }
+ 
+-/* Called only for the canonical AMD64 EVEX scan miss. */
++/* The caller owns admission and source-extension precedence. */
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++__attribute__((always_inline)) inline
++#endif
+ static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
+ {
+ 	if (size < 6 || code[0] != 0x62)
+@@ -191,3 +197,17 @@ __wrap_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ 	__attribute__((musttail)) return __real_X86_getInstructionAfterExtensions(
+ 		ud, code, size, instr, length, opcode);
+ }
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++extern CAPSTONE_INTERNAL const uint8_t X86_evex_feature_maps[256];
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++/* The caller checked an unprefixed AMD64 EVEX instruction and six bytes. */
++CAPSTONE_INTERNAL __attribute__((section(".cs_x86_early_evex_scan_text"))) uint32_t
++X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
++{
++	const unsigned map = code[1] & 15;
++	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
++		return 0;
++	return readEvexPublicScan(code, size);
++}
++#endif
