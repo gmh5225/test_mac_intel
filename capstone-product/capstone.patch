@@ -1,87 +1,112 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index d1ebc2c33e3ba7efec5786311101b5ae6594c2c6..3e78afee6faeed17eeef609450cc4accb3029fc7 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -636,7 +636,11 @@ decodeBareOrNormalizedEVEX(InternalInstruction *insn, const uint8_t *code,
+ 			  uint8_t *original_compare)
+ {
+ 	if (bareEvexNeedsNoNormalization(code, size, mode))
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++		return X86_decodeOrdinaryEVEX64(insn, code, size, mode);
++#else
+ 		return decodeInstruction(insn, code, size, mode);
++#endif
+ 	__attribute__((musttail)) return decodeEVEXInstruction(
+ 		insn, code, size, mode, compare_normalized, original_compare);
  }
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 24deb1541800583c007f6d3a02e5f2d1a300fb4b..b41b3496f71b83acfffae3a4994519a3540b31eb 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3981,6 +3981,59 @@ CAPSTONE_INTERNAL uint16_t X86_scanCallTarget(csh ud, const uint8_t *code,
+ #undef CS_DECODE_LIKELY
+ #undef CS_DECODE_UNLIKELY
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* The backend owns the normalized, prefixed and truncated cases. */
++__attribute__((noinline, nouwtable, section(".cs_x86_ordinary_evex_text")))
++static int decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++				 size_t size, cs_mode mode)
 +{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
++	const unsigned map = mmFromEVEX2of4(code[1]);
++	if (map == 0 || (code[1] & 4) || (mode & (CS_MODE_16 | CS_MODE_32)))
++		return decodeInstruction(insn, code, size, mode);
++
++	insn->code = code;
++	insn->codeSize = size;
++	insn->readerCursor = 5;
++	insn->mode = MODE_64BIT;
++	insn->numImmediatesConsumed = 0;
++	insn->vectorExtensionType = TYPE_EVEX;
++	memcpy(insn->vectorExtensionPrefix, code, 4);
++	insn->rexPrefix = 0x40 | (wFromEVEX3of4(code[2]) << 3) |
++			  (rFromEVEX2of4(code[1]) << 2) |
++			  (xFromEVEX2of4(code[1]) << 1) | bFromEVEX2of4(code[1]);
++	setInstructionSizes(insn, false, false);
++
++	/* EVEX map selectors match the first three escaped opcode types. */
++	typedef char X86EVEXMapTypes[TWOBYTE == 1 && THREEBYTE_38 == 2 &&
++				    THREEBYTE_3A == 3 ? 1 : -1];
++	(void)sizeof(X86EVEXMapTypes);
++	insn->opcodeType = (OpcodeType)map;
++	insn->opcode = code[4];
++
++	const unsigned flags = code[3];
++	const uint16_t attributes = ATTR_64BIT | ATTR_EVEX |
++		mandatoryPrefixAttributes(ppFromEVEX3of4(code[2])) |
++		((flags & 0x80) ? ATTR_EVEXKZ : 0) |
++		((flags & 0x10) ? ATTR_EVEXB : 0) |
++		((flags & 0x07) ? ATTR_EVEXK : 0) |
++		((flags & 0x20) ? ATTR_EVEXL : 0) |
++		((flags & 0x40) ? ATTR_EVEXL2 : 0) |
++		((insn->rexPrefix & 8) ? ATTR_REXW : 0);
++	if (getIDWithAttrMask(&insn->instructionID, insn, attributes) ||
++	    !insn->instructionID)
++		return X86_SCAN_INVALID;
++	insn->spec = specifierForUID(insn->instructionID);
++	if (readOperands(insn) || finishDecodedInstruction(insn, true))
++		return X86_SCAN_INVALID;
++	return X86_SCAN_RAW_READY;
 +}
++
++CAPSTONE_INTERNAL int
++X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++			 size_t size, cs_mode mode)
++	__attribute__((alias("decodeOrdinaryEVEX64")));
 +#endif
 +
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
+ #undef X86_DECODE_INLINE
  
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
-+#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
+ #endif
+diff --git a/arch/X86/X86DisassemblerDecoder.h b/arch/X86/X86DisassemblerDecoder.h
+index ae3428b5a30578da7609e1cd0b96c86b82b97d11..a27e97fcdec2d5349553a41190544bcdbf9d88e9 100644
+--- a/arch/X86/X86DisassemblerDecoder.h
++++ b/arch/X86/X86DisassemblerDecoder.h
+@@ -692,6 +692,13 @@ typedef struct InternalInstruction {
+ int decodeInstruction(struct InternalInstruction *insn, const uint8_t *code,
+ 		      size_t codeSize, cs_mode mode);
+ 
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* Decode with a fresh raw state and a complete, unprefixed EVEX header. */
++CAPSTONE_INTERNAL int
++X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
++			 size_t size, cs_mode mode);
 +#endif
- 	}
- }
++
+ struct MCInst;
  
+ /* Private scan result; raw decoding retains its existing 0/-1 contract. */
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
+index b7c493a571dfc81867eb0117866fac1218bee48e..0703e31009eb7d8e02779ea6c3978a85a29038cb 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
+@@ -386,5 +386,9 @@ SECTIONS
+   {
+     *(.cs_ppc_short_metadata_text)
    }
-+  .cs_aarch64_closed_alias :
++  .cs_x86_ordinary_evex :
 +  {
-+    *(.cs_aarch64_closed_alias_text)
++    *(.cs_x86_ordinary_evex_text)
 +  }
  }
  INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
