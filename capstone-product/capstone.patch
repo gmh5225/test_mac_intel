@@ -1,0 +1,29 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 19b535167df8277c85fad21d4ad75711d32e8ea4..212c907d79086933089609c430a4f98789d6a1fd 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1261,7 +1261,7 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
+         set_property(SOURCE arch/X86/X86VectorFallback64.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_EARLY_INTEL_PRINTER>")
+         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD>")
++            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_PRIMARY_DISPATCH>")
+         set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
+             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_DIRECT_PUBLIC_ID>")
+         set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 8a84536a59ce02fa37673b5eeeb95fe480676825..90fa4db38edca8bd0ac09544a61697b56f5c69a7 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -501,6 +501,11 @@ the AArch64 decoder classifies common little-endian immediate instructions
+ without building operands. Text and detail requests, big-endian mode
+ and the remaining instruction forms use the ordinary AArch64 decoder.
+ 
++The mixed static Linux x86-64 build uses the generated PowerPC
++primary-opcode mask to send ordinary instructions directly to the
++32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
++paired singles keep the existing feature and table checks.
++
+ The single-record x86 scan fallback in this configuration reuses the
+ batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
+ A compact projection yields the public ID and consumed length after at
