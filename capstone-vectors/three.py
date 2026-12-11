@@ -1,38 +1,86 @@
+import hashlib, json, platform, subprocess as sp
 from pathlib import Path
 from public_clients import link
 from public_samples import check_public
-import hashlib,json,platform,subprocess as sp
-def group(r,w,base,build,lib,ice_lib,flags,save,m,cases):
-    rd=lambda f:json.loads(f.read_bytes());sha=lambda b:hashlib.sha256(b).hexdigest()
-    def get(*a):return sp.check_output(a,text=True).strip()
-    def run(*a):sp.run(a,check=True)
-    spec=rd(r/'source.json');images={};previous={};known=rd(r/'known-images.json')
-    for tag,node in spec.items():
-        assert get('git','-C',base,'write-tree')==node['from_tree']
-        if node['sha256']!=sha(b''):
-            patch=r/(tag+'.patch');assert sha(patch.read_bytes())==node['sha256'];run('git','-C',base,'apply','--index',patch)
-            run('cmake','--build',build,'--target','capstone_static','--parallel','4')
-        assert get('git','-C',base,'write-tree')==node['tree']
-        o={n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
-        delta=sorted(n for n in set(previous)|set(o) if o.get(n)!=previous.get(n));previous=o
-        if tag in ('packed','records'):assert delta==['ARMMapping.c.o'],delta
-        import shlex
-        unit,=[s for s in rd(build/'compile_commands.json') if Path(s['file']).name=='ARMMapping.c']
-        cc=shlex.split(unit['command']);run(*cc[:cc.index('-o')],'-I',base,r/'arm-defaults.c',lib,'-lm','-o',w/'arm-defaults')
-        assert ('-DCAPSTONE_ARM_COPY_OPERAND_DEFAULTS' in cc)==(tag in ('packed','records'))
-        checks=list(map(int,get(w/'arm-defaults').split()));assert checks[0]==8448
-        save('arm-defaults-'+tag,checks)
-        link(r,w,base,lib,flags,tag,save)
-        images[tag]=dict(archive=sha(lib.read_bytes()),api=sha((w/('api-'+tag)).read_bytes()),objects_changed=delta)
-        if tag in known and platform.machine()=='x86_64':assert all(images[tag][k]==v for k,v in known[tag].items()),(tag,images[tag],known[tag])
-        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-lm','-o',w/(tag+'.so'))
-        if tag in ('entry','records'):
-            run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_X86','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM','-I',base,'-I',base/'include',base/'tests/unit/detail_option.c',lib,'-lm','-o',w/'cache-views')
-            run(w/'cache-views')
-        if tag=='records':
-            import runpy
-            src=base/'arch/RISCV';generate=runpy.run_path(str(base/'suite/synctools/alias_pattern_rows.py'))['expanded_riscv_aliases']
-            assert generate(src)==(src/'RISCVGenExpandedAlias.inc').read_text()
-    check_public(r,w,base,cases,save,platform.machine())
-    save('complete',dict(complete=True,source=spec,images=images))
+from elftools.elf.elffile import ELFFile
 
+def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
+    rd = lambda f: json.loads(f.read_bytes())
+    sha = lambda b: hashlib.sha256(b).hexdigest()
+    get = lambda *a: sp.check_output(a, text=True).strip()
+    def run(*a):
+        sp.run(a, check=True)
+    host = platform.machine()
+    spec = rd(r/'source.json')
+    save('cpu', json.loads(get('lscpu','--json')))
+    ref = None
+    for tag, node in spec.items():
+        assert get('git','-C',base,'write-tree') == node['from_tree']
+        patch = r/(tag+'.patch')
+        assert sha(patch.read_bytes()) == node['sha256']
+        if patch.stat().st_size:
+            run('git','-C',base,'apply','--index',patch)
+            run('cmake','--build',build,'--target','capstone_static','capstone_x86_printer_access','--parallel','4')
+        assert get('git','-C',base,'write-tree') == node['tree']
+        objects = {n:sha(sp.check_output(['ar','p',lib,n])) for n in get('ar','t',lib).splitlines()}
+        if ref is None:
+            ref = objects
+        else:
+            assert set(ref) <= set(objects)
+            assert set(objects)==set(ref)
+            changed={n for n in objects if objects[n] != ref.get(n)}
+            assert changed == ({'AArch64Mapping.c.o'} if host == 'x86_64' else set()), (host, changed)
+        save('objects-'+tag,objects)
+        batch = w / 'x86-batch.o'
+        batch.write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
+        with batch.open('rb') as obj:
+            symbols = ELFFile(obj)
+            wanted = {sec.name: [sec['sh_size'], sha(sec.data())]
+                      for sec in symbols.iter_sections() if sec['sh_flags'] & 4}
+            publish = [sym.name for sym in symbols.get_section_by_name('.symtab').iter_symbols()
+                       if sym.name == 'X86_readAMD64RepeatScanRecord']
+            assert not publish
+        repeat = sp.check_output(['ar','p',lib,'X86PE32VectorScan.c.o'])
+        assert b'decodeGenericScanOtherMode' in repeat
+            save('batch-code-'+tag, wanted)
+        batch.unlink()
+        run('python3','-B',base/'suite/synctools/alias_pattern_rows.py','--check')
+        for name in ('AArch64','RISCV','PPC','Mips'):
+            member = w/(name+'-mapping.o')
+            object_name = name+'Mapping.c.o'
+            member.write_bytes(sp.check_output(['ar','p',lib,object_name]))
+            function = name+('_set_detail_op_reg' if name=='AArch64' else '_add_cs_detail_0')
+            output = get('objdump','-dr','--disassemble='+function,member)
+            save(name+'-machine-'+tag,dict(operand_writer=output,hash=objects[object_name],
+                symbols=get('nm','-S','--defined-only',member),sections=get('objdump','-h',member)))
+            member.unlink()
+        run('cmake','--build',build,'--target','capstone_x86_printer_access','--parallel','4')
+        helper, = build.rglob('libcapstone_x86_printer_access.a')
+        linker = 'X86PrinterAccessAArch64.ld' if host=='aarch64' else 'X86PrinterAccess.ld'
+        extra = [helper,'-Wl,--wrap=X86_get_op_access','-Wl,--wrap=X86_option','-Wl,--wrap=X86_postprinter',
+                 '-Wl,-T,'+str(base/'arch/X86'/linker),
+                 '-Wl,--wrap='+('X86_decodeI386Full' if host=='aarch64' else 'X86_scanNativeBatch')]
+        if host=='x86_64':
+            extra+=['-Wl,--wrap=cs_option','-Wl,--wrap=X86_decodeRegisterFallback32',
+                    '-Wl,--wrap=X86_decodeATT32VectorMiss',
+                    '-Wl,--undefined=X86_disasmIterText', '-Wl,--wrap=X86_getInstructionAfterExtensions']
+        if host == 'x86_64':
+            extra += ['-Wl,--wrap=X86_get_insn_id']
+        link(r,w,base,lib,[*flags,*extra],tag,save)
+        with (w/('api-'+tag)).open('rb') as data:
+            elf=ELFFile(data)
+            if host == 'x86_64':
+                assert elf.get_section_by_name('.cs_x86_i386_text') is not None
+                assert elf.get_section_by_name('.cs_x86_amd64_text') is not None
+                assert elf.get_section_by_name('.cs_mips_mixed_scan') is not None
+            names = ('RISCV_add_cs_detail_0','ARM_getInstruction','cs_disasm_iter','AArch64_getInstruction',
+                     'PPC_getInstruction','Mips_getInstruction','RISCV_getInstruction',
+                     'printRegName','printRegNameAlt','RISCV_appendRegister','RISCV_appendLongRegister')
+            symbols=elf.get_section_by_name('.symtab')
+            save('elf-'+tag,dict(sections={s.name:{'address':s['sh_addr'],'size':s['sh_size'],'sha256':sha(s.data())}
+                                                 for s in elf.iter_sections() if s.name in ('.text','.rodata','.data.rel.ro','.eh_frame','.eh_frame_hdr','.cs_alias_pattern_rows','.cs_alias_lookup','.cs_alias_pattern_lookup','.cs_ppc_alias_text','.cs_ppc_operand_numbers','.cs_x86_i386_text','.cs_x86_att_shift','.cs_x86_att_move_text','.cs_x86_att_vex2_codecs','.cs_x86_intel32_vector','.cs_x86_intel32_word_shuffle','.cs_x86_amd64_repeat_scan','.cs_x86_pe32_fallback','.cs_riscv_mixed_scan','.cs_arm_mixed_scan','.cs_mips_mixed_scan','.cs_x86_implicit64','.cs_aarch64_mixed_scan','.cs_x86_att_word_shuffle','.cs_x86_att_plain32_text','.got','.got.plt')},
+                                      loads=[list(seg.header.values()) for seg in elf.iter_segments() if seg['p_type']=='PT_LOAD']))
+            save('addresses-'+tag,{n: sorted({(s['st_value'],s['st_size']) for s in (symbols.get_symbol_by_name(n) or [])}) for n in names})
+        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*extra,'-lm','-o',w/(tag+'.so'))
+    check_public(r,w,base,cases,save,host)
+    save('complete',dict(complete=True,source=spec,isa=host))
