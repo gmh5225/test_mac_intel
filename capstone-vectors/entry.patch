@@ -1,100 +1,153 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+diff --git a/arch/X86/X86GenRoundedRegister64.inc b/arch/X86/X86GenRoundedRegister64.inc
+index 4dd56a565818fc2d5cccf7adcdb902e2f11898c7..fe8976d45f09c1829de9cc425f2dc55daa918765 100644
+--- a/arch/X86/X86GenRoundedRegister64.inc
++++ b/arch/X86/X86GenRoundedRegister64.inc
+@@ -126,6 +126,35 @@ static const uint8_t evex_rounded_prefixes[][8] = {
+ 	{ 0, 43, 0, 0, 0, 44, 0, 0, },
+ 	{ 0, 45, 0, 0, 0, 46, 0, 0, },
+ };
++#ifdef X86_ROUNDED_EARLY_SCAN_IDS
++static const uint32_t evex_rounded_early_ids[][8]
++	__attribute__((section(".cs_x86_early_evex_scan_rodata"))) = {
++	{ 0, 0, 0, 0, 0, 0, 0, 0, },
++	{ (X86_INS_VADDPS << 8) | 6, 0, 0, 0, 0, (X86_INS_VADDPD << 8) | 6, 0, 0, },
++	{ (X86_INS_VMULPS << 8) | 6, 0, 0, 0, 0, (X86_INS_VMULPD << 8) | 6, 0, 0, },
++	{ (X86_INS_VSUBPS << 8) | 6, 0, 0, 0, 0, (X86_INS_VSUBPD << 8) | 6, 0, 0, },
++	{ (X86_INS_VDIVPS << 8) | 6, 0, 0, 0, 0, (X86_INS_VDIVPD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VSCALEFPS << 8) | 6, 0, 0, 0, (X86_INS_VSCALEFPD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADDSUB132PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADDSUB132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUBADD132PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUBADD132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADD132PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADD132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUB132PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUB132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMADD132PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMADD132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMSUB132PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMSUB132PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADDSUB213PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADDSUB213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUBADD213PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUBADD213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADD213PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADD213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUB213PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUB213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMADD213PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMADD213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMSUB213PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMSUB213PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADDSUB231PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADDSUB231PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUBADD231PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUBADD231PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMADD231PS << 8) | 6, 0, 0, 0, (X86_INS_VFMADD231PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFMSUB231PS << 8) | 6, 0, 0, 0, (X86_INS_VFMSUB231PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMADD231PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMADD231PD << 8) | 6, 0, 0, },
++	{ 0, (X86_INS_VFNMSUB231PS << 8) | 6, 0, 0, 0, (X86_INS_VFNMSUB231PD << 8) | 6, 0, 0, },
 +};
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ static const uint8_t evex_rounded_plans[3][256] = {
+ 	{
+ 		0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index b7c493a571dfc81867eb0117866fac1218bee48e..2b13ed2adf80c150e19b0b744c0d34646597b82d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+@@ -386,5 +386,9 @@ SECTIONS
    {
+     *(.cs_ppc_short_metadata_text)
+   }
++  .cs_x86_early_evex_scan_rodata :
++  {
++    *(.cs_x86_early_evex_scan_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86PublicScan.c b/arch/X86/X86PublicScan.c
+index 6a5aaf211854670d86aa69cfa700ac4018aaa981..5d1783bea87fd57377d40a172406fade8153037e 100644
+--- a/arch/X86/X86PublicScan.c
++++ b/arch/X86/X86PublicScan.c
+@@ -14,9 +14,13 @@
+ #undef X86_EVEX_SCAN_PACKED_RESULT
+ #undef X86_EVEX_BATCH_PACKED
+ 
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++#define X86_ROUNDED_EARLY_SCAN_IDS
++#endif
+ #define X86_ROUNDED_SCAN_IDS
+ #include "X86RoundedRegisterPlan.h"
+ #undef X86_ROUNDED_SCAN_IDS
++#undef X86_ROUNDED_EARLY_SCAN_IDS
+ #define X86_SHIFT_SCAN_IDS
+ #include "X86GenEvexShiftOutput.inc"
+ #undef X86_SHIFT_SCAN_IDS
+@@ -135,15 +139,34 @@ static uint32_t readPlainEvexPublicRecord64(const uint8_t *code, size_t size)
+ 	return ((word >> 2) << 8) | length;
+ }
+ 
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++/* The early scan already checked the map and the register form. */
++__attribute__((noinline, section(".cs_x86_early_evex_scan_text")))
++static uint32_t readEarlyEvexRoundedRecord64(const uint8_t *code)
++{
++	const unsigned map = code[1] & 15, flags = code[2];
++	if (!(flags & 4) || (code[3] & 0x87))
++		return 0;
++	const unsigned prefix = evex_rounded_plans[map - 1][code[4]];
++	const unsigned key = (flags >> 7) * 4 + (flags & 3);
++	return evex_rounded_early_ids[prefix][key];
++}
++#endif
++
+ /* The caller owns admission and source-extension precedence. */
+ #ifdef X86_AMD64_EARLY_BARE_SCAN
+ __attribute__((always_inline)) inline
+ #endif
+-static uint32_t readEvexPublicScan(const uint8_t *code, size_t size)
++static uint32_t readEvexPublicScan(const uint8_t *code, size_t size,
++				   bool early)
+ {
+ 	if (size < 6 || code[0] != 0x62)
+ 		return 0;
+ 	if ((code[3] & 0x10) && code[5] >= 0xc0) {
++#ifdef X86_AMD64_EARLY_BARE_SCAN
++		if (early)
++			return readEarlyEvexRoundedRecord64(code);
++#endif
+ 		const unsigned row = X86_roundedRegisterRow(code);
+ 		return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
+ 	}
+@@ -187,7 +210,7 @@ __wrap_X86_getInstructionAfterExtensions(csh ud, const uint8_t *code,
+ {
+ 	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
+ 	if (opcode == 0x62 && handle->mode == CS_MODE_64) {
+-		const uint32_t record = readEvexPublicScan(code, size);
++		const uint32_t record = readEvexPublicScan(code, size, false);
+ 		if (record) {
+ 			instr->Opcode = 0;
+ 			instr->OpcodePub = record >> 8;
+@@ -210,7 +233,7 @@ X86_decodeEarlyEVEXScan(const uint8_t *code, size_t size)
+ 	const unsigned map = code[1] & 15;
+ 	if (map < 1 || map > 3 || (X86_evex_feature_maps[code[4]] & (1u << map)))
+ 		return 0;
+-	const uint32_t record = readEvexPublicScan(code, size);
++	const uint32_t record = readEvexPublicScan(code, size, true);
+ 	return record ? record : X86_EARLY_EVEX_CANONICAL;
+ }
+ #endif
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index a8fa6db2f66a30ceae9a0f945d05b8a755338aa6..2376aaa17788dba3c0795ef0545fad473aa5fbae 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -3900,7 +3900,21 @@ void emit_rounded_vectors(Decoder &decoder)
+ 			std::printf(" %u,", v);
+ 		std::puts(" },");
+ 	}
+-	std::puts("};\nstatic const uint8_t evex_rounded_plans[3][256] = {");
++	std::puts("};\n#ifdef X86_ROUNDED_EARLY_SCAN_IDS\n"
++		  "static const uint32_t evex_rounded_early_ids[][8]\n"
++		  "\t__attribute__((section(\".cs_x86_early_evex_scan_rodata\"))) = {");
++	for (const auto &p : prefixes) {
++		std::printf("\t{");
++		for (const auto v : p) {
++			if (v)
++				std::printf(" (%s << 8) | 6,",
++					    decoder.symbol(public_ids[v - 1]).c_str());
++			else
++				std::printf(" 0,");
++		}
++		std::puts(" },");
++	}
++	std::puts("};\n#endif\nstatic const uint8_t evex_rounded_plans[3][256] = {");
+ 	for (const auto &p : plans) {
+ 		std::puts("\t{");
+ 		for (unsigned n = 0; n < p.size(); n += 16) {
