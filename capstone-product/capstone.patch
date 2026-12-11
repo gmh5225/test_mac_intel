@@ -1,0 +1,164 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 244f6fbe75b645c0ee6fde483e182acf6e0bf89d..19b535167df8277c85fad21d4ad75711d32e8ea4 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1508,6 +1508,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/Mips/MipsMapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLASSIC_SCAN>")
++            set_property(SOURCE arch/ARM/ARMDetailInit.c arch/AArch64/AArch64Mapping.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_MIXED_SCAN>")
+             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+         endif()
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+diff --git a/arch/AArch64/AArch64DecodeMapped.h b/arch/AArch64/AArch64DecodeMapped.h
+index 08eecc3e1968f2f2b0ebea78c80274bbffcfa284..f8f8cc61b056bbb4efda0d6bd07435c5f5643d49 100644
+--- a/arch/AArch64/AArch64DecodeMapped.h
++++ b/arch/AArch64/AArch64DecodeMapped.h
+@@ -26,4 +26,9 @@ CAPSTONE_INTERNAL bool AArch64_getInstructionDetail(csh handle, const uint8_t *c
+ 						    size_t code_len, MCInst *MI,
+ 						    uint16_t *size, uint64_t address, void *info);
+ 
++#ifdef CAPSTONE_AARCH64_MIXED_SCAN
++CAPSTONE_INTERNAL void AArch64_restoreScanDecoder(cs_struct *handle);
++CAPSTONE_INTERNAL void AArch64_selectScanDecoder(cs_struct *handle);
++#endif
++
+ #endif
+diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
+index d718a6d612690520897b343739c3aaf546fc7b5b..5cc52a52fcfe66cd82863d3904fba196ff5512d2 100644
+--- a/arch/AArch64/AArch64Mapping.c
++++ b/arch/AArch64/AArch64Mapping.c
+@@ -296,7 +296,8 @@ const char *AArch64_reg_name(csh handle, unsigned int reg)
+ 
+ /* Dedicated builds select their features separately. The standard GNU
+  * four-backend build also uses the validated scan, detail and printer paths. */
+-#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT)
++#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT) || \
++    defined(CAPSTONE_AARCH64_MIXED_SCAN)
+ #define CAPSTONE_AARCH64_SCAN_IMMEDIATES
+ #endif
+ 
+@@ -961,7 +962,7 @@ bool AArch64_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 			    MCInst *MI, uint16_t *size, uint64_t address,
+ 			    void *info)
+ {
+-#ifdef CAPSTONE_AARCH64_SCAN_IMMEDIATES
++#if defined(CAPSTONE_AARCH64_DEDICATED_SCAN) || defined(CAPSTONE_AARCH64_FOUR_OUTPUT)
+ 	if (code_len >= 4 && MI->csh->no_text && !MI->flat_insn->detail &&
+ 	    MI->csh->disasm == AArch64_getInstruction) {
+ 		unsigned opcode = scanImmediateOpcode(readBytes32(MI, code));
+@@ -978,6 +979,46 @@ bool AArch64_getInstruction(csh handle, const uint8_t *code, size_t code_len,
+ 					       address, info);
+ }
+ 
++#ifdef CAPSTONE_AARCH64_MIXED_SCAN
++/* The option callback selects this only for little-endian scans. Keep using
++ * the ordinary decoder for unclassified words and caller-provided details. */
++static __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) bool
++getA64ScanInstruction(csh handle, const uint8_t *code, size_t code_len,
++		      MCInst *MI, uint16_t *size, uint64_t address, void *info)
++{
++	if (code_len >= 4 && !MI->flat_insn->detail) {
++		uint32_t word;
++		memcpy(&word, code, sizeof(word));
++		const unsigned opcode = scanImmediateOpcode(word);
++		if (opcode) {
++			MCInst_setOpcode(MI, opcode);
++			map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
++			*size = 4;
++			return true;
++		}
++	}
++	__attribute__((musttail)) return AArch64_getInstruction(
++		handle, code, code_len, MI, size, address, info);
++}
++
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) void
++AArch64_restoreScanDecoder(cs_struct *handle)
++{
++	if (handle->disasm == getA64ScanInstruction)
++		handle->disasm = AArch64_getInstruction;
++}
++
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) void
++AArch64_selectScanDecoder(cs_struct *handle)
++{
++	if (handle->disasm == AArch64_getInstruction || handle->disasm == getA64ScanInstruction) {
++		const bool scan = handle->no_text && !handle->detail_opt &&
++				  !MODE_IS_BIG_ENDIAN(handle->mode);
++		handle->disasm = scan ? getA64ScanInstruction : AArch64_getInstruction;
++	}
++}
++#endif
++
+ /// Patches the register names with Capstone specific alias.
+ /// Those are common alias for registers (e.g. x30 = lr)
+ /// which are not set in LLVM.
+diff --git a/arch/ARM/ARMDetailInit.c b/arch/ARM/ARMDetailInit.c
+index 435af5fd1cc7baf7e0f4c17b8b9d6016bbaef6fa..1be70466e7737f79b8998d5450124740c25a8a9f 100644
+--- a/arch/ARM/ARMDetailInit.c
++++ b/arch/ARM/ARMDetailInit.c
+@@ -103,7 +103,11 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+ 
+ #ifdef MIPS_MIXED_CLASSIC_SCAN
+ CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_mips_mixed_scan_text"))) cs_err CAPSTONE_API
++#ifdef CAPSTONE_AARCH64_MIXED_SCAN
++__attribute__((noinline)) cs_option_with_mips_scan(csh handle, cs_opt_type type, size_t value)
++#else
+ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++#endif
+ {
+ 	const cs_err err = cs_option_with_arm_scan(handle, type, value);
+ 	if (err == CS_ERR_OK &&
+@@ -115,3 +119,20 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+ 	return err;
+ }
+ #endif
++
++#ifdef CAPSTONE_AARCH64_MIXED_SCAN
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_aarch64_mixed_scan_text"))) cs_err CAPSTONE_API
++__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++{
++	cs_struct *ud = (cs_struct *)(uintptr_t)handle;
++	if (type == CS_OPT_DETAIL && value != CS_OPT_OFF &&
++	    ud && ud->arch == CS_ARCH_AARCH64)
++		AArch64_restoreScanDecoder(ud);
++	const cs_err err = cs_option_with_mips_scan(handle, type, value);
++	if (err == CS_ERR_OK &&
++	    (type == CS_OPT_MODE || type == CS_OPT_TEXT || type == CS_OPT_DETAIL) &&
++	    ud->arch == CS_ARCH_AARCH64)
++		AArch64_selectScanDecoder(ud);
++	return err;
++}
++#endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 2fa2b859dd783cbd82e78453174bcc103cd9cac5..78c981e3c7d551d9b988c4ce3c467f1d21861b71 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -349,5 +349,9 @@ SECTIONS
+     *(.cs_x86_implicit64_text)
+     *(.cs_x86_implicit64_rodata)
+   }
++  .cs_aarch64_mixed_scan :
++  {
++    *(.cs_aarch64_mixed_scan_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 1c109155d17b14f5e92402b4bb10302fdff78a5c..44e959913794bbc29683371bbd8ca7c35583f42b 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -496,6 +496,11 @@ VEX3 row is admitted only when both W lookups produce the same plan.
+ Source-owned extensions and ambiguous LDS/LES encodings retain the normal
+ decoder. Instructions requesting text or detail use the existing path.
+ 
++When text and details are disabled in the mixed static x86-64 build,
++the AArch64 decoder classifies common little-endian immediate instructions
++without building operands. Text and detail requests, big-endian mode
++and the remaining instruction forms use the ordinary AArch64 decoder.
++
+ The single-record x86 scan fallback in this configuration reuses the
+ batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
+ A compact projection yields the public ID and consumed length after at
