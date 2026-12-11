@@ -1,7 +1,7 @@
-name: Compare fixed-width AT&T mnemonic and operand text in guarded PE32 records
+name: Compare reuse of VEX decision rows in full public decoding
 on:
   push:
-    branches: [codex/pe32-att-fixed-output-exact]
+    branches: [codex/exact-amd64-vex-direct-decision]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 106a1380895a938585362e376f9a506a1e4e0489
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: df6513de77acd27ddb6d16d15917dd31f67deb32
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-fixed-output-exact-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-amd64-vex-direct-decision-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
