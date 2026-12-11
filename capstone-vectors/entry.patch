@@ -1,110 +1,59 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/SStream.c b/SStream.c
+index 5d387fb08210463904962d68e2030c236cd868e6..1643a2d072fc1fa6e9b8bfa9d9566951d7edf020 100644
+--- a/SStream.c
++++ b/SStream.c
+@@ -135,28 +135,38 @@ void SStream_replc_str(SStream *ss, char chr, const char *rstr)
+ 	ss->index = kept_len + repl_len;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
+-/// Removes the space characters '\t' and ' ' from the beginning of the stream buffer.
+-void SStream_trimls(SStream *ss)
++#if defined(__clang__)
++__attribute__((minsize, noinline))
++#elif defined(__GNUC__)
++__attribute__((noinline))
++#elif defined(_MSC_VER)
++__declspec(noinline)
++#endif
++static void trimLeadingSpace(SStream *ss)
+ {
+-	assert(ss);
+-	size_t buf_off = 0;
++	size_t buf_off = 1;
+ 	/// Remove leading spaces
+ 	while (ss->buffer[buf_off] == ' ' || ss->buffer[buf_off] == '\t') {
+ 		buf_off++;
+ 	}
+-	if (buf_off > 0) {
+-		// Keep an overreported cursor, but do not let an underreported
+-		// count move the next write into the visible suffix.
+-		if (ss->index < buf_off ||
+-		    (ss->index < sizeof(ss->buffer) && ss->buffer[ss->index])) {
+-			size_t written = buf_off + strlen(ss->buffer + buf_off);
+-			if (ss->index < written)
+-				ss->index = written;
 -		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+-		memmove(ss->buffer, ss->buffer + buf_off,
+-			SSTREAM_BUF_LEN - buf_off);
+-		ss->index -= buf_off;
++	size_t index = ss->index;
++	/* An index inside the removed prefix always points to a non-NUL
++	 * byte. Keep a larger index for a formatter's reported count. */
++	if (index < sizeof(ss->buffer) && ss->buffer[index]) {
++		size_t written = buf_off + strlen(ss->buffer + buf_off);
++		if (index < written)
++			index = written;
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
++	memmove(ss->buffer, ss->buffer + buf_off, sizeof(ss->buffer) - buf_off);
++	ss->index = index - buf_off;
++}
++
++/// Removes the space characters '\t' and ' ' from the beginning of the stream buffer.
++void SStream_trimls(SStream *ss)
++{
++	assert(ss);
++	if (ss->buffer[0] == ' ' || ss->buffer[0] == '\t')
++		trimLeadingSpace(ss);
+ }
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ /// Extract the mnemonic to @mnem_buf and the operand string into @op_str_buf from the stream buffer.
