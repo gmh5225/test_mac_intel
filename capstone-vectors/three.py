@@ -19,19 +19,40 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
         extra = [helper,'-Wl,--wrap=X86_get_op_access','-Wl,--wrap=X86_option',
                  '-Wl,--wrap=X86_postprinter','-Wl,--wrap=X86_scanNativeBatch','-Wl,-T,'+str(layout)]
         extra += ['-Wl,--wrap=X86_decodeRegisterFallback32','-Wl,--wrap=X86_decodeATT32VectorMiss']
+        extra+=['-Wl,--wrap=X86_getInstructionAfterExtensions']
         so = w/(tag+'.so')
         sp.run(['clang','-shared','-fPIC','-I',base/'include',r/'bridge.c','-Wl,--whole-archive',
                 lib,'-Wl,--no-whole-archive',*extra,'-Wl,--wrap=cs_decode_full_insn','-lm','-o',so],check=True)
         raw=w/('raw-'+tag+'.so')
-        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base/'include',r/'bridge.c',
+        sp.run(['clang','-shared','-fPIC','-Wl,-z,defs','-I',base,'-I',base/'include',r/'bridge.c',
                 '-Wl,--whole-archive',lib,'-Wl,--no-whole-archive','-Wl,--wrap=cs_decode_full_insn',
                 '-lm','-o',raw],check=True)
+        with_binary = get('nm', so).splitlines()
+        no_binary = get('nm', raw).splitlines()
+        has_reader = lambda data: any(row.endswith(' t X86_decodeEarlyEVEXScan') for row in data)
+        assert has_reader(with_binary) 
+        def here(path):
+            result = {}
+            for row in get('objdump','-t',path).splitlines():
+                fields = row.split()
+                if fields and fields[-1] == 'X86_decodeEarlyEVEXScan':
+                    assert len(fields) >= 5
+                    result[fields[0]] = fields[-3]
+            return set(result.values())
+        assert here(so) == {'.cs_x86_early_evex_scan'}
+        assert here(raw) == {'.cs_x86_early_evex_scan_text'}
     exact = {}
-    for group_name in ('i386-sse',):
+    for group_name in ('intel',):
         test = w/group_name
         run('clang++','-O2','-std=c++17','-I',base/'include','-I',r,r/(group_name+'.cpp'),
             '-ldl','-o',test)
         exact[group_name] = [list(map(int,get(test,w/(label+'base.so'),w/(label+'entry.so')).split()))
                              for label in ('','raw-') if group_name!='i386-vmovd' or label=='']
+    stream = w/'stream'
+    run('clang++','-O2','-std=c++17','-I',base,'-I',base/'include',r/'stream.cpp',
+        '-ldl','-o',stream)
+    checks = [int(get(stream,w/(label+'base.so'),w/(label+'entry.so'))) for label in ('','raw-')]
+    assert checks == [1_313_280,1_313_280]
+    save('stream-records',checks)
     save('records',exact)
     save('complete',dict(complete=True,variants=rd(r/'source.json'),reports=['base','entry']))
