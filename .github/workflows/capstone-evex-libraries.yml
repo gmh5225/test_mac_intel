@@ -1,7 +1,7 @@
-name: Isolate ARM default operand initialization on current Capstone next and cache-correct sources, on four hosts with six-architecture public programs
+name: Check mixed architecture workloads after adding AMD64 operand-size prefix plans
 on:
   push:
-    branches: [codex/arm-defaults-programs]
+    branches: [codex/mixed-amd64-operand-prefix-scan]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,8 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04-arm, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 191 }
+          - { host: ubuntu-24.04, cc: clang, replica: 192 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 6df388a5c7c913585d710482afd1cf4f3f6662bc
+          ref: c4459cad102d346f66eccdf71ea9bb948437efd3
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b1cbd65983468bb26b75bc59061f6dae008d3d74
+          ref: d46364c5f37b3ee5e258d4a2059b09433d558807
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: arm-defaults-programs-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-amd64-operand-prefix-scan-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
