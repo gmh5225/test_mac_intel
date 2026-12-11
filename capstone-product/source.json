@@ -1,13 +1,14 @@
 {
-  "dev": "a68332e711ff0870f11e24c1d69ec9c537ddaef7",
-  "checkout": "c508cef5cb21a74bfdef081614ec157d90327d64",
-  "dev_gitlink": "c508cef5cb21a74bfdef081614ec157d90327d64",
-  "base_tree": "57b4c1af507851b0f7fe3f87a29244a0f4cdcdb2",
-  "entry_tree": "d8c62fe944e1acb525f84340d8691a8ba44a73ac",
+  "dev": "42f2dab8ec0ad6a77a09612bebfbb288e30ec238",
+  "checkout": "af32b930a25887bf1201f96c9c9f4dc94b40c811",
+  "dev_gitlink": "af32b930a25887bf1201f96c9c9f4dc94b40c811",
+  "base_tree": "79520eb2742237a6305b7e494679ded3e8e6bab6",
+  "entry_tree": "58bd3897c74f9462b3bd8a56adf56fd07592c60c",
+  "tested_capstone": "0ba42395c9e12f09b30443ee9aa1ce61fde7283a",
   "patches": {
-    "capstone.patch": "3c88f8ecd7286c86e27cf07afb0c8f9912f9e5c66a4ab2f4af388e8019bbf12e",
-    "product.py": "a77e4b766882efb7839cdf55d2a15424c40129b9e7cdd4a64fabd3292934ee1c",
-    "compare.py": "8e1a94111714ecc6effbc61afcc74e20fc2c2887f04cb63cd7f1a5f8b264e2dd",
-    "inputs.json": "44eb9ee78e418e348fe5c1a264edf8452e7959079cc442bf9f4de6784fed82d0"
+    "capstone.patch": "43a55a25a521e9ff94a154875592fa1f137a45e02681fba6f1617b7b6bee3a24",
+    "product.py": "236af72c98698c464e1f042b313b76995beb4cbc39b72e8d6b13cdb7031f2f1f",
+    "compare.py": "fb1602861ac4e4017f67236e9dfd1de1ab8b8462fbd0010c9191b649986801e6",
+    "inputs.json": "dbbee60fcd0084b9b918cb23c3c7ac9557f15a08e74b8c44657ae37c46d9a32c"
   }
 }
