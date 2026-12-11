@@ -12,7 +12,9 @@
 
 int main(int argc, char **argv) {
   if (argc != 6) return 1;
-  const std::string target = argv[1];
+  std::string target = argv[1];
+  const bool att = target.compare(0, 4, "att-") == 0;
+  if (att) target.erase(0, 4);
   const unsigned output = std::stoul(argv[3]), repeats = std::stoul(argv[4]);
   cs_arch arch;
   cs_mode mode;
@@ -27,9 +29,10 @@ int main(int argc, char **argv) {
   std::ifstream input(argv[2], std::ios::binary);
   std::vector<uint8_t> text(std::istreambuf_iterator<char>(input), {});
   csh handle = 0;
-  if (!input || text.empty() || output > 2 || repeats == 0 ||
+  if (!input || text.empty() || output > 3 || repeats == 0 ||
       cs_open(arch, mode, &handle) != CS_ERR_OK ||
-      cs_option(handle, CS_OPT_DETAIL, output == 2 ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
+      (att && cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) != CS_ERR_OK) ||
+      cs_option(handle, CS_OPT_DETAIL, output >= 2 ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
       cs_option(handle, CS_OPT_TEXT, output ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK) return 3;
   cs_insn *insn = cs_malloc(handle);
   if (!insn) return 4;
@@ -53,7 +56,7 @@ int main(int argc, char **argv) {
       ++accepted;
       boundaries = (boundaries ^ (ip + insn->size)) * 1099511628211ull;
       value += insn->id;
-      if (output) value += std::strlen(insn->mnemonic) + std::strlen(insn->op_str);
+      if (output) value += (uint8_t)insn->mnemonic[0] + (uint8_t)insn->op_str[0];
       if (output == 2) {
         cs_regs reads{}, writes{};
         uint8_t nr = 0, nw = 0;
@@ -64,8 +67,8 @@ int main(int argc, char **argv) {
         } else if (err != CS_ERR_OK) return 5;
         for (unsigned i=0; i<nr; ++i) value += reads[i];
         for (unsigned i=0; i<nw; ++i) value += writes[i];
-        value += insn->detail->groups_count;
       }
+      if (output >= 2) value += insn->detail->groups_count;
     }
   }
   const uint64_t cpu_ns = uint64_t(std::clock()-cpu) * 1000000000ull / CLOCKS_PER_SEC;
