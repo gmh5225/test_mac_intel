@@ -1,110 +1,93 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index c405005cbd2284b5751ba8e8e29d797d63e89999..7e8401112ca5754ae702d6c24b757caf2271c978 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1464,6 +1464,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=X86_decodeATT32VectorMiss>>")
+             target_link_options(capstone_static INTERFACE
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
++            set_property(SOURCE cs.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_KNOWN_STREAM_MNEMONIC>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
+             target_sources(capstone_x86_native PRIVATE
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index c2ef4b9cb55e2fc1c4e25867541e836911722b2b..0d78cc1bd6729cc12b5a337410faf023da697ccf 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -362,5 +362,9 @@ SECTIONS
+   {
+     *(.cs_x86_intel_embedded_text)
+   }
++  .cs_x86_mnemonic :
++  {
++    *(.cs_x86_mnemonic_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/cs.c b/cs.c
+index 66db194a07981e2b9a449575c88a60dfd8610f0d..86e7b152dbd0275bf881a521cb9a7e0329aa190c 100644
+--- a/cs.c
++++ b/cs.c
+@@ -1002,6 +1002,48 @@ static void select_iter_record(cs_struct *handle)
+ }
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef CAPSTONE_X86_KNOWN_STREAM_MNEMONIC
++static __attribute__((noinline, section(".cs_x86_mnemonic_text"))) size_t
++X86_copyStreamMnemonic(char *out, const char *text, size_t size)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	/* Move one complete block when all eight bytes are mnemonic text.
++	 * Prefix separators and custom spacing keep their existing spelling. */
++	const uint64_t ones = UINT64_C(0x0101010101010101);
++	const uint64_t highs = UINT64_C(0x8080808080808080);
++	size_t off = 0;
++	while (size - off >= 8 && off + 8 < CS_MNEMONIC_SIZE) {
++		uint64_t bytes;
++		memcpy(&bytes, text + off, sizeof(bytes));
++		const uint64_t spaces = bytes ^ (ones * ' ');
++		const uint64_t tabs = bytes ^ (ones * '\t');
++		const uint64_t separators = (spaces - ones) & ~spaces & highs;
++		const uint64_t tab_separators = (tabs - ones) & ~tabs & highs;
++		const uint64_t nul = (bytes - ones) & ~bytes & highs;
++		if (separators | tab_separators | nul) {
++			/* Borrow may also mark later lanes, so use the first hit. */
++			const size_t n = __builtin_ctzll(separators | tab_separators | nul) / 8;
++			for (size_t i = 0; i < n; ++i) {
++				const char c = text[off + i];
++				out[off + i] = c == '|' ? ' ' : c;
++			}
++			return off + n;
++		}
++		const uint64_t bars = bytes ^ (ones * '|');
++		/* Use a per-byte mask because every prefix delimiter is visible. */
++		const uint64_t mask = ~(((bars & ~highs) + ~highs) | bars) & highs;
++		bytes ^= (mask >> 7) * ('|' ^ ' ');
++		memcpy(out + off, &bytes, sizeof(bytes));
++		off += 8;
 +	}
-+	return writeVectorRegister(out, 0, number);
++	while (off < size && off < CS_MNEMONIC_SIZE - 1 &&
++	       text[off] && text[off] != ' ' && text[off] != '\t') {
++		const char c = text[off];
++		out[off++] = c == '|' ? ' ' : c;
++	}
++	return off;
 +}
++#endif
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ /* Keep the generic copy specialized without the private x86 length checks. */
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+@@ -1041,6 +1083,12 @@ static inline void fill_insn(struct cs_struct *handle, cs_insn *insn,
+ 	memset(insn->mnemonic, '\0', sizeof(insn->mnemonic));
+ 	memset(insn->op_str, '\0', sizeof(insn->op_str));
+ 	size_t off = 0;
++#ifdef CAPSTONE_X86_KNOWN_STREAM_MNEMONIC
++	if (stream_length_valid && handle->arch == CS_ARCH_X86)
++		off = X86_copyStreamMnemonic(insn->mnemonic, CS_SPLIT_TEXT,
++					     OS->index);
++	else
++#endif
+ 	while (off < sizeof(insn->mnemonic) - 1 && CS_SPLIT_TEXT[off] &&
+ 	       CS_SPLIT_TEXT[off] != ' ' && CS_SPLIT_TEXT[off] != '\t') {
+ 		char c = CS_SPLIT_TEXT[off];
