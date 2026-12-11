@@ -1,7 +1,7 @@
-name: Verify AArch64 code text and control flow in a NeverD source build
+name: Verify the published AMD64 EVEX scanner in a NeverD source build
 on:
   push:
-    branches: [codex/neverd-aarch64-callback-frames]
+    branches: [codex/neverd-amd64-evex-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-aarch64-callback-frames-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-amd64-evex-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
