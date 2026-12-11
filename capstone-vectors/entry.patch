@@ -1,100 +1,392 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
+diff --git a/arch/X86/X86BatchScanImpl.h b/arch/X86/X86BatchScanImpl.h
+index f7aa0898afc753e4fa34e54f901e8bcea2249f59..195f54e880a50143bafcd5a36c1d98947cf77e24 100644
+--- a/arch/X86/X86BatchScanImpl.h
++++ b/arch/X86/X86BatchScanImpl.h
+@@ -52,7 +52,9 @@
+ #undef X86_SHIFT_SCAN_IDS
  #endif
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
++#define X86_PACKED_REPEAT64
+ #include "X86PackedScanPlan.h"
++#undef X86_PACKED_REPEAT64
+ 
+ static uint32_t readVex3Plan(const uint8_t *code, size_t size)
+ {
+@@ -170,25 +172,8 @@ static uint32_t readFirst64(const uint8_t *code, size_t size)
+ 			return (id << 8) | length;
+ 	}
+ #endif
+-	if ((byte & 0xfe) == 0xf2 && size >= 3) {
+-		const bool rex = (code[1] & 0xf0) == 0x40;
+-		const unsigned offset = 2 + rex;
+-		if (code[offset - 1] == 0x0f && size > offset) {
+-			const bool wide = rex && (code[1] & 8);
+-			const uint32_t *plans =
+-				byte == 0xf2 ?
+-					(wide ? x86Batch64RexWF2Secondary :
+-						x86Batch64F2Secondary) :
+-					(wide ? x86Batch64RexWF3Secondary :
+-						x86Batch64F3Secondary);
+-			const unsigned plan = plans[code[offset]];
+-			const uint32_t word = plan ? readPrimary(code + offset,
+-								 size - offset,
+-								 plan) :
+-						     0;
+-			return word ? word + offset : 0;
+-		}
+-	}
++	if ((byte & 0xfe) == 0xf2 && size >= 3)
++		return readRepeatSecondary64(code, size);
+ 	return 0;
+ }
+ 
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index 95df0a053c5c5f3e1bc1eb2ae9e79e9fab62c97b..b5210982071f4e41a45d530acc296afcccc4172a 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -244,6 +244,42 @@ static const uint32_t x86Batch64RexWOpSizeSecondary[256] = {
+ 	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x8000002cu,
+ 	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
+ };
++#ifdef X86_COMPACT_REPEAT64_SCAN
++static const uint16_t x86Batch64F2Secondary[256] X86_REPEAT64_SCAN_DATA = {
++	0x0000, 0x0000, 0x28b2, 0x2c32, 0x0000, 0x5ae1, 0x0981, 0x5b61,
++	0x1e41, 0xb8e1, 0x0000, 0x5d81, 0x0000, 0x01a0, 0x1641, 0x0000,
++	0x3cd2, 0x3cd2, 0x3a32, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0240, 0x3fd2, 0x0000, 0x0000, 0x0260, 0x0280, 0x0280, 0x3fd2,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x10d2, 0x0620, 0x1192, 0x1092, 0x0000, 0x0000,
++	0xb961, 0x4ea1, 0x4da1, 0x4e01, 0x5b01, 0x5b21, 0x0000, 0x1b21,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0cb2, 0x0c12, 0x0a52, 0x0a32, 0x0ad2, 0x0bd2, 0x0a72, 0x0a12,
++	0x0d12, 0x0c92, 0x0cd2, 0x0c32, 0x0b52, 0x0b32, 0x0b72, 0x0b12,
++	0x0000, 0x5772, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0172, 0x3eb2, 0x10b2, 0x0000, 0x5a32, 0x2df2, 0x1352, 0x2d52,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x4b33, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0640, 0x0000, 0x0000, 0x1bd2, 0x1c32, 0x0000, 0x0000,
++	0x21a5, 0x2145, 0x2025, 0x1fc5, 0x2085, 0x2125, 0x2005, 0x1fe5,
++	0x2205, 0x2185, 0x21c5, 0x2165, 0x2105, 0x20a5, 0x20e5, 0x20c5,
++	0x53d2, 0x5372, 0x5292, 0x5232, 0x52b2, 0x5352, 0x5272, 0x5252,
++	0x5432, 0x53b2, 0x53f2, 0x5392, 0x5332, 0x52d2, 0x5312, 0x52f2,
++	0x4c21, 0x4921, 0x0f61, 0x0732, 0x0000, 0x5592, 0x0000, 0x0000,
++	0x4c21, 0x4921, 0x5041, 0x0792, 0x0000, 0x55f2, 0x0660, 0x1c92,
++	0x0e52, 0x0e52, 0x0360, 0x0772, 0x0380, 0x03a0, 0x3e12, 0x3e12,
++	0x0000, 0x0000, 0x03c0, 0x0752, 0x0000, 0x0000, 0x3d92, 0x3d92,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701,
++	0x01d2, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0680, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x1012, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x06a0, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x5d41,
 +};
++#else
+ static const uint32_t x86Batch64F2Secondary[256] = {
+ 	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
+ 	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
+@@ -278,6 +314,43 @@ static const uint32_t x86Batch64F2Secondary[256] = {
+ 	0x80000034u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+ 	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
+ };
++#endif
++#ifdef X86_COMPACT_REPEAT64_SCAN
++static const uint16_t x86Batch64RexWF2Secondary[256] X86_REPEAT64_SCAN_DATA = {
++	0x0000, 0x0000, 0x28b2, 0x2c32, 0x0000, 0x5ae1, 0x0981, 0x5b81,
++	0x1e41, 0xb8e1, 0x0000, 0x5d81, 0x0000, 0x01a0, 0x1641, 0x0000,
++	0x3cd2, 0x3cd2, 0x3a32, 0x01e0, 0x5e52, 0x5e12, 0x0200, 0x0220,
++	0x0240, 0x3fd2, 0x0000, 0x0000, 0x0260, 0x0280, 0x0280, 0x3fd2,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x39f2, 0x39f2, 0x10d2, 0x0620, 0x1192, 0x1092, 0x5c92, 0x0eb2,
++	0xb961, 0x4ea1, 0x4da1, 0x4e01, 0x5b01, 0x5b41, 0x0000, 0x1b21,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0cb2, 0x0c12, 0x0a52, 0x0a32, 0x0ad2, 0x0bd2, 0x0a72, 0x0a12,
++	0x0d12, 0x0c92, 0x0cd2, 0x0c32, 0x0b52, 0x0b32, 0x0b72, 0x0b12,
++	0x02c0, 0x5772, 0x5072, 0x4d12, 0x03b2, 0x0372, 0x4052, 0xbc32,
++	0x0172, 0x3eb2, 0x10b2, 0x0ff2, 0x5a32, 0x2df2, 0x1352, 0x2d52,
++	0x38b2, 0x38f2, 0x38d2, 0x3052, 0x3292, 0x32d2, 0x32b2, 0x3072,
++	0x3852, 0x3892, 0x3872, 0x3032, 0x0000, 0x0000, 0x2f32, 0x2f52,
++	0x4b33, 0x02e0, 0x0300, 0x0320, 0x3232, 0x3272, 0x3252, 0x2ee1,
++	0x0000, 0x06c0, 0x0000, 0x0000, 0x1bd2, 0x1c32, 0x2f32, 0x2f52,
++	0x21a5, 0x2145, 0x2025, 0x1fc5, 0x2085, 0x2125, 0x2005, 0x1fe5,
++	0x2205, 0x2185, 0x21c5, 0x2165, 0x2105, 0x20a5, 0x20e5, 0x20c5,
++	0x53d2, 0x5372, 0x5292, 0x5232, 0x52b2, 0x5352, 0x5272, 0x5252,
++	0x5432, 0x53b2, 0x53f2, 0x5392, 0x5332, 0x52d2, 0x5312, 0x52f2,
++	0x4c21, 0x4921, 0x0f61, 0x0732, 0x0000, 0x5592, 0x0000, 0x0000,
++	0x4c21, 0x4921, 0x5041, 0x0792, 0x0000, 0x55f2, 0x06e0, 0x1c92,
++	0x0e52, 0x0e52, 0x0360, 0x0772, 0x0380, 0x03a0, 0x3e12, 0x3e12,
++	0x0000, 0x0000, 0x03c0, 0x0752, 0x06d2, 0x06f2, 0x3d92, 0x3d92,
++	0x0000, 0x0000, 0x0000, 0x03e0, 0x33d3, 0x0400, 0x5653, 0x0000,
++	0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701,
++	0x01d2, 0x3732, 0x36f2, 0x3712, 0x30d2, 0x3532, 0x0680, 0x0420,
++	0x37f2, 0x3812, 0x3492, 0x31d2, 0x3132, 0x3152, 0x3452, 0x31b2,
++	0x31f2, 0x36d2, 0x36b2, 0x3212, 0x34f2, 0x3512, 0x1012, 0x0440,
++	0x37b2, 0x37d2, 0x3472, 0x3572, 0x30f2, 0x3112, 0x3432, 0x3912,
++	0x06a0, 0x3692, 0x3652, 0x3672, 0x3552, 0x3412, 0x3592, 0x0460,
++	0x3752, 0x3832, 0x3772, 0x3792, 0x3092, 0x3172, 0x30b2, 0x5d41,
++};
++#else
+ static const uint32_t x86Batch64RexWF2Secondary[256] = {
+ 	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002dc01u,
+ 	0x0000f201u, 0x0005c701u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
+@@ -312,6 +385,43 @@ static const uint32_t x86Batch64RexWF2Secondary[256] = {
+ 	0x80000034u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000022u,
+ 	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
+ };
++#endif
++#ifdef X86_COMPACT_REPEAT64_SCAN
++static const uint16_t x86Batch64F3Secondary[256] X86_REPEAT64_SCAN_DATA = {
++	0x0000, 0x0000, 0x28b2, 0x2c32, 0x0000, 0x5ae1, 0x0981, 0x5b61,
++	0x1e41, 0xb901, 0x0000, 0x5d81, 0x0000, 0x01a0, 0x1641, 0x0000,
++	0x3d52, 0x3d52, 0x3d12, 0x0000, 0x0000, 0x0000, 0x3cf2, 0x0000,
++	0x0240, 0x3fd2, 0x0000, 0x0000, 0x0260, 0x0280, 0x0700, 0x3fd2,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x10f2, 0x0720, 0x11b2, 0x1132, 0x0000, 0x0000,
++	0xb961, 0x4ea1, 0x4da1, 0x4e01, 0x5b01, 0x5b21, 0x0000, 0x1b21,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0cb2, 0x0c12, 0x0a52, 0x0a32, 0x0ad2, 0x0bd2, 0x0a72, 0x0a12,
++	0x0d12, 0x0c92, 0x0cd2, 0x0c32, 0x0b52, 0x0b32, 0x0b72, 0x0b12,
++	0x0000, 0x5792, 0x5092, 0x4d32, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0192, 0x3ed2, 0x1112, 0x1172, 0x5a52, 0x2e12, 0x1372, 0x2d72,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x3ab2,
++	0x4b13, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x2f52, 0x3ab2,
++	0x21a5, 0x2145, 0x2025, 0x1fc5, 0x2085, 0x2125, 0x2005, 0x1fe5,
++	0x2205, 0x2185, 0x21c5, 0x2165, 0x2105, 0x20a5, 0x20e5, 0x20c5,
++	0x53d2, 0x5372, 0x5292, 0x5232, 0x52b2, 0x5352, 0x5272, 0x5252,
++	0x5432, 0x53b2, 0x53f2, 0x5392, 0x5332, 0x52d2, 0x5312, 0x52f2,
++	0x4c21, 0x4921, 0x0f61, 0x0732, 0x0000, 0x5592, 0x0000, 0x0000,
++	0x4c21, 0x4921, 0x5041, 0x0792, 0x0000, 0x55f2, 0x0740, 0x1c92,
++	0x0e52, 0x0e52, 0x0360, 0x0772, 0x0380, 0x03a0, 0x3e12, 0x3e12,
++	0x4992, 0x0000, 0x03c0, 0x0752, 0x5c32, 0x2cd2, 0x3d92, 0x3d92,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0760, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0fd2, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x5d41,
++};
++#else
+ static const uint32_t x86Batch64F3Secondary[256] = {
+ 	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002db01u,
+ 	0x0000f201u, 0x0005c801u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
+@@ -346,6 +456,43 @@ static const uint32_t x86Batch64F3Secondary[256] = {
+ 	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u,
+ 	0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x0002ea01u,
+ };
++#endif
++#ifdef X86_COMPACT_REPEAT64_SCAN
++static const uint16_t x86Batch64RexWF3Secondary[256] X86_REPEAT64_SCAN_DATA = {
++	0x0000, 0x0000, 0x28b2, 0x2c32, 0x0000, 0x5ae1, 0x0981, 0x5b81,
++	0x1e41, 0xb901, 0x0000, 0x5d81, 0x0000, 0x01a0, 0x1641, 0x0000,
++	0x3d52, 0x3d52, 0x3d12, 0x01e0, 0x5e52, 0x5e12, 0x3cf2, 0x0220,
++	0x0240, 0x3fd2, 0x0000, 0x0000, 0x0260, 0x0280, 0x0780, 0x3fd2,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x39f2, 0x39f2, 0x10f2, 0x0720, 0x11b2, 0x1132, 0x5c92, 0x0eb2,
++	0xb961, 0x4ea1, 0x4da1, 0x4e01, 0x5b01, 0x5b41, 0x0000, 0x1b21,
++	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
++	0x0cb2, 0x0c12, 0x0a52, 0x0a32, 0x0ad2, 0x0bd2, 0x0a72, 0x0a12,
++	0x0d12, 0x0c92, 0x0cd2, 0x0c32, 0x0b52, 0x0b32, 0x0b72, 0x0b12,
++	0x02c0, 0x5792, 0x5092, 0x4d32, 0x03b2, 0x0372, 0x4052, 0xbc32,
++	0x0192, 0x3ed2, 0x1112, 0x1172, 0x5a52, 0x2e12, 0x1372, 0x2d72,
++	0x38b2, 0x38f2, 0x38d2, 0x3052, 0x3292, 0x32d2, 0x32b2, 0x3072,
++	0x3852, 0x3892, 0x3872, 0x3032, 0x0000, 0x0000, 0x2f32, 0x3ab2,
++	0x4b13, 0x02e0, 0x0300, 0x0320, 0x3232, 0x3272, 0x3252, 0x2ee1,
++	0x83f2, 0x84f2, 0x0000, 0x0000, 0x0000, 0x0000, 0x2f52, 0x3ab2,
++	0x21a5, 0x2145, 0x2025, 0x1fc5, 0x2085, 0x2125, 0x2005, 0x1fe5,
++	0x2205, 0x2185, 0x21c5, 0x2165, 0x2105, 0x20a5, 0x20e5, 0x20c5,
++	0x53d2, 0x5372, 0x5292, 0x5232, 0x52b2, 0x5352, 0x5272, 0x5252,
++	0x5432, 0x53b2, 0x53f2, 0x5392, 0x5332, 0x52d2, 0x5312, 0x52f2,
++	0x4c21, 0x4921, 0x0f61, 0x0732, 0x0000, 0x5592, 0x0000, 0x0000,
++	0x4c21, 0x4921, 0x5041, 0x0792, 0x0000, 0x55f2, 0x07a0, 0x1c92,
++	0x0e52, 0x0e52, 0x0360, 0x0772, 0x0380, 0x03a0, 0x3e12, 0x3e12,
++	0x4992, 0x0000, 0x03c0, 0x0752, 0x5c32, 0x2cd2, 0x3d92, 0x3d92,
++	0x0000, 0x0000, 0x0000, 0x03e0, 0x33d3, 0x0400, 0x5653, 0x0000,
++	0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701, 0x0701,
++	0x0000, 0x3732, 0x36f2, 0x3712, 0x30d2, 0x3532, 0x0760, 0x0420,
++	0x37f2, 0x3812, 0x3492, 0x31d2, 0x3132, 0x3152, 0x3452, 0x31b2,
++	0x31f2, 0x36d2, 0x36b2, 0x3212, 0x34f2, 0x3512, 0x0fd2, 0x0440,
++	0x37b2, 0x37d2, 0x3472, 0x3572, 0x30f2, 0x3112, 0x3432, 0x3912,
++	0x0000, 0x3692, 0x3652, 0x3672, 0x3552, 0x3412, 0x3592, 0x0460,
++	0x3752, 0x3832, 0x3772, 0x3792, 0x3092, 0x3172, 0x30b2, 0x5d41,
++};
++#else
+ static const uint32_t x86Batch64RexWF3Secondary[256] = {
+ 	0x00000000u, 0x00000000u, 0x00014512u, 0x00016112u, 0x00000000u, 0x0002d701u, 0x00004c01u, 0x0002dc01u,
+ 	0x0000f201u, 0x0005c801u, 0x00000000u, 0x0002ec01u, 0x00000000u, 0x8000000cu, 0x0000b201u, 0x00000000u,
+@@ -380,6 +527,7 @@ static const uint32_t x86Batch64RexWF3Secondary[256] = {
+ 	0x00000000u, 0x0001b412u, 0x0001b212u, 0x0001b312u, 0x0001aa12u, 0x0001a012u, 0x0001ac12u, 0x80000022u,
+ 	0x0001ba12u, 0x0001c112u, 0x0001bb12u, 0x0001bc12u, 0x00018412u, 0x00018b12u, 0x00018512u, 0x0002ea01u,
+ };
++#endif
+ static const uint32_t x86BatchRegGroups[][16] = {
+ 	{ 0x00000813u, 0x00020013u, 0x00000613u, 0x00028c13u, 0x00001813u, 0x0002cb13u, 0x0005df13u, 0x00006913u, 0x00000813u, 0x00020013u, 0x00000613u, 0x00028c13u, 0x00001813u, 0x0002cb13u, 0x0005df13u, 0x00006913u },
+ 	{ 0x00000816u, 0x00020016u, 0x00000616u, 0x00028c16u, 0x00001816u, 0x0002cb16u, 0x0005df16u, 0x00006916u, 0x00000816u, 0x00020016u, 0x00000616u, 0x00028c16u, 0x00001816u, 0x0002cb16u, 0x0005df16u, 0x00006916u },
+diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
+index f272b713cec242c6712a61a601c1c949a3ec6e18..fa7e5cf9fb19c8564e46deb74e6bd34312e17b48 100644
+--- a/arch/X86/X86PE32VectorScan.c
++++ b/arch/X86/X86PE32VectorScan.c
+@@ -11,10 +11,16 @@
+ #undef X86_DEFINE_VEX2_PUBLIC_PLANS
+ #define CAPSTONE_PE32_SECONDARY_SCAN
+ #define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_pe32_fallback_rodata")))
++#define X86_COMPACT_REPEAT64_SCAN
++#define X86_REPEAT64_SCAN_DATA __attribute__((section(".cs_x86_amd64_repeat_scan_rodata")))
+ #include "X86GenBatchPrimary.inc"
++#undef X86_REPEAT64_SCAN_DATA
+ #undef X86_PE32_SCAN_DATA
+ 
++#define X86_PACKED_REPEAT64
+ #include "X86PackedScanPlan.h"
++#undef X86_PACKED_REPEAT64
++#undef X86_COMPACT_REPEAT64_SCAN
+ #undef CAPSTONE_PE32_SECONDARY_SCAN
+ 
+ #define X86_DEFINE_VEX3_PUBLIC_PLANS32
+@@ -66,11 +72,33 @@ CAPSTONE_INTERNAL bool
+ X86_decodeGenericScanCanonical(const uint8_t *code, size_t size, cs_mode mode,
+ 			       MCInst *instr, uint16_t *length);
+ 
++static __attribute__((noinline, nouwtable, section(".cs_x86_amd64_repeat_scan_text")))
++bool decodeGenericScanOtherMode(const uint8_t *code, size_t size, cs_mode mode,
++                                MCInst *instr, uint16_t *length)
++{
++	if (mode == CS_MODE_64 && size >= 3 && (code[0] & 0xfe) == 0xf2) {
++		const uint32_t record = readRepeatSecondary64(code, size);
++		if (record) {
++			instr->Opcode = 0;
++			instr->OpcodePub = record >> 8;
++			instr->popcode_adjust = 0;
++			*length = (uint8_t)record;
++			return true;
++		}
++	}
++	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
++		code, size, mode, instr, length);
++}
++
+ CAPSTONE_INTERNAL bool
+ X86_decodeGenericScanWithPE32(const uint8_t *code, size_t size, cs_mode mode,
+ 			     MCInst *instr, uint16_t *length)
+ {
+-	if (mode == CS_MODE_32 && size && tryPE32VectorScan(code, size, instr, length))
++	if (mode != CS_MODE_32) {
++		__attribute__((musttail)) return decodeGenericScanOtherMode(
++			code, size, mode, instr, length);
++	}
++	if (size && tryPE32VectorScan(code, size, instr, length))
+ 		return true;
+ 	__attribute__((musttail)) return X86_decodeGenericScanCanonical(
+ 		code, size, mode, instr, length);
+diff --git a/arch/X86/X86PackedScanPlan.h b/arch/X86/X86PackedScanPlan.h
+index 350bbdb56b079ae35d68b6af0e4a376fea0e0a66..726218ce78f868605a89488b42557c70612bb711 100644
+--- a/arch/X86/X86PackedScanPlan.h
++++ b/arch/X86/X86PackedScanPlan.h
+@@ -50,6 +50,39 @@ static uint32_t readPrimary(const uint8_t *code, size_t size, unsigned plan)
+ 	return length <= size ? (plan & ~0xffu) | length : 0;
+ }
+ 
++#ifdef X86_PACKED_REPEAT64
++/* The caller already checked for F2/F3 and at least three bytes. The
++ * secondary plans encode the same public ID and bounded length as the
++ * canonical scan. A zero record leaves the instruction to that scan. */
++CS_DECODE_INLINE uint32_t readRepeatSecondary64(const uint8_t *code, size_t size)
++{
++	const bool rex = (code[1] & 0xf0) == 0x40;
++	const unsigned offset = 2 + rex;
++	if (code[offset - 1] != 0x0f || size <= offset)
++		return 0;
++	const bool wide = rex && (code[1] & 8);
++#ifdef X86_COMPACT_REPEAT64_SCAN
++	const uint16_t *plans =
++#else
++	const uint32_t *plans =
++#endif
++		code[0] == 0xf2 ?
++			(wide ? x86Batch64RexWF2Secondary : x86Batch64F2Secondary) :
++			(wide ? x86Batch64RexWF3Secondary : x86Batch64F3Secondary);
++	unsigned plan = plans[code[offset]];
++#ifdef X86_COMPACT_REPEAT64_SCAN
++	/* Group records have no length. Direct rows keep a nonzero extent. */
++	if ((plan & 15) == 0 && plan)
++		plan = X86_BATCH_REG_GROUP | ((plan >> 5) - 1);
++	else
++		plan = ((plan & ~31u) << 3) | (plan & 31);
++#endif
++	const uint32_t word = plan ? readPrimary(code + offset, size - offset, plan) : 0;
++	return word ? word + offset : 0;
++}
++
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ CS_DECODE_INLINE uint32_t finishVexPlan(const uint8_t *code, size_t size,
+ 					unsigned modrm_offset, unsigned payload,
+ 					unsigned plan)
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 494e381e539b847585b83213ad8b6a98ffbef25c..29154debcf43ece1dfb4b4b10074ed94c3280dcf 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -338,3 +338,14 @@ SECTIONS
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
+ }
+ INSERT AFTER .bss;
++
++/* Keep the repeat-prefix plans with the main executable code. */
++SECTIONS
++{
++  .cs_x86_amd64_repeat_scan :
++  {
++    *(.cs_x86_amd64_repeat_scan_text)
++    *(.cs_x86_amd64_repeat_scan_rodata)
++  }
++}
++INSERT AFTER .fini;
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index 2584cea9e7e36ad999b2f98dbaf26097bed19451..f22abd48a47f1b95127e7ab5bf22ae1cbf6b9df5 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -930,7 +930,7 @@ def emit_batch_primary(suffix):
+     if suffix:
+         return "/* The private batch entries use the full decoder. */"
+     # F2 and F3 select a mandatory SSE context on the 0F map. Keep
+-    # their rows private to the batch classifier.
++    # their rows shared by the packed scanners.
+     contexts = TERMINAL_ROWS + (
+         ("X86_BATCH_64_F2", 5, False, False),
+         ("X86_BATCH_64_REXW_F2", 13, False, False),
+@@ -1034,10 +1034,30 @@ def emit_batch_primary(suffix):
+         ("x86Batch64RexWF3Secondary", "X86_BATCH_64_REXW_F3", True),
+     ):
+         direct = opcode_plans(context, secondary)
++        repeat = name.endswith(("F2Secondary", "F3Secondary"))
++        if repeat:
++            small = []
++            for plan in direct:
++                if plan & group_bit:
++                    ordinal = plan & ~group_bit
++                    tables.require(ordinal < 256, "Repeat-prefix group index overflow")
++                    small.append((ordinal + 1) << 5)
++                else:
++                    extent = plan & 0x1f
++                    tables.require(plan == 0 or ((plan >> 8) < 2048 and extent & 15),
++                                   "Repeat-prefix plan overflow")
++                    small.append((plan >> 8) * 32 + extent)
++            lines += ["#ifdef X86_COMPACT_REPEAT64_SCAN",
++                      f"static const uint16_t {name}[256] X86_REPEAT64_SCAN_DATA = {{"]
++            for start in range(0, 256, 8):
++                lines.append("	" + ", ".join(f"0x{v:04x}" for v in small[start:start+8]) + ",")
++            lines += ["};", "#else"]
+         lines.append(f"static const uint32_t {name}[256] = {{")
+         for start in range(0, 256, 8):
+             lines.append("\t" + ", ".join(f"0x{v:08x}u" for v in direct[start:start+8]) + ",")
+         lines.append("};")
++        if repeat:
++            lines.append("#endif")
+     lines.append("static const uint32_t x86BatchRegGroups[][16] = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
