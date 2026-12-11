@@ -1,110 +1,163 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 3ea51d5025170d9ade022e919a89468c267a643b..dfa789f7a81439aeb158c0f25a8bdf31d986837b 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1445,6 +1445,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+             set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c arch/X86/X86Vex32Output.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_ITERATOR_TEXT_RECORD>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 79709c54e378ac81d6386d00eb5fe9b5fe6a995f..341aedb72f4d2d20284b5664be68b82f183ba42b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3877,6 +3877,14 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++__attribute__((used, naked, aligned(1), nouwtable))
++static void X86_public_text_extent(void)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	__asm__(".space 2304");
++}
++#endif
++
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ 						   size_t size,
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index b7c493a571dfc81867eb0117866fac1218bee48e..dfcdcea65afb5a2142ff97e35915c28397fb9d3d 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -386,5 +386,9 @@ SECTIONS
+   {
+     *(.cs_ppc_short_metadata_text)
+   }
++  .cs_x86_mixed_public_output :
++  {
++    *(.cs_x86_mixed_public_output_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..7d62c3b80bd4932fc800dd6303e368c846e3ecc8 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,45 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicATT32Text(cs_struct *handle, const uint8_t *code, size_t size,
++                             cs_insn *insn, uint16_t *length, bool batch);
++
++static CS_PRESERVE_MOST __attribute__((nouwtable, section(".cs_x86_mixed_public_output_text"))) bool
++decodePublicIntel64(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, bool batch)
++{
++	if (code && size && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++	    !handle->skipdata) {
++		if (tryOutput64(handle, code, size, insn, length))
++			return true;
++		if (!X86_OUTPUT_UNSUPPORTED(handle, false))
++			return X86_decodeOutputMiss64(
++				handle, code, size, insn, length, batch);
 +	}
-+	return writeVectorRegister(out, 0, number);
++	return cs_decode_full_insn(handle, code, size, insn, length, batch);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++/* Enter after the iterator has selected x86 text and exposed requested detail. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((nouwtable, section(".cs_x86_mixed_public_output_text"))) bool
++X86_decodePublicTextRecord(cs_struct *handle, const uint8_t *code, size_t size,
++                           cs_insn *insn, uint16_t *length, bool batch)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	if (handle->mode == CS_MODE_64)
++		__attribute__((musttail)) return decodePublicIntel64(
++			handle, code, size, insn, length, batch);
++	if (handle->mode == CS_MODE_32 && handle->syntax == CS_OPT_SYNTAX_ATT &&
++	    code && size && !handle->skipdata)
++		__attribute__((musttail)) return X86_decodePublicATT32Text(
++			handle, code, size, insn, length, batch);
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, batch);
 +}
++
++#endif
++
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 48468aada4b00b18cb4edf74ab86481812db34c9..a0c75174e8a2d146adcca8090e6b1f9894fe8366 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -427,6 +427,16 @@ decodeOtherPrinter32(cs_struct *handle, const uint8_t *code, size_t size,
+ #endif
+ }
+ 
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++__attribute__((nouwtable, section(".cs_x86_mixed_public_output_text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicATT32Text(cs_struct *handle, const uint8_t *code, size_t size,
++                             cs_insn *insn, uint16_t *length, bool batch)
++{
++	return decodeOtherPrinter32(handle, code, size, insn, length, batch);
++}
++#endif
 +
  static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 		   cs_insn *insn, uint16_t *length, bool batch)
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..7b3e107db35563465e318adda6139a1b7977a5be 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -22,6 +22,11 @@
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicTextRecord(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, bool batch);
++#endif
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -227,7 +232,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	handle->errnum = CS_ERR_OK;
+ 
+-#ifndef CS_PUBLIC_ITER_SELECT
++#if !defined(CS_PUBLIC_ITER_SELECT) && !defined(X86_MIXED_ITERATOR_TEXT_RECORD)
+ 	const bool scan = use_x86_scan(handle);
+ #endif
+ 	insn->address = *address;
+@@ -252,6 +257,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+ 		break;
+ 	}
++#elif defined(X86_MIXED_ITERATOR_TEXT_RECORD)
++	if (handle->arch != CS_ARCH_X86)
++		goto full;
++	if (CS_DECODE_LIKELY(handle->no_text)) {
++		if (CS_DECODE_UNLIKELY(handle->detail_opt))
++			goto full;
++		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
++	} else {
++		r = X86_decodePublicTextRecord(handle, *code, *size, insn, &insn_size, false);
++	}
++	goto completed;
++full:
++	r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++completed:
+ #else
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
