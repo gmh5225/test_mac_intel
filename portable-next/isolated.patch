@@ -1,102 +1,169 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index ca59e941a665789adc26d6f3cc32f5afc589aa3e..3ea51d5025170d9ade022e919a89468c267a643b 100644
+index 3ea51d5025170d9ade022e919a89468c267a643b..9f0607cc3b7afd2f6563bf33549160ed799347d3 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1510,6 +1510,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_SHORT_REGISTER_APPEND>")
-             set_property(SOURCE arch/RISCV/RISCVMapping.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_GROUP_PREFIX>")
-+            set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_SHORT_METADATA>")
-             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
-             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
-diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
-index 01c163873a3b85fd49ce701c6f2c960d8260d995..259c1cab1d5f1156b9d740bc531c8794a07a4737 100644
---- a/arch/PowerPC/PPCMapping.c
-+++ b/arch/PowerPC/PPCMapping.c
-@@ -225,6 +225,39 @@ static void PPC_set_public_id(MCInst *MI)
- }
- #endif
- 
-+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-+/* Fresh records typically have at most two entries per list. The ordinary
-+ * append functions still handle a long row or a partially populated record. */
-+__attribute__((noinline, nouwtable, section(".cs_ppc_short_metadata_text")))
-+static void PPC_set_short_metadata(MCInst *MI)
-+{
-+	cs_detail *detail = MI->flat_insn->detail;
-+	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
-+	if (detail->regs_read_count | detail->regs_write_count | detail->groups_count ||
-+	    row->regs_use[2] || row->regs_mod[2] || row->groups[2]) {
-+		map_implicit_reads(MI, ppc_insns);
-+		map_implicit_writes(MI, ppc_insns);
-+		map_groups(MI, ppc_insns);
-+		return;
-+	}
-+
-+	/* The destination was zeroed at decode entry. Preserve generated
-+	 * group ordering, including duplicates. */
-+	if (row->regs_use[0]) {
-+		memcpy(detail->regs_read, row->regs_use, 2 * sizeof(row->regs_use[0]));
-+		detail->regs_read_count = 1 + (row->regs_use[1] != 0);
-+	}
-+	if (row->regs_mod[0]) {
-+		memcpy(detail->regs_write, row->regs_mod, 2 * sizeof(row->regs_mod[0]));
-+		detail->regs_write_count = 1 + (row->regs_mod[1] != 0);
-+	}
-+	if (row->groups[0]) {
-+		memcpy(detail->groups, row->groups, 2 * sizeof(row->groups[0]));
-+		detail->groups_count = 1 + (row->groups[1] != 0);
-+	}
-+}
-+#endif
-+
- void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
- {
- #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-@@ -236,9 +269,15 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
- 	if (!MI->flat_insn->detail)
- 		return;
- #endif
-+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
-+	if (!MI->flat_insn->detail)
-+		return;
-+	PPC_set_short_metadata(MI);
-+#else
- 	map_implicit_reads(MI, ppc_insns);
- 	map_implicit_writes(MI, ppc_insns);
- 	map_groups(MI, ppc_insns);
-+#endif
- 	PPC_add_branch_predicates(MI, Bytes, BytesLen);
- 	PPC_check_updates_cr0(MI);
- #if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
-@@ -251,6 +290,14 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
- #endif
+@@ -1445,6 +1445,13 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+             set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
++            set_property(SOURCE arch/X86/X86DisassemblerDecoder.c arch/X86/X86Sse64Output.c arch/X86/X86Vex32Output.c
++                APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_ITERATOR_TEXT_RECORD>")
++            # The command-line tools and tests link the object library directly.
++            target_sources(capstone INTERFACE
++                "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter32>>"
++                "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_iter64>>"
++                "$<$<CONFIG:Release>:$<TARGET_OBJECTS:capstone_x86_native>>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 79709c54e378ac81d6386d00eb5fe9b5fe6a995f..341aedb72f4d2d20284b5664be68b82f183ba42b 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3877,6 +3877,14 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
  }
  
-+#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
 +__attribute__((used, naked, aligned(1), nouwtable))
-+static void PPC_short_metadata_extent(void)
++static void X86_public_text_extent(void)
 +{
-+	__asm__(".space 16");
++	__asm__(".space 2304");
 +}
 +#endif
 +
- /// Initialize PPCs detail.
- void PPC_init_cs_detail(MCInst *MI)
- {
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+ 						   size_t size,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index c1c354b93a3c604c01bd29b1c4c70b4ba2887e37..b7c493a571dfc81867eb0117866fac1218bee48e 100644
+index b7c493a571dfc81867eb0117866fac1218bee48e..dfcdcea65afb5a2142ff97e35915c28397fb9d3d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -382,5 +382,9 @@ SECTIONS
+@@ -386,5 +386,9 @@ SECTIONS
    {
-     *(.cs_x86_early_evex_scan_text)
+     *(.cs_ppc_short_metadata_text)
    }
-+  .cs_ppc_short_metadata :
++  .cs_x86_mixed_public_output :
 +  {
-+    *(.cs_ppc_short_metadata_text)
++    *(.cs_x86_mixed_public_output_text)
 +  }
  }
  INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..8d6a2ab0b02b80827a3c31c9ce3c3cd662f973af 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,46 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicText32(cs_struct *handle, const uint8_t *code, size_t size,
++                             cs_insn *insn, uint16_t *length, bool batch);
++
++static CS_PRESERVE_MOST __attribute__((nouwtable, section(".cs_x86_mixed_public_output_text"))) bool
++decodePublicIntel64(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, bool batch)
++{
++	if (code && size && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++	    !handle->skipdata) {
++		if (tryOutput64(handle, code, size, insn, length))
++			return true;
++		if (!X86_OUTPUT_UNSUPPORTED(handle, false))
++			return X86_decodeOutputMiss64(
++				handle, code, size, insn, length, batch);
++	}
++	return cs_decode_full_insn(handle, code, size, insn, length, batch);
++}
++
++/* Enter after the iterator has selected x86 text and exposed requested detail. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST
++__attribute__((nouwtable, section(".cs_x86_mixed_public_output_text"))) bool
++X86_decodePublicTextRecord(cs_struct *handle, const uint8_t *code, size_t size,
++                           cs_insn *insn, uint16_t *length, bool batch)
++{
++	if (handle->mode == CS_MODE_64)
++		__attribute__((musttail)) return decodePublicIntel64(
++			handle, code, size, insn, length, batch);
++	if (handle->mode == CS_MODE_32 &&
++	    (handle->syntax == CS_OPT_SYNTAX_ATT || handle->syntax == CS_OPT_SYNTAX_INTEL) &&
++	    code && size && !handle->skipdata)
++		__attribute__((musttail)) return X86_decodePublicText32(
++			handle, code, size, insn, length, batch);
++	__attribute__((musttail)) return cs_decode_full_insn(
++		handle, code, size, insn, length, batch);
++}
++
++#endif
++
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 48468aada4b00b18cb4edf74ab86481812db34c9..344673b92bddedece00852316c728ff11f7e0c37 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -440,6 +440,16 @@ decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
+ 	return decodeOtherPrinter32(handle, code, size, insn, length, batch);
+ }
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++__attribute__((nouwtable, section(".cs_x86_mixed_public_output_text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicText32(cs_struct *handle, const uint8_t *code, size_t size,
++                             cs_insn *insn, uint16_t *length, bool batch)
++{
++	return decodeOutputMiss32(handle, code, size, insn, length, batch);
++}
++#endif
++
+ #define CS_DECODE_OUTPUT_MISS decodeOutputMiss32
+ #else
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss32
+diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
+index 741da4cf9044c677d99fda765b93ddcba68618b9..7b3e107db35563465e318adda6139a1b7977a5be 100644
+--- a/cs_disasm_internal.h
++++ b/cs_disasm_internal.h
+@@ -22,6 +22,11 @@
+ CAPSTONE_INTERNAL uint32_t X86_readPackedScanRecord(cs_mode mode,
+ 	const uint8_t *code, size_t size);
+ #endif
++#ifdef X86_MIXED_ITERATOR_TEXT_RECORD
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePublicTextRecord(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, bool batch);
++#endif
+ #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -227,7 +232,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 
+ 	handle->errnum = CS_ERR_OK;
+ 
+-#ifndef CS_PUBLIC_ITER_SELECT
++#if !defined(CS_PUBLIC_ITER_SELECT) && !defined(X86_MIXED_ITERATOR_TEXT_RECORD)
+ 	const bool scan = use_x86_scan(handle);
+ #endif
+ 	insn->address = *address;
+@@ -252,6 +257,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
+ 		r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
+ 		break;
+ 	}
++#elif defined(X86_MIXED_ITERATOR_TEXT_RECORD)
++	if (handle->arch != CS_ARCH_X86)
++		goto full;
++	if (CS_DECODE_LIKELY(handle->no_text)) {
++		if (CS_DECODE_UNLIKELY(handle->detail_opt))
++			goto full;
++		r = decode_insn(handle, *code, *size, insn, &insn_size, true, false);
++	} else {
++		r = X86_decodePublicTextRecord(handle, *code, *size, insn, &insn_size, false);
++	}
++	goto completed;
++full:
++	r = cs_decode_full_insn(handle, *code, *size, insn, &insn_size, false);
++completed:
+ #else
+ 	r = decode_insn(handle, *code, *size, insn, &insn_size, scan, false);
+ #endif
