@@ -38,21 +38,24 @@ def read(session, address, extent, flags):
 
 
 records, timings = {}, {}
-for name in json.loads((folder / "samples.json").read_bytes()):
+for name, sample in json.loads((folder / "samples.json").read_bytes()).items():
     session = make()
     assert session
     try:
-        assert load(session, os.fsencode(folder / (name + ".elf"))) == 1, error(session)
+        assert load(session, os.fsencode(folder / (name + sample["extension"]))) == 1, error(session)
         entry = entry_addr(session)
-        assert entry != 0 and (entry & 3) == 0
-        spans = [(entry + offset, 256) for offset in (0, 0x100, 0x300, 0x1000, 0x5000)]
+        if "starts" in sample:
+            spans = [(address, 160) for address in sample["starts"]]
+        else:
+            assert entry != 0
+            spans = [(entry, 160)]
         record = {"entry": entry}
-        for flags in (0, 1):
+        for flags in (0, 1, 4):
             result = {}
             for address, extent in spans:
                 data = read(session, address, extent, flags)
                 rows = json.loads(data)
-                assert len(rows) > 0, (name, hex(address), flags, len(rows))
+                assert len(rows) > 12, (name, hex(address), flags, len(rows))
                 assert any(row.get("mnemonic") for row in rows)
                 result[str(address)] = dict(rows=len(rows), sha256=hashlib.sha256(data).hexdigest())
             record[str(flags)] = result
