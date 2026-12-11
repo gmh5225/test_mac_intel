@@ -1,110 +1,181 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 8e3b2701bd246c217a5804674cee151e283789ec..9ccb4947f39285e7f5813e416daeb34630a769c1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1503,6 +1503,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
++            target_compile_definitions(capstone_build_settings INTERFACE
++                "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_INTEL64_TAIL>")
+             target_sources(capstone PRIVATE "$<$<CONFIG:Release>:arch/RISCV/RISCVRegisterAppend.c>")
+         endif()
+         set(access_layout "${CMAKE_CURRENT_SOURCE_DIR}/arch/X86/X86PrinterAccess.ld")
+diff --git a/arch/ARM/ARMDetailInit.c b/arch/ARM/ARMDetailInit.c
+index 9e198bde7e878d3fc2134d554b39d526b25aa02a..425ce9cdcedb8bb12fa9f637e801c9854d60b09a 100644
+--- a/arch/ARM/ARMDetailInit.c
++++ b/arch/ARM/ARMDetailInit.c
+@@ -5,6 +5,9 @@
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+ #include "ARMDecodeMapped.h"
+ #include "../AArch64/AArch64DecodeMapped.h"
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++void X86_selectPublicIntel64(cs_struct *handle);
++#endif
+ 
+ #ifdef RISCV_MIXED_UNCONDITIONAL_OPCODES
+ #include "../RISCV/RISCVModule.h"
+@@ -73,7 +76,11 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+ 
+ #ifdef ARM_MIXED_A32_SCAN
+ CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_arm_mixed_scan_text"))) cs_err CAPSTONE_API
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++cs_option_with_arm_scan(csh handle, cs_opt_type type, size_t value)
++#else
+ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
++#endif
+ {
+ 	/* Restore ordinary ARM selection before the detail wrapper can install
+ 	 * ARM_getInstructionDetail when leaving the pure decoder. */
+@@ -92,3 +99,18 @@ __wrap_cs_option(csh handle, cs_opt_type type, size_t value)
+ 	return err;
+ }
+ #endif
++
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_tail64_text"))) cs_err CAPSTONE_API
++__wrap_cs_option(csh handle, cs_opt_type type, size_t value)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	const cs_err err = cs_option_with_arm_scan(handle, type, value);
++	if (err == CS_ERR_OK && (type == CS_OPT_TEXT || type == CS_OPT_MODE ||
++			       type == CS_OPT_SYNTAX || type == CS_OPT_SKIPDATA)) {
++		cs_struct *ud = (cs_struct *)(uintptr_t)handle;
++		if (ud->arch == CS_ARCH_X86)
++			X86_selectPublicIntel64(ud);
 +	}
-+	return writeVectorRegister(out, 0, number);
++	return err;
++}
++#endif
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d14a895fef927eb6808649d5711498705964b489..04936c19c6b48898f523e40df86911ae43ae10d0 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3827,6 +3827,33 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
+ 	return true;
+ }
+ 
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++CAPSTONE_INTERNAL bool X86_disasmIterIntel64(csh ud, const uint8_t **code,
++					    size_t *size, uint64_t *address,
++					    cs_insn *insn);
++
++__attribute__((noinline, aligned(128))) static bool
++disasm_iter_canonical(csh ud, const uint8_t **code, size_t *size,
++		      uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(ud, code, size, address, insn);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++/* An eligible handle already selected this route at the option boundary.
++ * Keep the original iterator as a tail target for everything else. */
++CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_tail64_text")))
++bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
++				 uint64_t *address, cs_insn *insn)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
++	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
++	if (handle && handle->iter_record == CS_ITER_INTEL64) {
++		__attribute__((musttail)) return X86_disasmIterIntel64(
++			ud, code, size, address, insn);
 +	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	__attribute__((musttail)) return disasm_iter_canonical(
++		ud, code, size, address, insn);
 +}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
++#else
+ CAPSTONE_EXPORT
+ X86_DECODE_ALIGN
+ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+@@ -3834,6 +3861,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
+ {
+ 	return cs_disasm_iter_core(ud, code, size, address, insn);
+ }
++#endif
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ X86_DECODE_ALIGN
+ CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
+diff --git a/arch/X86/X86Module.c b/arch/X86/X86Module.c
+index 6fcbe3f4925620ed76c9cd1633eb0d4dd4c3b403..d753937157fe3d37353221de8ae843e6daea0e65 100644
+--- a/arch/X86/X86Module.c
++++ b/arch/X86/X86Module.c
+@@ -10,6 +10,16 @@
+ #include "X86Mapping.h"
+ #include "X86Module.h"
+ 
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++__attribute__((nouwtable, section(".cs_x86_public_tail64_text"))) void
++X86_selectPublicIntel64(cs_struct *handle)
++{
++	handle->iter_record = handle->mode == CS_MODE_64 && !handle->no_text &&
++			      !handle->skipdata && handle->syntax == CS_OPT_SYNTAX_INTEL ?
++			      CS_ITER_INTEL64 : CS_ITER_FULL;
++}
++#endif
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
+ cs_err X86_global_init(cs_struct *ud)
+ {
+ 	MCRegisterInfo *mri;
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index ca5d40d418b589b71bd804431c922293e7abc38e..6ca6cad09309e8224415837b3c0ea43841f15684 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -331,5 +331,9 @@ SECTIONS
+     *(.cs_x86_att_vex3_output_text)
+     *(.cs_x86_att_vex3_output_rodata)
+   }
++  .cs_x86_public_tail64 :
++  {
++    *(.cs_x86_public_tail64_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..8cd414dd1216adb090eaddf13fbc8a87a31c73fb 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,15 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++#ifdef X86_MIXED_PUBLIC_INTEL64_TAIL
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_tail64_text")))
++bool X86_disasmIterIntel64(csh ud, const uint8_t **code, size_t *size,
++			   uint64_t *address, cs_insn *insn)
++{
++	return cs_disasm_iter_core(ud, code, size, address, insn);
++}
++#endif
 +
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/cs_priv.h b/cs_priv.h
+index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..1006abe4550e182ce3fb06af2bde8e1f9ab16c4e 100644
+--- a/cs_priv.h
++++ b/cs_priv.h
+@@ -112,6 +112,8 @@ typedef struct insn_map {
+ 	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
+ 	!defined(_WIN32_WCE)
+ #define CS_X86_SHARED_ITERATOR
++#endif
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_INTEL64_TAIL)
+ enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
+ #endif
+ 
+@@ -149,7 +151,7 @@ struct cs_struct {
+ 	bool no_text; // CS_OPT_TEXT is off: instructions are not printed
+ 	bool skipdata; // set this to True if we skip data when disassembling
+ 	uint8_t skipdata_size; // how many bytes to skip
+-#ifdef CS_X86_SHARED_ITERATOR
++#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_INTEL64_TAIL)
+ 	uint8_t iter_record;
+ #endif
+ 	cs_opt_skipdata skipdata_setup; // user-defined skipdata setup
