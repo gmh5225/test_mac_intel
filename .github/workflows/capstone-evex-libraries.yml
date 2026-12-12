@@ -1,7 +1,7 @@
-name: Compare both AMD64 public text dialects and detail to the same pinned iced
+name: Compare pinned public decoder clients and binary field snapshots with NeverD tools
 on:
   push:
-    branches: [codex/iced-repeated-public-matrix-verified]
+    branches: [codex/driver-input-metadata]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,6 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,17 +24,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: af2df4ca0c752ed50732bddced923ba320db61c6
+          ref: 882aff14892549e153c8ada16e798c1b3390055a
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
+          ref: d20fbdc9b576d5e044128b4cabd60e4f0c123c06
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
             cmake/NeverDCapstoneCompilerOptions.inc
+            tools/neverd-bench/decoder-comparison/
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -46,6 +44,25 @@ jobs:
           ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
           path: iced-source
           sparse-checkout: src/rust/iced-x86
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: zyantific/zydis
+          ref: a95bb71013436547f689fc0b380f48edf663066e
+          path: zydis
+          persist-credentials: false
+          submodules: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: intelxed/xed
+          ref: 0bcb6237345c5066726dcc08b3d87928df3b5b26
+          path: xed
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: intelxed/mbuild
+          ref: 1b437e409221a2b5703b4d8896baa20d43e4ba1a
+          path: mbuild
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
@@ -56,10 +73,10 @@ jobs:
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
       - if: always()
-        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
+        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source" "$GITHUB_WORKSPACE/zydis" "$GITHUB_WORKSPACE/xed" "$GITHUB_WORKSPACE/mbuild"
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: iced-repeated-public-matrix-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: driver-input-metadata-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
