@@ -1,110 +1,179 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index 7ade79fa0940c0bef1dcbb32fc588c6193c626ea..1752c8ad34a918f136485275f559ad29b14d3227 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3433,6 +3433,19 @@ decodeEarlyEVEXScanResult(csh ud, const uint8_t *code, size_t code_len,
+ }
+ #endif
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePE32Vex3Scan(csh ud, const uint8_t *code, size_t code_len,
++		      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++		      bool tryExtension);
++#endif
++
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++static CS_PRESERVE_MOST __attribute__((noinline, nouwtable,
++    section(".cs_x86_pe32_vex3_after_evex_text"))) int
++decodeAMD64BareVexTerminal(const uint8_t *code, size_t size, X86ScanResult *result);
++#endif
++
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
+@@ -3467,16 +3480,25 @@ decodeScanResultFallback(csh ud, const uint8_t *code, size_t code_len,
+ 	if (__builtin_expect(opcode == 0x62, 0))
+ 		__attribute__((musttail)) return decodeEarlyEVEXScanResult(ud, code, code_len, insn, result, opcode, tryExtension);
+ #endif
+-	if (tryExtension && (code_len >= 4 && code[0] == 0xc4 &&
+-			     !(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
+-			     X86_vexFeatureFamily(code[1] & 0x1f, code[3]) ==
+-				     X86_VEX_FEATURE_NONE)) {
+-		const int status =
+-			tryVexTerminalScan(code, code_len, code[0], result);
+-		if (status != X86_SCAN_NOT_HANDLED)
+-			return status == X86_SCAN_COMPLETE;
+-		tryExtension = false;
++	if (tryExtension && code_len >= 4 && code[0] == 0xc4) {
++		if (!(handle->mode & (CS_MODE_16 | CS_MODE_32)) &&
++		    X86_vexFeatureFamily(code[1] & 0x1f, code[3]) == X86_VEX_FEATURE_NONE) {
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++			const int status = decodeAMD64BareVexTerminal(code, code_len, result);
++#else
++			const int status = tryVexTerminalScan(code, code_len, 0xc4, result);
++#endif
++			if (status != X86_SCAN_NOT_HANDLED)
++				return status == X86_SCAN_COMPLETE;
++			tryExtension = false;
++		}
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++		else
++			__attribute__((musttail)) return X86_decodePE32Vex3Scan(
++				ud, code, code_len, insn, result, opcode, tryExtension);
++#endif
+ 	}
++	__asm__ volatile ("jmp 1f\n.fill 1030, 1, 0x90\n1:");
+ 	return decodeScanResultGeneric(ud, code, code_len, insn, result, opcode,
+ 				       tryExtension);
+ }
+@@ -3588,6 +3610,14 @@ X86_DECODE_INLINE int tryVexTerminalScan(const uint8_t *code, size_t code_len,
+ 	return X86_SCAN_COMPLETE;
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++static CS_PRESERVE_MOST int
++decodeAMD64BareVexTerminal(const uint8_t *code, size_t size, X86ScanResult *result)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	return tryVexTerminalScan(code, size, 0xc4, result);
++}
++#endif
++
+ /* Constant C5 admission folds the unused three-byte prefix handling. */
+ X86_DECODE_INLINE bool
+ decodeVexTerminalResultInline(csh ud, const uint8_t *code, size_t code_len,
+@@ -4053,5 +4083,8 @@ X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
+ __asm__(".globl X86_decodeLegacyPrefixedCanonical\n"
+ 	".hidden X86_decodeLegacyPrefixedCanonical\n"
+ 	".set X86_decodeLegacyPrefixedCanonical, decodeLegacyPrefixedResult");
++__asm__(".globl X86_decodeGenericScanCanonicalResult\n"
++	".hidden X86_decodeGenericScanCanonicalResult\n"
++	".set X86_decodeGenericScanCanonicalResult, decodeScanResultGeneric");
+ #endif
+ #endif
+diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
+index 9167536938a828047110f486f60fe760fe54a905..e1871e25cf28328ddec3541dc0a58a0710f7a99d 100644
+--- a/arch/X86/X86PE32VectorScan.c
++++ b/arch/X86/X86PE32VectorScan.c
+@@ -49,6 +49,46 @@ static inline __attribute__((always_inline)) uint32_t readVex3Plan32(const uint8
+ 	return finishVexPlan(code, size, 4, payload, plan);
+ }
+ 
++/* Only C4 map 2 or 3 with a complete header and ModR/M can enter the
++ * packed record. The map check includes the inverted R/X bits that
++ * distinguish VEX3 from legacy LES in 32-bit mode. */
++static inline __attribute__((always_inline)) uint32_t
++readVex3ModRMPlan32(const uint8_t *code, size_t size)
++{
++	if (size < 5)
++		return 0;
++	const unsigned map = (code[1] & 0xdfu) - 0xc2u;
++	if (map >= 2)
++		return 0;
++	const unsigned payload = code[2], opcode = code[3];
++	if (X86_vexFeatureFamily(map + 2, opcode) != X86_VEX_FEATURE_NONE)
++		return 0;
++	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
++	const unsigned row = x86Vex3OpcodeRows32[map + 1][opcode];
++	const uint8_t modrm = code[4];
++	unsigned plan = x86Vex3PublicRows32[row][selector];
++	if (plan & 0x8000)
++		plan = x86Vex3FormPlans32[plan & 0x7fff][modrm >= 0xc0];
++	if (!(plan & 4) || ((plan & 2) && (payload & 0x78) != 0x78))
++		return 0;
++
++	static const uint8_t lengths[4][8]
++		__attribute__((section(".cs_x86_pe32_vex3_after_evex_rodata"))) = {
++		{ 0, 0, 0, 0, 1, 4, 0, 0 },
++		{ 1, 1, 1, 1, 2, 1, 1, 1 },
++		{ 4, 4, 4, 4, 5, 4, 4, 4 },
++		{ 0, 0, 0, 0, 0, 0, 0, 0 },
++	};
++	unsigned end = 5 + (plan & 1) + lengths[modrm >> 6][modrm & 7];
++	/* A SIB adds a disp32 only for the mod=0/base=5 combination. */
++	if ((modrm & 0xc7) == 4) {
++		if (size == 5)
++			return 0;
++		end += (code[5] & 7) == 5 ? 4 : 0;
 +	}
-+	return writeVectorRegister(out, 0, number);
++	return end <= size ? ((plan >> 3) << 8) | end : 0;
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
+ /* Only complete VEX encodings and known secondary SIMD records are fast. */
+ static bool tryPE32VectorScan(const uint8_t *code, size_t size, MCInst *instr, uint16_t *length)
+ {
+@@ -154,3 +194,29 @@ X86_decodePE32MandatoryPrefix(csh ud, const uint8_t *code, size_t size,
+ 	__attribute__((musttail)) return X86_decodeLegacyPrefixedCanonical(
+ 		ud, code, size, insn, result);
+ }
++
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeGenericScanCanonicalResult(csh ud, const uint8_t *code, size_t code_len,
++		      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++		      bool tryExtension);
++
++/* Only exact PE32 C4 reaches this path. The writer checks LLVM's
++ * generated extent, excludes extensions, and leaves every other form
++ * with the original generic scanner. */
++__attribute__((nouwtable, section(".cs_x86_pe32_vex3_after_evex_text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePE32Vex3Scan(csh ud, const uint8_t *code, size_t code_len,
++		      cs_insn *insn, X86ScanResult *result, uint8_t opcode,
++		      bool tryExtension)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
++	if (((const cs_struct *)(uintptr_t)ud)->mode == CS_MODE_32) {
++		const uint32_t packed = readVex3ModRMPlan32(code, code_len);
++		if (packed) {
++			*result = (X86ScanResult){ 0, packed >> 8, (uint8_t)packed, 0 };
++			return true;
++		}
 +	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	__attribute__((musttail)) return X86_decodeGenericScanCanonicalResult(
++		ud, code, code_len, insn, result, opcode, tryExtension);
 +}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 35ca19bf2487bd684a4d966a0635ba58d4ff7436..572a687b08c52aba52f8902d475ebfb1ab3a5ca4 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -403,5 +403,10 @@ SECTIONS
+   {
+     *(.cs_x86_pe32_sse_scan_text)
+   }
++  .cs_x86_pe32_vex3_after_evex :
++  {
++    *(.cs_x86_pe32_vex3_after_evex_text)
++    *(.cs_x86_pe32_vex3_after_evex_rodata)
++  }
+ }
+ INSERT AFTER .bss;
