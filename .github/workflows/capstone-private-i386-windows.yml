@@ -1,7 +1,7 @@
-name: Verify composed PE32 SSE2 and AVX2 AT&T records in eight build configurations
+name: Verify the fast Intel64 initial record before allocating operands in eight configurations
 on:
   push:
-    branches: [codex/portable-i386-codecs-with-fixtures]
+    branches: [codex/matrix-amd64-primary-current]
 permissions:
   contents: read
 jobs:
@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: 3227d7c7596a945fe6fafc4beb0e01150b6a74e8
+          ref: af2df4ca0c752ed50732bddced923ba320db61c6
           path: source
           persist-credentials: false
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
@@ -31,9 +31,16 @@ jobs:
       - name: Make LLVM lld available for the fallback configuration
         run: |
           if ! command -v ld.lld >/dev/null; then
-            sudo apt-get -qq update
-            sudo apt-get -qq install -y lld
+            for tool in /usr/lib/llvm-18/bin/ld.lld /usr/bin/ld.lld-18 /usr/bin/ld.lld-19 /usr/bin/ld.lld-20; do
+              if test -x "$tool"; then sudo ln -s "$tool" /usr/local/bin/ld.lld; break; fi
+            done
           fi
+          if ! command -v ld.lld >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -y install lld-18
+            sudo ln -s /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
+          fi
+          ld.lld --version
       - name: Compare original and candidate bytes and native tests
         env:
           PORTABLE_SHAPE: ${{ matrix.subset }}
@@ -42,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: portable-i386-codecs-with-fixtures-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: matrix-amd64-primary-current-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
