@@ -1,100 +1,255 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 271ae215697f88c6ef7313a90a4af73ad9bf4768..f78d8ce220c23f7cdf15b4c79c7bdda7e5b66a36 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1478,7 +1478,9 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             target_link_options(capstone_static INTERFACE
+                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
+             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
+-                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT;X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS>")
++            set_property(SOURCE cs.c arch/X86/X86VectorFallback64.c arch/X86/X86Intel64ScalarMiss.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS>")
+             target_sources(capstone_x86_native PRIVATE
+                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
+                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
+diff --git a/arch/X86/X86AMD64ScalarMiss.h b/arch/X86/X86AMD64ScalarMiss.h
+index 814ed27136e912545dcbd4f00c7c347aa6dbc7b1..164b92fe7b6bc33ec4d159fd5c5da98537c40e9c 100644
+--- a/arch/X86/X86AMD64ScalarMiss.h
++++ b/arch/X86/X86AMD64ScalarMiss.h
+@@ -18,4 +18,10 @@ CAPSTONE_INTERNAL bool
+ X86_writeNopMemory64(const uint8_t *code, size_t size, cs_insn *insn,
+ 		     uint16_t *length, bool att);
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++CAPSTONE_INTERNAL bool
++X86_tryIntelScalarMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length);
 +#endif
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
  #endif
+diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
+index 9c57d58dabebd5014a5dc0b40a37d65d6f8cda69..d4c0d46c10e420248440a4ccd95b873056ba37bf 100644
+--- a/arch/X86/X86Intel64ScalarMiss.c
++++ b/arch/X86/X86Intel64ScalarMiss.c
+@@ -70,10 +70,9 @@ static CS_PRESERVE_MOST __attribute__((noinline)) bool
+ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			 cs_insn *insn, uint16_t *length, cs_record_request request);
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
+-/* The established fixed and vector records already declined this instruction. */
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+-X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+-			   cs_insn *insn, uint16_t *length, cs_record_request request)
++static inline __attribute__((always_inline)) bool
++tryIntelScalarMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++		    cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
+ 	if (!request && size >= 3 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+@@ -100,6 +99,16 @@ X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return true;
+ 		}
+ 	}
++	return false;
++}
++
++/* The established fixed and vector records already declined this instruction. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeIntel64ScalarMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			   cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (tryIntelScalarMiss64(handle, code, size, insn, length, request))
++		return true;
+ 	__attribute__((musttail)) return decodeIntel64RegisterMiss(
+ 		handle, code, size, insn, length, request);
+ }
+@@ -284,9 +293,9 @@ static bool writeVexCompare(cs_struct *handle, const uint8_t *code, size_t size,
+ 			    unsigned prefix, cs_insn *insn, uint16_t *length,
+ 			    const struct X86SimpleRegister *address_regs);
+ 
+-static CS_PRESERVE_MOST __attribute__((noinline)) bool
+-decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+-			 cs_insn *insn, uint16_t *length, cs_record_request request)
++static inline __attribute__((always_inline)) bool
++tryIntelRegisterMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++		      cs_insn *insn, uint16_t *length, cs_record_request request)
+ {
+ 	if (!request && size >= 2 && handle->mode == CS_MODE_64 &&
+ 	    (!insn->detail || (handle->detail_opt & CS_OPT_ON))) {
+@@ -363,10 +372,29 @@ decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 			}
+ 		}
+ 	}
++	return false;
++}
++
++static CS_PRESERVE_MOST __attribute__((noinline)) bool
++decodeIntel64RegisterMiss(cs_struct *handle, const uint8_t *code, size_t size,
++			 cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (tryIntelRegisterMiss64(handle, code, size, insn, length, request))
++		return true;
+ 	__attribute__((musttail)) return cs_decode_full_insn(
+ 		handle, code, size, insn, length, request);
+ }
+ 
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_mixed_intel_early_text"))) bool
++X86_tryIntelScalarMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length)
++{
++	return tryIntelScalarMiss64(handle, code, size, insn, length, false) ||
++	       tryIntelRegisterMiss64(handle, code, size, insn, length, false);
++}
 +#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ #pragma clang section text = ".cs_x86_amd64_compare_text" rodata = ".cs_x86_amd64_compare_rodata"
+ #include "X86VectorMemoryOutput.h"
+ 
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 35ca19bf2487bd684a4d966a0635ba58d4ff7436..621f3377a1cfb96e37abfec1c2057675c1715c97 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+@@ -403,5 +403,9 @@ SECTIONS
    {
+     *(.cs_x86_pe32_sse_scan_text)
+   }
++  .cs_x86_mixed_intel_early :
++  {
++    *(.cs_x86_mixed_intel_early_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 3ec479aba411197f5bb2935164f2d80f678408de..055cbf9ac61982484b10bc7f92469a6d5649c745 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -354,6 +354,30 @@ X86_FIXED_RECORD_CC64 bool X86_decodeFixedRecord64(cs_struct *handle, const uint
+ #endif
+ #endif
+ 
++
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++CAPSTONE_INTERNAL bool
++X86_tryIntelVectorMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *length);
++
++/* The shared decoder entered its x86 branch before initializing operands. */
++__attribute__((nouwtable, section(".cs_x86_mixed_intel_early_text")))
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_tryMixedIntelRecord64(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, cs_record_request request)
++{
++	if (request || handle->no_text || handle->skipdata || !code || !size)
++		return false;
++	if (tryOutput64(handle, code, size, insn, length))
++		return true;
++	/* Only built-in callbacks may observe a complete record. A miss is
++	 * not a decode failure; the caller still owns the canonical path. */
++	if (X86_OUTPUT_UNSUPPORTED(handle, false))
++		return false;
++	return X86_tryIntelVectorMiss64(handle, code, size, insn, length);
++}
++#endif
++
+ #ifdef X86_AMD64_ATTEVEX_OUTPUT
+ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ 					   size_t *size, uint64_t *address, cs_insn *insn);
+diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
+index 113ca07a7db4fbd0194beb6c85d9eecd7c8734ca..656563198dececfe0736b8f313565d41f75cf909 100644
+--- a/arch/X86/X86VectorFallback64.c
++++ b/arch/X86/X86VectorFallback64.c
+@@ -192,10 +192,11 @@ static bool writeMaskedByteMove(cs_struct *handle, const uint8_t *code,
+ }
+ #endif
+ 
+-/* The fixed-width AMD64 iterator has already tried its common records. */
+-CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+-X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+-		       cs_insn *insn, uint16_t *insn_size, bool batch)
++/* A projected vector writer either publishes a complete record or leaves
++ * the canonical decoder as the owner of the instruction. */
++static inline __attribute__((always_inline)) bool
++tryOutputVectorMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++		     cs_insn *insn, uint16_t *insn_size)
+ {
+ #ifdef X86_EARLY_INTEL_PRINTER
+ 	/* All vector records below use Intel operand order and spelling. */
+@@ -310,6 +311,16 @@ X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
+ #endif
+ fallback:
++	return false;
++}
++
++/* The fixed-width AMD64 iterator has already tried its common records. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeOutputMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++		       cs_insn *insn, uint16_t *insn_size, bool batch)
++{
++	if (tryOutputVectorMiss64(handle, code, size, insn, insn_size))
++		return true;
+ #if defined(CAPSTONE_X86_DEDICATED_OUTPUT) && defined(__clang__) && \
+ 	defined(__x86_64__)
+ 	/* The fixed AMD64 decoder has just tried the shared output plans.
+@@ -326,5 +337,15 @@ fallback:
+ 	return cs_decode_full_insn(handle, code, size, insn, insn_size, batch);
+ #endif
+ }
++
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_mixed_intel_early_text"))) bool
++X86_tryIntelVectorMiss64(cs_struct *handle, const uint8_t *code, size_t size,
++			cs_insn *insn, uint16_t *insn_size)
++{
++	return tryOutputVectorMiss64(handle, code, size, insn, insn_size) ||
++	       X86_tryIntelScalarMiss64(handle, code, size, insn, insn_size);
++}
++#endif
+ #endif
+ #endif
+diff --git a/cs.c b/cs.c
+index 66db194a07981e2b9a449575c88a60dfd8610f0d..9e41c90f95652c1ec4f486fed61aa7c9937762f2 100644
+--- a/cs.c
++++ b/cs.c
+@@ -984,6 +984,13 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
+ 
+ #include "cs_disasm_internal.h"
+ 
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++#include "arch/X86/X86InstPrinter.h"
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_tryMixedIntelRecord64(cs_struct *handle, const uint8_t *code, size_t size,
++			  cs_insn *insn, uint16_t *length, cs_record_request request);
++#endif
++
+ #ifdef CS_X86_SHARED_ITERATOR
+ /* The public iterator uses the same output route until an option changes.
+  * The record reader owns operand checks and the iterator owns cursor updates. */
+@@ -1163,6 +1170,11 @@ cs_decode_full_insn(cs_struct *handle, const uint8_t *code, size_t size,
+ 				return X86_decodeFixedRecord64(handle, code, size,
+ 							       insn, insn_size);
+ 		}
++#endif
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++		if (CS_DECODE_UNLIKELY(handle->mode == CS_MODE_64 && handle->syntax == CS_OPT_SYNTAX_INTEL &&
++		    X86_tryMixedIntelRecord64(handle, code, size, insn, insn_size, request)))
++			return true;
+ #endif
+ 		MCInst_InitX86(&mci);
+ 	} else
+@@ -1298,6 +1310,14 @@ X86_decodeI386Full(cs_struct *handle, const uint8_t *code, size_t size,
+ 	__attribute__((alias("cs_decode_full_insn")));
+ #endif
+ 
++#ifdef X86_MIXED_INTEL_RESULT_BEFORE_OPERANDS
++__attribute__((naked, used, nouwtable, aligned(1)))
++static void X86_before_init_reserve(void)
++{
++	__asm__(".fill 48, 1, 0x90");
++}
++#endif
++
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
