@@ -1,0 +1,75 @@
+{
+  "basic": {
+    "commit": "017ec0aab5692e10b5d627dc66da5c68c86812dc",
+    "sha256": {
+      "aarch64-linux-android.tar.gz": "c5e1803ef966ad2b681ec7bf0d7caf4c3a1bd9055688b5beb8e647bab1150b85",
+      "iphoneos.tar.gz": "b71308ae9216013088dc00666823c9225ddb745b223511516e73ffb6cd1bdfbe",
+      "iphonesimulator.tar.gz": "3ed1ed8599bd1fad76a0ed52ac161be6d87cbc1895729f8dd8c910f43c9450bb",
+      "reachable.py": "93dd95355ce000a1a11d23c9585cd7361282df876586836d71561b886f3d1af1",
+      "replay.py": "d7fcba55e12c45af1ae4438b0be53f0e93b49ef84fc52483d35a581c5d6bcc35"
+    }
+  },
+  "defer": {
+    "commit": "68657cc35ca1d9663f045ec39af08ef0a2a4e4da",
+    "sha256": {
+      "aarch64-linux-android.tar.gz": "fb9b3d1378a1966e683a9ce8dddc424d4531d3cd3b4be48c00eb7b42b04a4f39",
+      "iphoneos.tar.gz": "702e076d618e6159cf48e6d12e1f49350b413143fcf1f3a3c9d6a3b541eca67a",
+      "iphonesimulator.tar.gz": "770b6c3498c16665e4c8ae8c9a8b83e9fcab360802c1f8b552071abb5ee129c6",
+      "reachable.py": "93dd95355ce000a1a11d23c9585cd7361282df876586836d71561b886f3d1af1",
+      "replay.py": "676a87f8e1ad2c9c5d3b16dcb17611f7d974ca6ab7e107899e4caeb7c36d5b15"
+    }
+  },
+  "fatal": {
+    "commit": "8a97c7484915d65db1fb26044dca2c51730883b4",
+    "sha256": {
+      "aarch64-linux-android.tar.gz": "6941cf1d7dad8438eea7fb9043eabb12b086a21ff36f36d67d1f6108bb0a7609",
+      "iphoneos.tar.gz": "7de948f385f5e64f37b19bb85ff90edba139b743aeb130e01eba49fb6e784914",
+      "replay.py": "ffbbff166514f786059fe2c204d34609dc657b3672031cac88e776fdd6c459ed"
+    }
+  },
+  "fatal_sim": {
+    "commit": "1b30f0b17b204801cc17492454ca6ed5d91e95e1",
+    "sha256": {
+      "iphonesimulator.tar.gz": "cdc2830242b2d425af8a0dfa7b718c6ef6e4dd97a1c3aee0f0dc89d6412f3edd",
+      "replay.py": "7cde24ecd0a423b6f2aa16b6895982358920b3fea3c98f097a97d6e86c071ec6"
+    }
+  },
+  "rust": {
+    "commit": "7a326a4ee4dbe4398595ef429f895b498901e203",
+    "sha256": {
+      "aarch64-apple-ios-sim/abort/high/unit.c": "f9442c71f24a5d1d6dde7f75a4dff49b58dab9a51e177475b59d588916b41e80",
+      "aarch64-apple-ios-sim/abort/llvm/unit.c": "476120ba4dae4bea6576579e9d9f4cc05e0c116da1eafd53765110204936c267",
+      "aarch64-apple-ios-sim/unwind/high/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-apple-ios-sim/unwind/high/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-apple-ios-sim/unwind/high/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-apple-ios-sim/unwind/high/unit.c": "55d2793a46a90732fd356869f0f62cb578cc226c3cc94daa978884beb0f55699",
+      "aarch64-apple-ios-sim/unwind/llvm/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-apple-ios-sim/unwind/llvm/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-apple-ios-sim/unwind/llvm/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-apple-ios-sim/unwind/llvm/unit.c": "581444eaf91654fe05163790f37c51c77a76840e0f60e2b2efaff57071da53fc",
+      "aarch64-apple-ios/abort/high/unit.c": "3e6ffada5b9b66d8b99f9c717dfb4151f1f978a0e5c068b0a90d8622a5a555b8",
+      "aarch64-apple-ios/abort/llvm/unit.c": "de34807d4a35fd5addd1324e470a44f8e247a14a305709b6b2fa38d47d90da80",
+      "aarch64-apple-ios/unwind/high/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-apple-ios/unwind/high/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-apple-ios/unwind/high/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-apple-ios/unwind/high/unit.c": "877604f983d855c62923febaf56114426619654ae9cdef7c560b11fdecd5e2fb",
+      "aarch64-apple-ios/unwind/llvm/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-apple-ios/unwind/llvm/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-apple-ios/unwind/llvm/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-apple-ios/unwind/llvm/unit.c": "a13b3d7541924b05d965f7340078849ce9d8eb89c8dcc47972ced30a2d21f644",
+      "aarch64-linux-android/abort/high/unit.c": "fce4b4a896186155aac2d00696aad45c100d7faccb01188af345f401ea4dfe9c",
+      "aarch64-linux-android/abort/llvm/unit.c": "8cc6bc69e48e3db29ec97594e1d926303bd12f4d14813cf5636ab778f3e30a6a",
+      "aarch64-linux-android/unwind/high/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-linux-android/unwind/high/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-linux-android/unwind/high/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-linux-android/unwind/high/unit.c": "1f2c0687dffc0470c5964b828ba21e8855b341c30783ae954854ddccad86dd02",
+      "aarch64-linux-android/unwind/llvm/neverd_eh.h": "981262ca82bc2a777a5b0201c747ef32cbc31301d078d281832bce738e2d7e0d",
+      "aarch64-linux-android/unwind/llvm/neverd_eh_aarch64.S": "c62fad391d689b34e97811d9cef8377d2ba14499c6587a571eab17bb621b33b1",
+      "aarch64-linux-android/unwind/llvm/neverd_eh_itanium.cpp": "dec76a7a2d60e829589dcac42533b1c0e6a73deb8cd5c67f4796a3fbfa2743aa",
+      "aarch64-linux-android/unwind/llvm/unit.c": "c52ae19b3791436beb3bbc6df24bbb9d5c5b13d5a56fee470e3b0b0f1700e62b",
+      "execute.py": "aed22043b4bf23e802c66470c1d96930be31d70e9493002b2884414f3b61f085",
+      "fixture.rs": "442b01df5350ce3b524f9a747b3cb16fe412606388be2c8cb21a334a00f9c25a",
+      "tools.py": "079fdc344f00312a2f9fd9636fb9c33c39b4f833c5bd959512b11fc62b66dc23"
+    }
+  }
+}
