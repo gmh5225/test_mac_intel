@@ -1,0 +1,61 @@
+name: NeverD Windows caller context
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-windows-context.yml']
+
+permissions:
+  contents: read
+
+# Companion to the three Release profiles, adapted from the Windows context
+# job in NeverSight/NeverD .github/workflows/ci.yml at the pinned revision.
+jobs:
+  windows-context-oracle:
+    name: Windows caller context (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: X64
+            runner: windows-latest
+          - arch: AArch64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Compile and observe the original Windows caller context
+        run: python scripts/check_windows_context.py --arch ${{ matrix.arch }} --output build-context-oracle
+      - name: Observe original Windows cross-page process writes
+        run: |
+          python -m unittest scripts.tests.test_check_windows_memory_write
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check_windows_memory_write.py --arch ${{ matrix.arch }} --output build-memory-write-oracle
+      - name: Verify original nonempty x87 capture
+        if: ${{ matrix.arch == 'X64' }}
+        run: python scripts/check_windows_context.py --arch X64 --floating-point --output build-context-fp
+      - name: Verify original ARM64 exclusive loops
+        if: ${{ matrix.arch == 'AArch64' }}
+        run: python scripts/check_aarch64_exclusives.py --output build-exclusive-oracle
+      - name: Observe original SIMD exception masks and sticky status
+        if: ${{ matrix.arch == 'X64' }}
+        run: |
+          python -m unittest scripts.tests.test_check_windows_simd
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/check_windows_simd.py --output build-simd-oracle
+      - name: Preserve caller context observations
+        if: ${{ always() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-context-${{ matrix.arch }}
+          path: build-*/**/*.json
+          if-no-files-found: error
+          retention-days: 7
