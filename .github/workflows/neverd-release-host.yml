@@ -1,0 +1,640 @@
+name: NeverD Release host
+on:
+  workflow_call:
+    inputs:
+      profiles:
+        type: string
+        default: >-
+          [{"name": "Windows x64", "runner": "windows-latest", "cc": "cl", "cxx": "cl", "parallel": 4, "test_profile": "windows-focused", "exclude_labels": "^NeverD(Semantic|PatchFull)Tests$", "python": "python", "python_version": "3.12"}]
+      part:
+        type: number
+        default: 0
+      parts:
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+
+# Adapted from the build-and-test job of the pinned NeverSight/NeverD revision.
+jobs:
+  build-and-test:
+    name: ${{ inputs.parts > 0 && format('Compile Windows objects {0}/{1}', inputs.part, inputs.parts) || format('Build and test ({0})', matrix.name) }}
+    timeout-minutes: 360
+    runs-on: ${{ matrix.runner }}
+    env:
+      NEVERD_LLVM_PREBUILT_MODE: 'ON'
+      SCCACHE_GHA_ENABLED: 'true'
+      GOTOOLCHAIN: local
+      NEVERD_SOURCE_DIALECT_CORPUS: ${{ github.workspace }}/build-ci/source-dialects/corpus
+      NEVERD_SOURCE_DIALECT_FILE: ${{ github.workspace }}/build-ci/source-dialects/corpus/x64-c.c
+      NEVERD_SOURCE_DIALECT: go
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.profiles) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
+          fetch-depth: 32
+          persist-credentials: false
+
+      # The flag checks explicitly configure LLVM from source even when
+      # the full Release build uses the pinned prebuilt LLVM archive.
+      - name: Initialize Release dependencies and record the source
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus \
+            third_party/highway third_party/simdutf third_party/simdjson third_party/mimalloc third_party/oneTBB
+          if [[ "$RUNNER_OS" != macOS && "${{ inputs.parts }}" == 0 ]]; then
+            git submodule update --init --depth 1 third_party/llvm-project
+          fi
+          mkdir -p build-ci
+          git rev-parse HEAD > build-ci/source-revision.txt
+          git submodule status >> build-ci/source-revision.txt
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python_version }}
+
+      # NeverDGoSourceEHTests builds its fixture with the Go EH corpus's
+      # release, whose defer layouts and recover ABI each lane qualifies
+      # (NEVERD_TEST_GO_EH); the later setup puts the source differential
+      # tests' release on PATH.
+      - name: Set up Go for exception source tests
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.5'
+          cache: false
+
+      - name: Pin Go for exception source tests
+        shell: bash
+        run: echo "NEVERD_TEST_GO_EH=$(go env GOROOT)/bin/go$(go env GOEXE)" >> "$GITHUB_ENV"
+
+      - name: Set up Go for source differential tests
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - name: Set up and verify source dialect compilers
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustc_path="$(rustup which --toolchain "$RUST_TOOLCHAIN" rustc)"
+          echo "NEVERD_TEST_RUSTC=$rustc_path" >> "$GITHUB_ENV"
+          mkdir -p build-ci/source-dialects
+          rustup run "$RUST_TOOLCHAIN" rustc --version > build-ci/source-dialects/toolchains.txt
+          go version >> build-ci/source-dialects/toolchains.txt
+          env -u GOROOT "$NEVERD_TEST_GO_EH" version >> build-ci/source-dialects/toolchains.txt
+          cat build-ci/source-dialects/toolchains.txt
+        env:
+          RUST_TOOLCHAIN: '1.93.1'
+
+      # Reuse compiled translation units across retries of the same configuration.
+      - name: Enable compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
+      - name: Report the Linux host and stop collecting test crashes
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # Hosted runners mix AMD and Intel, and the KVM differentials depend on which.
+          lscpu | grep -E 'Vendor ID|Model name|^CPU\(s\)'
+          # systemd-coredump reads the image of every expected crash, which costs a
+          # death test about a second and takes the larger contracts past their limit.
+          sudo sysctl -w kernel.core_pattern=/dev/null
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Keep and remove only the downloads made by this step, not
+          # installed toolchains or any pre-existing Homebrew cache.
+          brew_cache="$(mktemp -d "${RUNNER_TEMP:?}/neverd-brew-cache.XXXXXXXX")"
+          export HOMEBREW_CACHE="$brew_cache"
+          trap 'rm -rf -- "$brew_cache"' EXIT
+          brew install cmake lld ninja llvm@22
+          lld_prefix="$(brew --prefix lld)"
+          printf '%s/bin\n' "$lld_prefix" >> "$GITHUB_PATH"
+          echo "Disposable Homebrew cache (KiB):"
+          du -sk "$brew_cache" || :
+
+      - name: Prepare current hosted account KVM access
+        if: runner.os == 'Linux'
+        shell: bash
+        run: python3 scripts/prepare_kvm_ci.py --output build-ci/emulation-focused/device-access.json
+
+      - name: Install Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ninja --yes --no-progress
+
+      - name: Install the Unicode path policy for Windows Web tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ICU = Join-Path $env:RUNNER_TEMP 'neverd-web-icu'
+          ./scripts/ci/Install-WindowsWebICU.ps1 -Destination $ICU -RuntimeDirectory build-ci/bin
+          "ICU_ROOT=$ICU" >> $env:GITHUB_ENV
+
+      - name: Install Clang for Darwin arm64e fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/Install-WindowsFixtureClang.ps1
+
+      - name: Install Clang for current LLVM IR fixtures
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/ci/install-windows-ir-clang.sh
+
+      - name: Enable the MSVC x64 toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Verify Unix toolchain
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cmake --version
+          ninja --version
+          "$CC" --version
+          clang --version
+          ld.lld --version
+          lld-link --version
+          ld64.lld --version
+        env:
+          CC: ${{ matrix.cc }}
+
+      - name: Verify Windows toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
+          where.exe cl
+          where.exe clang
+          where.exe ld.lld
+          where.exe lld-link
+
+      - name: Verify CTest outcome tooling
+        shell: bash
+        run: '"$PYTHON" scripts/audit_ci_test_results.py check-tool'
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      # CMake composes different flags for Clang and MSVC, so each family is
+      # configured once. macOS uses the Clang flags checked on Linux.
+      - name: Verify Debug and Release target flags
+        if: inputs.parts == 0 && runner.os != 'macOS'
+        shell: bash
+        run: '"$PYTHON" -m unittest scripts.tests.test_debug_build_configuration -v'
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          PYTHON: ${{ matrix.python }}
+
+      # repository-checks covers these on Linux. They remain here because this
+      # job runs these tools and shell fragments on its own host, and because
+      # the two named macOS cases execute nowhere else.
+      - name: Verify host-specific script behavior
+        if: inputs.parts == 0 && runner.os != 'Linux'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            export NEVERD_TEST_BASH="$(cygpath -w "$BASH")"
+          fi
+          tests=(
+            scripts.tests.test_ci_configuration
+            scripts.tests.test_audit_ci_test_inventory
+            scripts.tests.test_audit_ci_test_results
+            scripts.tests.test_ci_test_reuse
+            scripts.tests.test_prepare_source_dialect_corpus
+            scripts.tests.test_check_capabilities
+          )
+          if [[ "$RUNNER_OS" == "macOS" ]]; then
+            tests+=(
+              scripts.tests.test_mips_validation_artifacts
+              scripts.tests.test_audit_evm_opcode_metadata.EVMOpcodeAuditTests.test_darwin_sandbox_denies_host_sentinel_outside_capability_roots
+              scripts.tests.test_generate_objc_receiver_declarations.ObjCReceiverDeclarationTests.test_compiler_distinguishes_interfaces_forwards_and_category_owners
+            )
+          fi
+          "$PYTHON" -m unittest "${tests[@]}" -v
+          "$PYTHON" -m unittest discover -s pluginsdk/python/tests -v
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          PYTHON: ${{ matrix.python }}
+          PYTHONPATH: pluginsdk/python
+
+      # The corpus is a submodule of pinned real binaries, and the configure
+      # below turns its tests on unconditionally so that a checkout which did
+      # not bring it fails here rather than quietly running without it.  What
+      # that costs is a clear message when it is the network and not the code
+      # that went wrong.
+      - name: Verify the pinned binary corpus
+        shell: bash
+        run: |
+          missing=0
+          for line in windows-eh rust-eh go-eh cxx-itanium-eh objc-eh ada-d-eh; do
+            manifest="unittests/corpus/manifests/$line.json"
+            if [[ ! -f "$manifest" ]]; then
+              echo "missing $manifest" >&2
+              missing=1
+              continue
+            fi
+            count="$("$PYTHON" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["artifacts"]))' "$manifest")"
+            echo "$line: $count pinned artifacts"
+          done
+          if [[ "$missing" != 0 ]]; then
+            echo "the unittests/corpus submodule did not check out" >&2
+            exit 1
+          fi
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      - name: Configure Release build
+        shell: bash
+        run: |
+          PYTHON_EXECUTABLE="$("$PYTHON" -c 'import sys; print(sys.executable)')"
+          fixture_compiler_args=()
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            # Apple Clang's Darwin probe-stack method is not admitted by the
+            # LLVM IR replacement backend. Select its supported frontend profile
+            # explicitly without changing the compiler used to build NeverD.
+            source_patch_clang="$(brew --prefix llvm@22)/bin/clang"
+            "$source_patch_clang" --version
+            fixture_compiler_args+=(
+              "-DNEVERD_SOURCE_PATCH_TEST_CLANG_EXECUTABLE=$source_patch_clang")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            fixture_compiler_args+=(
+              "-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")"
+              "-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")"
+              "-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG")
+          fi
+          cmake -E make_directory build-ci/.cmake/api/v1/query
+          cmake -E touch build-ci/.cmake/api/v1/query/codemodel-v2
+          cmake -E touch build-ci/.cmake/api/v1/query/cmakeFiles-v1
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON \
+            -DNEVERD_BUILD_WEB_MCP=ON \
+            -DNEVERD_BUILD_PLUGINS=ON \
+            -DNEVERD_ENABLE_PYTHON_PLUGINS=ON \
+            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_DRIVER_EMULATION=ON \
+            -DPython3_EXECUTABLE="$PYTHON_EXECUTABLE" \
+            -DNEVERD_LLVM_PREBUILT="$NEVERD_LLVM_PREBUILT_MODE" \
+            "${fixture_compiler_args[@]}"
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Report macOS disk capacity before build
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          df -Pk "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "${TMPDIR:-/tmp}" || :
+          df -ik "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "${TMPDIR:-/tmp}" || :
+
+      - name: Populate the Windows compiler cache
+        if: inputs.parts > 0
+        shell: bash
+        env:
+          PART: ${{ inputs.part }}
+          PARTS: ${{ inputs.parts }}
+          BUILD_PARALLEL: ${{ matrix.parallel }}
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import subprocess
+
+          part = int(os.environ["PART"])
+          parts = int(os.environ["PARTS"])
+          inventory = subprocess.check_output(
+              ["ninja", "-C", "build-ci", "-t", "targets", "all"], text=True)
+          objects = sorted({line.rsplit(": ", 1)[0] for line in inventory.splitlines()
+                            if ".obj: CXX_COMPILER" in line or ".obj: C_COMPILER" in line})
+          selected = objects[part::parts]
+          if not selected or not 0 <= part < parts:
+              raise ValueError((part, parts, len(objects)))
+          print(f"Compiling {len(selected)} of {len(objects)} object targets")
+          paths = [path.replace("$", "$$").replace(" ", "$ ").replace(":", "$:") for path in selected]
+          Path("build-ci/cache.ninja").write_text(
+              "include build.ninja\nbuild cache-objects: phony " + " ".join(paths) + "\n")
+          PY
+          python scripts/build.py build-ci --config Release --parallel "$BUILD_PARALLEL" \
+            --target cache-objects -- -f cache.ninja -k 20
+
+      - name: Build default targets
+        id: default_build
+        if: inputs.parts == 0
+        shell: bash
+        run: |
+          # A single failing target should not hide the others behind a build this
+          # long. A broken header still stops after a few failures.
+          python scripts/build.py build-ci --config Release --parallel "$BUILD_PARALLEL" -- -k 20
+          cmake -E touch build-ci/.neverd-capability-build-complete
+        env:
+          BUILD_PARALLEL: ${{ matrix.parallel }}
+
+      - name: Report macOS disk capacity after build
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.default_build.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          df -Pk "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "${TMPDIR:-/tmp}" || :
+          df -ik "$GITHUB_WORKSPACE" "$RUNNER_TEMP" "${TMPDIR:-/tmp}" || :
+          for path in build-ci build-ci/bin build-ci/third_party/llvm-project \
+            build-ci/.neverd-deps third_party/llvm-project .git/modules/third_party/llvm-project; do
+            if [ -d "$path" ]; then
+              du -sk "$path" || :
+            fi
+          done
+
+      - name: Generate native source dialect corpus
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        run: |
+          "$PYTHON" scripts/prepare_source_dialect_corpus.py \
+            --neverd build-ci/bin/neverd \
+            --output build-ci/source-dialects
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      - name: Run emulation regressions
+        id: emulation
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          evidence="$PWD/build-ci/emulation-focused"
+          cmake -E make_directory "$evidence"
+          ctest --test-dir build-ci/unittests/emulation \
+            --build-config Release --show-only=json-v1 > "$evidence/inventory.json"
+          ctest --test-dir build-ci/unittests/emulation \
+            --build-config Release --no-tests=error \
+            --parallel "$TEST_PARALLEL" --output-on-failure \
+            --output-junit "$evidence/results.xml" \
+            --output-log "$evidence/ctest.log"
+        env:
+          TEST_PARALLEL: ${{ matrix.parallel }}
+
+      - name: Upload emulation regression evidence
+        if: ${{ always() && inputs.parts == 0 && steps.emulation.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: emulation-focused-${{ matrix.test_profile }}
+          path: build-ci/emulation-focused/
+          if-no-files-found: error
+          retention-days: 7
+
+      # The C++ side alone cannot prove agreement with the implementation that
+      # validators execute. Build the process-isolated oracle from the exact
+      # source object and Cargo.lock named by NeverD's typed provenance table,
+      # then make the Linux semantic leg treat every skipped oracle case as a
+      # configured, executable differential test.
+      - name: Build the pinned Anza SBF oracle
+        id: sbf_oracle
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="$("$PYTHON" scripts/build_sbf_official_oracle.py --print-pinned-revision)"
+          toolchain="$("$PYTHON" scripts/build_sbf_official_oracle.py --print-toolchain)"
+          oracle_source="$RUNNER_TEMP/neverd-sbpf-oracle-source"
+          oracle_binary="$GITHUB_WORKSPACE/build-ci/bin/neverd-sbpf-official-oracle"
+          git init "$oracle_source"
+          git -C "$oracle_source" remote add origin https://github.com/anza-xyz/sbpf.git
+          git -C "$oracle_source" fetch --depth=1 origin "$revision"
+          git -C "$oracle_source" checkout --detach FETCH_HEAD
+          rustup toolchain install "$toolchain" --profile minimal
+          "$PYTHON" scripts/build_sbf_official_oracle.py \
+            --sbpf-root "$oracle_source" \
+            --output "$oracle_binary" \
+            --toolchain "$toolchain"
+          {
+            echo "NEVERD_SBPF_ROOT=$oracle_source"
+            echo "NEVERD_SBPF_ORACLE=$oracle_binary"
+            echo "NEVERD_REQUIRE_SBPF_ORACLE=1"
+          } >> "$GITHUB_ENV"
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      # The loader corpus is large enough that CI should fetch only its one
+      # audited fixture directory.  Both the checkout and the C++ gate derive
+      # the object identity from SBFUpstreamSources.def, and the required flag
+      # turns a missing, partial, or wrong checkout into a hard failure.
+      - name: Fetch the pinned Agave ELF-loader corpus
+        id: agave_corpus
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Linux' && steps.sbf_oracle.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="$("$PYTHON" scripts/build_sbf_official_oracle.py --print-test-vectors-revision)"
+          fixture_root="$RUNNER_TEMP/neverd-firedancer-test-vectors"
+          git init "$fixture_root"
+          git -C "$fixture_root" remote add origin https://github.com/firedancer-io/test-vectors.git
+          git -C "$fixture_root" sparse-checkout init --cone
+          git -C "$fixture_root" sparse-checkout set elf_loader/fixtures
+          git -C "$fixture_root" fetch --depth=1 origin "$revision"
+          git -C "$fixture_root" checkout --detach FETCH_HEAD
+          test "$(git -C "$fixture_root" rev-parse HEAD)" = "$revision"
+          {
+            echo "NEVERD_AGAVE_CONFORMANCE_ROOT=$fixture_root"
+            echo "NEVERD_AGAVE_CONFORMANCE_REVISION=$revision"
+            echo "NEVERD_REQUIRE_AGAVE_CONFORMANCE=1"
+          } >> "$GITHUB_ENV"
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      - name: Run native and Python plugin examples
+        id: plugin_examples
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && (runner.os != 'Linux' || (steps.sbf_oracle.outcome == 'success' && steps.agave_corpus.outcome == 'success')) }}
+        shell: bash
+        run: |
+          set -o pipefail
+          build-ci/bin/neverd plugins --list --json |
+            "$PYTHON" -c 'import json, sys; plugins = json.load(sys.stdin); assert any(plugin.get("name") == "Example Plugin" and plugin.get("kind") == "native" for plugin in plugins), plugins'
+          build-ci/bin/neverd plugins --run "Example Plugin"
+          build-ci/bin/neverd plugins --run "Semantic Optimizer"
+          build-ci/bin/neverd plugins \
+            --plugin-dir build-ci/bin/sdk/python/examples \
+            --run "Python Semantic Optimizer"
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      - name: Audit and select test profile
+        id: inventory
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && steps.plugin_examples.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          ctest --test-dir build-ci --build-config Release --show-only=json-v1 |
+            tee build-ci/ctest-inventory.json |
+            "$PYTHON" scripts/audit_ci_test_inventory.py \
+              --profile "$TEST_PROFILE" \
+              --exclude-label-regex "$EXCLUDE_LABELS" \
+              --matrix-name "$MATRIX_NAME"
+        env:
+          EXCLUDE_LABELS: ${{ matrix.exclude_labels }}
+          MATRIX_NAME: ${{ matrix.name }}
+          PYTHON: ${{ matrix.python }}
+          TEST_PROFILE: ${{ matrix.test_profile }}
+
+      - name: Preserve completed focused test passes
+        id: reused_tests
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        shell: bash
+        run: |
+          "$PYTHON" scripts/audit_ci_test_results.py reuse \
+            --inventory build-ci/ctest-inventory.json \
+            --profile "$TEST_PROFILE" \
+            --exclude-label-regex "$EXCLUDE_LABELS" \
+            --completed-junit build-ci/emulation-focused/results.xml \
+            --exclude-tests build-ci/ctest-reused-names.txt \
+            --prior-results build-ci/ctest-prior-results.xml \
+            --output build-ci/ctest-reuse.json
+        env:
+          EXCLUDE_LABELS: ${{ steps.inventory.outputs.label_exclude }}
+          TEST_PROFILE: ${{ matrix.test_profile }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Run selected test profile
+        id: ctest
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && steps.inventory.outcome == 'success' && steps.reused_tests.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake -E rm -f build-ci/ctest-results.xml \
+            build-ci/ctest-exit-status.txt build-ci/ctest-outcomes.json ctest.log
+          set +e
+          ctest --test-dir build-ci \
+            --build-config Release \
+            --label-exclude "$EXCLUDE_LABELS" \
+            --exclude-from-file "$PWD/build-ci/ctest-reused-names.txt" \
+            --output-junit "$PWD/build-ci/ctest-results.xml" \
+            --output-log "$PWD/ctest.log" \
+            --no-tests=error \
+            --output-on-failure \
+            --progress \
+            --parallel "$TEST_PARALLEL"
+          ctest_status="$?"
+          set -e
+          printf '%s\n' "$ctest_status" > build-ci/ctest-exit-status.txt
+          exit "$ctest_status"
+        env:
+          EXCLUDE_LABELS: ${{ steps.inventory.outputs.label_exclude }}
+          TEST_PARALLEL: ${{ matrix.parallel }}
+
+      - name: Audit selected test outcomes
+        if: ${{ always() && steps.inventory.outcome == 'success' }}
+        shell: bash
+        run: |
+          "$PYTHON" scripts/audit_ci_test_results.py audit \
+            --inventory build-ci/ctest-inventory.json \
+            --junit build-ci/ctest-results.xml \
+            --prior-results build-ci/ctest-prior-results.xml \
+            --ctest-status build-ci/ctest-exit-status.txt \
+            --profile "$TEST_PROFILE" \
+            --exclude-label-regex "$EXCLUDE_LABELS" \
+            --matrix-name "$MATRIX_NAME" \
+            --output build-ci/ctest-outcomes.json
+        env:
+          EXCLUDE_LABELS: ${{ steps.inventory.outputs.label_exclude }}
+          TEST_PROFILE: ${{ matrix.test_profile }}
+          MATRIX_NAME: ${{ matrix.name }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Upload CTest execution evidence
+        if: ${{ always() && steps.inventory.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 7
+          name: ctest-evidence-${{ matrix.test_profile }}
+          path: |
+            build-ci/source-revision.txt
+            build-ci/ctest-inventory.json
+            build-ci/ctest-results.xml
+            build-ci/ctest-exit-status.txt
+            build-ci/ctest-outcomes.json
+            build-ci/ctest-reuse.json
+            build-ci/ctest-reused-names.txt
+            build-ci/ctest-prior-results.xml
+            build-ci/source-dialects/toolchains.txt
+            ctest.log
+          if-no-files-found: error
+
+      - name: Retain fork configuration and build receipts
+        if: always() && inputs.parts == 0
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          retention-days: 7
+          name: fork-build-${{ matrix.test_profile }}
+          path: build-ci/neverd-*.json
+          if-no-files-found: ignore
+
+      - name: Audit configured and executable capability evidence
+        if: inputs.parts == 0
+        shell: bash
+        run: |
+          "$PYTHON" scripts/check_capabilities.py \
+            --build-dir build-ci --build-config Release \
+            --ctest-inventory build-ci/ctest-inventory.json
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      # The CLI, the typed C entry point and the JSON one are three surfaces
+      # over one implementation, and nothing that tests any of them alone would
+      # notice them drifting apart.  This needs the built tool and library, so
+      # it runs here rather than with the source checks.
+      - name: Check the simplifier's surfaces agree
+        if: inputs.parts == 0
+        shell: bash
+        run: |
+          "$PYTHON" -m unittest scripts.tests.test_simplify_surfaces -v
+        env:
+          NEVERD_BUILD_DIR: build-ci
+          PYTHON: ${{ matrix.python }}
+          PYTHONPATH: pluginsdk/python
