@@ -55,8 +55,11 @@ def main(artifact):
         archive = folder / "sdk.zip"
         subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", archive, URL], check=True)
         extract(archive, folder)
-        subprocess.run([sys.executable, Path(__file__).with_name("android_qemu.py"),
-                        artifact, folder, "--output", artifact / "comparisons.json"], check=True)
+        # Use the same restricted process mode for both programs. Android
+        # can then re-raise SIGABRT without a system debuggerd service.
+        subprocess.run(["setpriv", "--no-new-privs", sys.executable,
+                        Path(__file__).with_name("android_qemu.py"), artifact, folder,
+                        "--output", artifact / "comparisons.json"], check=True)
 
 
 if __name__ == "__main__":

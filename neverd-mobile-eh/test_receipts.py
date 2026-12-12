@@ -56,7 +56,7 @@ class ReceiptTests(unittest.TestCase):
         rows[-1] = rows[0]
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
-            (folder / "comparisons.json").write_text(json.dumps(dict(results=rows, source="test")))
+            (folder / "comparisons.json").write_text(json.dumps(dict(results=rows, source="test", no_new_privs=True)))
             with self.assertRaisesRegex(ValueError, "QEMU"):
                 validate_mobile(ANDROID, folder,
                                 dict(revision="test", programs=programs, comparisons=len(rows)))

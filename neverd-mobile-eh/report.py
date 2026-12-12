@@ -26,8 +26,8 @@ def validate_mobile(target, folder, summary):
         replay = read(folder / "comparisons.json")
         wanted = [(name, arg) for name, case in PROGRAMS.items() for arg in arguments(case)]
         actual = [(r["label"], r["arg"]) for r in replay["results"] if r["match"] is True]
-        if (replay["source"] != summary["revision"] or len(replay["results"]) != len(wanted)
-                or sorted(actual) != sorted(wanted)):
+        if (replay["source"] != summary["revision"] or replay.get("no_new_privs") is not True
+                or len(replay["results"]) != len(wanted) or sorted(actual) != sorted(wanted)):
             raise ValueError("Incomplete QEMU run")
     for group in GROUPS:
         validated_rows(group, target, read(folder / (group + ".json")))

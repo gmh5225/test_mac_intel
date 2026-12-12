@@ -103,6 +103,8 @@ def main():
         (root / "linkerconfig/ld.config.txt").write_text(
             f"dir.samples = {artifact}\n[samples]\nnamespace.default.search.paths = {root}:{artifact}\n")
         receipt = replay(qemu, artifact, root)
+        status = Path("/proc/self/status").read_text().splitlines()
+        receipt["no_new_privs"] = any(line.split() == ["NoNewPrivs:", "1"] for line in status)
         receipt["runtime"] = {name: digest(root / name) for name in libs}
         receipt["qemu"] = subprocess.check_output([qemu, "--version"], text=True).splitlines()[0]
     args.output.write_text(json.dumps(receipt, indent=2) + "\n")

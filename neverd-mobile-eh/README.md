@@ -43,8 +43,11 @@ original programs and runtime controls. Some profiles exercise the same source
 at different optimization levels. One test case can produce several observations.
 
 The ARM64 Android job extracts the dynamic linker and Bionic libraries from a
-checksum-pinned Android SDK image. It tests neither APK installation nor the
-Android kernel. The x86-64 job requires the hosted emulator serial, API and ABI.
+checksum-pinned Android SDK image. Both programs run with `no_new_privs`
+set. This lets the [Android signal handler](https://android.googlesource.com/platform/system/core/+/5fa5708025843fe24566401025d830f05a3a39e2/debuggerd/handler/debuggerd_handler.cpp)
+re-raise the signal without the Android crash service. Rust abort still
+requires the panic hook and status 134. APK installation and the Android
+kernel are outside this check. The x86-64 job requires the hosted emulator serial, API and ABI.
 The Apple jobs keep device SDK links separate from Simulator executions.
 
 The fixtures and build drivers are selected by [mobile](inputs.json) and
