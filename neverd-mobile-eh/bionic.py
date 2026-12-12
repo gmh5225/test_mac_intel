@@ -7,7 +7,7 @@ import sys
 import tempfile
 from zipfile import ZipFile
 
-from mobile import digest
+from pinned import digest
 
 URL = "https://dl.google.com/android/repository/sys-img/android/arm64-v8a-33_r02.zip"
 SHA256 = "55ba9a20d473dd5351c77342016956342c40375f3e073b65a43dc9db13ccc5c6"

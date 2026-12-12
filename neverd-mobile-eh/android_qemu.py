@@ -13,7 +13,8 @@ import resource
 import subprocess
 import tempfile
 
-from mobile import ANDROID, PROGRAMS, digest
+from mobile import ANDROID, PROGRAMS, arguments
+from pinned import digest
 
 
 NORMAL = {
@@ -66,8 +67,7 @@ def replay(qemu, artifact, root):
         for part, path in [("original", original), ("translated", translated)]:
             if digest(path) != programs[label][part]:
                 raise ValueError(f"checksum mismatch for {path.name}")
-        args = [""] if case == "scalar" else ["", "panic" if case in ("abort", "unwind") else "crash"]
-        for arg in args:
+        for arg in arguments(case):
             before = execute(qemu, root, artifact, original, arg)
             after = execute(qemu, root, artifact, translated, arg)
             rows.append(dict(label=label, case=case, arg=arg, original=before,

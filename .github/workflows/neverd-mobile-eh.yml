@@ -1,4 +1,4 @@
-name: NeverD mobile exception comparisons
+name: NeverD exception comparisons
 on:
   workflow_dispatch:
   push:
@@ -55,11 +55,17 @@ jobs:
         if: matrix.target == 'x86_64-linux-android'
         timeout-minutes: 12
         run: bash neverd-mobile-eh/boot-android.sh
-      - name: Install QEMU and ext4 reader
+      - name: Select QEMU 10.2.1 and verify ext4 reader
         if: matrix.target == 'aarch64-linux-android'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends qemu-user e2fsprogs
+          command -v debugfs
+          cd "$RUNNER_TEMP"
+          # Ubuntu 24.04 ships QEMU 8.2, which cannot relay Bionic's abort signal.
+          curl -fsSL --retry 3 -o qemu.deb https://archive.ubuntu.com/ubuntu/pool/universe/q/qemu/qemu-user_10.2.1+ds-1ubuntu3.4_amd64.deb
+          echo "9205611f2873513ac528f87a5acbcd3b47bd51b22f6a76126b2a1d10962cdda4  qemu.deb" | sha256sum -c -
+          dpkg-deb -x qemu.deb qemu
+          qemu/usr/bin/qemu-aarch64 --version
+          echo "$RUNNER_TEMP/qemu/usr/bin" >> "$GITHUB_PATH"
       - name: Build and compare programs (link only for iphoneos)
         run: python3 neverd-mobile-eh/mobile.py ${{ matrix.target }}
       - name: Stop Android emulator
@@ -75,3 +81,61 @@ jobs:
           path: ${{ runner.temp }}/results/*.json
           retention-days: 7
           if-no-files-found: error
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-amd64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-15-intel
+            target: darwin-amd64
+          - os: macos-15
+            target: darwin-arm64
+          - os: windows-latest
+            target: windows-amd64
+          - os: windows-11-arm
+            target: windows-arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: neverd-mobile-eh
+          persist-credentials: false
+      - name: Enable the Windows toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: ${{ matrix.target == 'windows-arm64' && 'arm64' || 'x64' }}
+      - name: Install Rust for the Windows controls
+        if: matrix.target == 'windows-arm64'
+        run: rustup toolchain install 1.93.1 --profile minimal -t aarch64-pc-windows-msvc
+      - name: Compare desktop exception traces
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} neverd-mobile-eh/desktop.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        if: always()
+        with:
+          name: neverd-desktop-${{ matrix.target }}
+          path: ${{ runner.temp }}/results/*.json
+          retention-days: 7
+          if-no-files-found: error
+
+  report:
+    runs-on: ubuntu-24.04
+    needs: [mobile, desktop]
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: neverd-mobile-eh
+          persist-credentials: false
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          pattern: neverd-*
+          path: receipts
+      - name: Require every program, comparison and runtime control
+        run: python3 neverd-mobile-eh/report.py receipts

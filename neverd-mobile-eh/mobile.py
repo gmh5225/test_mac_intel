@@ -1,13 +1,13 @@
 """Rebuild pinned NeverD C projections and run hosted mobile comparisons."""
 
-import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
+
+from pinned import digest, get_inputs
 
 ROOT = Path(__file__).resolve().parent
 SOURCES = json.loads((ROOT / "inputs.json").read_text())
@@ -18,8 +18,6 @@ TARGETS = {
     "aarch64-linux-android": "aarch64-linux-android",
 }
 ANDROID = "aarch64-linux-android"
-BASE = "https://raw.githubusercontent.com/NeverSight/NeverD"
-
 
 CASES = ("scalar", "pinned", "defer", "registered", "optimized", "fatal", "unwind", "abort")
 LEVELS = {"registered", "optimized", "fatal"}
@@ -28,33 +26,10 @@ PROGRAMS = {f"{case}-{view}-O{level}": case
             for level in ([0, 2] if case in LEVELS else [2])}
 
 
-def digest(path):
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for block in iter(lambda: f.read(1024 * 1024), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def get_inputs(source, target, folder):
-    triple = TARGETS.get(target, target)
-    folder.mkdir(parents=True)
-    for name, expected in source["sha256"].items():
-        if "/" in name and not name.startswith(triple + "/"):
-            continue
-        if name.endswith(".tar.gz") and name != target + ".tar.gz":
-            continue
-        revision = source.get("revisions", {}).get(name, source["commit"])
-        if (not re.fullmatch("[0-9a-f]{40}", revision) or
-                not re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", name) or
-                ".." in Path(name).parts):
-            raise ValueError(name)
-        path = folder / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"{BASE}/{revision}/.github/mobile-eh/{name}"
-        subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", path, url], check=True)
-        if digest(path) != expected:
-            raise ValueError(f"Input checksum mismatch for {name}")
+def arguments(case):
+    if case == "scalar":
+        return [""]
+    return ["", "panic" if case in ("abort", "unwind") else "crash"]
 
 
 def build_rust_originals(folder, triple):
@@ -102,9 +77,10 @@ def collect(group, root, build, target, results, files):
             original = d / case / "original"
             binary = d / case / view / ("translated" + (level if group == "defer" else ""))
         runs = row.get("checks", row.get("runs", []))
-        expected = (1 if case == "scalar" else 2) if target in ("iphonesimulator", "x86_64-linux-android") else 0
-        if (len(runs) != expected or "error" in row or name in files or
-                not all(r.get("match", r.get("matched")) for r in runs)):
+        expected = arguments(case) if target in ("iphonesimulator", "x86_64-linux-android") else []
+        if ([r["args"] for r in runs] != [[arg] if arg else [] for arg in expected]
+                or "error" in row or name in files
+                or not all(r.get("match", r.get("matched")) is True for r in runs)):
             raise RuntimeError(name)
         comparisons += len(runs)
         if target.startswith("iphone"):
@@ -113,8 +89,10 @@ def collect(group, root, build, target, results, files):
             if not any(line.split() == ["platform", platform] for line in info.splitlines()):
                 raise RuntimeError(info)
         elif target == ANDROID:
-            shutil.copy(original, results / ("original-" + case))
-            shutil.copy(binary, results / name)
+            # Tar archives may store these ELF inputs with mode 0644.
+            for src, dest in [(original, "original-" + case), (binary, name)]:
+                shutil.copyfile(src, results / dest)
+                (results / dest).chmod(0o700)
         files[name] = dict(case=case, view=view, level=level, original=digest(original),
                            translated=digest(binary), comparisons=len(runs))
     return comparisons
@@ -140,7 +118,7 @@ def main(target):
         folder = root / ".github" / "mobile-eh"
         build = root / "build"
         source = "fatal_sim" if group == "fatal" and target == "iphonesimulator" else group
-        get_inputs(SOURCES[source], target, folder)
+        get_inputs(SOURCES[source], folder, target, TARGETS[target])
         build.mkdir()
         if group == "rust":
             build_rust_originals(folder, TARGETS[target])
