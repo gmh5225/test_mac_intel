@@ -1,87 +1,423 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
- }
+diff --git a/arch/X86/X86GenPackedOpcodeAccess.inc b/arch/X86/X86GenPackedOpcodeAccess.inc
+index ab27e36bbad51651010f568e236184719e1233c6..10c186dd1e21eddad60f51b0f5f0ec3eefb9dcd7 100644
+--- a/arch/X86/X86GenPackedOpcodeAccess.inc
++++ b/arch/X86/X86GenPackedOpcodeAccess.inc
+@@ -231,172 +231,172 @@ static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {
+ };
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
-+#endif
-+
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
+ #ifdef X86_ATT_ORDER_ROW_DATA
+-static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]
++static const struct X86ATTAccess x86_att_access_order[]
+ 	X86_ATT_ORDER_ROW_DATA = {
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 1, 3, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 3, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 3, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 1, 3, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 1, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 2, 2, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 0, 1, 1, 0, 0, 0 },
+-	{ 1, 1, 1, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 3, 0, 0, 0 },
+-	{ 0, 1, 3, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 1, 3, 0, 0 },
+-	{ 1, 1, 1, 2, 0, 0 },
+-	{ 0, 1, 1, 2, 0, 0 },
+-	{ 0, 1, 1, 1, 3, 0 },
+-	{ 0, 1, 1, 1, 2, 0 },
+-	{ 0, 1, 1, 3, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 1, 2, 0, 0 },
+-	{ 3, 1, 3, 0, 0, 0 },
+-	{ 1, 3, 3, 0, 0, 0 },
+-	{ 0, 0, 1, 2, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 1, 2, 3, 3, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 1 },
++	{ { 0, 0, 0, 0, 0 }, 2 },
++	{ { 0, 0, 0, 0, 0 }, 3 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 4 },
++	{ { 1, 3, 0, 0, 0 }, 4 },
++	{ { 1, 3, 0, 0, 0 }, 5 },
++	{ { 0, 3, 0, 0, 0 }, 6 },
++	{ { 1, 3, 0, 0, 0 }, 6 },
++	{ { 1, 3, 0, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 7 },
++	{ { 1, 1, 0, 0, 0 }, 7 },
++	{ { 1, 2, 0, 0, 0 }, 8 },
++	{ { 1, 2, 0, 0, 0 }, 0 },
++	{ { 0, 1, 2, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 9 },
++	{ { 1, 3, 0, 0, 0 }, 9 },
++	{ { 1, 1, 2, 0, 0 }, 10 },
++	{ { 1, 1, 0, 0, 0 }, 11 },
++	{ { 1, 2, 0, 0, 0 }, 11 },
++	{ { 1, 1, 2, 0, 0 }, 12 },
++	{ { 0, 1, 2, 0, 0 }, 12 },
++	{ { 0, 1, 3, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 13 },
++	{ { 1, 2, 0, 0, 0 }, 14 },
++	{ { 1, 1, 0, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 15 },
++	{ { 3, 0, 0, 0, 0 }, 0 },
++	{ { 0, 1, 0, 0, 0 }, 16 },
++	{ { 1, 1, 0, 0, 0 }, 16 },
++	{ { 0, 3, 0, 0, 0 }, 16 },
++	{ { 1, 3, 0, 0, 0 }, 16 },
++	{ { 1, 1, 2, 0, 0 }, 13 },
++	{ { 1, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 17 },
++	{ { 0, 0, 0, 0, 0 }, 18 },
++	{ { 0, 0, 0, 0, 0 }, 19 },
++	{ { 0, 0, 0, 0, 0 }, 20 },
++	{ { 0, 0, 0, 0, 0 }, 21 },
++	{ { 1, 2, 0, 0, 0 }, 22 },
++	{ { 1, 2, 0, 0, 0 }, 23 },
++	{ { 2, 1, 0, 0, 0 }, 22 },
++	{ { 2, 1, 0, 0, 0 }, 23 },
++	{ { 1, 2, 0, 0, 0 }, 24 },
++	{ { 2, 1, 0, 0, 0 }, 24 },
++	{ { 1, 2, 0, 0, 0 }, 25 },
++	{ { 1, 2, 0, 0, 0 }, 26 },
++	{ { 1, 2, 0, 0, 0 }, 27 },
++	{ { 1, 2, 0, 0, 0 }, 28 },
++	{ { 2, 1, 0, 0, 0 }, 28 },
++	{ { 1, 2, 0, 0, 0 }, 29 },
++	{ { 0, 1, 0, 0, 0 }, 6 },
++	{ { 1, 1, 0, 0, 0 }, 6 },
++	{ { 1, 1, 0, 0, 0 }, 30 },
++	{ { 1, 1, 3, 0, 0 }, 0 },
++	{ { 3, 0, 0, 0, 0 }, 11 },
++	{ { 1, 1, 0, 0, 0 }, 31 },
++	{ { 1, 0, 0, 0, 0 }, 32 },
++	{ { 1, 0, 0, 0, 0 }, 8 },
++	{ { 1, 0, 0, 0, 0 }, 21 },
++	{ { 0, 0, 0, 0, 0 }, 33 },
++	{ { 0, 0, 0, 0, 0 }, 34 },
++	{ { 3, 0, 0, 0, 0 }, 35 },
++	{ { 1, 0, 0, 0, 0 }, 36 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 3, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 7 },
++	{ { 2, 0, 0, 0, 0 }, 7 },
++	{ { 0, 0, 0, 0, 0 }, 32 },
++	{ { 1, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 38 },
++	{ { 2, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 39 },
++	{ { 2, 0, 0, 0, 0 }, 0 },
++	{ { 2, 0, 0, 0, 0 }, 38 },
++	{ { 1, 0, 0, 0, 0 }, 40 },
++	{ { 1, 3, 0, 0, 0 }, 40 },
++	{ { 0, 1, 2, 0, 0 }, 40 },
++	{ { 0, 2, 0, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 41 },
++	{ { 0, 0, 1, 3, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 41 },
++	{ { 0, 0, 0, 0, 0 }, 42 },
++	{ { 0, 0, 0, 0, 0 }, 42 },
++	{ { 0, 0, 0, 0, 0 }, 43 },
++	{ { 2, 0, 0, 0, 0 }, 44 },
++	{ { 0, 0, 0, 0, 0 }, 44 },
++	{ { 1, 0, 0, 0, 0 }, 3 },
++	{ { 2, 0, 0, 0, 0 }, 3 },
++	{ { 0, 0, 0, 0, 0 }, 23 },
++	{ { 0, 0, 0, 0, 0 }, 22 },
++	{ { 0, 0, 0, 0, 0 }, 24 },
++	{ { 0, 0, 0, 0, 0 }, 26 },
++	{ { 0, 0, 0, 0, 0 }, 25 },
++	{ { 0, 0, 0, 0, 0 }, 27 },
++	{ { 0, 0, 0, 0, 0 }, 28 },
++	{ { 0, 0, 0, 0, 0 }, 29 },
++	{ { 1, 1, 2, 0, 0 }, 0 },
++	{ { 1, 1, 0, 0, 0 }, 45 },
++	{ { 1, 2, 0, 0, 0 }, 41 },
++	{ { 1, 2, 0, 0, 0 }, 46 },
++	{ { 2, 1, 1, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 47 },
++	{ { 1, 2, 2, 0, 0 }, 0 },
++	{ { 3, 0, 0, 0, 0 }, 6 },
++	{ { 1, 0, 0, 0, 0 }, 0 },
++	{ { 0, 1, 0, 0, 0 }, 41 },
++	{ { 0, 1, 1, 0, 0 }, 0 },
++	{ { 1, 1, 1, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 48 },
++	{ { 1, 0, 0, 0, 0 }, 44 },
++	{ { 1, 1, 0, 0, 0 }, 49 },
++	{ { 0, 1, 0, 0, 0 }, 50 },
++	{ { 1, 1, 0, 0, 0 }, 50 },
++	{ { 0, 3, 0, 0, 0 }, 50 },
++	{ { 1, 3, 0, 0, 0 }, 50 },
++	{ { 2, 0, 0, 0, 0 }, 51 },
++	{ { 0, 0, 0, 0, 0 }, 52 },
++	{ { 0, 3, 0, 0, 0 }, 53 },
++	{ { 1, 3, 0, 0, 0 }, 53 },
++	{ { 1, 0, 0, 0, 0 }, 23 },
++	{ { 2, 0, 0, 0, 0 }, 23 },
++	{ { 1, 0, 0, 0, 0 }, 22 },
++	{ { 2, 0, 0, 0, 0 }, 22 },
++	{ { 2, 0, 0, 0, 0 }, 24 },
++	{ { 1, 0, 0, 0, 0 }, 26 },
++	{ { 2, 0, 0, 0, 0 }, 26 },
++	{ { 1, 0, 0, 0, 0 }, 25 },
++	{ { 2, 0, 0, 0, 0 }, 25 },
++	{ { 1, 0, 0, 0, 0 }, 27 },
++	{ { 2, 0, 0, 0, 0 }, 27 },
++	{ { 1, 0, 0, 0, 0 }, 28 },
++	{ { 2, 0, 0, 0, 0 }, 28 },
++	{ { 1, 0, 0, 0, 0 }, 29 },
++	{ { 2, 0, 0, 0, 0 }, 29 },
++	{ { 1, 1, 3, 0, 0 }, 54 },
++	{ { 0, 1, 3, 0, 0 }, 54 },
++	{ { 0, 0, 0, 0, 0 }, 55 },
++	{ { 0, 0, 0, 0, 0 }, 56 },
++	{ { 0, 0, 0, 0, 0 }, 57 },
++	{ { 0, 0, 0, 0, 0 }, 58 },
++	{ { 0, 1, 0, 0, 0 }, 9 },
++	{ { 1, 1, 0, 0, 0 }, 9 },
++	{ { 1, 2, 0, 0, 0 }, 59 },
++	{ { 1, 0, 0, 0, 0 }, 39 },
++	{ { 1, 1, 1, 3, 0 }, 0 },
++	{ { 1, 1, 1, 2, 0 }, 0 },
++	{ { 0, 1, 1, 2, 0 }, 0 },
++	{ { 0, 1, 1, 1, 3 }, 0 },
++	{ { 0, 1, 1, 1, 2 }, 0 },
++	{ { 0, 1, 1, 3, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 11 },
++	{ { 1, 0, 1, 2, 0 }, 0 },
++	{ { 3, 1, 3, 0, 0 }, 0 },
++	{ { 1, 3, 3, 0, 0 }, 0 },
++	{ { 0, 0, 1, 2, 0 }, 0 },
++	{ { 3, 3, 0, 0, 0 }, 6 },
++	{ { 3, 3, 0, 0, 0 }, 0 },
++	{ { 3, 3, 0, 0, 0 }, 3 },
++	{ { 1, 2, 3, 3, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 48 },
+ };
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index f0f40e043270862917ad0c52213d63cc9a45ff4b..b74498f7c72d69682943c549f37ffcb5ec7da080 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -32,6 +32,11 @@ struct X86ATTOutputForm {
  
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
-+#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
-+#endif
- 	}
+ #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
+ #ifdef X86_ATT_PREORDERED_ACCESS
++/* The canonical access record ends with a zero terminator. */
++struct X86ATTAccess {
++	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE - 1];
++	uint8_t flags;
++};
+ #define X86_ATT_ORDER_ROW_DATA __attribute__((section(".cs_x86_att_access_order_rodata"), aligned(1)))
+ #endif
+ #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data"), aligned(8)))
+@@ -86,10 +91,16 @@ X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t
+ 	if (id >= ARR_SIZE(opcode_access_index))
+ 		__attribute__((musttail)) return X86_getATTOperandAccessGeneric(h, id, access, eflags);
+ 	const unsigned index = opcode_access_index[id];
++	const struct X86ATTAccess *row = &x86_att_access_order[index];
+ 	if (index)
+-		*eflags = access_row_flags(&x86_access_rows[index]);
+-	memcpy(access, x86_att_access_order[index], CS_X86_MAXIMUM_OPERAND_SIZE);
++		*eflags = x86_access_flags[row->flags];
++	memcpy(access, row->access, sizeof(row->access));
++	access[sizeof(row->access)] = 0;
  }
++__asm__(".pushsection .cs_x86_att_access_order_text,\"ax\",@progbits\n"
++        ".subsection 1\n"
++        ".fill 17, 1, 0x90\n"
++        ".popsection");
+ #endif
  
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
-   }
-+  .cs_aarch64_closed_alias :
-+  {
-+    *(.cs_aarch64_closed_alias_text)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
+ #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index d620811864d037b243edc92133c54dfd821e44b9..66f9b3a9cea693d30cb69a8243adc4cf88814afd 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -973,9 +973,12 @@ path too. AT&T keeps its separate ordering and mask handling.
+ 
+ The six-backend Linux x86-64 static Release build with Clang 18 and GNU ld
+ uses preordered AT&T operand access rows. The generator reverses the
+-canonical sequence up to its terminator, translates `CS_AC_IGNORE` to zero
+-and pads the ordered record. The printer still writes flags and operand access
+-at the usual points, which preserves the detail visible to custom formatters.
++canonical sequence up to its terminator and translates `CS_AC_IGNORE` to
++zero. The final byte of the six-byte row stores the index into the shared
++EFLAGS table. The resolver restores the zero terminator when copying the
++access values and preserves EFLAGS for a missing row. The printer writes
++flags and operand access at the usual points, which preserves the detail
++visible to custom formatters.
+ Raw archive users and opcode IDs outside the generated table use the canonical
+ access resolver. The EVEX mask fixup still reads the original Intel-order row.
+ The printer retains its previous text section size to keep the following
+diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
+index db01569fb51ba6379262fc7a3544e14297f941b9..42c3bb804da8535b8d2355158f83237143be86af 100644
+--- a/suite/synctools/x86_att_register_forms.py
++++ b/suite/synctools/x86_att_register_forms.py
+@@ -274,16 +274,16 @@ def packed_opcode_access_rows(accesses):
+         row = ", ".join(map(str, values))
+         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
+     rows += ["};", "", "#ifdef X86_ATT_ORDER_ROW_DATA",
+-             "static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]",
++             "static const struct X86ATTAccess x86_att_access_order[]",
+              "\tX86_ATT_ORDER_ROW_DATA = {"]
+-    for _, values in accesses:
++    for flags, values in accesses:
+         require(0 in values, "Missing terminator in opcode permissions")
+         count = values.index(0)
+         require(not any(values[count:]), "Nonzero permission after the terminator")
+         reversed_access = [value if value != 128 else 0 for value in reversed(values[:count])]
+-        reversed_access += [0] * (len(values) - count)
++        reversed_access += [0] * (len(values) - 1 - count)
+         row = ", ".join(map(str, reversed_access))
+-        rows.append(f"\t{{ {row} }},")
++        rows.append(f"\t{{ {{ {row} }}, {flags_values.index(flags)} }},")
+     return "\n".join(rows + ["};", "#endif", ""])
+ 
+ 
