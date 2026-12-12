@@ -7,6 +7,10 @@
       "iphonesimulator.tar.gz": "3ed1ed8599bd1fad76a0ed52ac161be6d87cbc1895729f8dd8c910f43c9450bb",
       "reachable.py": "93dd95355ce000a1a11d23c9585cd7361282df876586836d71561b886f3d1af1",
       "replay.py": "d7fcba55e12c45af1ae4438b0be53f0e93b49ef84fc52483d35a581c5d6bcc35"
+    },
+    "android": {
+      "commit": "240b6d92afa537354dff4fba8771a33ba0ad789b",
+      "sha256": "5bf003eef3fd03b4e59dbd8d54d6285e96fde7edc23d69568ee6a8fc39f0d467"
     }
   },
   "defer": {
@@ -17,6 +21,10 @@
       "iphonesimulator.tar.gz": "770b6c3498c16665e4c8ae8c9a8b83e9fcab360802c1f8b552071abb5ee129c6",
       "reachable.py": "93dd95355ce000a1a11d23c9585cd7361282df876586836d71561b886f3d1af1",
       "replay.py": "676a87f8e1ad2c9c5d3b16dcb17611f7d974ca6ab7e107899e4caeb7c36d5b15"
+    },
+    "android": {
+      "commit": "51813f695138c0e6b0346e7d2949f22c983fe0e5",
+      "sha256": "a66ea6b7ee00fc6369c8407a6162633b798348bd7dd5c1a45ed49dd216768ec2"
     }
   },
   "fatal": {

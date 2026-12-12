@@ -36,7 +36,11 @@ def get_inputs(group, target, folder):
             raise ValueError(name)
         path = folder / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"{BASE}/{source['commit']}/.github/mobile-eh/{name}"
+        revision = source["commit"]
+        if name == ANDROID + ".tar.gz" and "android" in source:
+            revision = source["android"]["commit"]
+            expected = source["android"]["sha256"]
+        url = f"{BASE}/{revision}/.github/mobile-eh/{name}"
         subprocess.run(["curl", "-fsSL", "--retry", "3", "-o", path, url], check=True)
         if digest(path) != expected:
             raise ValueError(f"Input checksum mismatch for {group}/{name}")
