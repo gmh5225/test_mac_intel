@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: afd893e9f7826448e2235ec7c1f30ddca893a22f
+          ref: 423d052e892903ea67a8824fcc2c05915c6df893
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
