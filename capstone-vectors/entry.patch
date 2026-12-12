@@ -1,100 +1,325 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b84bf6f80bf18c9dab8d0162f9559fd66084a29c..945324c269cec8fefcd9901d3c6a19269e3551c1 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1448,6 +1448,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             # Keep the unindented printer return on the measured mixed x86-64 build.
+             set_property(SOURCE SStream.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_STREAM_FAST_TRIM>")
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86PrinterAccess.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_PREORDERED_ACCESS>")
+             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
+             set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index f86a15ee160707969f2dd49db8b713411544b3d6..9c84e12ab8a45171c0e907fce957bcd83af9c511 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -286,7 +286,14 @@ static void _printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ }
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
+ // convert Intel access info to AT&T access info
+-static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
++#ifdef X86_ATT_PREORDERED_ACCESS
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable,
++    section(".cs_x86_att_access_order_text")))
++void X86_getATTOperandAccessGeneric
++#else
++static void get_op_access
++#endif
++(cs_struct *h, unsigned int id, uint8_t *access,
+ 			  uint64_t *eflags)
+ {
+ 	uint8_t count, i;
+@@ -317,6 +324,20 @@ static void get_op_access(cs_struct *h, unsigned int id, uint8_t *access,
+ 	}
+ }
+ 
++#ifdef X86_ATT_PREORDERED_ACCESS
++CAPSTONE_INTERNAL void CS_PRESERVE_MOST
++X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags) __attribute__((weak));
++
++static __attribute__((noinline, nouwtable, section(".cs_x86_att_access_order_text")))
++void get_op_access(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags)
++{
++	if (X86_getATTOperandAccess)
++		X86_getATTOperandAccess(h, id, access, eflags);
++	else
++		X86_getATTOperandAccessGeneric(h, id, access, eflags);
++}
 +#endif
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ static void fixup_evex_opmask_access(MCInst *MI)
+ {
+ 	cs_x86 *x86 = &MI->flat_insn->detail->x86;
+@@ -1299,4 +1320,11 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ 	}
+ }
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
++#ifdef X86_ATT_PREORDERED_ACCESS
++__asm__(".pushsection .text,\"ax\",@progbits\n"
++        ".subsection 1\n"
++        ".fill 581, 1, 0x90\n"
++        ".popsection");
++#endif
++
  #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+diff --git a/arch/X86/X86GenPackedOpcodeAccess.inc b/arch/X86/X86GenPackedOpcodeAccess.inc
+index c3bdbdc933f4dc1c0bf19628fb9f9588d496d717..ab27e36bbad51651010f568e236184719e1233c6 100644
+--- a/arch/X86/X86GenPackedOpcodeAccess.inc
++++ b/arch/X86/X86GenPackedOpcodeAccess.inc
+@@ -229,3 +229,174 @@ static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {
+ 	{ 0, { 3, 3, 2, 1, 0, 0 } },
+ 	{ 48, { 0, 0, 0, 0, 0, 0 } },
+ };
++
++#ifdef X86_ATT_ORDER_ROW_DATA
++static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]
++	X86_ATT_ORDER_ROW_DATA = {
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 1, 3, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 1, 3, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 3, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 0, 1, 2, 0, 0, 0 },
++	{ 0, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 0, 1, 3, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 1, 1, 2, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 2, 1, 1, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 2, 2, 0, 0, 0 },
++	{ 3, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 0, 1, 1, 0, 0, 0 },
++	{ 1, 1, 1, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 3, 0, 0, 0, 0 },
++	{ 1, 3, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 2, 0, 0, 0, 0, 0 },
++	{ 1, 1, 3, 0, 0, 0 },
++	{ 0, 1, 3, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
++	{ 0, 1, 0, 0, 0, 0 },
++	{ 1, 1, 0, 0, 0, 0 },
++	{ 1, 2, 0, 0, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 1, 1, 3, 0, 0 },
++	{ 1, 1, 1, 2, 0, 0 },
++	{ 0, 1, 1, 2, 0, 0 },
++	{ 0, 1, 1, 1, 3, 0 },
++	{ 0, 1, 1, 1, 2, 0 },
++	{ 0, 1, 1, 3, 0, 0 },
++	{ 1, 0, 0, 0, 0, 0 },
++	{ 1, 0, 1, 2, 0, 0 },
++	{ 3, 1, 3, 0, 0, 0 },
++	{ 1, 3, 3, 0, 0, 0 },
++	{ 0, 0, 1, 2, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 3, 3, 0, 0, 0, 0 },
++	{ 1, 2, 3, 3, 0, 0 },
++	{ 0, 0, 0, 0, 0, 0 },
 +};
 +#endif
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index 354c86431b06cbb49b34b47277c22582bc8c4a0b..f0f40e043270862917ad0c52213d63cc9a45ff4b 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -31,8 +31,12 @@ struct X86ATTOutputForm {
+ };
+ 
+ #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
++#ifdef X86_ATT_PREORDERED_ACCESS
++#define X86_ATT_ORDER_ROW_DATA __attribute__((section(".cs_x86_att_access_order_rodata"), aligned(1)))
++#endif
+ #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data"), aligned(8)))
+ #include "X86GenPackedOpcodeAccess.inc"
++#undef X86_ATT_ORDER_ROW_DATA
+ #undef X86_ACCESS_ROW_DATA
+ #define CAPSTONE_OPCODE_ACCESS_INDEX_ONLY
+ #include "X86GenOpcodeAccess.inc"
+@@ -71,6 +75,23 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return row->access;
+ }
+ 
++#ifdef X86_ATT_PREORDERED_ACCESS
++CAPSTONE_INTERNAL CS_PRESERVE_MOST void X86_getATTOperandAccessGeneric(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags);
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
++/* Visit the same slot even while a custom formatter observes this record. */
++CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_att_access_order_text")))
++void CS_PRESERVE_MOST
++X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t *eflags)
++{
++	if (id >= ARR_SIZE(opcode_access_index))
++		__attribute__((musttail)) return X86_getATTOperandAccessGeneric(h, id, access, eflags);
++	const unsigned index = opcode_access_index[id];
++	if (index)
++		*eflags = access_row_flags(&x86_access_rows[index]);
++	memcpy(access, x86_att_access_order[index], CS_X86_MAXIMUM_OPERAND_SIZE);
++}
 +#endif
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
+ #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
+ static const uint8_t att_gpr_numbers[] X86_ATT_FORM_DATA = {
+ 	[X86_EAX - X86_EAX] = 17, [X86_ECX - X86_EAX] = 18,
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index 0703e31009eb7d8e02779ea6c3978a85a29038cb..926388c1da95aefffc26d0a46a1d4c6bda3faf95 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+@@ -390,5 +390,10 @@ SECTIONS
    {
+     *(.cs_x86_ordinary_evex_text)
+   }
++  .cs_x86_att_access_order :
++  {
++    *(.cs_x86_att_access_order_text)
++    *(.cs_x86_att_access_order_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
+index bb23d0de1c805df84bc2be4ce3d18d2fb8c53db9..db01569fb51ba6379262fc7a3544e14297f941b9 100644
+--- a/suite/synctools/x86_att_register_forms.py
++++ b/suite/synctools/x86_att_register_forms.py
+@@ -273,7 +273,18 @@ def packed_opcode_access_rows(accesses):
+         require(all(value in (0, 1, 2, 3, 128) for value in values), "Unexpected opcode permissions")
+         row = ", ".join(map(str, values))
+         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
+-    return "\n".join(rows + ["};", ""])
++    rows += ["};", "", "#ifdef X86_ATT_ORDER_ROW_DATA",
++             "static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]",
++             "\tX86_ATT_ORDER_ROW_DATA = {"]
++    for _, values in accesses:
++        require(0 in values, "Missing terminator in opcode permissions")
++        count = values.index(0)
++        require(not any(values[count:]), "Nonzero permission after the terminator")
++        reversed_access = [value if value != 128 else 0 for value in reversed(values[:count])]
++        reversed_access += [0] * (len(values) - count)
++        row = ", ".join(map(str, reversed_access))
++        rows.append(f"\t{{ {row} }},")
++    return "\n".join(rows + ["};", "#endif", ""])
+ 
+ 
+ def generate(x86):
