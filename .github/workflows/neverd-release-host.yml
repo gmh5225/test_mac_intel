@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
+          ref: 020579d9d4dc62e74f3153c0ce6b7e80f8e883cc
           fetch-depth: 32
           persist-credentials: false
 
@@ -289,12 +289,44 @@ jobs:
         env:
           PYTHON: ${{ matrix.python }}
 
+      - name: Build the pinned WDK fixtures for Linux emulation and SDK checks
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 -m unittest scripts.tests.test_build_wdk_driver_fixtures
+          python3 scripts/build_wdk_driver_fixtures.py \
+            --output "$RUNNER_TEMP/driver-fixtures" --cache "$RUNNER_TEMP/driver-packages"
+          cp "$RUNNER_TEMP/driver-fixtures/build-manifest.json" build-ci/neverd-wdk.json
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "driver-fixtures"
+          builds = json.loads((root / "build-manifest.json").read_bytes())["builds"]
+          if len({b["cache_variable"] for b in builds}) != 68:
+              raise SystemExit("Incomplete WDK corpus")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for entry in builds:
+                  name = entry["cache_variable"]
+                  image = Path(entry["image"])
+                  if not re.fullmatch(r"NEVERD_[A-Z0-9_]+_FIXTURE", name) or image != root / (name.lower() + ".sys"):
+                      raise ValueError(name)
+                  if hashlib.sha256(image.read_bytes()).hexdigest() != entry["image_sha256"]:
+                      raise ValueError(image)
+                  print(name.replace("NEVERD_", "NEVERD_TEST_", 1) + "=" + str(image), file=env)
+          PY
+
       - name: Configure Release build
         shell: bash
         run: |
           PYTHON_EXECUTABLE="$("$PYTHON" -c 'import sys; print(sys.executable)')"
           fixture_compiler_args=()
-          if [ "$RUNNER_OS" = "macOS" ]; then
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            fixture_compiler_args+=(-C "$RUNNER_TEMP/driver-fixtures/fixtures.cmake")
+          elif [ "$RUNNER_OS" = "macOS" ]; then
             # Apple Clang's Darwin probe-stack method is not admitted by the
             # LLVM IR replacement backend. Select its supported frontend profile
             # explicitly without changing the compiler used to build NeverD.
@@ -392,6 +424,21 @@ jobs:
               du -sk "$path" || :
             fi
           done
+
+      - name: Install the optional Linux x64 compiler for legacy source tests
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          archive="$RUNNER_TEMP/neverc-linux-x64.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/NeverSight/NeverC/releases/download/v3389.1.4/neverc-linux-x64.zip \
+            --output "$archive"
+          echo "60d17433b7a8f738e8dd34f4f0c6fc5b956b7ef51b115b8831739568f986fe64  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP/neverc"
+          compiler="$RUNNER_TEMP/neverc/bin/neverc"
+          chmod +x "$compiler"
+          "$compiler" --version | tee -a build-ci/source-dialects/toolchains.txt
+          echo "NEVERD_TEST_NEVERC=$compiler" >> "$GITHUB_ENV"
 
       - name: Generate native source dialect corpus
         if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
@@ -616,7 +663,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Audit configured and executable capability evidence
-        if: inputs.parts == 0
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
         shell: bash
         run: |
           "$PYTHON" scripts/check_capabilities.py \
@@ -630,7 +677,7 @@ jobs:
       # notice them drifting apart.  This needs the built tool and library, so
       # it runs here rather than with the source checks.
       - name: Check the simplifier's surfaces agree
-        if: inputs.parts == 0
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
         shell: bash
         run: |
           "$PYTHON" -m unittest scripts.tests.test_simplify_surfaces -v
