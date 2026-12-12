@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 from desktop import SUITES, observations
-from mobile import ANDROID, PROGRAMS, TARGETS, arguments
+from mobile import ANDROID, GROUPS, PROGRAMS, TARGETS, arguments, validated_rows
 
 
 def read(path):
@@ -29,8 +29,8 @@ def validate_mobile(target, folder, summary):
         if (replay["source"] != summary["revision"] or len(replay["results"]) != len(wanted)
                 or sorted(actual) != sorted(wanted)):
             raise ValueError("Incomplete QEMU run")
-    for name in ["basic", "defer", "fatal", "rust"]:
-        read(folder / (name + ".json"))
+    for group in GROUPS:
+        validated_rows(group, target, read(folder / (group + ".json")))
     return sum(expected.values())
 
 

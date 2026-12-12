@@ -10,6 +10,7 @@ import argparse
 import json
 from pathlib import Path
 import resource
+import shutil
 import subprocess
 import tempfile
 
@@ -82,6 +83,12 @@ def main():
     parser.add_argument("--qemu", default="qemu-aarch64")
     parser.add_argument("--output", type=Path, default=Path("comparisons.json"))
     args = parser.parse_args()
+    # execute() isolates the guest environment, including PATH. Resolve the
+    # pinned runner binary before switching to the temporary Android root.
+    qemu = shutil.which(args.qemu)
+    if not qemu:
+        parser.error(f"QEMU executable not found: {args.qemu}")
+    qemu = str(Path(qemu).resolve())
     artifact = args.artifact.resolve()
     runtime = args.runtime.resolve()
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -95,9 +102,9 @@ def main():
         (root / "system/bin/linker64").symlink_to(root / "linker64")
         (root / "linkerconfig/ld.config.txt").write_text(
             f"dir.samples = {artifact}\n[samples]\nnamespace.default.search.paths = {root}:{artifact}\n")
-        receipt = replay(args.qemu, artifact, root)
+        receipt = replay(qemu, artifact, root)
         receipt["runtime"] = {name: digest(root / name) for name in libs}
-        receipt["qemu"] = subprocess.check_output([args.qemu, "--version"], text=True).splitlines()[0]
+        receipt["qemu"] = subprocess.check_output([qemu, "--version"], text=True).splitlines()[0]
     args.output.write_text(json.dumps(receipt, indent=2) + "\n")
     rows = receipt["results"]
     passed = sum(row["match"] for row in rows)

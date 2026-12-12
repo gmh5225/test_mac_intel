@@ -137,5 +137,7 @@ jobs:
         with:
           pattern: neverd-*
           path: receipts
+      - name: Test receipt validation
+        run: python3 -B -m unittest discover -s neverd-mobile-eh
       - name: Require every program, comparison and runtime control
         run: python3 neverd-mobile-eh/report.py receipts

@@ -19,7 +19,10 @@ TARGETS = {
 }
 ANDROID = "aarch64-linux-android"
 
-CASES = ("scalar", "pinned", "defer", "registered", "optimized", "fatal", "unwind", "abort")
+GROUPS = {"basic": ("scalar", "pinned", "defer"), "defer": ("registered", "optimized"),
+          "fatal": ("fatal",), "rust": ("unwind", "abort")}
+CASES = [case for cases in GROUPS.values() for case in cases]
+DIRECT = {"iphonesimulator", "x86_64-linux-android"}
 LEVELS = {"registered", "optimized", "fatal"}
 PROGRAMS = {f"{case}-{view}-O{level}": case
             for case in CASES for view in ("high", "llvm")
@@ -48,26 +51,38 @@ def build_rust_originals(folder, triple):
         (out / "receipt.json").write_text(json.dumps(receipt))
 
 
+def validated_rows(group, target, data):
+    key = {"rust": "cases", "defer": "records", "fatal": "profiles"}.get(group)
+    rows = data[key] if key else data
+    pending = {name for name, case in PROGRAMS.items() if case in GROUPS[group]}
+    checked = {}
+    for row in rows:
+        case = row.get("case", row.get("mode", "fatal" if group == "fatal" else None))
+        view = row["view"]
+        level = row.get("level", "-O2")
+        name = f"{case}-{view}{level}"
+        runs = row.get("checks", row.get("runs", []))
+        expected = arguments(case) if target in DIRECT else []
+        if (name not in pending or "error" in row
+                or row.get("linked", row.get("links", group == "fatal")) is not True
+                or [r["args"] for r in runs] != [[arg] if arg else [] for arg in expected]
+                or not all(r.get("match", r.get("matched")) is True for r in runs)):
+            raise ValueError(f"Invalid observation for {target}/{group}/{name}")
+        pending.remove(name)
+        checked[name] = dict(case=case, view=view, level=level, comparisons=len(runs))
+    if pending:
+        raise ValueError(f"Missing programs on {target}: {sorted(pending)}")
+    return checked
+
+
 def collect(group, root, build, target, results, files):
     simulator = target == "iphonesimulator"
     triple = TARGETS[target]
     d = build / (triple if group == "rust" else target)
     receipt = d / ("receipt.json" if group == "rust" else "observations.json")
-    data = json.loads(receipt.read_text())
-    if group == "rust":
-        rows = data["cases"]
-    elif group == "defer":
-        rows = data["records"]
-    elif group == "fatal":
-        rows = data["profiles"]
-    else:
-        rows = data
-    comparisons = 0
-    for row in rows:
-        case = row.get("case", row.get("mode", "fatal"))
-        view = row["view"]
-        level = row.get("level", "-O2")
-        name = f"{case}-{view}{level}"
+    checked = validated_rows(group, target, json.loads(receipt.read_text()))
+    for name, record in checked.items():
+        case, view, level = record["case"], record["view"], record["level"]
         if group == "rust":
             original = root / "originals" / triple / case / "original"
             binary = d / f"{case}-{view}" / "translated"
@@ -76,13 +91,6 @@ def collect(group, root, build, target, results, files):
         else:
             original = d / case / "original"
             binary = d / case / view / ("translated" + (level if group == "defer" else ""))
-        runs = row.get("checks", row.get("runs", []))
-        expected = arguments(case) if target in ("iphonesimulator", "x86_64-linux-android") else []
-        if ([r["args"] for r in runs] != [[arg] if arg else [] for arg in expected]
-                or "error" in row or name in files
-                or not all(r.get("match", r.get("matched")) is True for r in runs)):
-            raise RuntimeError(name)
-        comparisons += len(runs)
         if target.startswith("iphone"):
             info = subprocess.check_output(["xcrun", "vtool", "-show-build", binary], text=True)
             platform = "IOSSIMULATOR" if simulator else "IOS"
@@ -93,9 +101,8 @@ def collect(group, root, build, target, results, files):
             for src, dest in [(original, "original-" + case), (binary, name)]:
                 shutil.copyfile(src, results / dest)
                 (results / dest).chmod(0o700)
-        files[name] = dict(case=case, view=view, level=level, original=digest(original),
-                           translated=digest(binary), comparisons=len(runs))
-    return comparisons
+        files[name] = dict(record, original=digest(original), translated=digest(binary))
+    return sum(row["comparisons"] for row in checked.values())
 
 
 def main(target):
@@ -112,7 +119,7 @@ def main(target):
                 raise RuntimeError((prop, actual))
     files = {}
     count = 0
-    for group in ("basic", "defer", "fatal", "rust"):
+    for group in GROUPS:
         print(f"::group::{group} on {target}", flush=True)
         root = tmp / ("mobile-" + group)
         folder = root / ".github" / "mobile-eh"
@@ -137,7 +144,7 @@ def main(target):
         print("::endgroup::", flush=True)
     if {name: row["case"] for name, row in files.items()} != PROGRAMS:
         raise RuntimeError("Unexpected program matrix")
-    if count != (42 if target in ("iphonesimulator", "x86_64-linux-android") else 0):
+    if count != (42 if target in DIRECT else 0):
         raise RuntimeError((len(files), count))
     meta = dict(target=target, revision=os.environ["GITHUB_SHA"], programs=files, comparisons=count)
     if target == ANDROID:
