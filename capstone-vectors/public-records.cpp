@@ -26,7 +26,7 @@ struct Api {
     if (!found) throw std::runtime_error(name);
     return found;
   }
-  Api(const char *path, cs_mode mode) : library(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
+  Api(const char *path, cs_mode mode, const cs_opt_mem *memory = nullptr) : library(dlopen(path, RTLD_NOW | RTLD_LOCAL)) {
     if (!library) throw std::runtime_error(dlerror());
     close = symbol<decltype(close)>("cs_close");
     option = symbol<decltype(option)>("cs_option");
@@ -34,6 +34,8 @@ struct Api {
     release = symbol<decltype(release)>("cs_free");
     iter = symbol<decltype(iter)>("cs_disasm_iter");
     error = symbol<decltype(error)>("cs_errno");
+    if (memory && option(0, CS_OPT_MEM, reinterpret_cast<size_t>(memory)))
+      throw std::runtime_error("cs_opt_mem");
     if (symbol<decltype(&cs_open)>("cs_open")(CS_ARCH_X86, mode, &handle))
       throw std::runtime_error("cs_open");
   }
