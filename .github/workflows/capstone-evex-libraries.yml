@@ -1,7 +1,7 @@
-name: Compare fixed-width AT&T mnemonic and operand text in guarded PE32 records
+name: Verify PE32 AT&T public packed records with retained detail, exact tails and custom formatters
 on:
   push:
-    branches: [codex/pe32-att-fixed-output-exact]
+    branches: [codex/exact-pe32-public-att-records]
 permissions:
   contents: read
 jobs:
@@ -24,13 +24,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: ff05f0359f9a113cd18396e65326ac53dea9c55c
+          ref: 9a997d0d98870c06fc213e50d562d374d3d211f1
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: d74ad4246f54cca476bade39d55a03c97b4fff4a
+          ref: 1203a5f39ed8a1d665b53eb3857bd0b94e25df83
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -57,6 +57,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe32-att-fixed-output-exact-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: exact-pe32-public-att-records-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
