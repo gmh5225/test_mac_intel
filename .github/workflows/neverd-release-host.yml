@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 423d052e892903ea67a8824fcc2c05915c6df893
+          ref: 0bbce04d5b8d838afb2705abb4b8db094407e0ab
           fetch-depth: 32
           persist-credentials: false
 
@@ -449,6 +449,45 @@ jobs:
             --output build-ci/source-dialects
         env:
           PYTHON: ${{ matrix.python }}
+
+      # Report the export and C emitter regressions early. The full profile
+      # still executes these cases and accounts for them exactly once.
+      - name: Check object exports and LLVM C record handling
+        id: output_tests
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        run: |
+          ctest --test-dir build-ci --build-config Release --no-tests=error \
+            --parallel "$TEST_PARALLEL" --output-on-failure \
+            -R '^(NeverDObjectInspectorCLI$|(ObjectInspector|X86_64_ImageTable|LLVMCSourcePointers|LLVMCSourceParameters)\.)' \
+            --output-junit "$PWD/build-ci/output-regressions.xml"
+          "$PYTHON" - <<'PY'
+          from xml.etree import ElementTree as ET
+          import os
+
+          tests = ET.parse("build-ci/output-regressions.xml").findall(".//testcase")
+          names = {t.attrib["name"] for t in tests}
+          if len(names) != len(tests) or len(names) < 46:
+              raise SystemExit(f"Expected the complete regression set, got {len(names)} tests")
+          if os.environ["RUNNER_OS"] == "Windows":
+              skipped = [t.attrib["name"] for t in tests if t.find("skipped") is not None]
+              if skipped:
+                  raise SystemExit(f"Unexpected Windows skips: {skipped}")
+          PY
+        env:
+          TEST_PARALLEL: ${{ matrix.parallel }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Upload object export and LLVM C results
+        if: ${{ always() && inputs.parts == 0 && steps.output_tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: output-regressions-${{ matrix.test_profile }}
+          path: |
+            build-ci/source-revision.txt
+            build-ci/output-regressions.xml
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Run emulation regressions
         id: emulation
