@@ -1,127 +1,95 @@
-from elftools.elf.elffile import ELFFile
-from hashlib import sha256
-import json
-import math
-import os
-import random
-import shutil
-import subprocess as sp
+"""Use NeverD's unmodified comparison and snapshot clients with source-pinned dependencies."""
+from pathlib import Path
+import json,hashlib,sys,shutil,os,subprocess as sp
 
-from openblas import prepare as openblas
-from vlc import cases as vlc_cases
-
-
-def group(r, w, base, build, lib, ice, flags, save, config, cases):
-    def run(*args):
-        sp.run(args, check=True)
-
-    def get(*args):
-        return sp.check_output(args, text=True).strip()
-
-    read = lambda p: json.loads(p.read_bytes())
-    source = read(r / "source.json")
-    assert tuple(source) == ("base","entry")
-    save("cpu", json.loads(get("lscpu", "--json")))
-    blas, blas_meta = openblas(w, read(r / "openblas.json"))
-    vlc, vlc_meta = vlc_cases(w, read(r / "vlc.json"))
-    selected = {k: cases[k + "/0"][1:] for k in ("putty-32-0.85", "jpeg-avx2-i386", "libmvec-amd64", "putty-complete")}
-    selected.update({k: (blas | vlc)[k] for k in ("openblas-i386-nehalem", "openblas-i386-core2", "vlc-avcodec-avx2", "vlc-x264-sse2")})
-    save("inputs", dict(openblas=blas_meta, vlc=vlc_meta))
-    wrappers = ["-Wl,--wrap=" + n for n in ("X86_get_op_access", "X86_option", "X86_postprinter",
-                "X86_scanNativeBatch", "X86_decodeRegisterFallback32", "X86_decodeATT32VectorMiss", "cs_option")]
-    wrappers.append("-Wl,-T," + str(base / "arch/X86/X86PrinterAccess.ld"))
-    dialects = ("intel","att")
-    drivers = ["clang++", "-O3", "-DNDEBUG", "-std=c++17", "-I", base, "-I", base / "include"]
-    for route in dialects:
-        run(*drivers, "-DBOUNDED_TEXT_SIZE", "-c", r / (route + "-driver.cpp"), "-o", w / (route + ".o"))
-    run(*drivers, r / "gas.cpp", ice, *flags, "-o", w / "gas")
-    images = {}
-    for tag, node in source.items():
-        patch = r / (tag + ".patch")
-        assert sha256(patch.read_bytes()).hexdigest() == node["sha256"]
-        if patch.stat().st_size:
-            run("git", "-C", base, "apply", "--index", patch)
-        assert get("git", "-C", base, "write-tree") == node["tree"]
-        run("cmake", "--build", build, "--parallel", "4", "--target", "capstone_static", "capstone_x86_printer_access")
-        helper, = build.rglob("libcapstone_x86_printer_access.a")
-        interpose = ["-Wl,--wrap=X86_getInstructionAfterExtensions"]
-        interpose += ["-Wl,--wrap=X86_get_insn_id"]
-        for route in dialects:
-            run("clang++", w / (route + ".o"), lib, *flags, helper, *wrappers, *interpose, "-o", w / (route + "-" + tag))
-        unit = w / ("unit-x86-simple-output-" + tag)
-        run("clang", "-std=c11", "-O2", "-DCAPSTONE_HAS_X86", "-I", base / "include",
-            base / "tests/unit/x86_simple_output.c", lib, *flags, helper, *wrappers, *interpose, "-o", unit)
-        run(unit)
-        save("unit-x86-simple-output-" + tag, dict(passed=True))
-        with (w / ("att-" + tag)).open("rb") as f:
-            elf = ELFFile(f)
-            sections = {s.name: [s["sh_addr"], s["sh_size"], sha256(s.data()).hexdigest()]
-                        for s in elf.iter_sections() if s["sh_flags"] & 2}
-            if tag == 'entry':
-                assert elf.get_section_by_name(".symtab").get_symbol_by_name("__wrap_X86_getInstructionAfterExtensions")
-                assert elf.get_section_by_name(".symtab").get_symbol_by_name("decodeScanResultFallback")
-            wanted = {"printOperand", "X86_register_map", "X86_Intel_printInst",
-                      "X86_Intel_printInstructionPrechecked", "X86_reg_access", "tryOutput64",
-                      "X86_disasmIter32", "X86_disasmIterText", "X86_writeGatherOutput64",
-                      "cs_disasm_iter", "__wrap_cs_disasm_iter", "X86_readAMD64RepeatScanRecord", "X86_decodeGenericScanWithPE32", "readFirst64", "X86_scanBatch", "scanBatch32", "scanBatch64", "readModRM",
-                      "X86_decodeOutputMiss64", "ARM_getInstruction", "AArch64_getInstruction",
-                      "PPC_getInstruction", "Mips_getInstruction", "RISCV_getInstruction", "writePackedMemory"}
-            functions = {}
-            for s in elf.get_section_by_name(".symtab").iter_symbols():
-                if s.name in wanted and s["st_size"]:
-                    functions.setdefault(s.name, []).append([s["st_value"], s["st_size"]])
-            images[tag] = dict(sections=sections, functions=functions)
-    save("images", images)
-    for stage in source:
-        for route in dialects:
-            binary = w / (route + "-" + stage)
-            copy = binary.with_name(binary.name + "-copy")
-            shutil.copy2(binary, copy)
-            assert sha256(binary.read_bytes()).digest() == sha256(copy.read_bytes()).digest()
-
-    times = {}
-    executing = w / 'active-benchmark'
-    for name, (buf, index, bits) in selected.items():
-        for route in dialects:
-            for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
-                key = f"{name}/{route}/{mode}"
-                order = list(source) + [t+"-copy" for t in source]
-                order.append("iced")
-                order.extend("public-"+t for t in source)
-                order.extend("public-"+t+"-copy" for t in source)
-
-                def play(tag, n):
-                    if tag == "iced":
-                        exe, engine = w / "gas", ("fast" if route == "intel" else "gas")
-                    elif tag.startswith("public-"):
-                        exe, engine = w / (route + "-" + tag.removeprefix("public-")), "capstone"
-                    else:
-                        exe, engine = w / (route + "-" + tag), "private"
-                    executing.unlink(missing_ok=True)
-                    os.link(exe, executing)
-                    row = list(map(int, get("setarch", "x86_64", "-R", executing, engine,
-                                            str(mode), str(n), buf, index, bits).split()))
-                    assert len(row) == 6 and min(row[:2]) > 0
-                    return row
-
-                runs = {k: play(k, 1) for k in order}
-                assert len({tuple(v[2:]) for k,v in runs.items() if k.startswith("public-")}) <= 1, key
-                assert len({tuple(runs[t][2:]) for t in source}) == 1, key
-                assert all(z[2:5] == runs["base"][2:5] for z in runs.values()), key
-                reps = max(1, math.ceil(8e6 / min(v[0] for v in runs.values())))
-                records = {k: play(k, reps)[2:] for k in order}
-                rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
-                blocks = []
-                for _ in range(19):
-                    rng.shuffle(order)
-                    block = {k: [0, 0] for k in order}
-                    for tag in order + order[::-1]:
-                        row = play(tag, reps)
-                        assert row[2:] == records[tag]
-                        for c in (0, 1):
-                            block[tag][c] += row[c]
-                    blocks.append(block)
-                times[key] = dict(reps=reps, records=records, blocks=blocks)
-    save("timings", times)
-    assert len(times) == 40
-    save("complete", dict(complete=True, source=source))
+def group(r,w,base,build,lib,ice,flags,save,m,cases):
+    def run(*a,**kw):sp.run(a,check=True,**kw)
+    def get(*a,**kw):return sp.check_output(a,text=True,**kw).strip()
+    def rd(f):return json.loads(f.read_bytes())
+    def sha(f):return hashlib.sha256(f.read_bytes()).hexdigest()
+    root=r.parent
+    drivers=root/'neverd-config/tools/neverd-bench/decoder-comparison'
+    spec=rd(r/'source.json')
+    deps=rd(r/'dep-pins.json')
+    for name,pin in deps.items():
+        assert get('git','-C',root/name,'rev-parse','HEAD')==pin
+    save('cpu',rdjson(get('lscpu','--json')))
+    core=min(os.sched_getaffinity(0))
+    os.sched_setaffinity(0, set(range(os.cpu_count())))
+    z=root/'zydis'; zb=w/'zybuild'
+    run('cmake','-G','Ninja','-S',z,'-B',zb,'-DCMAKE_C_COMPILER=clang','-DCMAKE_BUILD_TYPE=Release',
+        '-DZYDIS_BUILD_SHARED_LIB=OFF','-DZYDIS_BUILD_TOOLS=OFF','-DZYDIS_BUILD_TESTS=OFF','-DZYDIS_BUILD_EXAMPLES=OFF')
+    run('cmake','--build',zb,'--parallel','4','--target','Zydis')
+    zy,=zb.rglob('libZydis.a');corelib,=zb.rglob('libZycore.a')
+    tools=w/'tools';tools.mkdir()
+    for name in ['ar','ranlib','nm','strip']:
+        path=shutil.which('llvm-'+name) or shutil.which('llvm-'+name+'-18') or shutil.which(name)
+        assert path
+        (tools/('llvm-'+name)).symlink_to(path)
+    os.environ['PATH']=str(tools)+':'+os.environ['PATH']
+    kit=w/'xed-kit'
+    run(sys.executable,'mfile.py','--compiler=clang','--opt=3','--no-encoder','-j','4','--install-dir='+str(kit),'install',cwd=root/'xed')
+    xed,=kit.rglob('libxed.a')
+    ad=w/'public-iced'
+    ad.mkdir()
+    shutil.copyfile(drivers/'iced.rs',ad/'iced.rs')
+    shutil.copyfile(r/'Cargo.lock',ad/'Cargo.lock')
+    (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(root/'iced-source')).replace(',"gas"','').replace(',"fast_fmt"',''))
+    run('cargo','build','--locked','--release',cwd=ad)
+    rust=ad/'target/release/libiced_compare.a'
+    manifest=[]
+    def add(k,path,bits):
+        manifest.append(dict(name=k,path=str(path),bits=int(bits)))
+    for bits in (16,32,64):
+        obj=w/('scalar'+str(bits)+'.o')
+        run('clang','-O2','-ffreestanding','-fno-vectorize','-fno-slp-vectorize','-m'+str(bits),'-c',r/'scalar.c','-o',obj)
+        text=obj.with_suffix('.text')
+        run('objcopy','-O','binary','-j','.text',obj,text)
+        add('scalar'+str(bits),text,bits)
+    for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
+        _,f,index,bits=cases[name+'/0'];add(name,f,bits)
+    (w/'manifest.json').write_text(json.dumps(manifest))
+    programs={};mode='Release'
+    for tag,node in spec.items():
+        patch=r/(tag+'.patch')
+        assert get('git','-C',base,'write-tree')==node['from_tree'] and sha(patch)==node['sha256']
+        if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
+        assert get('git','-C',base,'write-tree')==node['tree']
+        run('cmake','--build',build,'--target','capstone_static','capstone_x86_printer_access','--parallel','4')
+        helper,=build.rglob('libcapstone_x86_printer_access.a')
+        c=w/('compare-'+tag)
+        wrap=['-Wl,--wrap='+sym for sym in ('X86_get_op_access','X86_option','X86_postprinter','X86_scanNativeBatch','X86_decodeRegisterFallback32','X86_decodeATT32VectorMiss','X86_getInstructionAfterExtensions','X86_get_insn_id','cs_option')]
+        command=['cmake','-S',drivers,'-B',c,'-G','Ninja','-DCMAKE_BUILD_TYPE='+mode,'-DCMAKE_CXX_COMPILER=clang++',
+                 '-DCAPSTONE_SOURCE='+str(base),'-DCAPSTONE_LIBRARY='+str(lib),'-DZYDIS_SOURCE='+str(z),'-DZYDIS_LIBRARY='+str(zy),
+                 '-DZYCORE_LIBRARY='+str(corelib),'-DXED_KIT='+str(kit),'-DXED_LIBRARY='+str(xed),'-DICED_LIBRARY='+str(rust)]
+        run(*command);run('cmake','--build',c,'--parallel','4')
+        for tool in ['decoder-compare','decoder-snapshot']:
+            obj,=(c/'CMakeFiles'/(tool+'.dir')).glob('*.cpp.o')
+            extra=[zy,corelib,xed,rust]if tool=='decoder-compare' else []
+            run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),*extra,*flags,'-o',c/tool)
+        programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=command,wraps=wrap)
+    meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
+    (w/'build-inputs.json').write_text(json.dumps(meta))
+    os.sched_setaffinity(0,{core})
+    report=w/'report'
+    run('setarch','x86_64','-R',sys.executable,drivers/'measure.py','--baseline',w/'compare-base/decoder-compare','--candidate',w/'compare-entry/decoder-compare','--metadata',w/'build-inputs.json','--manifest',w/'manifest.json','--out',report,'--samples','7')
+    save('report',rd(report/'report.json'))
+    checks={}
+    for k in manifest:
+        infile=Path(k['path'])
+        probes=[(infile,0)]
+        if k['name'].startswith('scalar'):
+            probes.append((infile,1))
+        for file,offset in probes:
+            for att,text,detail in [(0,0,0),(0,1,0),(0,1,1),(1,1,1)]:
+                digest=[]
+                for tag in spec:
+                    sample=w/'stream.bin'
+                    with sample.open('wb') as s:run(w/('compare-'+tag)/'decoder-snapshot',*map(str,[k['bits'],att,text,detail,offset]),file,stdout=s)
+                    assert sample.stat().st_size>0
+                    with sample.open('rb') as s:digest.append(hashlib.file_digest(s,'sha256').hexdigest())
+                    sample.unlink()
+                assert digest[0]==digest[1],(k,att,text,detail,offset)
+                checks[k['name']+'/'+str((att,text,detail,offset))]=digest[0]
+    save('complete',dict(complete=True,source=spec,snapshot=checks))
+def rdjson(s):return json.loads(s)
