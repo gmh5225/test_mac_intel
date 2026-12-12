@@ -1,0 +1,115 @@
+name: NeverD native source qualification
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-source-eh.yml']
+
+permissions:
+  contents: read
+
+# Keep expensive clean builds independent of fixture replay and report updates.
+# Based on the native-source-eh job of the pinned NeverSight/NeverD revision.
+jobs:
+  native-source-eh:
+    name: Native exception source (${{ matrix.runner }})
+    timeout-minutes: 260
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            cc: clang-18
+            cxx: clang++-18
+            owner: NeverDItaniumSourceEHTests
+            filter: 'ItaniumSourceEH.*'
+            minimum: 34
+            suffix: ''
+          - runner: windows-latest
+            cc: cl
+            cxx: cl
+            owner: NeverDMsvcSourceEHTests
+            filter: 'MsvcSourceEH.*'
+            minimum: 7
+            suffix: '.exe'
+          - runner: macos-15
+            cc: clang
+            cxx: clang++
+            owner: NeverDItaniumSourceEHTests
+            # GCC and the x86-64 Linux graph fixture have no Darwin execution path.
+            filter: 'ItaniumSourceEH.*-*WithGCC:*.TheGraphDrawsTheCallsOfOneRowAsOneBlock'
+            minimum: 24
+            suffix: ''
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 2dce3be0a6bf674ebcf77c377033090d479371c7
+          persist-credentials: false
+      - name: Initialize the decoder and production signatures
+        run: git submodule update --init --depth 1 third_party/capstone signatures
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.5'
+          cache: false
+      - name: Enable the native Windows fixture toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Pin the native Go and Rust fixture compilers
+        run: |
+          echo "NEVERD_TEST_GO_EH=$(go env GOROOT)/bin/go$(go env GOEXE)" >> "$GITHUB_ENV"
+          rustup toolchain install 1.93.1 --profile minimal
+          echo "NEVERD_TEST_RUSTC=$(rustup which --toolchain 1.93.1 rustc)" >> "$GITHUB_ENV"
+          rustup run 1.93.1 rustc --version --verbose
+          go version
+          clang --version
+      - name: Configure and build the production CLI and exception-source owners
+        id: source_eh_build
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+        run: |
+          cmake -S . -B build-source-eh -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+            -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-source-eh --config Release --parallel 4 \
+            --target neverd copy_sigs "${{ matrix.owner }}" NeverDGoSourceEHTests
+      - name: Record the source and dependency revisions
+        run: |
+          mkdir -p build-source-eh/evidence
+          git rev-parse HEAD > build-source-eh/evidence/source.txt
+          git submodule status signatures third_party/capstone >> build-source-eh/evidence/source.txt
+      - name: Compare native C++ and Rust exception traces
+        env:
+          NEVERD_TEST_MSVC_EH_FAILURES: ${{ github.workspace }}/build-source-eh/evidence/msvc
+        run: |
+          python scripts/run_gtest_qualification.py \
+            --binary "build-source-eh/bin/${{ matrix.owner }}${{ matrix.suffix }}" \
+            --output build-source-eh/evidence/cxx-rust.xml \
+            --filter "${{ matrix.filter }}" --min-tests "${{ matrix.minimum }}" --timeout 7200
+      - name: Compare native Go defer, panic and recovery traces
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        run: |
+          python scripts/run_gtest_qualification.py \
+            --binary "build-source-eh/bin/NeverDGoSourceEHTests${{ matrix.suffix }}" \
+            --output build-source-eh/evidence/go.xml --filter 'GoSourceEH.*' --min-tests 3 --timeout 1800
+      - name: Retain discovered cases and native fixture outcomes
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: native-source-eh-${{ matrix.runner }}
+          path: build-source-eh/evidence/
+          if-no-files-found: error
+          retention-days: 7
