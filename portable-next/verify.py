@@ -50,6 +50,9 @@ try:
             sp.run(['git','-C',src,'apply','--index','-'],input=patch,check=True)
         assert get('git','-C',src,'write-tree')==node['tree']
         if tag=='isolated':run('python3','-B',src/'suite/synctools/x86_operand_specializations.py','--check')
+        if tag=='isolated':run('python3','-B',src/'suite/synctools/fixed_len_decoder.py','--check')
+        if tag=='isolated':run('python3','-B',src/'suite/synctools/x86_mapping_counts.py','--check')
+        if tag=='isolated':run('python3','-B',src/'suite/synctools/x86_printer_dispatch.py','--check')
         rows={}
         shapes=(('solo-static','solo-shared','mixed-static','mixed-shared') if linux else ('solo-static','solo-shared','mixed-static'))
         if linux and profile=='clang':shapes+=('mixed-static-debug','mixed-static-relwithdebinfo')
@@ -72,12 +75,14 @@ try:
             active=any(Path(z['file']).name=='X86MemoryFallback32.c' for z in cmds) and profile not in ('diet','reduced')
             selected=any(Path(v['file']).name=='X86Vex32Output.c' for v in cmds)
             run('cmake','--build',b,'--parallel','4','--target','capstone_'+kind)
+            if carries('X86PublicScan.c'):
+                run('cmake','--build',b,'--parallel','4','--target','capstone_x86_printer_access')
             z=measure(b,kind)
             original=frozen.get(shape,frozen.get('mixed-static'))
             assert z==original['records'],(shape,z,original['records'])
             import shlex
             signatures={}
-            for filename in ('X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
+            for filename in ('X86IntelInstPrinterPrechecked.c', 'SStream.c', 'RISCVMapping.c', 'PPCMapping.c', 'AArch64InstPrinter.c', 'PPCDisassembler.c', 'MipsInstPrinter.c', 'MipsMapping.c', 'ARMMapping.c', 'ARMDetailInit.c', 'X86Disassembler.c', 'X86PE32VectorScan.c', 'X86BatchScan.c', 'X86BatchScan32.c', 'X86DisassemblerDecoder.c', 'X86PublicScan.c', 'X86Mapping.c', 'X86ATTInstPrinter.c', 'X86PlainEvexOutput.c', 'X86ATTPlainEvexOutput.c', 'X86Intel64ScalarMiss.c', 'X86GatherOutput64.c', 'X86Intel32Prefetch.c', 'X86MemoryOutput.c', 'X86Vex32Output.c', 'X86Sse64Output.c', 'X86Intel32VectorOutput.c', 'X86RegisterFallback32.c', 'X86Vex3MemoryOutput.c', 'X86VexRegisterImmediate.c', 'X86VectorOutput.c', 'X86EvexMemoryOutput.c', 'X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -88,6 +93,9 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
+            if config=='Debug': assert not carries('-DX86_AMD64_EARLY_BARE_SCAN') and not carries('-DRISCV_MIXED_GROUP_PREFIX') and not carries('-DPPC_MIXED_SHORT_METADATA')
+            if config=='Debug': assert not carries('-DARM_MIXED_A32_SCAN') and not carries('-DAARCH64_MIXED_CLOSED_DETAIL')
+            assert bool(carries('-DX86_PRECHECKED_MNEMONIC_COPY')) == (tag=='isolated' and shape in ('mixed-static','mixed-static-lld','mixed-static-gc')), (shape, tag)
             applied=carries('-DX86_PUBLIC_MIXED_OUTPUT')
             assert not applied and not carries('-DX86_PUBLIC_FIXED_OUTPUT'),(tag,shape,applied)
             numeric=carries('-DX86_ATT_REGISTER_OUTPUT')
@@ -109,15 +117,23 @@ int main(void)
         cs_option(h, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT) ||
         cs_option(h, CS_OPT_DETAIL, CS_OPT_ON))
         return 1;
-    cs_insn *insn;
-    size_t n=cs_disasm(h, code, sizeof(code), 0, 0, &insn);
-    if(n!=2)
+    const uint8_t *cursor = code;
+    size_t remaining = sizeof(code);
+    uint64_t address = 0;
+    cs_insn *insn = cs_malloc(h);
+    if (!insn)
         return 2;
-    for (size_t i=0;i<n;++i)
-        printf("%s %s %u %u %u\n", insn[i].mnemonic, insn[i].op_str,
-               insn[i].detail->x86.op_count, insn[i].detail->x86.operands[0].access,
-               insn[i].detail->x86.operands[1].access);
-    cs_free(insn,n);
+    unsigned decoded = 0;
+    while (cs_disasm_iter(h, &cursor, &remaining, &address, insn)) {
+        printf("%s %s %u %u %u %u %u\n", insn->mnemonic, insn->op_str,
+               insn->detail->x86.op_count, insn->detail->x86.operands[0].access,
+               insn->detail->x86.operands[1].access, insn->detail->regs_write_count,
+               insn->detail->groups_count);
+        ++decoded;
+    }
+    cs_free(insn, 1);
+    if (decoded != 2 || remaining != 0)
+        return 3;
     return cs_close(&h);
 }
 '''
@@ -134,12 +150,17 @@ int main(void)
                 if shape.endswith('-gc'):pre+=['-DCMAKE_C_FLAGS=-ffunction-sections -fdata-sections','-DCMAKE_EXE_LINKER_FLAGS=-Wl,--gc-sections']
                 run(*pre,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
                 run('cmake','--build',pk,'--parallel','4','--target','link_probe')
-                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter','X86_decodeATT32Record','RISCV_appendRegister')
+                direct=[s for s in ('X86_get_op_access','__wrap_X86_get_op_access','__wrap_X86_option','__wrap_X86_postprinter','X86_decodeATT32Record','RISCV_appendRegister','__wrap_X86_getInstructionAfterExtensions','__wrap_X86_get_insn_id')
                         if (' '+s+'\n') in get('nm','--defined-only',pk/'link_probe')+'\n']
                 want=shape in ('mixed-static','mixed-static-gc')
+                actual_flags=rd(pk/'compile_commands.json')
+                actual_copy=[Path(x['file']).name for x in actual_flags if '-DX86_PRECHECKED_MNEMONIC_COPY' in x['command']]
+                assert actual_copy == (['X86IntelInstPrinterPrechecked.c'] if want and tag=='isolated' else []), (shape,tag,actual_copy)
                 assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
                 assert ('X86_decodeATT32Record' in direct)==(shape=='mixed-static'),(shape,tag,direct)
                 assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_getInstructionAfterExtensions' in direct)==want,(shape,tag,direct)
+                assert ('__wrap_X86_get_insn_id' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_postprinter' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 assert ('__wrap_X86_get_op_access' in direct)==(shape in ('mixed-static','mixed-static-gc')),(shape,tag,direct)
                 result=get(pk/'link_probe')
@@ -163,6 +184,8 @@ int main(void)
                     assert '__wrap_X86_get_op_access' not in get('nm','--defined-only',ib/'installed')
                     assert '__wrap_X86_option' not in get('nm','--defined-only',ib/'installed')
                     assert 'X86_decodeATT32Record' not in get('nm','--defined-only',ib/'installed')
+                    assert '__wrap_X86_getInstructionAfterExtensions' not in get('nm','--defined-only',ib/'installed')
+                    assert '__wrap_X86_get_insn_id' not in get('nm','--defined-only',ib/'installed')
                     assert get(ib/'installed')==result
             table_hash={}
             if tag!='base' and kind=='static' and profile not in ('reduced','diet'):
@@ -172,7 +195,7 @@ int main(void)
                     run('cl','/nologo','/std:c11','/O2',runtime,'/DCAPSTONE_HAS_X86','/DX86_VERIFY_ACCESS_ROWS','/I'+str(src/'include'),driver,b/'capstone.lib','/Fo:'+str(w/'rows.obj'),'/Fe:'+str(exe))
                 else:
                     run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ACCESS_ROWS','-I',src/'include',driver,b/'libcapstone.a','-lm','-o',exe)
-                assert list(map(int,get(exe).split()))==[15297,163]
+                assert list(map(int,get(exe).split()))==[15297,165]
                 table_hash['canonical']=sha((src/'arch/X86/X86GenOpcodeAccess.inc').read_bytes())
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
@@ -211,7 +234,7 @@ int main(void)
             assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator','unit_x86_att_register_records'}<=names
             verifier=test/'tests/unit/x86_access_rows_check'
             assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
-            assert get(verifier)=='15297 163'
+            assert get(verifier)=='15297 165'
             # Inject a stale row in the test fixture and verify that it cannot certify itself.
             data=src/'arch/X86/X86GenOpcodeAccess.inc'
             text=data.read_text()
