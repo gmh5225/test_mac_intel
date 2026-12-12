@@ -1,7 +1,7 @@
-name: Verify AArch64 code text and control flow in a NeverD source build
+name: Verify full NeverD source builds with preordered AT&T operand access
 on:
   push:
-    branches: [codex/neverd-aarch64-callback-frames]
+    branches: [codex/neverd-att-access-order-source]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: a68332e711ff0870f11e24c1d69ec9c537ddaef7
+          ref: 8058d137296be59cf8e24bd19bb6e6208ec17c25
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -77,6 +77,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: neverd-aarch64-callback-frames-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: neverd-att-access-order-source-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
