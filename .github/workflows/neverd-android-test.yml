@@ -1,0 +1,36 @@
+name: Package NeverD ARM64 on-device comparisons
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths:
+      - 'neverd-android-test/**'
+      - '.github/workflows/neverd-android-test.yml'
+permissions:
+  contents: read
+jobs:
+  test-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          sparse-checkout: |
+            neverd-android-test
+            neverd-mobile-eh
+          persist-credentials: false
+      - name: Install SDK and standard library for the fixture
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_NDK_LATEST_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          rustup toolchain install 1.93.1 --profile minimal --target aarch64-linux-android
+      - name: Rebuild the 22 translations
+        run: python3 neverd-mobile-eh/mobile.py aarch64-linux-android
+      - name: Assemble the permission-free instrumentation test
+        run: bash neverd-android-test/package.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: neverd-arm64-instrumentation
+          path: ${{ runner.temp }}/package
+          if-no-files-found: error
+          retention-days: 3
