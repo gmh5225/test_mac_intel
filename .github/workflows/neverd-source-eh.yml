@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 35fa4a15b5550dfffb346133c3040272afc5cc6e
+          ref: afd893e9f7826448e2235ec7c1f30ddca893a22f
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
@@ -88,7 +88,8 @@ jobs:
             -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
           python scripts/build.py build-source-eh --config Release --parallel 4 \
-            --target neverd neverd_shared copy_sigs "${{ matrix.owner }}" NeverDGoSourceEHTests
+            --target neverd neverd_shared copy_sigs "${{ matrix.owner }}" NeverDGoSourceEHTests \
+              NeverDBinaryDiffSDKTests
       - name: Record the source and dependency revisions
         run: |
           mkdir -p build-source-eh/evidence
@@ -146,6 +147,21 @@ jobs:
           print(report)
           (folder / "sdk.json").write_text(json.dumps(report, indent=2) + "\n")
           PY
+      - name: Repeat cancellation at the primary scalar lift
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        run: |
+          case_name=BinaryDiffSDK.OwnedScalarQueryCanCancelTimeOutAndRetryFreshLifting
+          "build-source-eh/bin/NeverDBinaryDiffSDKTests${{ matrix.suffix }}" \
+            --gtest_filter="$case_name" --gtest_repeat=100 --gtest_color=no \
+            | tee build-source-eh/evidence/scalar-repeat.txt
+          test "$(grep -Fc "[       OK ] $case_name (" build-source-eh/evidence/scalar-repeat.txt)" -eq 100
+      - name: Run the complete binary comparison SDK suite
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        run: |
+          python scripts/run_gtest_qualification.py \
+            --binary "build-source-eh/bin/NeverDBinaryDiffSDKTests${{ matrix.suffix }}" \
+            --output build-source-eh/evidence/binary-diff.xml \
+            --filter 'BinaryDiffSDK.*' --min-tests 99 --timeout 1800
       - name: Retain discovered cases and native fixture outcomes
         if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

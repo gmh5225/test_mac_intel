@@ -9,8 +9,8 @@ They use hosted runners and require no attached devices.
   pinned fixtures on ten targets. The final job checks the revision, program
   list, execution modes and pass counts in the downloaded JSON reports.
 * [Native source qualification](../.github/workflows/neverd-source-eh.yml)
-  checks out [NeverD 35fa4a1](https://github.com/NeverSight/NeverD/commit/35fa4a15b5550dfffb346133c3040272afc5cc6e)
-  and builds the production CLI. It runs the C++ and Rust tests plus the Go
+  builds the production CLI from the NeverD revision pinned in that workflow.
+  It runs the C++ and Rust tests plus the Go
   suite on Linux x64, Windows x64 and macOS ARM64. Each job keeps the exact
   source and submodule revisions with the test inventory and XML results.
   Tests that fail or skip inside the selected suites fail qualification.
@@ -19,6 +19,8 @@ They use hosted runners and require no attached devices.
   `sdk.xml` report lists child outcomes, including optional skips. The job
   requires the byte overlay cases from the capability manifest, a CLI
   persistence check and the simplifier tests to pass.
+  Each host repeats the primary scalar lift cancellation test 100 times and
+  checks the complete binary comparison SDK suite separately.
 
 Both workflows run on pushes to `codex/2995-mobile-eh`. The comparison job
 watches this directory and its workflow file. The longer native build watches
@@ -28,8 +30,10 @@ repeat it at the same commit. The workflows are isolated from the default branch
 ## Related Release checks
 
 The [Release workflow](../.github/workflows/neverd-release.yml) runs the
-repository checks, source provenance and three Release profiles at
-[af889a9](https://github.com/NeverSight/NeverD/commit/af889a928a7b41ae2037daec9311e5b1d47be0dd).
+repository checks, source provenance and three Release profiles. The source
+revision and submodules are recorded in each CTest artifact. Linux builds
+the repository's pinned WDK samples for emulation and verifies the NeverC
+compiler archive before enabling the extra compiler cases.
 It runs Linux semantic and macOS patch tests while six jobs populate the
 Windows compiler cache. A fresh Windows build then runs its focused profile.
 Use the `ctest-outcomes.json` totals for each host. They already include
