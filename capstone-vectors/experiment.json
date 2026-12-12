@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "af2df4ca0c752ed50732bddced923ba320db61c6",
-  "checkout_tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9",
+  "checkout_commit": "882aff14892549e153c8ada16e798c1b3390055a",
+  "checkout_tree": "d77b68ebf3c26a2f3ce076d937cae5e8e5e2305f",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,19 +261,25 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "7ee286dad98bb06b1b258d49ff78979fd1a1d25e",
+  "neverd": "d20fbdc9b576d5e044128b4cabd60e4f0c123c06",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "7e1952308ced7fef5f8f47ec3112c8e9a2bc39a9d74660969298f0ad08345b13",
-    "public_samples.py": "a404212c2ff2d6fbeaf84059852f40a77582aa3cefbefb5061c71c76f93ea43f",
+    "three.py": "579a85da3517f4c0c22e17ea3c1c15f7906ee56da607434fbf562bb85718b397",
+    "public_samples.py": "e3e503cc7a7bd0f5944028af3cb59f852cb5f431be2a01215bc15d21e64bd4c8",
     "public-only.cpp": "baf0fa44f7183e2ee5577ef72c58739bf9d14a6d8e454e6e9d728ba9a71dcda9",
     "vlc.py": "cfe89025929ff7831f2abee5b1207c0c577b07d544cec093ce55179a5cee29c2",
-    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074"
+    "vlc.json": "de8b86c501f83a6eea302ffdfd06a9eb0bb81e021a1f54bbce2f175fe8d48074",
+    "base.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "entry.patch": "23d51d5ec61d517c800fedff4889a9879c02e51b036fd85c3ed528e436ea2aeb",
+    "tree.json": "0579fde30e5671aa1abc78824e1606e7170e4164e874ab68322a78628bd35031",
+    "measure.py": "aa87953b15928dcdc623c7b47583e27c066ccb099b68b2f3193901587b279e8e",
+    "foreign-records.cpp": "30c8e620f8defa7fb9b636da8fb9fd5dcc3f1eda0a0f738809e03b5baf89171e",
+    "source.json": "17dc7cd8bde0a99b446608fc622c453390a4e0f02e05067b6abf91f874e9685c"
   },
   "criteria": "Compare the absolute-offset reader with released i386 code across 178 real scalar, vector, PE, firmware and non-x86 workloads.",
   "previous_tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9",
-  "base_commit": "af2df4ca0c752ed50732bddced923ba320db61c6",
+  "base_commit": "882aff14892549e153c8ada16e798c1b3390055a",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }
