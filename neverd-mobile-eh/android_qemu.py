@@ -13,11 +13,9 @@ import resource
 import subprocess
 import tempfile
 
-from mobile import ANDROID, digest
+from mobile import ANDROID, PROGRAMS, digest
 
 
-CASES = ("scalar", "pinned", "defer", "registered", "optimized", "fatal", "unwind", "abort")
-LEVELS = {"registered", "optimized", "fatal"}
 NORMAL = {
     "scalar": "cleanup\nnormal = 0\ncleanup\ncaught 42\nexception = 42\n",
     "unwind": "drop 5\nreturn 12\n",
@@ -57,9 +55,7 @@ def execute(qemu, root, artifact, path, arg):
 def replay(qemu, artifact, root):
     summary = json.loads((artifact / "summary.json").read_text())
     programs = summary["programs"]
-    expected = {f"{case}-{view}-O{level}": case
-                for case in CASES for view in ("high", "llvm")
-                for level in ([0, 2] if case in LEVELS else [2])}
+    expected = PROGRAMS
     if summary["target"] != ANDROID or expected != {k: v["case"] for k, v in programs.items()}:
         raise ValueError("unexpected Android fixture matrix")
     if digest(artifact / "libc++_shared.so") != summary["libc++_shared.so"]:
