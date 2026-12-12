@@ -14,3 +14,7 @@ CAPSTONE_EXPORT unsigned cs_probe_full_decodes(void)
 extern bool X86_disasmIterText(csh,const uint8_t **,size_t *,uint64_t *,cs_insn *);
 CAPSTONE_EXPORT bool cs_probe_att64(csh h,const uint8_t **b,size_t *n,uint64_t *a,cs_insn *i)
 { full_decodes=0; return X86_disasmIterText(h,b,n,a,i); }
+
+CAPSTONE_EXPORT cs_err cs_probe_linked_option(csh handle, cs_opt_type type,
+                                             size_t value)
+{ return cs_option(handle, type, value); }
