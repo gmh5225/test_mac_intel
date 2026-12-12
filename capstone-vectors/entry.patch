@@ -1,100 +1,88 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index b41b3496f71b83acfffae3a4994519a3540b31eb..f8db3d2fdf7c586859beef8aa2f4fd70ec33d98a 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3493,6 +3493,11 @@ X86_DECODE_INLINE bool completeTerminalScanResult(X86ScanResult *result,
+ 	return true;
+ }
+ 
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++CAPSTONE_INTERNAL CS_PRESERVE_MOST uint32_t
++X86_readPE32PrefixedSIMD(const uint8_t *code, size_t size);
++#endif
++
+ #if defined(_MSC_VER)
+ __declspec(noinline)
+ #elif defined(__GNUC__)
+@@ -3504,6 +3509,18 @@ decodeLegacyPrefixedResult(csh ud, const uint8_t *code, size_t code_len,
  {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
+ 	unsigned instructionID = 0;
+ 	const cs_mode mode = ((cs_struct *)(uintptr_t)ud)->mode;
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++	/* The rows admit one mandatory SSE prefix followed by the 0F map.
++	 * Source extensions and the plain 0F map have already been handled. */
++	if (mode == CS_MODE_32) {
++		const uint32_t packed = X86_readPE32PrefixedSIMD(code, code_len);
++		if (packed) {
++			result->length = (uint8_t)packed;
++			return completeTerminalScanResult(result, packed >> 8,
++							  X86_SCAN_COMPLETE);
++		}
++	}
 +#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+ 	int status;
+ 	if (mode & CS_MODE_16)
+ 		status = tryLegacyPrefixedScan(code, code_len, CS_MODE_16,
+diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
+index fa7e5cf9fb19c8564e46deb74e6bd34312e17b48..f74bfefd5d04b7216a84ddfe5818ff4646ae7510 100644
+--- a/arch/X86/X86PE32VectorScan.c
++++ b/arch/X86/X86PE32VectorScan.c
+@@ -18,7 +18,9 @@
+ #undef X86_PE32_SCAN_DATA
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
+ #define X86_PACKED_REPEAT64
++#define readSecondary32 readPrefixedSIMD32
+ #include "X86PackedScanPlan.h"
++#undef readSecondary32
+ #undef X86_PACKED_REPEAT64
+ #undef X86_COMPACT_REPEAT64_SCAN
+ #undef CAPSTONE_PE32_SECONDARY_SCAN
+@@ -58,7 +60,7 @@ static bool tryPE32VectorScan(const uint8_t *code, size_t size, MCInst *instr, u
+ 	else if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
+ 		record = readVex2Plan(code, size);
+ 	else if (code[0] == 0x66 || code[0] == 0xf2 || code[0] == 0xf3)
+-		record = readSecondary32(code, size);
++		record = readPrefixedSIMD32(code, size);
+ 	if (!record)
+ 		return false;
+ 	instr->Opcode = 0;
+@@ -124,3 +126,15 @@ X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCIns
+ 	__attribute__((musttail)) return X86_decodeFeatureExtensionSlow(
+ 		ud, code, size, instr, length, opcode);
+ }
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
++/* The caller has resolved the PE32 mode and extension precedence. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable,
++    section(".cs_x86_pe32_sse_scan_text"))) uint32_t
++X86_readPE32PrefixedSIMD(const uint8_t *code, size_t size)
++{
++	if (size < 3 || code[1] != 0x0f ||
++	    (code[0] != 0x66 && (code[0] & 0xfe) != 0xf2))
++		return 0;
++	return readPrefixedSIMD32(code, size);
++}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index d9b30d80f68239d02c85c9f1d11258616ae903ca..35ca19bf2487bd684a4d966a0635ba58d4ff7436 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
+@@ -399,5 +399,9 @@ SECTIONS
    {
+     *(.cs_riscv_compressed_scan_rodata)
+   }
++  .cs_x86_pe32_sse_scan :
++  {
++    *(.cs_x86_pe32_sse_scan_text)
++  }
+ }
+ INSERT AFTER .bss;
