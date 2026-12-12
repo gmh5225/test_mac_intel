@@ -1,7 +1,7 @@
-name: Measure same x86 scan plans without moving the private batch object
+name: Check real and alias public records with and without static wrapper linkage
 on:
   push:
-    branches: [codex/mixed-layout-isolated-foreign-route]
+    branches: [codex/foreign-immediate-records-11749]
 permissions:
   contents: read
 jobs:
@@ -11,9 +11,9 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
-          - { host: ubuntu-24.04, cc: clang, replica: 2 }
-          - { host: ubuntu-24.04, cc: clang, replica: 3 }
-          - { host: ubuntu-24.04, cc: clang, replica: 4 }
+
+
+
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -27,13 +27,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
-          ref: af2df4ca0c752ed50732bddced923ba320db61c6
+          ref: 882aff14892549e153c8ada16e798c1b3390055a
           path: source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 7ee286dad98bb06b1b258d49ff78979fd1a1d25e
+          ref: d20fbdc9b576d5e044128b4cabd60e4f0c123c06
           path: neverd-config
           sparse-checkout: |
             CMakeLists.txt
@@ -49,8 +49,8 @@ jobs:
           persist-credentials: false
       - name: Build from source and time only verified common function boundaries
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
+          clang --version
+          ld --version
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: mixed-layout-isolated-foreign-route-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: foreign-immediate-records-11749-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
