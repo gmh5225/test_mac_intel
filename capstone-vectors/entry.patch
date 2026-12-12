@@ -1,100 +1,121 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b84bf6f80bf18c9dab8d0162f9559fd66084a29c..262118206a271af02769d033ecc5e5ad8dcccb20 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1445,6 +1445,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+         if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+             set_property(SOURCE arch/X86/X86Disassembler.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
++            set_property(SOURCE arch/X86/X86Disassembler.c arch/X86/X86Mapping.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_INLINE_SIB_DETAIL>")
+             # Keep the unindented printer return on the measured mixed x86-64 build.
+             set_property(SOURCE SStream.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_STREAM_FAST_TRIM>")
+diff --git a/arch/X86/X86Disassembler.c b/arch/X86/X86Disassembler.c
+index 3e78afee6faeed17eeef609450cc4accb3029fc7..b4b2c1aeca7390196088a5adf30af1985c17ede1 100644
+--- a/arch/X86/X86Disassembler.c
++++ b/arch/X86/X86Disassembler.c
+@@ -191,6 +191,12 @@ static void update_pub_insn(cs_insn *pub, InternalInstruction *inter)
+ 	pub->detail->x86.encoding.modrm_offset = inter->modRMOffset;
+ 
+ 	pub->detail->x86.sib = inter->sib;
++#ifdef X86_INLINE_SIB_DETAIL
++	/* Entry zero of each table maps the absent register to INVALID. */
++	pub->detail->x86.sib_index = X86_sib_index_map[inter->sibIndex];
++	pub->detail->x86.sib_scale = inter->sibScale;
++	pub->detail->x86.sib_base = X86_sib_base_map[inter->sibBase];
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
+ 	if (inter->sibIndex == SIB_INDEX_NONE &&
+ 	    inter->sibBase == SIB_BASE_NONE) {
+ 		pub->detail->x86.sib_index = X86_REG_INVALID;
+@@ -201,6 +207,7 @@ static void update_pub_insn(cs_insn *pub, InternalInstruction *inter)
+ 		pub->detail->x86.sib_scale = inter->sibScale;
+ 		pub->detail->x86.sib_base = x86_map_sib_base(inter->sibBase);
+ 	}
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+ 	if (inter->apxEvexB4 && inter->sibBase != SIB_BASE_NONE) {
+ 		const unsigned int number =
+ 			16 |
+@@ -773,6 +780,9 @@ getInstructionAfterExtensions(csh ud, const uint8_t *code, size_t code_len,
+ 			if (hasDecodedWritemask(&insn))
+ 				Flags |= X86_IP_HAS_EVEX_OPMASK;
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
++#ifdef X86_INLINE_SIB_DETAIL
++				__asm__ volatile("jmp 1f\n.fill 32, 1, 0x90\n1:");
 +#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
+ 			instr->flags = Flags;
+ 		}
  
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..b56d19bda4d535dedf898612cb7c551dc32e2bbe 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -9415,7 +9415,12 @@ const char *X86_featureExtensionInstructionName(unsigned int id)
+ 	}
+ }
  
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
+-static const x86_reg sib_base_map[] = { X86_REG_INVALID,
++#ifdef X86_INLINE_SIB_DETAIL
++CAPSTONE_INTERNAL const x86_reg X86_sib_base_map[]
++#else
++static const x86_reg sib_base_map[]
 +#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
++= { X86_REG_INVALID,
+ #define ENTRY(x) X86_REG_##x,
+ 					ALL_SIB_BASES
+ #undef ENTRY
+@@ -9433,7 +9438,12 @@ enum {
+ 	X86_REG_sib64 = 505
+ };
+ 
+-static const x86_reg sib_index_map[] = { X86_REG_INVALID,
++#ifdef X86_INLINE_SIB_DETAIL
++CAPSTONE_INTERNAL const x86_reg X86_sib_index_map[]
++#else
++static const x86_reg sib_index_map[]
 +#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++= { X86_REG_INVALID,
+ #define ENTRY(x) X86_REG_##x,
+ 					 ALL_EA_BASES REGS_XMM REGS_YMM REGS_ZMM
+ #undef ENTRY
+@@ -9446,12 +9456,20 @@ static const x86_reg segment_map[] = {
+ 
+ x86_reg x86_map_sib_base(int r)
+ {
++#ifdef X86_INLINE_SIB_DETAIL
++	return X86_sib_base_map[r];
++#else
+ 	return sib_base_map[r];
++#endif
+ }
+ 
+ x86_reg x86_map_sib_index(int r)
+ {
++#ifdef X86_INLINE_SIB_DETAIL
++	return X86_sib_index_map[r];
++#else
+ 	return sib_index_map[r];
++#endif
+ }
+ 
+ x86_reg x86_map_segment(int r)
+diff --git a/arch/X86/X86Mapping.h b/arch/X86/X86Mapping.h
+index ee485d86e378fddbb16a6dc143a84539ba544280..d2a44582cd31fa76e535e30be29b6d28cd2cd0b1 100644
+--- a/arch/X86/X86Mapping.h
++++ b/arch/X86/X86Mapping.h
+@@ -25,9 +25,15 @@ typedef struct insn_map_x86 {
+ extern const insn_map_x86 insns[];
+ 
+ // map sib_base to x86_reg
++#ifdef X86_INLINE_SIB_DETAIL
++extern CAPSTONE_INTERNAL const x86_reg X86_sib_base_map[];
++#endif
+ x86_reg x86_map_sib_base(int r);
+ 
+ // map sib_index to x86_reg
++#ifdef X86_INLINE_SIB_DETAIL
++extern CAPSTONE_INTERNAL const x86_reg X86_sib_index_map[];
++#endif
+ x86_reg x86_map_sib_index(int r);
+ 
+ // map seg_override to x86_reg
