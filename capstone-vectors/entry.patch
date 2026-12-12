@@ -1,110 +1,112 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 808610b58b37cfa4ace88319012ca47e7b577ca6..aeeb4ed72b7edd0713fcd1bb12d58e497eedf027 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1460,6 +1460,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS>")
+             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
++            set_property(SOURCE arch/X86/X86IntelInstPrinterPrechecked.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRECHECKED_MNEMONIC_COPY>")
+             target_sources(capstone_x86_printer_access PRIVATE
+                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+diff --git a/arch/X86/X86GenPrinterQuick.inc b/arch/X86/X86GenPrinterQuick.inc
+index 211c06bcdac778758dc4ce50b2cc56681f77b825..4aaa0a33b79c400af60fbb4b78c79a33a89e21ca 100644
+--- a/arch/X86/X86GenPrinterQuick.inc
++++ b/arch/X86/X86GenPrinterQuick.inc
+@@ -33022,7 +33022,29 @@ static void printInstruction(MCInst *MI, SStream *O)
+     X86_Intel_printInstructionGeneral(MI, O);
+     return;
+   }
++#ifdef X86_PRECHECKED_MNEMONIC_COPY
++  /* Copy the short token and its NUL without changing the tail. */
++  size_t length = (record >> 14) & 31;
++  if (length) {
++    const char *name = AsmStrs + (record & 16383) - 1;
++    char *out = O->buffer + O->index;
++    if (length >= 7) {
++      if (length < 15) {
++        memcpy(out, name, 8);
++        memcpy(out + length - 7, name + length - 7, 8);
++      } else {
++        SStream_concat0_n(O, name, length);
++        length = 0;
++      }
++    } else {
++      memcpy(out, name, 4);
++      memcpy(out + length - 3, name + length - 3, 4);
++    }
++    O->index += length;
++  }
++#else
+   SStream_concat0_n(O, AsmStrs + (record & 16383) - 1, (size_t)((record >> 14) & 31));
++#endif
+   X86RecipeHandlers[recipe](MI, O);
+ }
+ #else
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 9bdf6e47639707bcca7db15516e3d3b6d7d61a70..c285f5609ede520c17313b32d378ce9da08c3044 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -20,7 +20,7 @@
+ /* Keep the following backends at the same addresses in the mixed static ELF. */
+ #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+ #ifdef CAPSTONE_SSTREAM_PRECHECKED
+-#define X86_INTEL_OPERAND_PADDING "64"
++#define X86_INTEL_OPERAND_PADDING "80"
+ #elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
+ #define X86_INTEL_OPERAND_PADDING "240"
+ #else
+diff --git a/suite/synctools/x86_printer_dispatch.py b/suite/synctools/x86_printer_dispatch.py
+index 3e163ec616835ce72a09e79aa732cf3baed89b76..bf66c63b52c9370f6790af035014b466da713fea 100644
+--- a/suite/synctools/x86_printer_dispatch.py
++++ b/suite/synctools/x86_printer_dispatch.py
+@@ -207,6 +207,16 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
+         recipe_shift + len(quick).bit_length() <= 32, "Recipe record exceeds uint32_t"
+     )
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++    strings = mnemonic.string_bytes(text)
++    for path, value in zip(paths, values):
++        offset = (value & string_mask) - 1
++        length = (value >> length_shift) & length_mask
++        if path in indices and length:
++            require(
++                length >= 3 and 0 <= offset < len(strings) - length
++                and strings[offset + length] == 0,
++                "Prechecked Intel mnemonic lacks the minimum size or terminator",
++            )
+     result = header + tables
+     for index, path in enumerate(quick, 1):
+         result += f"\nstatic void X86Recipe{index}(MCInst *MI, SStream *O)\n{{\n"
+@@ -233,8 +243,30 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
+         "  }\n"
+     )
+     result += (
++        "#ifdef X86_PRECHECKED_MNEMONIC_COPY\n"
++        "  /* Copy the short token and its NUL without changing the tail. */\n"
++        f"  size_t length = (record >> {offset_bits}) & {length_mask};\n"
++        "  if (length) {\n"
++        f"    const char *name = AsmStrs + (record & {string_mask}) - 1;\n"
++        "    char *out = O->buffer + O->index;\n"
++        "    if (length >= 7) {\n"
++        "      if (length < 15) {\n"
++        "        memcpy(out, name, 8);\n"
++        "        memcpy(out + length - 7, name + length - 7, 8);\n"
++        "      } else {\n"
++        "        SStream_concat0_n(O, name, length);\n"
++        "        length = 0;\n"
++        "      }\n"
++        "    } else {\n"
++        "      memcpy(out, name, 4);\n"
++        "      memcpy(out + length - 3, name + length - 3, 4);\n"
++        "    }\n"
++        "    O->index += length;\n"
++        "  }\n"
++        "#else\n"
+         f"  SStream_concat0_n(O, AsmStrs + (record & {string_mask}) - 1, "
+         f"(size_t)((record >> {offset_bits}) & {length_mask}));\n"
++        "#endif\n"
+     )
+     result += "  X86RecipeHandlers[recipe](MI, O);\n}\n"
+     return result
