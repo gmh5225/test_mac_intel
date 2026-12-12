@@ -1,110 +1,403 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86GenPackedOpcodeAccess.inc b/arch/X86/X86GenPackedOpcodeAccess.inc
+index ab27e36bbad51651010f568e236184719e1233c6..10c186dd1e21eddad60f51b0f5f0ec3eefb9dcd7 100644
+--- a/arch/X86/X86GenPackedOpcodeAccess.inc
++++ b/arch/X86/X86GenPackedOpcodeAccess.inc
+@@ -231,172 +231,172 @@ static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {
  };
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ #ifdef X86_ATT_ORDER_ROW_DATA
+-static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]
++static const struct X86ATTAccess x86_att_access_order[]
+ 	X86_ATT_ORDER_ROW_DATA = {
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 1, 3, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 3, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 3, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 0, 1, 2, 0, 0, 0 },
+-	{ 0, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 1, 3, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 2, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 2, 1, 1, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 2, 2, 0, 0, 0 },
+-	{ 3, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 0, 1, 1, 0, 0, 0 },
+-	{ 1, 1, 1, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 3, 0, 0, 0, 0 },
+-	{ 1, 3, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 2, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 3, 0, 0, 0 },
+-	{ 0, 1, 3, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
+-	{ 0, 1, 0, 0, 0, 0 },
+-	{ 1, 1, 0, 0, 0, 0 },
+-	{ 1, 2, 0, 0, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 1, 1, 3, 0, 0 },
+-	{ 1, 1, 1, 2, 0, 0 },
+-	{ 0, 1, 1, 2, 0, 0 },
+-	{ 0, 1, 1, 1, 3, 0 },
+-	{ 0, 1, 1, 1, 2, 0 },
+-	{ 0, 1, 1, 3, 0, 0 },
+-	{ 1, 0, 0, 0, 0, 0 },
+-	{ 1, 0, 1, 2, 0, 0 },
+-	{ 3, 1, 3, 0, 0, 0 },
+-	{ 1, 3, 3, 0, 0, 0 },
+-	{ 0, 0, 1, 2, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 3, 3, 0, 0, 0, 0 },
+-	{ 1, 2, 3, 3, 0, 0 },
+-	{ 0, 0, 0, 0, 0, 0 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 1 },
++	{ { 0, 0, 0, 0, 0 }, 2 },
++	{ { 0, 0, 0, 0, 0 }, 3 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 4 },
++	{ { 1, 3, 0, 0, 0 }, 4 },
++	{ { 1, 3, 0, 0, 0 }, 5 },
++	{ { 0, 3, 0, 0, 0 }, 6 },
++	{ { 1, 3, 0, 0, 0 }, 6 },
++	{ { 1, 3, 0, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 7 },
++	{ { 1, 1, 0, 0, 0 }, 7 },
++	{ { 1, 2, 0, 0, 0 }, 8 },
++	{ { 1, 2, 0, 0, 0 }, 0 },
++	{ { 0, 1, 2, 0, 0 }, 0 },
++	{ { 0, 3, 0, 0, 0 }, 9 },
++	{ { 1, 3, 0, 0, 0 }, 9 },
++	{ { 1, 1, 2, 0, 0 }, 10 },
++	{ { 1, 1, 0, 0, 0 }, 11 },
++	{ { 1, 2, 0, 0, 0 }, 11 },
++	{ { 1, 1, 2, 0, 0 }, 12 },
++	{ { 0, 1, 2, 0, 0 }, 12 },
++	{ { 0, 1, 3, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 13 },
++	{ { 1, 2, 0, 0, 0 }, 14 },
++	{ { 1, 1, 0, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 15 },
++	{ { 3, 0, 0, 0, 0 }, 0 },
++	{ { 0, 1, 0, 0, 0 }, 16 },
++	{ { 1, 1, 0, 0, 0 }, 16 },
++	{ { 0, 3, 0, 0, 0 }, 16 },
++	{ { 1, 3, 0, 0, 0 }, 16 },
++	{ { 1, 1, 2, 0, 0 }, 13 },
++	{ { 1, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 17 },
++	{ { 0, 0, 0, 0, 0 }, 18 },
++	{ { 0, 0, 0, 0, 0 }, 19 },
++	{ { 0, 0, 0, 0, 0 }, 20 },
++	{ { 0, 0, 0, 0, 0 }, 21 },
++	{ { 1, 2, 0, 0, 0 }, 22 },
++	{ { 1, 2, 0, 0, 0 }, 23 },
++	{ { 2, 1, 0, 0, 0 }, 22 },
++	{ { 2, 1, 0, 0, 0 }, 23 },
++	{ { 1, 2, 0, 0, 0 }, 24 },
++	{ { 2, 1, 0, 0, 0 }, 24 },
++	{ { 1, 2, 0, 0, 0 }, 25 },
++	{ { 1, 2, 0, 0, 0 }, 26 },
++	{ { 1, 2, 0, 0, 0 }, 27 },
++	{ { 1, 2, 0, 0, 0 }, 28 },
++	{ { 2, 1, 0, 0, 0 }, 28 },
++	{ { 1, 2, 0, 0, 0 }, 29 },
++	{ { 0, 1, 0, 0, 0 }, 6 },
++	{ { 1, 1, 0, 0, 0 }, 6 },
++	{ { 1, 1, 0, 0, 0 }, 30 },
++	{ { 1, 1, 3, 0, 0 }, 0 },
++	{ { 3, 0, 0, 0, 0 }, 11 },
++	{ { 1, 1, 0, 0, 0 }, 31 },
++	{ { 1, 0, 0, 0, 0 }, 32 },
++	{ { 1, 0, 0, 0, 0 }, 8 },
++	{ { 1, 0, 0, 0, 0 }, 21 },
++	{ { 0, 0, 0, 0, 0 }, 33 },
++	{ { 0, 0, 0, 0, 0 }, 34 },
++	{ { 3, 0, 0, 0, 0 }, 35 },
++	{ { 1, 0, 0, 0, 0 }, 36 },
++	{ { 0, 0, 0, 0, 0 }, 0 },
++	{ { 0, 0, 3, 0, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 7 },
++	{ { 2, 0, 0, 0, 0 }, 7 },
++	{ { 0, 0, 0, 0, 0 }, 32 },
++	{ { 1, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 38 },
++	{ { 2, 0, 0, 0, 0 }, 37 },
++	{ { 0, 0, 0, 0, 0 }, 39 },
++	{ { 2, 0, 0, 0, 0 }, 0 },
++	{ { 2, 0, 0, 0, 0 }, 38 },
++	{ { 1, 0, 0, 0, 0 }, 40 },
++	{ { 1, 3, 0, 0, 0 }, 40 },
++	{ { 0, 1, 2, 0, 0 }, 40 },
++	{ { 0, 2, 0, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 41 },
++	{ { 0, 0, 1, 3, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 41 },
++	{ { 0, 0, 0, 0, 0 }, 42 },
++	{ { 0, 0, 0, 0, 0 }, 42 },
++	{ { 0, 0, 0, 0, 0 }, 43 },
++	{ { 2, 0, 0, 0, 0 }, 44 },
++	{ { 0, 0, 0, 0, 0 }, 44 },
++	{ { 1, 0, 0, 0, 0 }, 3 },
++	{ { 2, 0, 0, 0, 0 }, 3 },
++	{ { 0, 0, 0, 0, 0 }, 23 },
++	{ { 0, 0, 0, 0, 0 }, 22 },
++	{ { 0, 0, 0, 0, 0 }, 24 },
++	{ { 0, 0, 0, 0, 0 }, 26 },
++	{ { 0, 0, 0, 0, 0 }, 25 },
++	{ { 0, 0, 0, 0, 0 }, 27 },
++	{ { 0, 0, 0, 0, 0 }, 28 },
++	{ { 0, 0, 0, 0, 0 }, 29 },
++	{ { 1, 1, 2, 0, 0 }, 0 },
++	{ { 1, 1, 0, 0, 0 }, 45 },
++	{ { 1, 2, 0, 0, 0 }, 41 },
++	{ { 1, 2, 0, 0, 0 }, 46 },
++	{ { 2, 1, 1, 0, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 47 },
++	{ { 1, 2, 2, 0, 0 }, 0 },
++	{ { 3, 0, 0, 0, 0 }, 6 },
++	{ { 1, 0, 0, 0, 0 }, 0 },
++	{ { 0, 1, 0, 0, 0 }, 41 },
++	{ { 0, 1, 1, 0, 0 }, 0 },
++	{ { 1, 1, 1, 0, 0 }, 0 },
++	{ { 1, 2, 0, 0, 0 }, 48 },
++	{ { 1, 0, 0, 0, 0 }, 44 },
++	{ { 1, 1, 0, 0, 0 }, 49 },
++	{ { 0, 1, 0, 0, 0 }, 50 },
++	{ { 1, 1, 0, 0, 0 }, 50 },
++	{ { 0, 3, 0, 0, 0 }, 50 },
++	{ { 1, 3, 0, 0, 0 }, 50 },
++	{ { 2, 0, 0, 0, 0 }, 51 },
++	{ { 0, 0, 0, 0, 0 }, 52 },
++	{ { 0, 3, 0, 0, 0 }, 53 },
++	{ { 1, 3, 0, 0, 0 }, 53 },
++	{ { 1, 0, 0, 0, 0 }, 23 },
++	{ { 2, 0, 0, 0, 0 }, 23 },
++	{ { 1, 0, 0, 0, 0 }, 22 },
++	{ { 2, 0, 0, 0, 0 }, 22 },
++	{ { 2, 0, 0, 0, 0 }, 24 },
++	{ { 1, 0, 0, 0, 0 }, 26 },
++	{ { 2, 0, 0, 0, 0 }, 26 },
++	{ { 1, 0, 0, 0, 0 }, 25 },
++	{ { 2, 0, 0, 0, 0 }, 25 },
++	{ { 1, 0, 0, 0, 0 }, 27 },
++	{ { 2, 0, 0, 0, 0 }, 27 },
++	{ { 1, 0, 0, 0, 0 }, 28 },
++	{ { 2, 0, 0, 0, 0 }, 28 },
++	{ { 1, 0, 0, 0, 0 }, 29 },
++	{ { 2, 0, 0, 0, 0 }, 29 },
++	{ { 1, 1, 3, 0, 0 }, 54 },
++	{ { 0, 1, 3, 0, 0 }, 54 },
++	{ { 0, 0, 0, 0, 0 }, 55 },
++	{ { 0, 0, 0, 0, 0 }, 56 },
++	{ { 0, 0, 0, 0, 0 }, 57 },
++	{ { 0, 0, 0, 0, 0 }, 58 },
++	{ { 0, 1, 0, 0, 0 }, 9 },
++	{ { 1, 1, 0, 0, 0 }, 9 },
++	{ { 1, 2, 0, 0, 0 }, 59 },
++	{ { 1, 0, 0, 0, 0 }, 39 },
++	{ { 1, 1, 1, 3, 0 }, 0 },
++	{ { 1, 1, 1, 2, 0 }, 0 },
++	{ { 0, 1, 1, 2, 0 }, 0 },
++	{ { 0, 1, 1, 1, 3 }, 0 },
++	{ { 0, 1, 1, 1, 2 }, 0 },
++	{ { 0, 1, 1, 3, 0 }, 0 },
++	{ { 1, 0, 0, 0, 0 }, 11 },
++	{ { 1, 0, 1, 2, 0 }, 0 },
++	{ { 3, 1, 3, 0, 0 }, 0 },
++	{ { 1, 3, 3, 0, 0 }, 0 },
++	{ { 0, 0, 1, 2, 0 }, 0 },
++	{ { 3, 3, 0, 0, 0 }, 6 },
++	{ { 3, 3, 0, 0, 0 }, 0 },
++	{ { 3, 3, 0, 0, 0 }, 3 },
++	{ { 1, 2, 3, 3, 0 }, 0 },
++	{ { 0, 0, 0, 0, 0 }, 48 },
+ };
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index f0f40e043270862917ad0c52213d63cc9a45ff4b..b74498f7c72d69682943c549f37ffcb5ec7da080 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -32,6 +32,11 @@ struct X86ATTOutputForm {
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ #define X86_ACCESS_DATA __attribute__((section(".cs_x86_operand_access_rodata")))
+ #ifdef X86_ATT_PREORDERED_ACCESS
++/* The canonical access record ends with a zero terminator. */
++struct X86ATTAccess {
++	uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE - 1];
++	uint8_t flags;
++};
+ #define X86_ATT_ORDER_ROW_DATA __attribute__((section(".cs_x86_att_access_order_rodata"), aligned(1)))
+ #endif
+ #define X86_ACCESS_ROW_DATA __attribute__((section(".cs_x86_att_record_data"), aligned(8)))
+@@ -86,10 +91,16 @@ X86_getATTOperandAccess(cs_struct *h, unsigned int id, uint8_t *access, uint64_t
+ 	if (id >= ARR_SIZE(opcode_access_index))
+ 		__attribute__((musttail)) return X86_getATTOperandAccessGeneric(h, id, access, eflags);
+ 	const unsigned index = opcode_access_index[id];
++	const struct X86ATTAccess *row = &x86_att_access_order[index];
+ 	if (index)
+-		*eflags = access_row_flags(&x86_access_rows[index]);
+-	memcpy(access, x86_att_access_order[index], CS_X86_MAXIMUM_OPERAND_SIZE);
++		*eflags = x86_access_flags[row->flags];
++	memcpy(access, row->access, sizeof(row->access));
++	access[sizeof(row->access)] = 0;
+ }
++__asm__(".pushsection .cs_x86_att_access_order_text,\"ax\",@progbits\n"
++        ".subsection 1\n"
++        ".fill 17, 1, 0x90\n"
++        ".popsection");
+ #endif
+ 
+ #define X86_ATT_FORM_DATA __attribute__((section(".cs_x86_att_index_rodata"), aligned(1)))
+diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
+index db01569fb51ba6379262fc7a3544e14297f941b9..42c3bb804da8535b8d2355158f83237143be86af 100644
+--- a/suite/synctools/x86_att_register_forms.py
++++ b/suite/synctools/x86_att_register_forms.py
+@@ -274,16 +274,16 @@ def packed_opcode_access_rows(accesses):
+         row = ", ".join(map(str, values))
+         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
+     rows += ["};", "", "#ifdef X86_ATT_ORDER_ROW_DATA",
+-             "static const uint8_t x86_att_access_order[][CS_X86_MAXIMUM_OPERAND_SIZE]",
++             "static const struct X86ATTAccess x86_att_access_order[]",
+              "\tX86_ATT_ORDER_ROW_DATA = {"]
+-    for _, values in accesses:
++    for flags, values in accesses:
+         require(0 in values, "Missing terminator in opcode permissions")
+         count = values.index(0)
+         require(not any(values[count:]), "Nonzero permission after the terminator")
+         reversed_access = [value if value != 128 else 0 for value in reversed(values[:count])]
+-        reversed_access += [0] * (len(values) - count)
++        reversed_access += [0] * (len(values) - 1 - count)
+         row = ", ".join(map(str, reversed_access))
+-        rows.append(f"\t{{ {row} }},")
++        rows.append(f"\t{{ {{ {row} }}, {flags_values.index(flags)} }},")
+     return "\n".join(rows + ["};", "#endif", ""])
+ 
+ 
