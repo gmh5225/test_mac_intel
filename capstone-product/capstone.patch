@@ -1,87 +1,150 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index b41b3496f71b83acfffae3a4994519a3540b31eb..7ade79fa0940c0bef1dcbb32fc588c6193c626ea 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3760,6 +3760,12 @@ X86_DECODE_INLINE int tryInitialScanResult(cs_struct *handle,
+ 	return initial;
  }
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodePE32MandatoryPrefix(csh ud, const uint8_t *code, size_t size,
++			      cs_insn *insn, X86ScanResult *result);
 +#endif
 +
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
- 
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
-+#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
+ X86_DECODE_INLINE bool
+ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 				     size_t code_len, cs_insn *insn,
+@@ -3802,8 +3808,14 @@ getInstructionScanResultAfterInitial(csh ud, const uint8_t *code,
+ 		return completeTerminalScanResult(result, instructionID,
+ 						  status);
+ 	if (opcodeOffset && opcodeOffset != SIZE_MAX)
++	{
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++		if (readerFlags)
++			return X86_decodePE32MandatoryPrefix(ud, code, code_len, insn, result);
 +#endif
- 	}
+ 		return decodeLegacyPrefixedResult(ud, code, code_len, insn,
+ 						  result);
++	}
+ 	if (code_len && (code[0] == 0xc4 || code[0] == 0xc5) &&
+ 	    !(handle->mode & (CS_MODE_16 | CS_MODE_32)))
+ 		return decodeVexTerminalResult(ud, code, code_len, insn, result,
+@@ -4036,4 +4048,10 @@ X86_decodeOrdinaryEVEX64(struct InternalInstruction *insn, const uint8_t *code,
+ 
+ #undef X86_DECODE_INLINE
+ 
++
++#ifdef X86_PE32_PUBLIC_VECTOR_SCAN
++__asm__(".globl X86_decodeLegacyPrefixedCanonical\n"
++	".hidden X86_decodeLegacyPrefixedCanonical\n"
++	".set X86_decodeLegacyPrefixedCanonical, decodeLegacyPrefixedResult");
++#endif
+ #endif
+diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
+index fa7e5cf9fb19c8564e46deb74e6bd34312e17b48..9167536938a828047110f486f60fe760fe54a905 100644
+--- a/arch/X86/X86PE32VectorScan.c
++++ b/arch/X86/X86PE32VectorScan.c
+@@ -124,3 +124,33 @@ X86_decodeLegacyOrVexScanFeature(csh ud, const uint8_t *code, size_t size, MCIns
+ 	__attribute__((musttail)) return X86_decodeFeatureExtensionSlow(
+ 		ud, code, size, instr, length, opcode);
+ }
++
++#define CAPSTONE_PE32_SECONDARY_SCAN
++#define X86_PE32_SCAN_PREFIX_ONLY
++#include "X86PackedScanPlan.h"
++#undef X86_PE32_SCAN_PREFIX_ONLY
++#undef CAPSTONE_PE32_SECONDARY_SCAN
++
++
++CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
++X86_decodeLegacyPrefixedCanonical(csh ud, const uint8_t *code, size_t size,
++			      cs_insn *insn, X86ScanResult *result);
++
++/* The original prefix owner is retained for encodings outside the packed rows. */
++CAPSTONE_INTERNAL CS_PRESERVE_MOST __attribute__((nouwtable,
++    section(".cs_x86_pe32_sse_scan_text"))) bool
++X86_decodePE32MandatoryPrefix(csh ud, const uint8_t *code, size_t size,
++			   cs_insn *insn, X86ScanResult *result)
++{
++	if (((const cs_struct *)(uintptr_t)ud)->mode == CS_MODE_32 &&
++	    size >= 3 && code[1] == 0x0f &&
++	    (code[0] == 0x66 || (code[0] & 0xfe) == 0xf2)) {
++		const uint32_t record = readEarlySSE32(code, size);
++		if (record) {
++			*result = (X86ScanResult){ 0, record >> 8, (uint8_t)record, 0 };
++			return true;
++		}
++	}
++	__attribute__((musttail)) return X86_decodeLegacyPrefixedCanonical(
++		ud, code, size, insn, result);
++}
+diff --git a/arch/X86/X86PackedScanPlan.h b/arch/X86/X86PackedScanPlan.h
+index 726218ce78f868605a89488b42557c70612bb711..14043be4df2560ef3ac55ab7588fec828d413110 100644
+--- a/arch/X86/X86PackedScanPlan.h
++++ b/arch/X86/X86PackedScanPlan.h
+@@ -1,8 +1,9 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
+ 
+-#ifndef CS_X86_PACKED_SCAN_PLAN_H
++#if !defined(CS_X86_PACKED_SCAN_PLAN_H) || defined(X86_PE32_SCAN_PREFIX_ONLY)
+ #define CS_X86_PACKED_SCAN_PLAN_H
++#ifndef X86_PE32_SCAN_PREFIX_ONLY
+ 
+ /* Number of bytes following the ModR/M byte in 32- and 64-bit addressing. */
+ static bool addressBytes(const uint8_t *code, size_t size, unsigned offset,
+@@ -134,10 +135,17 @@ static uint32_t readVex2Plan(const uint8_t *code, size_t size)
+ 	return finishVexPlan(code, size, 3, payload, plan);
  }
  
++#endif
++
+ #ifdef CAPSTONE_PE32_SECONDARY_SCAN
+ /* The legacy SSE prefix selects a projected 32-bit 0F map. All
+  * packed extents start at the secondary opcode, as in the 64-bit reader. */
++#if defined(X86_PE32_SCAN_PREFIX_ONLY)
++static inline __attribute__((always_inline)) uint32_t
++readEarlySSE32(const uint8_t *code, size_t size)
++#else
+ static inline uint32_t readSecondary32(const uint8_t *code, size_t size)
++#endif
+ {
+ 	const uint32_t *plans;
+ 	unsigned offset;
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
+index d9b30d80f68239d02c85c9f1d11258616ae903ca..35ca19bf2487bd684a4d966a0635ba58d4ff7436 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
+@@ -399,5 +399,9 @@ SECTIONS
+   {
+     *(.cs_riscv_compressed_scan_rodata)
    }
-+  .cs_aarch64_closed_alias :
++  .cs_x86_pe32_sse_scan :
 +  {
-+    *(.cs_aarch64_closed_alias_text)
++    *(.cs_x86_pe32_sse_scan_text)
 +  }
  }
  INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 66f9b3a9cea693d30cb69a8243adc4cf88814afd..bf67b52a2ee8e096e4b41b75bf4d144c39205efd 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -985,6 +985,17 @@ The printer retains its previous text section size to keep the following
+ decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
+ after access-table changes to verify the generated ordering.
+ 
++The mixed Linux x86-64 static Release scan iterator queries the validated PE32
++SSE rows after the existing instruction and feature checks have routed an
++encoding to the legacy prefix fallback. The fast path accepts exact 32-bit mode
++and one mandatory prefix followed by the `0F` map. An unrecognized row,
++truncated encoding, or other mode tail-calls the original prefix decoder.
++The iterator still owns cursor updates and skip-data. Native bulk and raw
++instruction decoding retain their original entry, and ATT/Intel text and
++detail do not use this shortcut. The ELF alias holds the canonical prefix
++decoder in its existing local emission order; using a C alias hoists it and
++moves the surrounding scan functions under Clang 18.
++
+ The x86 postprinter finds the first memory operand and presence of mask
+ registers in one pass. Broadcast and mask-only repairs reuse these facts, while
+ narrowing, x87 and RCL repairs retain their original order and conditions.
