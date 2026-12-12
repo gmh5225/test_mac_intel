@@ -1,87 +1,81 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
- }
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index d0d2071957398b57a9597aaee6c555849afd0d89..a4e2fa3e1162f5798361b7babb8035fb67b69771 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -914,34 +914,23 @@ static void printMemReference(MCInst *MI, unsigned Op, SStream *O)
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
-+#endif
-+
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
+ 	if (detail_is_set(MI)) {
+ 		uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++		/* Resolve the slot once before any formatter can change the live
++		 * detail pointer. Subsequent accesses deliberately use live state. */
++		cs_x86 *x86 = &MI->flat_insn->detail->x86;
++		cs_x86_op *operand = &x86->operands[x86->op_count];
++		operand->type = X86_OP_MEM;
++		operand->size = MI->x86opsize;
++		operand->mem.segment = X86_REG_INVALID;
++		operand->mem.base = X86_register_map(MCOperand_getReg(BaseReg));
++		const unsigned index = MCOperand_getReg(IndexReg);
++		if (index != X86_EIZ)
++			operand->mem.index = X86_register_map(index);
++		operand->mem.scale = 1;
++		operand->mem.disp = 0;
  
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
-+#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
-+#endif
- 	}
- }
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.type = X86_OP_MEM;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.size = MI->x86opsize;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.segment = X86_REG_INVALID;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.base = X86_register_map(MCOperand_getReg(BaseReg));
+-		if (MCOperand_getReg(IndexReg) != X86_EIZ) {
+-			MI->flat_insn->detail->x86
+-				.operands[MI->flat_insn->detail->x86.op_count]
+-				.mem.index =
+-				X86_register_map(MCOperand_getReg(IndexReg));
+-		}
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.scale = 1;
+-		MI->flat_insn->detail->x86
+-			.operands[MI->flat_insn->detail->x86.op_count]
+-			.mem.disp = 0;
  
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
-   }
-+  .cs_aarch64_closed_alias :
-+  {
-+    *(.cs_aarch64_closed_alias_text)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
+ 		get_op_access(MI->csh, MCInst_getOpcode(MI), access,
+-			      &MI->flat_insn->detail->x86.eflags);
++			      &x86->eflags);
+ 		MI->flat_insn->detail->x86
+ 			.operands[MI->flat_insn->detail->x86.op_count]
+ 			.access = access[MI->flat_insn->detail->x86.op_count];
+@@ -1338,7 +1327,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ #ifdef X86_ATT_PREORDERED_ACCESS
+ __asm__(".pushsection .text,\"ax\",@progbits\n"
+         ".subsection 1\n"
+-        ".fill 581, 1, 0x90\n"
++        ".fill 677, 1, 0x90\n"
+         ".popsection");
+ #endif
+ 
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 4ec7752d6f8e92ce9479750bdec54105f399e586..64f976e63ee739126d1d7ec8d351def7eca765a3 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -983,9 +983,11 @@ Raw archive users and opcode IDs outside the generated table use the canonical
+ access resolver. The EVEX mask fixup still reads the original Intel-order row.
+ In this build the canonical AT&T printer maps a register operand once and
+ uses that public ID for both the operand record and the size table. The
+-memory-register path and the access/EFLAGS assignments are unchanged.
+-The printer retains its previous text section size to keep the following
+-decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
++initial memory operand also uses one slot for its type, size and addressing
++defaults. Access/EFLAGS are assigned at the original point, and after a
++formatter call the printer still reads the current detail pointer and
++operand index. The printer retains its previous text section size to keep
++subsequent backend entries at the same addresses. Run `python3 suite/synctools/x86_att_register_forms.py --check`
+ after access-table changes to verify the generated ordering.
+ 
+ The mixed Linux x86-64 static Release scan iterator queries the validated PE32
