@@ -1,87 +1,65 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
+index 307d2d94f96b64f0e61554c0d59ad3aeff759256..271ae215697f88c6ef7313a90a4af73ad9bf4768 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
+@@ -1448,6 +1448,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+             # Keep the unindented printer return on the measured mixed x86-64 build.
+             set_property(SOURCE SStream.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_MIXED_STREAM_FAST_TRIM>")
++            set_property(SOURCE arch/X86/X86ATTInstPrinter.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_REUSE_REGISTER_DETAIL>")
+             set_property(SOURCE arch/X86/X86ATTInstPrinter.c arch/X86/X86PrinterAccess.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_ATT_PREORDERED_ACCESS>")
              set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
- }
- 
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index 9c84e12ab8a45171c0e907fce957bcd83af9c511..d0d2071957398b57a9597aaee6c555849afd0d89 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -695,11 +695,25 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 					.mem.base = X86_register_map(reg);
+ 			} else {
+ 				uint8_t access[CS_X86_MAXIMUM_OPERAND_SIZE];
++#ifdef X86_ATT_REUSE_REGISTER_DETAIL
++				const x86_reg mapped = X86_register_map(reg);
 +#endif
-+
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
  
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+ 							  .op_count]
+ 					.type = X86_OP_REG;
++#ifdef X86_ATT_REUSE_REGISTER_DETAIL
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.reg = mapped;
++				MI->flat_insn->detail->x86
++					.operands[MI->flat_insn->detail->x86
++							  .op_count]
++					.size =
++					MI->csh->regsize_map[mapped];
 +#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
+ 				MI->flat_insn->detail->x86
+ 					.operands[MI->flat_insn->detail->x86
+ 							  .op_count]
+@@ -710,6 +724,7 @@ static void printOperand(MCInst *MI, unsigned OpNo, SStream *O)
+ 					.size =
+ 					MI->csh->regsize_map[X86_register_map(
+ 						reg)];
 +#endif
- 	}
- }
  
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
-   }
-+  .cs_aarch64_closed_alias :
-+  {
-+    *(.cs_aarch64_closed_alias_text)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
+ 				get_op_access(
+ 					MI->csh, MCInst_getOpcode(MI), access,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index bf67b52a2ee8e096e4b41b75bf4d144c39205efd..4ec7752d6f8e92ce9479750bdec54105f399e586 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -981,6 +981,9 @@ flags and operand access at the usual points, which preserves the detail
+ visible to custom formatters.
+ Raw archive users and opcode IDs outside the generated table use the canonical
+ access resolver. The EVEX mask fixup still reads the original Intel-order row.
++In this build the canonical AT&T printer maps a register operand once and
++uses that public ID for both the operand record and the size table. The
++memory-register path and the access/EFLAGS assignments are unchanged.
+ The printer retains its previous text section size to keep the following
+ decoders aligned. Run `python3 suite/synctools/x86_att_register_forms.py --check`
+ after access-table changes to verify the generated ordering.
