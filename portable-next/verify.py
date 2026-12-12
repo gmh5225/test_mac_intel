@@ -85,7 +85,7 @@ try:
             assert z==original['records'],(shape,z,original['records'])
             import shlex
             signatures={}
-            for filename in ('cs.c', 'X86PrinterAccess.c', 'X86IntelInstPrinterPrechecked.c', 'SStream.c', 'RISCVMapping.c', 'PPCMapping.c', 'AArch64InstPrinter.c', 'PPCDisassembler.c', 'MipsInstPrinter.c', 'MipsMapping.c', 'ARMMapping.c', 'ARMDetailInit.c', 'X86Disassembler.c', 'X86PE32VectorScan.c', 'X86BatchScan.c', 'X86BatchScan32.c', 'X86DisassemblerDecoder.c', 'X86PublicScan.c', 'X86Mapping.c', 'X86ATTInstPrinter.c', 'X86ATTRegisterOutput.c', 'X86PlainEvexOutput.c', 'X86ATTPlainEvexOutput.c', 'X86Intel64ScalarMiss.c', 'X86GatherOutput64.c', 'X86Intel32Prefetch.c', 'X86MemoryOutput.c', 'X86Vex32Output.c', 'X86Sse64Output.c', 'X86Intel32VectorOutput.c', 'X86RegisterFallback32.c', 'X86Vex3MemoryOutput.c', 'X86VexRegisterImmediate.c', 'X86VectorOutput.c', 'X86EvexMemoryOutput.c', 'X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
+            for filename in ('cs.c', 'X86PublicPackedIterator.c', 'X86PrinterAccess.c', 'X86IntelInstPrinterPrechecked.c', 'SStream.c', 'RISCVMapping.c', 'PPCMapping.c', 'AArch64InstPrinter.c', 'PPCDisassembler.c', 'MipsInstPrinter.c', 'MipsMapping.c', 'ARMMapping.c', 'ARMDetailInit.c', 'X86Disassembler.c', 'X86PE32VectorScan.c', 'X86BatchScan.c', 'X86BatchScan32.c', 'X86DisassemblerDecoder.c', 'X86PublicScan.c', 'X86Mapping.c', 'X86ATTInstPrinter.c', 'X86ATTRegisterOutput.c', 'X86PlainEvexOutput.c', 'X86ATTPlainEvexOutput.c', 'X86Intel64ScalarMiss.c', 'X86GatherOutput64.c', 'X86Intel32Prefetch.c', 'X86MemoryOutput.c', 'X86Vex32Output.c', 'X86Sse64Output.c', 'X86Intel32VectorOutput.c', 'X86RegisterFallback32.c', 'X86Vex3MemoryOutput.c', 'X86VexRegisterImmediate.c', 'X86VectorOutput.c', 'X86EvexMemoryOutput.c', 'X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -160,7 +160,27 @@ int main(void)
                 actual_order=[Path(x['file']).name for x in actual_flags if '-DRISCV_MIXED_COMPRESSED_SCAN_ROWS' in x['command']]
                 assert sorted(actual_order) == (['RISCVDisassembler.c'] if want else []), (shape,tag,actual_order)
                 assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
-                assert ('X86_decodeATT32Record' in direct)==(shape=='mixed-static'),(shape,tag,direct)
+                # GNU gc now has a live path through the prepared i386 iterator.
+                # Keep checking that the baseline drops this body, that LLD
+                # never opts in, and that the installed archive stands alone.
+                prepared = want and tag=='isolated'
+                binary=pk/'link_probe'
+                defined={line.split()[-1] for line in get('nm','--defined-only',binary).splitlines() if line.split()}
+                for sym in ('cs_select_public_iter','X86_disasmIterPrepared32'):
+                    assert (sym in defined)==prepared,(sym,shape,tag)
+                if prepared:
+                    asm=get('objdump','-d',binary)
+                    assert any('<X86_decodeATT32Record>' in line and not line.endswith(':') for line in asm.splitlines())
+                    assert any('<X86_disasmIterPrepared32>' in line and not line.endswith(':') for line in asm.splitlines())
+                live=shape=='mixed-static' or (shape=='mixed-static-gc' and prepared)
+                assert ('X86_decodeATT32Record' in direct)==live,(shape,tag,direct)
+                if want:
+                    text_bytes=int(get('size',binary).splitlines()[1].split()[0])
+                    if shape=='mixed-static':
+                        full_text_bytes=text_bytes
+                    else:
+                        assert 0 < text_bytes < full_text_bytes,(tag,text_bytes,full_text_bytes)
+                    print('probe-text',tag,shape,text_bytes,flush=True)
                 assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_getInstructionAfterExtensions' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_get_insn_id' in direct)==want,(shape,tag,direct)
