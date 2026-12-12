@@ -9,7 +9,7 @@ They use hosted runners and require no attached devices.
   pinned fixtures on ten targets. The final job checks the revision, program
   list, execution modes and pass counts in the downloaded JSON reports.
 * [Native source qualification](../.github/workflows/neverd-source-eh.yml)
-  checks out [NeverD 2dce3be](https://github.com/NeverSight/NeverD/commit/2dce3be0a6bf674ebcf77c377033090d479371c7)
+  checks out [NeverD af889a9](https://github.com/NeverSight/NeverD/commit/af889a928a7b41ae2037daec9311e5b1d47be0dd)
   and builds the production CLI. It runs the C++ and Rust tests plus the Go
   suite on Linux x64, Windows x64 and macOS ARM64. Each job keeps the exact
   source and submodule revisions with the test inventory and XML results.

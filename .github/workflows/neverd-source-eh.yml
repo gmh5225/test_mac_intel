@@ -25,6 +25,7 @@ jobs:
             owner: NeverDItaniumSourceEHTests
             filter: 'ItaniumSourceEH.*'
             minimum: 34
+            go_minimum: 4
             suffix: ''
           - runner: windows-latest
             cc: cl
@@ -32,6 +33,7 @@ jobs:
             owner: NeverDMsvcSourceEHTests
             filter: 'MsvcSourceEH.*'
             minimum: 7
+            go_minimum: 3
             suffix: '.exe'
           - runner: macos-15
             cc: clang
@@ -40,6 +42,7 @@ jobs:
             # GCC and the x86-64 Linux graph fixture have no Darwin execution path.
             filter: 'ItaniumSourceEH.*-*WithGCC:*.TheGraphDrawsTheCallsOfOneRowAsOneBlock'
             minimum: 24
+            go_minimum: 3
             suffix: ''
     defaults:
       run:
@@ -50,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 2dce3be0a6bf674ebcf77c377033090d479371c7
+          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
@@ -90,7 +93,7 @@ jobs:
         run: |
           mkdir -p build-source-eh/evidence
           git rev-parse HEAD > build-source-eh/evidence/source.txt
-          git submodule status signatures third_party/capstone >> build-source-eh/evidence/source.txt
+          git submodule status | grep -E '^[ +]' >> build-source-eh/evidence/source.txt
       - name: Compare native C++ and Rust exception traces
         env:
           NEVERD_TEST_MSVC_EH_FAILURES: ${{ github.workspace }}/build-source-eh/evidence/msvc
@@ -104,7 +107,7 @@ jobs:
         run: |
           python scripts/run_gtest_qualification.py \
             --binary "build-source-eh/bin/NeverDGoSourceEHTests${{ matrix.suffix }}" \
-            --output build-source-eh/evidence/go.xml --filter 'GoSourceEH.*' --min-tests 3 --timeout 1800
+            --output build-source-eh/evidence/go.xml --filter 'GoSourceEH.*' --min-tests "${{ matrix.go_minimum }}" --timeout 1800
       - name: Retain discovered cases and native fixture outcomes
         if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
