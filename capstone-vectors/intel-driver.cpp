@@ -37,6 +37,7 @@
 #endif
 
 #include <capstone/capstone.h>
+#include "text-size.h"
 
 struct Result {
   uint64_t instructions = 0, rejected = 0;
@@ -72,9 +73,12 @@ static void record(Result &r, size_t offset, size_t length, bool ok) {
     ++r.rejected;
 }
 static void text_value(Result &r, const char *s) {
-  size_t n = 0;
-  n=std::strlen(s);
+#if defined(FIRST_BYTE)
+  r.values += static_cast<unsigned char>(*s);
+#else
+  const size_t n = std::strlen(s);
   r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
+#endif
 }
 
 template<auto Next>
@@ -98,8 +102,81 @@ static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn
         throw std::runtime_error("zero instruction length");
       result.values += insn->id;
       if (mode) {
+#ifdef BOUNDED_TEXT_SIZE
+        size_t m, o;
+        X86_textSize(insn, &m, &o);
+        result.values += m + (m ? static_cast<unsigned char>(insn->mnemonic[m - 1]) : 0);
+        result.values += o + (o ? static_cast<unsigned char>(insn->op_str[o - 1]) : 0);
+#else
         text_value(result, insn->mnemonic);
         text_value(result, insn->op_str);
+#endif
+      }
+      if (mode == 3) {
+        asm volatile("" : : "r"(insn->detail) : "memory");
+      }
+      if (mode == 2 || mode == 4) {
+        if (mode==2) {
+        cs_regs read, written;
+        uint8_t nr = 0, nw = 0;
+        if (cs_regs_access(handle, insn, read, &nr, written, &nw) != CS_ERR_OK)
+          throw std::runtime_error("cs_regs_access");
+        for (unsigned i = 0; i < nr; ++i)
+          result.values += read[i];
+        for (unsigned i = 0; i < nw; ++i)
+          result.values += written[i];
+        }
+        const auto &x = insn->detail->x86;
+        result.values += x.eflags + insn->detail->groups_count;
+        for (unsigned i = 0; i < x.op_count; ++i) {
+          const auto &o = x.operands[i];
+          result.values += o.type + o.size + o.access;
+          if (o.type == X86_OP_REG)
+            result.values += o.reg;
+          if (o.type == X86_OP_IMM)
+            result.values += o.imm;
+          if (o.type == X86_OP_MEM)
+            result.values += uint64_t(o.mem.segment) + o.mem.base +
+                             o.mem.index + o.mem.scale + o.mem.disp;
+        }
+      }
+    }
+  }
+  return result;
+}
+__attribute__((noinline))
+static Result cs_span_runtime(decltype(&cs_disasm_iter) Next,const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
+  Result result;
+  {
+    const uint8_t *cursor = bytes;
+    size_t left = count;
+    uint64_t ip = start_ip;
+    while (left) {
+      size_t offset = cursor - bytes;
+      bool ok = Next(handle, &cursor, &left, &ip, insn);
+      record(result, offset, ok ? insn->size : 1, ok);
+      if (!ok) {
+        ++cursor;
+        --left;
+        ++ip;
+        continue;
+      }
+      if (!insn->size)
+        throw std::runtime_error("zero instruction length");
+      result.values += insn->id;
+      if (mode) {
+#ifdef BOUNDED_TEXT_SIZE
+        size_t m, o;
+        X86_textSize(insn, &m, &o);
+        result.values += m + (m ? static_cast<unsigned char>(insn->mnemonic[m - 1]) : 0);
+        result.values += o + (o ? static_cast<unsigned char>(insn->op_str[o - 1]) : 0);
+#else
+        text_value(result, insn->mnemonic);
+        text_value(result, insn->op_str);
+#endif
+      }
+      if (mode == 3) {
+        asm volatile("" : : "r"(insn->detail) : "memory");
       }
       if (mode == 2 || mode == 4) {
         if (mode==2) {
@@ -193,7 +270,6 @@ int main(int argc,char **argv) {
   if(cs_open(CS_ARCH_X86,bits==16?CS_MODE_16:(bits==32?CS_MODE_32:CS_MODE_64),&handle)!=CS_ERR_OK ||
      cs_option(handle,CS_OPT_DETAIL,mode>=2 ? CS_OPT_ON : CS_OPT_OFF)!=CS_ERR_OK ||
      cs_option(handle,CS_OPT_TEXT,mode ? CS_OPT_ON : CS_OPT_OFF)!=CS_ERR_OK) return 4;
-  if(cs_option(handle,CS_OPT_SYNTAX,CS_OPT_SYNTAX_INTEL)!=CS_ERR_OK) return 4;
   cs_insn *insn=cs_malloc(handle);
   if(!insn) return 5;
   if(engine!="capstone" && engine!="private") return 6;
@@ -202,9 +278,10 @@ int main(int argc,char **argv) {
       Result all;
       for(unsigned i=0;i<n;++i) for(auto f:spans) {
         Result row;
-        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        const auto next = engine=="capstone" ? cs_disasm_iter : X86_disasmIterText;
+        if(mode) row=cs_span_runtime(next,bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
-        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
         add_result(all,row,f);
       }
       return all;
