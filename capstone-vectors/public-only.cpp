@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+extern "C" int test_select(csh);
+extern "C" int test_count();
 int main(int argc, char **argv) {
   if (argc != 6 && argc != 7) return 1;
   std::string target = argv[1];
@@ -48,7 +50,7 @@ int main(int argc, char **argv) {
       cs_option(handle, CS_OPT_DETAIL, output >= 2 ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK ||
       cs_option(handle, CS_OPT_TEXT, output ? CS_OPT_ON : CS_OPT_OFF) != CS_ERR_OK) return 3;
   cs_insn *insn = cs_malloc(handle);
-  if (!insn) return 4;
+  if (!insn || test_select(handle)) return 4;
   uint64_t accepted = 0, rejected = 0, value = 0, boundaries = 14695981039346656037ull;
   const auto start = std::chrono::steady_clock::now();
   const auto cpu = std::clock();
@@ -92,6 +94,7 @@ int main(int argc, char **argv) {
   std::printf("%llu %lld %llu %llu %llu %llu\n",(unsigned long long)cpu_ns,(long long)wall,
               (unsigned long long)accepted,(unsigned long long)rejected,
               (unsigned long long)boundaries,(unsigned long long)value);
+  if (test_count()) return 10;
   cs_free(insn,1);
   cs_close(&handle);
 }
