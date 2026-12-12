@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: af889a928a7b41ae2037daec9311e5b1d47be0dd
+          ref: 35fa4a15b5550dfffb346133c3040272afc5cc6e
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
@@ -88,7 +88,7 @@ jobs:
             -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
           python scripts/build.py build-source-eh --config Release --parallel 4 \
-            --target neverd copy_sigs "${{ matrix.owner }}" NeverDGoSourceEHTests
+            --target neverd neverd_shared copy_sigs "${{ matrix.owner }}" NeverDGoSourceEHTests
       - name: Record the source and dependency revisions
         run: |
           mkdir -p build-source-eh/evidence
@@ -108,6 +108,44 @@ jobs:
           python scripts/run_gtest_qualification.py \
             --binary "build-source-eh/bin/NeverDGoSourceEHTests${{ matrix.suffix }}" \
             --output build-source-eh/evidence/go.xml --filter 'GoSourceEH.*' --min-tests "${{ matrix.go_minimum }}" --timeout 1800
+      - name: Verify the Python SDK and simplifier against the built CLI and library
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        run: |
+          ctest --test-dir build-source-eh --build-config Release \
+            -R '^(NeverDPythonSDKUnitTests|NeverDSimplifySurfaceAgreement)$' \
+            --no-tests=error --output-on-failure --test-output-size-passed 1048576 \
+            --output-junit "$PWD/build-source-eh/evidence/sdk.xml"
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as ET
+          from scripts.check_capabilities import parse_python_unittest_result
+
+          folder = Path("build-source-eh/evidence")
+          results = ET.parse(folder / "sdk.xml")
+          reports = {t.attrib["name"]: t.findtext("system-out") for t in results.iter("testcase")}
+          sdk = reports["NeverDPythonSDKUnitTests"]
+          summary = parse_python_unittest_result(sdk)
+          simplify = parse_python_unittest_result(reports["NeverDSimplifySurfaceAgreement"])
+          # An aggregate CTest pass can include skipped child tests. Check both
+          # the capability ledger's SDK cases and an actual CLI invocation.
+          ledger = json.loads(Path("docs/capabilities.json").read_bytes())
+          overlay = next(c for c in ledger["capabilities"] if c["id"] == "rewrite.interactive-byte-overlay")
+          required = {t["filter"] for t in overlay["tests"] if t["target"] == "NeverDPythonSDKUnitTests"}
+          required.add("BytePatchIntegrationTests.test_cli_values_persistence_and_exclusive_export")
+          passed = set(re.findall(r"\(test_byte_patch_integration\.(\w+\.\w+)\) \.\.\. ok\s*$", sdk, re.M))
+          if len(required) < 4 or required - passed:
+              raise SystemExit(f"Missing SDK or CLI outcomes: {sorted(required - passed)}")
+          if summary.errors or summary.failures or summary.tests != len(summary.runtime_names):
+              raise SystemExit("Incomplete Python SDK results")
+          if simplify.tests < 3 or simplify.errors or simplify.failures or simplify.skipped:
+              raise SystemExit("Incomplete simplifier results")
+          report = {"sdk": summary.tests, "skipped": summary.skipped,
+                    "byte_patch_passed": sorted(passed), "simplifier_passed": simplify.tests}
+          print(report)
+          (folder / "sdk.json").write_text(json.dumps(report, indent=2) + "\n")
+          PY
       - name: Retain discovered cases and native fixture outcomes
         if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
