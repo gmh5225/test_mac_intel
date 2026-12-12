@@ -1,0 +1,112 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 808610b58b37cfa4ace88319012ca47e7b577ca6..aeeb4ed72b7edd0713fcd1bb12d58e497eedf027 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1460,6 +1460,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS>")
+             set_property(SOURCE arch/X86/X86IntelInstPrinter.c arch/X86/X86IntelInstPrinterPrechecked.c
+                 APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP>")
++            set_property(SOURCE arch/X86/X86IntelInstPrinterPrechecked.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_PRECHECKED_MNEMONIC_COPY>")
+             target_sources(capstone_x86_printer_access PRIVATE
+                 "$<$<CONFIG:Release>:arch/ARM/ARMDetailInit.c>"
+                 "$<$<CONFIG:Release>:arch/AArch64/AArch64DetailInit.c>"
+diff --git a/arch/X86/X86GenPrinterQuick.inc b/arch/X86/X86GenPrinterQuick.inc
+index 211c06bcdac778758dc4ce50b2cc56681f77b825..4aaa0a33b79c400af60fbb4b78c79a33a89e21ca 100644
+--- a/arch/X86/X86GenPrinterQuick.inc
++++ b/arch/X86/X86GenPrinterQuick.inc
+@@ -33022,7 +33022,29 @@ static void printInstruction(MCInst *MI, SStream *O)
+     X86_Intel_printInstructionGeneral(MI, O);
+     return;
+   }
++#ifdef X86_PRECHECKED_MNEMONIC_COPY
++  /* Copy the short token and its NUL without changing the tail. */
++  size_t length = (record >> 14) & 31;
++  if (length) {
++    const char *name = AsmStrs + (record & 16383) - 1;
++    char *out = O->buffer + O->index;
++    if (length >= 7) {
++      if (length < 15) {
++        memcpy(out, name, 8);
++        memcpy(out + length - 7, name + length - 7, 8);
++      } else {
++        SStream_concat0_n(O, name, length);
++        length = 0;
++      }
++    } else {
++      memcpy(out, name, 4);
++      memcpy(out + length - 3, name + length - 3, 4);
++    }
++    O->index += length;
++  }
++#else
+   SStream_concat0_n(O, AsmStrs + (record & 16383) - 1, (size_t)((record >> 14) & 31));
++#endif
+   X86RecipeHandlers[recipe](MI, O);
+ }
+ #else
+diff --git a/arch/X86/X86IntelInstPrinter.c b/arch/X86/X86IntelInstPrinter.c
+index 9bdf6e47639707bcca7db15516e3d3b6d7d61a70..c285f5609ede520c17313b32d378ce9da08c3044 100644
+--- a/arch/X86/X86IntelInstPrinter.c
++++ b/arch/X86/X86IntelInstPrinter.c
+@@ -20,7 +20,7 @@
+ /* Keep the following backends at the same addresses in the mixed static ELF. */
+ #ifdef CAPSTONE_X86_INTEL_REUSE_REGISTER_MAP
+ #ifdef CAPSTONE_SSTREAM_PRECHECKED
+-#define X86_INTEL_OPERAND_PADDING "64"
++#define X86_INTEL_OPERAND_PADDING "80"
+ #elif defined(CAPSTONE_X86_CACHED_EMBEDDED_OPERANDS)
+ #define X86_INTEL_OPERAND_PADDING "240"
+ #else
+diff --git a/suite/synctools/x86_printer_dispatch.py b/suite/synctools/x86_printer_dispatch.py
+index 3e163ec616835ce72a09e79aa732cf3baed89b76..bf66c63b52c9370f6790af035014b466da713fea 100644
+--- a/suite/synctools/x86_printer_dispatch.py
++++ b/suite/synctools/x86_printer_dispatch.py
+@@ -207,6 +207,16 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
+         recipe_shift + len(quick).bit_length() <= 32, "Recipe record exceeds uint32_t"
+     )
+ 
++    strings = mnemonic.string_bytes(text)
++    for path, value in zip(paths, values):
++        offset = (value & string_mask) - 1
++        length = (value >> length_shift) & length_mask
++        if path in indices and length:
++            require(
++                length >= 3 and 0 <= offset < len(strings) - length
++                and strings[offset + length] == 0,
++                "Prechecked Intel mnemonic lacks the minimum size or terminator",
++            )
+     result = header + tables
+     for index, path in enumerate(quick, 1):
+         result += f"\nstatic void X86Recipe{index}(MCInst *MI, SStream *O)\n{{\n"
+@@ -233,8 +243,30 @@ def prechecked_writer(text, names, values, paths, quick, indices, sized):
+         "  }\n"
+     )
+     result += (
++        "#ifdef X86_PRECHECKED_MNEMONIC_COPY\n"
++        "  /* Copy the short token and its NUL without changing the tail. */\n"
++        f"  size_t length = (record >> {offset_bits}) & {length_mask};\n"
++        "  if (length) {\n"
++        f"    const char *name = AsmStrs + (record & {string_mask}) - 1;\n"
++        "    char *out = O->buffer + O->index;\n"
++        "    if (length >= 7) {\n"
++        "      if (length < 15) {\n"
++        "        memcpy(out, name, 8);\n"
++        "        memcpy(out + length - 7, name + length - 7, 8);\n"
++        "      } else {\n"
++        "        SStream_concat0_n(O, name, length);\n"
++        "        length = 0;\n"
++        "      }\n"
++        "    } else {\n"
++        "      memcpy(out, name, 4);\n"
++        "      memcpy(out + length - 3, name + length - 3, 4);\n"
++        "    }\n"
++        "    O->index += length;\n"
++        "  }\n"
++        "#else\n"
+         f"  SStream_concat0_n(O, AsmStrs + (record & {string_mask}) - 1, "
+         f"(size_t)((record >> {offset_bits}) & {length_mask}));\n"
++        "#endif\n"
+     )
+     result += "  X86RecipeHandlers[recipe](MI, O);\n}\n"
+     return result
