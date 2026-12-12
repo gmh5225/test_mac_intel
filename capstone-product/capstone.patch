@@ -1,0 +1,131 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 945324c269cec8fefcd9901d3c6a19269e3551c1..307d2d94f96b64f0e61554c0d59ad3aeff759256 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1521,6 +1521,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_MIXED_SHORT_METADATA>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_UNCONDITIONAL_OPCODES>")
++            set_property(SOURCE arch/RISCV/RISCVDisassembler.c APPEND PROPERTY
++                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:RISCV_MIXED_COMPRESSED_SCAN_ROWS>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/ARM/ARMMapping.c APPEND PROPERTY
+                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:ARM_MIXED_A32_SCAN>")
+             set_property(SOURCE arch/ARM/ARMDetailInit.c arch/Mips/MipsMapping.c APPEND PROPERTY
+diff --git a/arch/RISCV/RISCVScan.h b/arch/RISCV/RISCVScan.h
+index 41b39d530fa1bdc4c8f8db85057160b0e0d9b2ff..94b8725bdd619e44917122c83d036d8d52501a61 100644
+--- a/arch/RISCV/RISCVScan.h
++++ b/arch/RISCV/RISCVScan.h
+@@ -7,6 +7,58 @@
+ 
+ #if !defined(CAPSTONE_DIET) && (defined(CAPSTONE_RISCV_ONLY) || \
+ 	defined(RISCV_MIXED_UNCONDITIONAL_OPCODES))
++#ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
++/* The high half of each row is a nonzero-field test. Setting a field mask
++ * for every row avoids a separate branch for the unconditional forms. */
++#define RISCV_SCAN_ROW(index, opcode, mask) \
++	[index] = ((uint32_t)(mask) << 16) | (opcode)
++#define RISCV_SCAN_COMPRESSED_ROWS \
++	RISCV_SCAN_ROW(0x00, RISCV_C_ADDI4SPN, 0x1fe0), \
++	RISCV_SCAN_ROW(0x08, RISCV_C_LW, 0xffff), \
++	RISCV_SCAN_ROW(0x18, RISCV_C_SW, 0xffff), \
++	RISCV_SCAN_ROW(0x09, RISCV_C_LI, 0x0f80), \
++	RISCV_SCAN_ROW(0x15, RISCV_C_J, 0xffff), \
++	RISCV_SCAN_ROW(0x19, RISCV_C_BEQZ, 0xffff), \
++	RISCV_SCAN_ROW(0x1d, RISCV_C_BNEZ, 0xffff), \
++	RISCV_SCAN_ROW(0x0a, RISCV_C_LWSP, 0x0f80), \
++	RISCV_SCAN_ROW(0x1a, RISCV_C_SWSP, 0xffff)
++
++__attribute__((section(".cs_riscv_compressed_scan_rodata")))
++static const uint32_t compressedScanRows[2][32] = {
++	{ RISCV_SCAN_COMPRESSED_ROWS },
++	{ RISCV_SCAN_COMPRESSED_ROWS,
++	  RISCV_SCAN_ROW(0x0c, RISCV_C_LD, 0xffff),
++	  RISCV_SCAN_ROW(0x1c, RISCV_C_SD, 0xffff),
++	  RISCV_SCAN_ROW(0x0e, RISCV_C_LDSP, 0x0f80),
++	  RISCV_SCAN_ROW(0x1e, RISCV_C_SDSP, 0xffff) },
++};
++
++#undef RISCV_SCAN_ROW
++#undef RISCV_SCAN_COMPRESSED_ROWS
++_Static_assert(INSTRUCTION_LIST_END <= UINT16_MAX,
++	       "compressed scan opcode fits its row");
++
++/* The shared scan row keeps the canonical decoder's register and immediate
++ * restrictions. The two compound layouts inspect their individual fields. */
++static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
++{
++	const unsigned index = ((word >> 13) << 2) | (word & 3);
++	const uint32_t row =
++		compressedScanRows[RISCV_getFeatureBits(mode, RISCV_Feature64Bit)][index];
++	if (word & (row >> 16))
++		return (uint16_t)row;
++
++	const unsigned rd = (word >> 7) & 31;
++	if (index == 0x01)
++		return rd && (word & 0x107c) ? RISCV_C_ADDI : 0;
++	if (index == 0x12 && rd) {
++		if (!(word & 0x7c))
++			return (word & 0x1000) ? RISCV_C_JALR : RISCV_C_JR;
++		return (word & 0x1000) ? RISCV_C_ADD : RISCV_C_MV;
++	}
++	return 0;
++}
++#else
+ /* The ordinary decoder retains reserved immediates, zero-register hints
+  * and encodings whose operation differs between RV32 and RV64. */
+ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
+@@ -68,6 +120,7 @@ static unsigned scanCompressedOpcode(uint16_t word, cs_mode mode)
+ 		return 0;
+ 	}
+ }
++#endif
+ 
+ #endif
+ 
+@@ -135,6 +188,15 @@ RISCV_SCAN_TEXT void RISCV_selectScanDecoder(cs_struct *handle)
+ 	}
+ }
+ 
++
++#ifdef RISCV_MIXED_COMPRESSED_SCAN_ROWS
++/* Keep the adjacent mixed decoder at its original address. */
++__asm__(".pushsection .cs_riscv_mixed_scan_text,\"ax\",@progbits\n"
++	".subsection 1\n"
++	".fill 119, 1, 0x90\n"
++	".popsection");
++#endif
++
+ #undef RISCV_SCAN_TEXT
+ 
+ #endif
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index 926388c1da95aefffc26d0a46a1d4c6bda3faf95..d9b30d80f68239d02c85c9f1d11258616ae903ca 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -395,5 +395,9 @@ SECTIONS
+     *(.cs_x86_att_access_order_text)
+     *(.cs_x86_att_access_order_rodata)
+   }
++  .cs_riscv_compressed_scan :
++  {
++    *(.cs_riscv_compressed_scan_rodata)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 5066f692a3c3be9581c5cac94f3cdc9063a2203e..d620811864d037b243edc92133c54dfd821e44b9 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -77,6 +77,12 @@ mode, extension and operand checks as in a RISC-V-only build. Changing the
+ options selects the appropriate decoder before the next instruction. The
+ normal callback handles formatted and detailed requests and scan misses.
+ 
++The compressed scan uses a mode-specific opcode table for forms whose register
++or immediate constraint fits one field mask. The combined register and
++immediate forms retain their individual checks. A missing row or failed
++constraint goes to the same canonical decoder, which handles extension
++precedence, reserved encodings and detail output.
++
+ Regenerate `RISCVGenDirectDecoder.inc` with
+ `suite/synctools/fixed_len_decoder.py` after editing the canonical feature
+ or operand tables. The scan code and table occupy their own ELF section
