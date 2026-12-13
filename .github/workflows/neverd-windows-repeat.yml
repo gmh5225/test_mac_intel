@@ -47,6 +47,26 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
+      - name: Use the pinned fixture Clang and its matching AddressSanitizer runtime
+        shell: pwsh
+        run: ./scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
+      - name: Verify sanitized C execution before building tests
+        shell: pwsh
+        run: |
+          $package = Get-Content -Raw ./scripts/ci/WindowsFixtureClang.def | ConvertFrom-Json
+          $runtime = (& $env:NEVERD_SOURCE_CLANG "-print-file-name=$($package.asan_runtime)").Trim()
+          if ((Get-Command clang.exe).Source -ne $env:NEVERD_SOURCE_CLANG -or
+              (Get-Command $package.asan_runtime).Source -ne (Get-Item -LiteralPath $runtime).FullName) {
+            throw 'Compiler or runtime path does not match the pinned Clang package'
+          }
+          $probe = Join-Path $env:RUNNER_TEMP 'neverd-sanitized-probe'
+          'int main(void) { return 0; }' | Set-Content -Encoding ascii "$probe.c"
+          & $env:NEVERD_SOURCE_CLANG -std=c11 -fsanitize=undefined,address "$probe.c" -o "$probe.exe"
+          if ($LASTEXITCODE) { throw 'Cannot link the sanitized C test' }
+          & "$probe.exe"
+          if ($LASTEXITCODE) { throw "Sanitized C test returned $LASTEXITCODE" }
+          & $env:NEVERD_SOURCE_CLANG --version > build-ci/results/compiler.txt
+          Get-FileHash -Algorithm SHA256 $runtime | Select-Object -ExpandProperty Hash >> build-ci/results/compiler.txt
       - name: Build Windows Web tests
         run: |
           cmake -S . -B build-ci -G Ninja \
