@@ -41,6 +41,19 @@ the results of the earlier emulation stage. The capability audit checks
 individual claims separately from CTest. The [Windows context jobs](../.github/workflows/neverd-windows-context.yml)
 cover x64 and ARM64.
 
+The [Windows regression workflow](../.github/workflows/neverd-windows-repeat.yml)
+checks NTFS file ownership and sharing, including a second writer in the
+temporary directory. It runs Web MCP 50 times in isolation and 100 times
+alongside 20 Object Inspector CLI runs. Ten further runs check native
+timestamps. The `windows-regressions` artifact contains the source revision,
+the individual results in `repeat.json` and the XML reports. Each run counts,
+including failures. The [plugin process workflow](../.github/workflows/neverd-plugin-process.yml)
+records a separate set of ten runs.
+
+The comparisons below use the fixture revisions recorded in the two JSON
+manifests. To check the current NeverD code, use the source revision in the
+native qualification and Release artifacts.
+
 ## Read the comparison reports
 
 | Target | Required observations | Environment |
