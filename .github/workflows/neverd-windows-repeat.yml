@@ -58,7 +58,16 @@ jobs:
       - name: Test all Windows file ownership and sharing contracts
         run: |
           build-ci/bin/NeverDWebArtifactTests.exe --gtest_filter='WebWindowsHost.*' \
-            --gtest_output=xml:build-ci/results/ntfs.xml --gtest_fail_if_no_test_selected
+            --gtest_output=xml:build-ci/results/ntfs.xml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          cases = ET.parse("build-ci/results/ntfs.xml").findall(".//testcase")
+          required = "SpoolSharesTheTemporaryDirectoryWithOtherWriters"
+          if (len(cases) != 17 or not any(c.get("name") == required for c in cases)
+                  or any(c.get("result") != "completed" or c.find("failure") is not None for c in cases)):
+              raise SystemExit("Windows file tests were incomplete")
+          PY
       - name: Upload test results and source revision
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
