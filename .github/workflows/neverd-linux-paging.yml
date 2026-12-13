@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3, 4]
+        host: [1, 2, 3, 4, 5, 6]
     env:
       SCCACHE_GHA_ENABLED: 'true'
     steps:
@@ -145,7 +145,7 @@ jobs:
           import xml.etree.ElementTree as ET
 
           reports = sorted(Path("results").glob("linux-paging-*"))
-          if len(reports) != 4:
+          if len(reports) != 6:
               raise SystemExit("Missing host reports")
           eligible = 0
           required = {"PagingModes/X86PagingNativeTest.OriginalInstructionsMatchPagingFaultsAndCommit/" + str(i)
@@ -154,7 +154,10 @@ jobs:
                           for i in (2, 3) for cpl in ("", "CPL1", "CPL2", "CPL3"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for folder in reports:
-                  if "GenuineIntel" not in (folder / "host.txt").read_text():
+                  host = (folder / "host.txt").read_text()
+                  model = next(line.partition(":")[2].strip() for line in host.splitlines() if "Model name:" in line)
+                  print(f"* {folder.name} {model}", file=out)
+                  if "GenuineIntel" not in host:
                       print(f"* {folder.name} is outside the Intel profile", file=out)
                       continue
                   eligible += 1
