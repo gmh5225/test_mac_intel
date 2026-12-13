@@ -45,6 +45,8 @@ jobs:
         shell: python
         run: |
           import json, pathlib, subprocess
+          import sys
+          sys.path.insert(0, str(pathlib.Path.cwd()))
           from scripts.check_windows_arm_seh import fixtures, machine, MACHINES, observe
           report = json.loads(pathlib.Path("arm-seh.json").read_text())
           root = pathlib.Path("seh-corpus/corpus/windows-eh/msvc")
