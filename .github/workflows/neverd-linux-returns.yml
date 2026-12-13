@@ -1,0 +1,160 @@
+name: NeverD Linux return regressions
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-linux-returns.yml']
+
+permissions:
+  contents: read
+
+# Use the Release toolchains and the complete affected CTest labels.
+jobs:
+  verify:
+    name: Linux return regressions
+    timeout-minutes: 300
+    runs-on: ubuntu-24.04
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+      CTEST_OUTPUT_ON_FAILURE: '1'
+      LABELS: '^(NeverDX64PagedExecutionTests|NeverDX64ContinuationSourceTests)$'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 4531f3478cfa1be291fcd4243b172f2a1c729f64
+          persist-credentials: false
+          fetch-depth: 32
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Check source and history before initializing dependencies
+        run: |
+          python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/x86-provenance.log"
+          git submodule update --init --depth 1 third_party/capstone signatures
+          mkdir -p build-ci/results
+          cp "$RUNNER_TEMP/x86-provenance.log" build-ci/results/provenance.log
+          git rev-parse HEAD > build-ci/results/source.txt
+          git submodule status >> build-ci/results/source.txt
+      - name: Enable compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+
+      - name: Install Linux dependencies
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross strace zstd
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
+      - name: Prepare current hosted account KVM access
+        shell: bash
+        run: python3 scripts/prepare_kvm_ci.py --output build-ci/results/device-access.json
+
+      - name: Build the complete paged execution and continuation suites
+        env:
+          CC: clang-18
+          CXX: clang++-18
+          PARALLEL: 4
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
+            --target neverd neverd_shared copy_sigs \
+              NeverDX64PagedExecutionTests NeverDX64ContinuationSourceTests
+      - name: Run every selected test and retain all skip reasons
+        id: run
+        env:
+          PARALLEL: 4
+        run: |
+          ctest --test-dir build-ci/unittests -C Release --no-tests=error \
+            -L "$LABELS" --parallel "$PARALLEL" --output-on-failure \
+            --output-junit "$GITHUB_WORKSPACE/build-ci/results/tests.xml"
+      - name: Require all 33 additional Linux failures to run and pass
+        if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
+        run: |
+          python - <<'PY'
+          from collections import Counter
+          import json
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          out = Path("build-ci/results")
+          required = {
+              "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
+              "X64ContinuationSourceTest.FarReturnSamePrivilegeDoesNotReadOuterFrame",
+              "X64ContinuationSourceTest.NarrowFrameReturnsReadOnlyTheirExactFrameAndRetainWordFlags",
+              "X64PagedDebugFunctionTest.CallStartsOnceBeforeItsDebugHandler",
+              "X64PagedDebugFunctionTest.CompletedCallSurvivesEventEntryStops",
+              "X64PagedDebugFunctionTest.FaultingCallRemainsPendingUntilActualCompletion",
+              "X64PagedDebugFunctionTest.PendingHandlerRequiresAQuiescentPrivilegeReturn",
+              "X64PagedDebugFunctionTest.PendingHandlerResumesReturnWithoutAnotherAttempt",
+              "X64PagedDebugFunctionTest.ReturnCompletionKeepsActualStopsAndValue",
+              "X64PagedEventDescriptorTest.PendingInstructionsRetainEventBinding",
+              "X64PagedExecutionTest.PagedFarReturnRetainedEffectsControlProgress",
+              "X64PagedExecutionTest.PagedIretComposesWithScheduledIRQAndNMI",
+              "X64PagedExecutionTest.PagedIretDistinguishesAdmissionBackingAndShutdown",
+              "X64PagedExecutionTest.PagedPortTransfersPreserveRestartAndDeviceEffects",
+              "X64PagedExecutionTest.PagedReturnFaultHandlerRepairsMappingAndRetries",
+              "X64PagedExecutionTest.PagedSegmentMoveHandlerRepairsMappingAndRetries",
+              "X64PagedReturnContinuationTest.PagedReturnResumeFaultRetiresBeforeEvent",
+              "X64PagedReturnContinuationTest.PagedReturnResumePreservesShadowsAndBudget",
+              "X64PagedReturnContinuationTest.PagedReturnResumeRejectsChangedBindings",
+              "X64PagedReturnContinuationTest.PagedReturnResumeRetainsAliasedSelector",
+              "X64PagedReturnContinuationTest.PagedReturnResumeRetainsDebugBeforeEventHandoff",
+              "X64PagedReturnContinuationTest.PagedReturnResumeRetainsEveryFrameWidth",
+              "X64PagedReturnDescriptorTest.FullModeRetainsAcceptedProfile",
+              "X64PagedReturnDescriptorTest.IretFaultEventResumeRetainsAcceptedError",
+              "X64PagedReturnDescriptorTest.ResumeFreezesDescriptorProfile",
+              "X86ModeCETEventTest.GeneratedInterruptAndIretUseTheLiveCetBanks",
+              "X86ModeExecutionTest.ContinuousRoundtripUsesOriginalModesAndSourceBodies",
+              "X86ModeExecutionTest.OneNativeCPUExecutesTheEntireRoundtrip",
+              "X86ModeInterruptTest.OriginalIRETUnblocksASecondNMIWithoutHostChanges",
+              "X86ModeInterruptTest.OriginalModeWritesSelectTheWakeFrame",
+              "X86ModeInterruptTest.PaidAndUnpaidInstructionsPrecedeExternalInputs",
+              "X86ModeSgxTest.SoftwareEnclaveResumesFromSSAAfterIRQAndInstructionFaults",
+              "X86ModeSgxThreadTest.NestedHandlerRepairsDivideAtOriginalInstruction",
+          }
+          cases = ET.parse(out / "tests.xml").findall(".//testcase")
+          outcomes = Counter(t.get("status") for t in cases)
+          passed = {t.get("name") for t in cases if t.get("status") == "run" and all(
+              t.find(tag) is None for tag in ("skipped", "failure", "error"))}
+          summary = dict(outcomes=outcomes, required=sorted(required), missing=sorted(required - passed))
+          (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+          print(summary)
+          if len(cases) != 480 or required - passed or set(outcomes) - {"run", "notrun"}:
+              raise SystemExit("Incomplete or failed regression evidence")
+          PY
+      - name: Upload the source revision and original CTest results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: linux-return-regressions
+          path: build-ci/results/
+          if-no-files-found: error
+          retention-days: 7
