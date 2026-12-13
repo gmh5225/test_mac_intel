@@ -1,0 +1,83 @@
+name: NeverC toolchain for NeverD Linux tests
+on:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-neverc.yml']
+  workflow_dispatch:
+  workflow_call:
+    outputs:
+      sha256:
+        description: Digest of the portable compiler archive
+        value: ${{ jobs.compiler.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    outputs:
+      sha256: ${{ steps.bundle.outputs.sha256 }}
+    steps:
+      - name: Check out the NeverC source used by the Linux compiler tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverC
+          ref: fe72f658b3a805f186ac5e2bda2676ae50f55f9b
+          persist-credentials: false
+
+      - name: Install the build dependencies
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverc-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverc-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverc-llvm.asc" /usr/share/keyrings/neverc-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverc-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-22 main' \
+            | sudo tee /etc/apt/sources.list.d/neverc-llvm.list > /dev/null
+          sudo apt-get update
+          sudo apt-get install --yes clang-22 lld-22 cmake ninja-build zstd
+          df -h .
+
+      - name: Build the compiler and embedded runtime
+        shell: bash
+        run: |
+          cmake -G Ninja -S llvm -B build \
+            -DCMAKE_C_COMPILER=clang-22 -DCMAKE_CXX_COMPILER=clang++-22 \
+            -DCMAKE_INSTALL_PREFIX="$PWD/install" -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_ASSERTIONS=OFF -DLLVM_PARALLEL_LINK_JOBS=1 \
+            -DNEVERC_NATIVE_ARCH=OFF -DNEVERC_ENABLE_LTO=OFF \
+            -DNEVERC_INCLUDE_TESTS=OFF -DNEVERC_ENABLE_PYTHON_PLUGINS=OFF \
+            -C neverc/cmake/caches/NeverC.cmake
+          cmake --build build --parallel 4 --target neverc-embed-runtime-bitcode
+          cmake --build build --parallel 4 --target install
+
+      - name: Check the relocated compiler and record its digest
+        id: bundle
+        shell: bash
+        run: |
+          git rev-parse HEAD > install/source-revision.txt
+          cp LICENSE NOTICE install/
+          mv install "$RUNNER_TEMP/neverc"
+          compiler="$RUNNER_TEMP/neverc/bin/neverc"
+          "$compiler" --version
+          test -d "$("$compiler" -print-resource-dir)/include"
+          printf 'int main(void) { return 0; }\n' > "$RUNNER_TEMP/test.c"
+          "$compiler" -std=c11 -O2 "$RUNNER_TEMP/test.c" -o "$RUNNER_TEMP/hello"
+          "$RUNNER_TEMP/hello"
+          tar -C "$RUNNER_TEMP" -cf - neverc | zstd -T2 -3 -o neverc.tar.zst
+          digest="$(sha256sum neverc.tar.zst | cut -d' ' -f1)"
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+          echo "NeverC archive SHA-256 $digest" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum neverc.tar.zst
+
+      - name: Transfer the compiler to the Linux test job
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: neverc-toolchain
+          path: neverc.tar.zst
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
