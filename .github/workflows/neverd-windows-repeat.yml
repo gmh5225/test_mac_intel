@@ -51,22 +51,33 @@ jobs:
         shell: pwsh
         run: ./scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
       - name: Verify sanitized C execution before building tests
-        shell: pwsh
         run: |
-          $package = Get-Content -Raw ./scripts/ci/WindowsFixtureClang.def | ConvertFrom-Json
-          $runtime = (& $env:NEVERD_SOURCE_CLANG "-print-file-name=$($package.asan_runtime)").Trim()
-          if ((Get-Command clang.exe).Source -ne $env:NEVERD_SOURCE_CLANG -or
-              (Get-Command $package.asan_runtime).Source -ne (Get-Item -LiteralPath $runtime).FullName) {
-            throw 'Compiler or runtime path does not match the pinned Clang package'
-          }
-          $probe = Join-Path $env:RUNNER_TEMP 'neverd-sanitized-probe'
-          'int main(void) { return 0; }' | Set-Content -Encoding ascii "$probe.c"
-          & $env:NEVERD_SOURCE_CLANG -std=c11 -fsanitize=undefined,address "$probe.c" -o "$probe.exe"
-          if ($LASTEXITCODE) { throw 'Cannot link the sanitized C test' }
-          & "$probe.exe"
-          if ($LASTEXITCODE) { throw "Sanitized C test returned $LASTEXITCODE" }
-          & $env:NEVERD_SOURCE_CLANG --version > build-ci/results/compiler.txt
-          Get-FileHash -Algorithm SHA256 $runtime | Select-Object -ExpandProperty Hash >> build-ci/results/compiler.txt
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import shutil
+          import subprocess
+          import tempfile
+
+          package = json.loads(Path("scripts/ci/WindowsFixtureClang.def").read_bytes())
+          clang = Path(os.environ["NEVERD_SOURCE_CLANG"])
+          dll = package["asan_runtime"]
+          runtime = Path(subprocess.check_output([clang, "-print-file-name=" + dll], text=True).strip())
+          first = next(p for d in os.get_exec_path() if (p := Path(d) / dll).is_file())
+          if not clang.samefile(shutil.which("clang.exe")) or not runtime.samefile(first):
+              raise SystemExit("Compiler or runtime path does not match the pinned Clang package")
+          with tempfile.TemporaryDirectory() as tmp:
+              src = Path(tmp) / "probe.c"
+              exe = src.with_suffix(".exe")
+              src.write_text("int main(void) { return 0; }\n", encoding="ascii")
+              subprocess.run([clang, "-std=c11", "-fsanitize=undefined,address", src, "-o", exe], check=True)
+              subprocess.run([exe], check=True, timeout=20)
+          version = subprocess.check_output([clang, "--version"], text=True)
+          digest = hashlib.sha256(runtime.read_bytes()).hexdigest()
+          Path("build-ci/results/compiler.txt").write_text(version + digest + "\n")
+          PY
       - name: Build Windows Web tests
         run: |
           cmake -S . -B build-ci -G Ninja \
