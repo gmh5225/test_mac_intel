@@ -143,7 +143,7 @@ jobs:
           'int main(void) { return __builtin_elementwise_minimumnum(3.0, 4.0) != 3.0; }' |
             Set-Content -Encoding ascii $c
           & $expected --version
-          & $expected -std=c11 -fsanitize=address,undefined --rtlib=compiler-rt $c -o $exe
+          & $expected -std=c11 '-fsanitize=address,undefined' '--rtlib=compiler-rt' $c -o $exe
           if ($LASTEXITCODE) { throw "The host fixture could not be compiled" }
           & $exe
           if ($LASTEXITCODE) { throw "The host fixture could not execute" }
