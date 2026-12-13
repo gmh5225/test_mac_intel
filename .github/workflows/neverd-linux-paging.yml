@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 3e7209d75d051e0283ff85c932bbdb5c279642cc
+          ref: f70c7ded7dc75a0e6a4a9b111f85828ade4115e3
           persist-credentials: false
       - name: Record the host and check the fixture's Intel requirement
         id: cpu
@@ -101,17 +101,17 @@ jobs:
 
           root = Path("build-ci").resolve()
           allowed = os.sched_getaffinity(0)
-          pattern = "^(PagingModes/X86PagingNativeTest[.]OriginalInstructionsMatchPagingFaultsAndCommit|PagingModes/X86PhysicalAddressBitNativeTest[.]ReportedPhysicalAddressBitIsReserved|LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]OriginalGeneralDetectAndPriority)/"
+          pattern = "^(PagingModes/X86PagingNativeTest[.]OriginalInstructionsMatchPagingFaultsAndCommit|PagingModes/X86PhysicalAddressBitNativeTest[.]ReportedPhysicalAddressBitIsReserved|LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]OriginalGeneralDetectAndPriority(CPL[123])?)/"
           statuses = []
-          for phase in ("normal", "pinned"):
-              os.sched_setaffinity(0, allowed if phase == "normal" else {min(allowed)})
+          for phase in ("normal", "pinned", "normal-2", "pinned-2"):
+              os.sched_setaffinity(0, allowed if phase.startswith("normal") else {min(allowed)})
               output = root / "results" / (phase + ".xml")
               result = subprocess.run(["ctest", "--test-dir", root / "unittests" / "translate",
                                        "-C", "Release", "--no-tests=error", "--output-on-failure",
-                                       "-R", pattern, "--parallel", "4" if phase == "normal" else "1",
+                                       "-R", pattern, "--parallel", "4" if phase.startswith("normal") else "1",
                                        "--output-junit", output], timeout=420)
               tests = ET.parse(output).findall(".//testcase")
-              if len(tests) != 9:
+              if len(tests) != 15:
                   raise SystemExit(f"Incomplete paging test inventory for {phase}")
               statuses.append(result.returncode)
           if any(statuses):
@@ -150,8 +150,8 @@ jobs:
           eligible = 0
           required = {"PagingModes/X86PagingNativeTest.OriginalInstructionsMatchPagingFaultsAndCommit/" + str(i)
                       for i in (2, 3, 4)}
-          required.update("LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriority/" + str(i)
-                          for i in (2, 3))
+          required.update("LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriority" + cpl + "/" + str(i)
+                          for i in (2, 3) for cpl in ("", "CPL1", "CPL2", "CPL3"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for folder in reports:
                   if "GenuineIntel" not in (folder / "host.txt").read_text():
@@ -159,11 +159,11 @@ jobs:
                       continue
                   eligible += 1
                   print(f"* {folder.name} " + " ".join((folder / "backing.txt").read_text().split()), file=out)
-                  for phase in ("normal", "pinned"):
+                  for phase in ("normal", "pinned", "normal-2", "pinned-2"):
                       cases = ET.parse(folder / (phase + ".xml")).findall(".//testcase")
                       passed = [c for c in cases if c.get("status") == "run"]
                       print(f"* {folder.name} {phase} ran {len(passed)} of {len(cases)} cases", file=out)
-                      if (len(cases) != 9 or not required.issubset({c.get("name") for c in passed})
+                      if (len(cases) != 15 or not required.issubset({c.get("name") for c in passed})
                               or any(c.get("status") not in ("run", "notrun") for c in cases)
                               or any(c.find("failure") is not None or c.find("error") is not None for c in cases)):
                           raise SystemExit("Missing or failed native comparisons")
