@@ -1,0 +1,74 @@
+name: NeverD native Windows ARM exceptions
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/neverd-seh-13dcbe3f00]
+    paths: [.github/workflows/neverd-windows-arm-seh.yml]
+permissions:
+  contents: read
+jobs:
+  observe-arm-seh:
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 13dcbe3f00680a8cb4f287cb7df88408ffc5fe0e
+          persist-credentials: false
+      - name: Read the pinned exception corpus revision
+        id: corpus
+        shell: pwsh
+        run: |
+          $revision = git rev-parse HEAD:unittests/corpus
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/testbins
+          ref: ${{ steps.corpus.outputs.revision }}
+          path: seh-corpus
+          persist-credentials: false
+          sparse-checkout: |
+            corpus/windows-eh/msvc/arm/native
+            corpus/windows-eh/msvc/aarch64/native
+            corpus/windows-eh/msvc/vs2019/arm/native
+            corpus/windows-eh/msvc/vs2019/aarch64/native
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Check ARM exception transcript validation
+        run: python -m unittest scripts.tests.test_check_windows_arm_seh scripts.tests.test_check_windows_xcpt4_source
+      - name: Execute Windows ARM exception fixtures
+        run: python scripts/check_windows_arm_seh.py seh-corpus/corpus/windows-eh/msvc --output arm-seh.json
+      - name: Probe actual ARM32 process support
+        shell: python
+        run: |
+          import json, pathlib, subprocess
+          from scripts.check_windows_arm_seh import fixtures, machine, MACHINES, observe
+          report = json.loads(pathlib.Path("arm-seh.json").read_text())
+          root = pathlib.Path("seh-corpus/corpus/windows-eh/msvc")
+          exe = next(fixtures(root, "arm"))[1][0].resolve()
+          assert machine(exe) == MACHINES["arm"]
+          try:
+              proc = subprocess.run([str(exe)], cwd=exe.parent, timeout=30, capture_output=True)
+          except OSError as e:
+              print(f"PE 0x1c4 creation failed: {e}")
+              pathlib.Path("arm32-probe.json").write_text(json.dumps(dict(image=exe.name, winerror=e.winerror, error=str(e))))
+              if report["arm32_supported"] or e.winerror not in (193, 216):
+                  raise
+          else:
+              data = dict(image=exe.name, code=proc.returncode, observations=[])
+              observe(root, "arm", data["observations"])
+              pathlib.Path("arm32-probe.json").write_text(json.dumps(data))
+              assert proc.returncode == 0 and len(data["observations"]) == 24
+              assert all("cases" in r for r in data["observations"])
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: windows-arm-exceptions
+          path: |
+            arm-seh.json
+            arm32-probe.json
+          if-no-files-found: error
+          retention-days: 14
