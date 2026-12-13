@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 2453f836957e36927ef9225675138395a5ccbc0b
+          ref: 3e7209d75d051e0283ff85c932bbdb5c279642cc
           persist-credentials: false
       - name: Record the host and check the fixture's Intel requirement
         id: cpu
@@ -50,6 +50,37 @@ jobs:
           python3 scripts/prepare_kvm_ci.py --output build-ci/results/device-access.json
           git submodule update --init --depth 1 third_party/capstone signatures
           git submodule status >> build-ci/results/source.txt
+      - name: Check the KVM backing API with a pinned userspace header
+        if: steps.cpu.outputs.intel == 'yes'
+        run: |
+          set -euo pipefail
+          inc="$RUNNER_TEMP/kvm-uapi"
+          mkdir -p "$inc/linux"
+          if ! grep -q '^#define KVM_CAP_PRE_FAULT_MEMORY ' /usr/include/linux/kvm.h; then
+            # The base 24.04 userspace may predate the running kernel. Use
+            # the Ubuntu 26.04 release UAPI for this job only, without installation.
+            pkg=linux-libc-dev_7.0.0-14.14_amd64.deb
+            digest=14bf36d574df2cacf2e50fa8c1f28b4b6b574b63e9561924cc942e4c9186e57e
+            curl --proto '=https' -fsS --retry 3 --max-time 60 \
+              "https://archive.ubuntu.com/ubuntu/pool/main/l/linux/$pkg" -o "$RUNNER_TEMP/$pkg"
+            echo "$digest  $RUNNER_TEMP/$pkg" | sha256sum --check
+            dpkg-deb --fsys-tarfile "$RUNNER_TEMP/$pkg" | tar -xOf - ./usr/include/linux/kvm.h > "$inc/linux/kvm.h"
+          fi
+          echo "CPLUS_INCLUDE_PATH=$inc" >> "$GITHUB_ENV"
+          cc -I "$inc" -o "$RUNNER_TEMP/check-prefault" -x c - <<'C'
+          #include <fcntl.h>
+          #include <linux/kvm.h>
+          #include <stdio.h>
+          #include <sys/ioctl.h>
+          int main(void) {
+            int fd = open("/dev/kvm", O_RDWR);
+            if (fd < 0) return 1;
+            int enabled = ioctl(fd, KVM_CHECK_EXTENSION, KVM_CAP_PRE_FAULT_MEMORY);
+            printf("KVM_CAP_PRE_FAULT_MEMORY=%d\n", enabled);
+            return enabled < 0;
+          }
+          C
+          { uname -r; "$RUNNER_TEMP/check-prefault"; } | tee build-ci/results/backing.txt
       - name: Compile the paging test target
         if: steps.cpu.outputs.intel == 'yes'
         run: |
@@ -70,7 +101,7 @@ jobs:
 
           root = Path("build-ci").resolve()
           allowed = os.sched_getaffinity(0)
-          pattern = "^(PagingModes/X86PagingNativeTest[.]OriginalInstructionsMatchPagingFaultsAndCommit|LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]OriginalGeneralDetectAndPriority)/"
+          pattern = "^(PagingModes/X86PagingNativeTest[.]OriginalInstructionsMatchPagingFaultsAndCommit|PagingModes/X86PhysicalAddressBitNativeTest[.]ReportedPhysicalAddressBitIsReserved|LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]OriginalGeneralDetectAndPriority)/"
           statuses = []
           for phase in ("normal", "pinned"):
               os.sched_setaffinity(0, allowed if phase == "normal" else {min(allowed)})
@@ -80,7 +111,7 @@ jobs:
                                        "-R", pattern, "--parallel", "4" if phase == "normal" else "1",
                                        "--output-junit", output], timeout=420)
               tests = ET.parse(output).findall(".//testcase")
-              if len(tests) != 6:
+              if len(tests) != 9:
                   raise SystemExit(f"Incomplete paging test inventory for {phase}")
               statuses.append(result.returncode)
           if any(statuses):
@@ -117,17 +148,22 @@ jobs:
           if len(reports) != 4:
               raise SystemExit("Missing host reports")
           eligible = 0
+          required = {"PagingModes/X86PagingNativeTest.OriginalInstructionsMatchPagingFaultsAndCommit/" + str(i)
+                      for i in (2, 3, 4)}
+          required.update("LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriority/" + str(i)
+                          for i in (2, 3))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
               for folder in reports:
                   if "GenuineIntel" not in (folder / "host.txt").read_text():
                       print(f"* {folder.name} is outside the Intel profile", file=out)
                       continue
                   eligible += 1
+                  print(f"* {folder.name} " + " ".join((folder / "backing.txt").read_text().split()), file=out)
                   for phase in ("normal", "pinned"):
                       cases = ET.parse(folder / (phase + ".xml")).findall(".//testcase")
                       passed = [c for c in cases if c.get("status") == "run"]
                       print(f"* {folder.name} {phase} ran {len(passed)} of {len(cases)} cases", file=out)
-                      if (len(cases) != 6 or not passed
+                      if (len(cases) != 9 or not required.issubset({c.get("name") for c in passed})
                               or any(c.get("status") not in ("run", "notrun") for c in cases)
                               or any(c.find("failure") is not None or c.find("error") is not None for c in cases)):
                           raise SystemExit("Missing or failed native comparisons")
