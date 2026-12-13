@@ -1,0 +1,62 @@
+name: NeverD Windows plugin process regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-plugin-process.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows-plugin:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 52b30579ccb7881690f05e059c164d64bd537196
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Build the standalone host
+        shell: bash
+        run: |
+          cmake -S tools/neverd-plugin-host -B build-plugin -A x64 -DBUILD_TESTING=ON
+          cmake --build build-plugin --config Release --target neverd-plugin-host --parallel 4
+
+      - name: Repeat all provider scenarios with the original child timeouts
+        shell: bash
+        run: |
+          mkdir receipts
+          git rev-parse HEAD > receipts/source-revision.txt
+          for round in {1..10}; do
+            ctest --test-dir build-plugin -C Release -R '^NeverDPluginCLI$' \
+              --no-tests=error --output-on-failure --output-junit "$PWD/receipts/process-$round.xml"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          results = []
+          for i in range(1, 11):
+              tests = ET.parse(f"receipts/process-{i}.xml").findall(".//testcase")
+              assert len(tests) == 1 and tests[0].get("name") == "NeverDPluginCLI"
+              output = tests[0].findtext("system-out", "")
+              assert "Ran 16 tests" in output and "OK (skipped=3)" in output, output
+              results.append({"round": i, "seconds": float(tests[0].get("time")), "passed": 13, "skipped": 3})
+          Path("receipts/summary.json").write_text(json.dumps(results, indent=2) + "\n")
+          PY
+
+      - name: Retain process results
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-plugin-process
+          path: receipts/
+          retention-days: 7
+          if-no-files-found: error
