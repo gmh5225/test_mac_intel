@@ -1,0 +1,69 @@
+name: NeverD Windows regressions
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-windows-repeat.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64 file sharing and native execution
+    runs-on: windows-latest
+    timeout-minutes: 230
+    defaults:
+      run:
+        shell: bash
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: f597a137d9925be0c2593cb920cfc9acf756efee
+          persist-credentials: false
+      - name: Initialize pinned dependencies and record revisions
+        run: |
+          git submodule update --init --depth 1 third_party/capstone signatures \
+            third_party/highway third_party/simdutf third_party/simdjson third_party/mimalloc third_party/oneTBB
+          mkdir -p build-ci/results
+          git rev-parse HEAD > build-ci/results/source.txt
+          git submodule status >> build-ci/results/source.txt
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+      - name: Prepare Ninja and ICU
+        shell: pwsh
+        run: |
+          choco install ninja --yes --no-progress
+          $ICU = Join-Path $env:RUNNER_TEMP 'neverd-web-icu'
+          ./scripts/ci/Install-WindowsWebICU.ps1 -Destination $ICU -RuntimeDirectory build-ci/bin
+          "ICU_ROOT=$ICU" >> $env:GITHUB_ENV
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Build Windows Web tests
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF \
+            -DNEVERD_BUILD_WEB_MCP=ON -DNEVERD_BUILD_PLUGINS=ON -DNEVERD_ENABLE_PYTHON_PLUGINS=ON
+          python scripts/build.py build-ci --config Release --parallel 4 --target NeverDWebArtifactTests
+      - name: Test all Windows file ownership and sharing contracts
+        run: |
+          build-ci/bin/NeverDWebArtifactTests.exe --gtest_filter='WebWindowsHost.*' \
+            --gtest_output=xml:build-ci/results/ntfs.xml --gtest_fail_if_no_test_selected
+      - name: Upload test results and source revision
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-regressions
+          path: build-ci/results/
+          if-no-files-found: error
+          retention-days: 7
