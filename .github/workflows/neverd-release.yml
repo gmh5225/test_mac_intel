@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 0bbce04d5b8d838afb2705abb4b8db094407e0ab
+          ref: 52b30579ccb7881690f05e059c164d64bd537196
           persist-credentials: false
 
       - name: Set up Python
@@ -123,7 +123,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 0bbce04d5b8d838afb2705abb4b8db094407e0ab
+          ref: 52b30579ccb7881690f05e059c164d64bd537196
           # check_source_provenance.py reads the most recent 16 commits.
           fetch-depth: 32
           persist-credentials: false
@@ -136,12 +136,22 @@ jobs:
       - name: Check source provenance
         run: python3 scripts/check_source_provenance.py --history-commits 16
 
+  compiler:
+    uses: ./.github/workflows/neverd-neverc.yml
+
+  linux:
+    needs: compiler
+    uses: ./.github/workflows/neverd-release-host.yml
+    with:
+      compiler_sha256: ${{ needs.compiler.outputs.sha256 }}
+      profiles: >-
+        [{"name": "Linux x64", "runner": "ubuntu-24.04", "cc": "clang-18", "cxx": "clang++-18", "parallel": 4, "test_profile": "linux-semantic", "exclude_labels": "^NeverDPatchFullTests$", "python": "python3", "python_version": "3.12"}]
+
   unix:
     uses: ./.github/workflows/neverd-release-host.yml
     with:
       profiles: >-
-        [{"name": "Linux x64", "runner": "ubuntu-24.04", "cc": "clang-18", "cxx": "clang++-18", "parallel": 4, "test_profile": "linux-semantic", "exclude_labels": "^NeverDPatchFullTests$", "python": "python3", "python_version": "3.12"},
-         {"name": "macOS arm64", "runner": "macos-15", "cc": "clang", "cxx": "clang++", "parallel": 3, "test_profile": "macos-patch", "exclude_labels": "^NeverDSemanticTests$", "python": "python3", "python_version": "3.12"}]
+        [{"name": "macOS arm64", "runner": "macos-15", "cc": "clang", "cxx": "clang++", "parallel": 3, "test_profile": "macos-patch", "exclude_labels": "^NeverDSemanticTests$", "python": "python3", "python_version": "3.12"}]
 
   # A cold MSVC build exceeds one hosted job. Each worker compiles a
   # disjoint subset of the object targets into the existing sccache backend.

@@ -2,6 +2,9 @@ name: NeverD Release host
 on:
   workflow_call:
     inputs:
+      compiler_sha256:
+        type: string
+        default: ''
       profiles:
         type: string
         default: >-
@@ -40,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 0bbce04d5b8d838afb2705abb4b8db094407e0ab
+          ref: 52b30579ccb7881690f05e059c164d64bd537196
           fetch-depth: 32
           persist-credentials: false
 
@@ -121,7 +124,7 @@ jobs:
           # The cross GCC layout lets Clang find AArch64 libc headers before
           # x86 multilib headers when it recompiles decompiled C.
           sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
-            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross strace zstd
           /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
           #include <stdint.h>
           _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
@@ -425,20 +428,49 @@ jobs:
             fi
           done
 
-      - name: Install the optional Linux x64 compiler for legacy source tests
-        if: runner.os == 'Linux'
+      - name: Download the Linux compiler built for this run
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Linux' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: neverc-toolchain
+          path: ${{ runner.temp }}/neverc-archive
+
+      - name: Verify and install the Linux compiler for legacy source tests
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Linux' }}
         shell: bash
+        env:
+          COMPILER_SHA256: ${{ inputs.compiler_sha256 }}
         run: |
-          archive="$RUNNER_TEMP/neverc-linux-x64.zip"
-          curl --fail --silent --show-error --location --retry 3 \
-            https://github.com/NeverSight/NeverC/releases/download/v3389.1.4/neverc-linux-x64.zip \
-            --output "$archive"
-          echo "60d17433b7a8f738e8dd34f4f0c6fc5b956b7ef51b115b8831739568f986fe64  $archive" | sha256sum --check
-          unzip -q "$archive" -d "$RUNNER_TEMP/neverc"
+          archive="$RUNNER_TEMP/neverc-archive/neverc.tar.zst"
+          [[ "$COMPILER_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          echo "$COMPILER_SHA256  $archive" | sha256sum --check
+          tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
+          test "$(cat "$RUNNER_TEMP/neverc/source-revision.txt")" = "fe72f658b3a805f186ac5e2bda2676ae50f55f9b"
           compiler="$RUNNER_TEMP/neverc/bin/neverc"
-          chmod +x "$compiler"
           "$compiler" --version | tee -a build-ci/source-dialects/toolchains.txt
           echo "NEVERD_TEST_NEVERC=$compiler" >> "$GITHUB_ENV"
+
+      - name: Check that a failed write preserves the SDK patch
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Linux' }}
+        shell: bash
+        run: |
+          export NEVERD_TEST_CLI="$PWD/build-ci/bin/neverd"
+          export NEVERD_TEST_LIBNEVERD="$PWD/build-ci/bin/libneverd.so"
+          export PYTHONPATH="$PWD/pluginsdk/python"
+          test -x "$NEVERD_TEST_CLI"
+          test -f "$NEVERD_TEST_LIBNEVERD"
+          case_name=BytePatchIntegrationTests.test_cli_failed_write_preserves_saved_patch
+          test_file=pluginsdk/python/tests/test_byte_patch_integration.py
+          for attempt in 1 2 3; do
+            echo "Checking write error handling (attempt $attempt)"
+            if ! python3 -B "$test_file" -v "$case_name"; then
+              trace="$RUNNER_TEMP/failed-write.trace"
+              strace -f -o "$trace" -e trace=openat,write,unlink,prlimit64 \
+                python3 -B "$test_file" -v "$case_name" || true
+              grep -E 'patches.json|EFBIG|SIGXFSZ' "$trace" | cut -c1-240 || true
+              exit 1
+            fi
+          done
 
       - name: Generate native source dialect corpus
         if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
