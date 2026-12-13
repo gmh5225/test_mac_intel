@@ -117,36 +117,20 @@ jobs:
         shell: pwsh
         run: ./scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
 
-      - name: Check the Windows fixture driver and run a sanitized C program
+      - name: Check Windows address sanitization and the LLVM builtins separately
         if: runner.os == 'Windows'
-        shell: pwsh
         run: |
-          $expected = $env:NEVERD_SOURCE_CLANG
-          $probe = Join-Path $env:RUNNER_TEMP 'builtin-check.c'
-          '#if !__has_builtin(__builtin_elementwise_minimumnum)', '#error unsupported', '#endif' |
-            Set-Content -Encoding ascii $probe
-          & $expected -E $probe *> $null
-          if ($LASTEXITCODE) {
-            $expected = $env:NEVERD_IR_CLANG
-          }
-          $runtime = (& $expected -print-file-name=clang_rt.asan_dynamic-x86_64.dll).Trim()
-          if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
-            throw "The host compiler lacks its matching ASan runtime"
-          }
-          $bin = Split-Path -Parent $expected
-          $dll = Split-Path -Parent $runtime
-          $env:Path = "$bin;$dll;$env:Path"
-          $bin >> $env:GITHUB_PATH
-          $dll >> $env:GITHUB_PATH
-          $c = Join-Path $env:RUNNER_TEMP 'fixture-check.c'
-          $exe = Join-Path $env:RUNNER_TEMP 'fixture-check.exe'
-          'int main(void) { return __builtin_elementwise_minimumnum(3.0, 4.0) != 3.0; }' |
-            Set-Content -Encoding ascii $c
-          & $expected --version
-          & $expected -std=c11 '-fsanitize=address,undefined' '--rtlib=compiler-rt' $c -o $exe
-          if ($LASTEXITCODE) { throw "The host fixture could not be compiled" }
-          & $exe
-          if ($LASTEXITCODE) { throw "The host fixture could not execute" }
+          host="$(cygpath -u "$NEVERD_SOURCE_CLANG")"
+          ir="$(cygpath -u "$NEVERD_IR_CLANG")"
+          "$host" --version
+          "$ir" --version
+          cd "$RUNNER_TEMP"
+          echo 'int main(void) { return 0; }' > host.c
+          "$host" -std=c11 -fsanitize=address,undefined --rtlib=compiler-rt host.c -o host-check.exe
+          ./host-check.exe
+          echo 'int main(void) { return __builtin_elementwise_minimumnum(3.0, 4.0) != 3.0; }' > ir.c
+          "$ir" -std=c11 --rtlib=compiler-rt ir.c -o ir-check.exe
+          ./ir-check.exe
 
       - name: Build all affected test suites for this runner
         env:
@@ -176,6 +160,13 @@ jobs:
               NeverDX86LegacyAtomicSemanticTests NeverDX86AsmFlagsTests NeverDWin64CallContractTests \
               NeverDLLVMCIntrinsicSemanticTests NeverDX86SystemStateTests NeverDX86LockedLogicTests \
               NeverDX86VirtualizationSourceTests NeverDX86EncodingAccuracyTests NeverDX86SnpSourceTests "${extra[@]}"
+      # Keep the configured host compiler with its own ASan DLL. The LLVM
+      # intrinsic tests resolve clang on PATH and need the LLVM 23 builtins.
+      - name: Use the matching compiler for LLVM builtin tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: (Split-Path -Parent $env:NEVERD_IR_CLANG) >> $env:GITHUB_PATH
+
       - name: Run every selected test and retain all skip reasons
         id: run
         env:
