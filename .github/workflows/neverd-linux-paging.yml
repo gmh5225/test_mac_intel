@@ -110,9 +110,13 @@ jobs:
           root = Path("build-ci").resolve()
           allowed = os.sched_getaffinity(0)
           pattern = "^(PagingModes/X86PagingNativeTest[.]OriginalInstructionsMatchPagingFaultsAndCommit|PagingModes/X86PhysicalAddressBitNativeTest[.]ReportedPhysicalAddressBitIsReserved|LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]OriginalGeneralDetectAndPriority(CPL[123])?)/"
+          # Keep the unbound schedule intact. The independent control
+          # observed conflicting stops for identical inputs on CPU 0.
+          fixed = max(allowed)
+          (root / "results" / "affinity.txt").write_text(f"default={sorted(allowed)} pinned={fixed}\n")
           statuses = []
-          for phase in ("normal", "pinned", "normal-2", "pinned-2"):
-              os.sched_setaffinity(0, allowed if phase.startswith("normal") else {min(allowed)})
+          for phase in ("normal", "pinned", "normal-2", "pinned-2", "normal-3", "pinned-3"):
+              os.sched_setaffinity(0, allowed if phase.startswith("normal") else {fixed})
               output = root / "results" / (phase + ".xml")
               result = subprocess.run(["ctest", "--test-dir", root / "unittests" / "translate",
                                        "-C", "Release", "--no-tests=error", "--output-on-failure",
@@ -170,7 +174,7 @@ jobs:
                       continue
                   eligible += 1
                   print(f"* {folder.name} " + " ".join((folder / "backing.txt").read_text().split()), file=out)
-                  for phase in ("normal", "pinned", "normal-2", "pinned-2"):
+                  for phase in ("normal", "pinned", "normal-2", "pinned-2", "normal-3", "pinned-3"):
                       cases = ET.parse(folder / (phase + ".xml")).findall(".//testcase")
                       passed = [c for c in cases if c.get("status") == "run"]
                       print(f"* {folder.name} {phase} ran {len(passed)} of {len(cases)} cases", file=out)
