@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: f597a137d9925be0c2593cb920cfc9acf756efee
+          ref: eec8502fb554e9af9fcaa00b9b8b5e422b3087cb
           persist-credentials: false
       - name: Initialize pinned dependencies and record revisions
         run: |
@@ -48,6 +48,7 @@ jobs:
         with:
           arch: x64
       - name: Build Windows Web tests
+        id: web_build
         run: |
           cmake -S . -B build-ci -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
@@ -68,6 +69,82 @@ jobs:
                   or any(c.get("result") != "completed" or c.find("failure") is not None for c in cases)):
               raise SystemExit("Windows file tests were incomplete")
           PY
+      - name: Build the CLI, MCP and timestamp owners
+        id: build
+        if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
+        run: |
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target neverd neverd_shared copy_sigs neverd-web-mcp-web-tests \
+            neverd-web-mcp-process-tests NeverDX64ContinuationSourceTests
+      - name: Repeat Web MCP, CLI and timestamp checks with individual results
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          python - <<'PY'
+          import concurrent.futures
+          import json
+          from pathlib import Path
+          import subprocess
+          import time
+          import xml.etree.ElementTree as ET
+
+          root = Path("build-ci").resolve()
+          out = root / "results"
+          outcomes = []
+
+          def run(case):
+              phase, i = case
+              xml = out / f"{phase}-{i}.xml"
+              cwd = root
+              if phase == "timestamps":
+                  command = [root / "bin" / "NeverDX64ContinuationSourceTests.exe",
+                             "--gtest_filter=X64ContinuationSourceTest.*Timestamp*",
+                             "--gtest_output=xml:" + str(xml)]
+              elif phase == "inspector":
+                  command = ["ctest", "-C", "Release", "--output-on-failure",
+                             "--no-tests=error", "-R", "^NeverDObjectInspectorCLI$",
+                             "--output-junit", str(xml)]
+              else:
+                  cwd = root / "tools" / "neverd-web-mcp"
+                  command = [root / "bin" / "neverd-web-mcp-web-tests.exe"]
+              start = time.monotonic()
+              run = subprocess.run(command, cwd=cwd, timeout=120 if phase == "inspector" else 60,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+              ok = run.returncode == 0
+              if ok and phase in {"timestamps", "inspector"}:
+                  cases = ET.parse(xml).findall(".//testcase")
+                  ok = all(c.find("failure") is None and c.find("skipped") is None
+                           and c.find("error") is None for c in cases)
+                  if phase == "timestamps":
+                      ok &= any(c.get("name") == "NativeTimestampsKeepAllResultsAndOtherState"
+                                and c.get("result") == "completed" for c in cases)
+                  else:
+                      ok &= [c.get("name") for c in cases] == ["NeverDObjectInspectorCLI"]
+              elif ok:
+                  ok = b"contracts passed; parser=1" in run.stdout
+              if not ok:
+                  print(phase, i, run.returncode, run.stdout.decode(errors="replace")[:1200], flush=True)
+              return dict(phase=phase, number=i, seconds=time.monotonic() - start,
+                          code=run.returncode, passed=ok)
+
+          def execute(cases, workers):
+              with concurrent.futures.ThreadPoolExecutor(workers) as pool:
+                  for result in pool.map(run, cases):
+                      outcomes.append(result)
+                      (out / "repeat.json").write_text(json.dumps(outcomes, indent=2))
+              print(len(outcomes), "observations recorded", flush=True)
+
+          execute([("isolated", n) for n in range(50)], 1)
+          execute([case for n in range(20) for case in
+                   [("inspector", n)] + [("parallel", n * 5 + i) for i in range(5)]], 4)
+          execute([("timestamps", n) for n in range(10)], 1)
+          if len(outcomes) != 180 or not all(r["passed"] for r in outcomes):
+              raise SystemExit("Windows regression checks failed")
+          PY
+      - name: Check Web MCP process and protocol behavior
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          ctest --test-dir build-ci -C Release --no-tests=error --output-on-failure \
+            -R '^NeverDWebMCP(Process|Claude|Web)$' --output-junit "$PWD/build-ci/results/mcp.xml"
       - name: Upload test results and source revision
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
