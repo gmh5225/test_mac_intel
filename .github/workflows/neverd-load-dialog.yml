@@ -1,0 +1,81 @@
+name: NeverD load dialog and source checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-load-dialog.yml']
+
+permissions:
+  contents: read
+
+# Match the history window in ci.yml and the Linux configuration in gui.yml.
+jobs:
+  verify:
+    name: Check ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [provenance, load-dialog]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 0ebc006b0c2f306c945c080e1244419c91c1cdcd
+          fetch-depth: 32
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Record the exact revision
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source-revision.txt
+      - name: Verify the original history window and provenance regressions
+        if: matrix.check == 'provenance'
+        shell: bash
+        run: |
+          python3 -B -m unittest scripts.tests.test_check_source_provenance 2>&1 | tee results/tests.log
+          python3 -B scripts/check_source_provenance.py --history-commits 16 | tee results/provenance.log
+      - name: Install the desktop test toolchain
+        if: matrix.check == 'load-dialog'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+            libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libsecret-1-dev
+          python -m pip install aqtinstall==3.3.0 ninja==1.11.1.3
+          python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/gcc_64/bin" >> "$GITHUB_PATH"
+      - name: Build the workbench tests with the fixture SDK
+        if: matrix.check == 'load-dialog'
+        run: |
+          cmake -S tools/neverd-qt/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-fixture --parallel 3
+          cmake -S tools/neverd-qt -B build-gui -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/gcc_64" \
+            -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/libneverd_fixture.so" \
+            -DNEVERD_GUI_CI_DIAGNOSTICS=OFF -DNEVERD_BUILD_AGENT=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
+          python scripts/build.py build-gui --parallel 3 --target neverd-qt-unit-tests
+          cp build-fixture/bin/libneverd_fixture.so build-gui/bin/
+      - name: Verify the displayed name and exact long path offscreen
+        if: matrix.check == 'load-dialog'
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          case_name=loadDialogKeepsTheFileVisibleAndShowsOnlyRelevantFields
+          build-gui/bin/neverd-qt-unit-tests "$case_name" -o -,txt -o results/dialog.xml,junitxml
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          tests = ET.parse("results/dialog.xml").findall(".//testcase")
+          names = [t.get("name") for t in tests if all(t.find(n) is None for n in ("failure", "error", "skipped"))]
+          if "loadDialogKeepsTheFileVisibleAndShowsOnlyRelevantFields" not in names:
+              raise SystemExit("Missing load-dialog comparison")
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        with:
+          name: qt-${{ matrix.check }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
