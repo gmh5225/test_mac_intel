@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 52b30579ccb7881690f05e059c164d64bd537196
+          ref: ada689d84eba32594cf39f51390fb757e884f147
           fetch-depth: 32
           persist-credentials: false
 
@@ -459,6 +459,10 @@ jobs:
           export PYTHONPATH="$PWD/pluginsdk/python"
           test -x "$NEVERD_TEST_CLI"
           test -f "$NEVERD_TEST_LIBNEVERD"
+          # A crash reporter that uses an external symbolizer must not run
+          # while the child is intentionally limited to a one-byte file.
+          export PATH="/usr/lib/llvm-23/bin:$PATH"
+          command -v llvm-symbolizer
           case_name=BytePatchIntegrationTests.test_cli_failed_write_preserves_saved_patch
           test_file=pluginsdk/python/tests/test_byte_patch_integration.py
           for attempt in 1 2 3; do
@@ -481,6 +485,50 @@ jobs:
             --output build-ci/source-dialects
         env:
           PYTHON: ${{ matrix.python }}
+
+      - name: Check the oversized capability filter with two exact markers
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        env:
+          PYTHON: ${{ matrix.python }}
+        run: |
+          "$PYTHON" - <<'PYTHON'
+          import json
+          import os
+          from pathlib import Path
+          from scripts import check_capabilities as audit
+
+          work = Path("build-ci").resolve()
+          target = "NeverDFastDecompileTests" + (".exe" if os.name == "nt" else "")
+          executable = work / "bin" / target
+          manifest = json.loads(Path("docs/capabilities.json").read_bytes())
+          platform = audit.current_test_platform()
+          filters = sorted({claim["filter"] for _, claim in audit._iter_manifest_evidence(manifest)
+                            if claim["target"] == "NeverDDarwinProcessTests" and platform in claim["platforms"]})
+          # This host-independent binary provides two markers at opposite ends of
+          # the long argument. The configured audit still runs all Darwin cases.
+          start = "FastDecompile.WritesStraightCodeAsAnExpression"
+          end = "FastDecompile.RemembersNearAndDistantInstructionStartsOnlyForThisWalk"
+          xml_path = work / "grouped-filter.xml"
+          command = audit._gtest_evidence_command(executable, (), [start, *filters, end], xml_path)
+          context = audit.TestExecutionContext(work, (), 60)
+          proc, error = audit._run_bounded_process(
+              command, timeout=context.timeout, cwd=work, env=audit._execution_environment(context)
+          )
+          if error or proc is None or proc.returncode:
+              raise SystemExit(error or proc.stderr or proc.stdout)
+          report = audit.parse_gtest_xml_result(xml_path.read_text(encoding="utf-8"))
+          length = len(":".join(filters))
+          print(f"{platform} grouped filters: {len(filters)} ({length} characters), tests: {report.tests}")
+          if length < 32767 or report.tests != 2 or set(report.runtime_names) != {start, end}:
+              raise SystemExit("Grouped filter selection did not match both markers exactly")
+          if report.failures or report.errors or report.skipped or report.disabled:
+              raise SystemExit("Grouped filter markers did not both pass")
+          (work / "grouped-filter.json").write_text(
+              json.dumps(dict(platform=platform, filters=len(filters), length=length, passed=sorted(report.runtime_names))) + "\n",
+              encoding="utf-8",
+          )
+          PYTHON
 
       # Report the export and C emitter regressions early. The full profile
       # still executes these cases and accounts for them exactly once.
@@ -518,6 +566,8 @@ jobs:
           path: |
             build-ci/source-revision.txt
             build-ci/output-regressions.xml
+            build-ci/grouped-filter.xml
+            build-ci/grouped-filter.json
           if-no-files-found: error
           retention-days: 7
 
