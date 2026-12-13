@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 4531f3478cfa1be291fcd4243b172f2a1c729f64
+          ref: 294ae1ef56981ce0b32b1b258ed6d82f4cf5fccb
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -112,7 +112,43 @@ jobs:
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
-      - name: Configure and compile all twelve affected test suites
+      - name: Install the matching host compiler and sanitizer runtime
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/Install-WindowsFixtureClang.ps1 -AddToPath
+
+      - name: Check the Windows fixture driver and run a sanitized C program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $expected = $env:NEVERD_SOURCE_CLANG
+          $probe = Join-Path $env:RUNNER_TEMP 'builtin-check.c'
+          '#if !__has_builtin(__builtin_elementwise_minimumnum)', '#error unsupported', '#endif' |
+            Set-Content -Encoding ascii $probe
+          & $expected -E $probe *> $null
+          if ($LASTEXITCODE) {
+            $expected = $env:NEVERD_IR_CLANG
+          }
+          $runtime = (& $expected -print-file-name=clang_rt.asan_dynamic-x86_64.dll).Trim()
+          if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $runtime -PathType Leaf)) {
+            throw "The host compiler lacks its matching ASan runtime"
+          }
+          $bin = Split-Path -Parent $expected
+          $dll = Split-Path -Parent $runtime
+          $env:Path = "$bin;$dll;$env:Path"
+          $bin >> $env:GITHUB_PATH
+          $dll >> $env:GITHUB_PATH
+          $c = Join-Path $env:RUNNER_TEMP 'fixture-check.c'
+          $exe = Join-Path $env:RUNNER_TEMP 'fixture-check.exe'
+          'int main(void) { return __builtin_elementwise_minimumnum(3.0, 4.0) != 3.0; }' |
+            Set-Content -Encoding ascii $c
+          & $expected --version
+          & $expected -std=c11 -fsanitize=address,undefined --rtlib=compiler-rt $c -o $exe
+          if ($LASTEXITCODE) { throw "The host fixture could not be compiled" }
+          & $exe
+          if ($LASTEXITCODE) { throw "The host fixture could not execute" }
+
+      - name: Build all affected test suites for this runner
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
@@ -121,18 +157,25 @@ jobs:
           args=()
           if [ "$RUNNER_OS" = Windows ]; then
             args+=("-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG")
+            args+=("-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")")
+            args+=("-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")")
           fi
           cmake -S . -B build-ci -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${args[@]}"
+          extra=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            extra+=(NeverDX64PagedExecutionTests)
+            echo "LABELS=^(NeverDX86NativeStateAuditTests|NeverDX64ContinuationSourceTests|NeverDX64ContinuationExportTests|NeverDX86LegacyAtomicSemanticTests|NeverDX86AsmFlagsTests|NeverDWin64CallContractTests|NeverDLLVMCIntrinsicSemanticTests|NeverDX86SystemStateTests|NeverDX86LockedLogicTests|NeverDX86VirtualizationSourceTests|NeverDX86EncodingAccuracyTests|NeverDX86SnpSourceTests|NeverDX64PagedExecutionTests)$" >> "$GITHUB_ENV"
+          fi
           python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
             --target neverd neverd_shared copy_sigs \
               NeverDX86NativeStateAuditTests NeverDX64ContinuationSourceTests NeverDX64ContinuationExportTests \
               NeverDX86LegacyAtomicSemanticTests NeverDX86AsmFlagsTests NeverDWin64CallContractTests \
               NeverDLLVMCIntrinsicSemanticTests NeverDX86SystemStateTests NeverDX86LockedLogicTests \
-              NeverDX86VirtualizationSourceTests NeverDX86EncodingAccuracyTests NeverDX86SnpSourceTests
+              NeverDX86VirtualizationSourceTests NeverDX86EncodingAccuracyTests NeverDX86SnpSourceTests "${extra[@]}"
       - name: Run every selected test and retain all skip reasons
         id: run
         env:
@@ -141,27 +184,22 @@ jobs:
           ctest --test-dir build-ci/unittests -C Release --no-tests=error \
             -L "$LABELS" --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/tests.xml"
-      - name: Require every previously failing case to execute successfully
+      - name: Verify complete inventory and every applicable regression
         if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
           from collections import Counter
+          import hashlib
           import json
           import os
           from pathlib import Path
           from xml.etree import ElementTree as ET
 
           out = Path("build-ci/results")
+          system = os.environ["RUNNER_OS"]
           required = {
               "LLVMCIntrinsicSemantics.AnMSVCBlockTakesNoOperandAndSetsNoResult",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/0",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/1",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/255",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/32768",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/65535",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/65536",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/7",
-              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/8",
+              "LLVMCIntrinsicSemantics.SerializeRequiresItsMemoryClobber",
               "Win64CallContract.CpuidScratchExchangeAddsNoPhantomParameters",
               "X64ContinuationExportTest.CompatibilityFrameExitPublishesConditionalChoicesAndStops",
               "X64ContinuationExportTest.FarReturnStopsBeforeTargetAndKeepsCleanup",
@@ -171,29 +209,92 @@ jobs:
               "X64ContinuationSourceTest.CompatibilityFrameReturnsRejectNullStacksAndInvalidModes",
               "X64ContinuationSourceTest.EventRejectionLeavesStateAndRamUntouched",
               "X64ContinuationSourceTest.FarReturnRejectsInvalidStateBeforeAnyWrite",
-              "X64ContinuationSourceTest.FrameReturnsMatchNativeExtendedEntryFlags",
               "X64ContinuationSourceTest.LegacyReturnsInvalidateTheUserMonitor",
               "X86AsmFlags.CompileOwnedFlagWritingContractsForMachineEffectAudit",
               "X86LegacyAtomic.LockedArithmeticRequiresAnOwnedTransaction",
               "X86LegacyAtomic.NeutralLogicSeparatesNativeTransactionsAndRejectsElision",
               "X86NativeStateAudit.FarReturnsBindCleanupEncodingWithoutOpaqueProof",
-              "LLVMCIntrinsicSemantics.SerializeRequiresItsMemoryClobber",
           }
-          if os.environ["RUNNER_OS"] != "macOS":
+          if system != "macOS":
               required.update({
                   "X64CallSiteHandlerTest.DirectDriverUsesTheSameReturnBoundary",
                   "X64CallSiteHandlerTest.ProvesReturnsAndPendingRetries",
                   "X64ContinuationExportTest.SnpAndSevRetainCompleteStateAndMemory",
                   "X64Cr8WriteNotificationTest.ProvesCompletionAndCallComposition",
               })
+          kvm = {
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/0",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/1",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/255",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/32768",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/65535",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/65536",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/7",
+              "UnsignedCleanup/X64FarReturnTest.MatchesNativeFramesCleanupFlagsAndSegments/8",
+              "X64ContinuationSourceTest.FrameReturnsMatchNativeExtendedEntryFlags",
+          }
+          # The full Release inventory has six MedCallLeftovers names also
+          # registered by NeverDLiftTests. This clean build runs each once.
+          # Include the new SERIALIZE and 13 Linux kernel projection cases.
+          # The sorted name lists have 1,109 entries and 1,435 on Linux.
+          inventory = "ee9f5ce77e85c2b6e892bf4825b592389c2cd90b36934812f87e13ea23c5d1d2"
+          if system == "Linux":
+              inventory = "c1477cec7eb31f89bc586f0d2d60287697906f23e1c1083b47b970a6bf8f0999"
+              required.update(kvm)
+              required.update({
+                  "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
+                  "X64ContinuationSourceTest.FarReturnSamePrivilegeDoesNotReadOuterFrame",
+                  "X64ContinuationSourceTest.NarrowFrameReturnsReadOnlyTheirExactFrameAndRetainWordFlags",
+                  "X64PagedDebugFunctionTest.CallStartsOnceBeforeItsDebugHandler",
+                  "X64PagedDebugFunctionTest.CompletedCallSurvivesEventEntryStops",
+                  "X64PagedDebugFunctionTest.FaultingCallRemainsPendingUntilActualCompletion",
+                  "X64PagedDebugFunctionTest.PendingHandlerRequiresAQuiescentPrivilegeReturn",
+                  "X64PagedDebugFunctionTest.PendingHandlerResumesReturnWithoutAnotherAttempt",
+                  "X64PagedDebugFunctionTest.ReturnCompletionKeepsActualStopsAndValue",
+                  "X64PagedEventDescriptorTest.PendingInstructionsRetainEventBinding",
+                  "X64PagedExecutionTest.PagedFarReturnRetainedEffectsControlProgress",
+                  "X64PagedExecutionTest.PagedIretComposesWithScheduledIRQAndNMI",
+                  "X64PagedExecutionTest.PagedIretDistinguishesAdmissionBackingAndShutdown",
+                  "X64PagedExecutionTest.PagedPortTransfersPreserveRestartAndDeviceEffects",
+                  "X64PagedExecutionTest.PagedReturnFaultHandlerRepairsMappingAndRetries",
+                  "X64PagedExecutionTest.PagedSegmentMoveHandlerRepairsMappingAndRetries",
+                  "X64PagedReturnContinuationTest.PagedReturnResumeFaultRetiresBeforeEvent",
+                  "X64PagedReturnContinuationTest.PagedReturnResumePreservesShadowsAndBudget",
+                  "X64PagedReturnContinuationTest.PagedReturnResumeRejectsChangedBindings",
+                  "X64PagedReturnContinuationTest.PagedReturnResumeRetainsAliasedSelector",
+                  "X64PagedReturnContinuationTest.PagedReturnResumeRetainsDebugBeforeEventHandoff",
+                  "X64PagedReturnContinuationTest.PagedReturnResumeRetainsEveryFrameWidth",
+                  "X64PagedReturnDescriptorTest.FullModeRetainsAcceptedProfile",
+                  "X64PagedReturnDescriptorTest.IretFaultEventResumeRetainsAcceptedError",
+                  "X64PagedReturnDescriptorTest.ResumeFreezesDescriptorProfile",
+                  "X86ModeCETEventTest.GeneratedInterruptAndIretUseTheLiveCetBanks",
+                  "X86ModeExecutionTest.ContinuousRoundtripUsesOriginalModesAndSourceBodies",
+                  "X86ModeExecutionTest.OneNativeCPUExecutesTheEntireRoundtrip",
+                  "X86ModeInterruptTest.OriginalIRETUnblocksASecondNMIWithoutHostChanges",
+                  "X86ModeInterruptTest.OriginalModeWritesSelectTheWakeFrame",
+                  "X86ModeInterruptTest.PaidAndUnpaidInstructionsPrecedeExternalInputs",
+                  "X86ModeSgxTest.SoftwareEnclaveResumesFromSSAAfterIRQAndInstructionFaults",
+                  "X86ModeSgxThreadTest.NestedHandlerRepairsDivideAtOriginalInstruction",
+              })
           cases = ET.parse(out / "tests.xml").findall(".//testcase")
           outcomes = Counter(t.get("status") for t in cases)
+          names = [t.get("name") for t in cases]
+          fingerprint = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
           passed = {t.get("name") for t in cases if t.get("status") == "run" and all(
               t.find(tag) is None for tag in ("skipped", "failure", "error"))}
-          summary = dict(outcomes=outcomes, required=sorted(required), missing=sorted(required - passed))
+          # Only the non-Linux hosts lack this kernel fixture. Require the
+          # precise reason there and actual execution by the Linux matrix job.
+          skipped_kvm = {t.get("name") for t in cases if t.get("name") in kvm
+                         and t.get("status") == "notrun" and t.find("skipped") is not None
+                         and "native supervisor fixtures require Linux x64 KVM"
+                         in t.findtext("system-out", "")}
+          summary = dict(outcomes=outcomes, required=sorted(required), missing=sorted(required - passed),
+                         skipped_kvm=sorted(skipped_kvm), inventory=fingerprint)
           (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
           print(summary)
-          if len(cases) != 1102 or required - passed or set(outcomes) - {"run", "notrun"}:
+          if (fingerprint != inventory or required - passed or len(passed) != outcomes["run"]
+                  or set(outcomes) - {"run", "notrun"} or kvm - passed - skipped_kvm
+                  or any(t.find("failure") is not None or t.find("error") is not None for t in cases)):
               raise SystemExit("Incomplete or failed regression evidence")
           PY
       - name: Upload the source revision and original CTest results
