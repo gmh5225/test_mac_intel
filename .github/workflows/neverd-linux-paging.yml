@@ -20,21 +20,29 @@ jobs:
     env:
       SCCACHE_GHA_ENABLED: 'true'
     steps:
+      - name: Record the host and check the five-level Intel requirement
+        id: cpu
+        run: |
+          lscpu | grep -E 'Vendor ID|Model name|Address sizes|^CPU\(s\)' | tee "$RUNNER_TEMP/host.txt"
+          if grep -q GenuineIntel "$RUNNER_TEMP/host.txt" && grep -q '57 bits virtual' "$RUNNER_TEMP/host.txt"; then
+            echo "intel=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "This host does not implement the Intel test profile" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.cpu.outputs.intel == 'yes'
         with:
           repository: NeverSight/NeverD
           ref: f70c7ded7dc75a0e6a4a9b111f85828ade4115e3
           persist-credentials: false
-      - name: Record the host and check the fixture's Intel requirement
-        id: cpu
+      - name: Retain the host result and verify each eligible checkout
         run: |
           mkdir -p build-ci/results
-          git rev-parse HEAD > build-ci/results/source.txt
-          lscpu | grep -E 'Vendor ID|Model name|Address sizes|^CPU\(s\)' | tee build-ci/results/host.txt
+          cp "$RUNNER_TEMP/host.txt" build-ci/results/
+          echo 'f70c7ded7dc75a0e6a4a9b111f85828ade4115e3' > build-ci/results/requested.txt
           if grep -q GenuineIntel build-ci/results/host.txt && grep -q '57 bits virtual' build-ci/results/host.txt; then
-            echo "intel=yes" >> "$GITHUB_OUTPUT"
-          else
-            echo "This host does not implement the Intel test profile" >> "$GITHUB_STEP_SUMMARY"
+            git rev-parse HEAD > build-ci/results/source.txt
+            cmp build-ci/results/requested.txt build-ci/results/source.txt
           fi
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         if: steps.cpu.outputs.intel == 'yes'
