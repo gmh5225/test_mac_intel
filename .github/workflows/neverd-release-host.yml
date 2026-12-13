@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 66842c518bf9567bd7fad2ef8bccd44f709e6567
+          ref: 49b4902e39bcd0f98ef54eb5d6b8e420e716e2e6
           fetch-depth: 32
           persist-credentials: false
 
@@ -530,6 +530,53 @@ jobs:
           )
           PYTHON
 
+      - name: Check ARM32 return values and source token ownership
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        env:
+          PYTHON: ${{ matrix.python }}
+        run: |
+          "$PYTHON" - <<'PY'
+          import os
+          import subprocess
+          from pathlib import Path
+          from scripts import check_capabilities as audit
+
+          root = Path("build-ci").resolve()
+          test = root / "bin" / ("NeverDLiftTests.exe" if os.name == "nt" else "NeverDLiftTests")
+          selected = [
+              "ELFARM32ModeTest.LargeFileOffsetReachesBothLLVMWords",
+              "ELFARM32ModeTest.ExternalDoubleWordsFollowTheImagePCS",
+              "CSourcePresentation.LLVMRecordInventoryIgnoresCommentsAndLiterals",
+          ]
+          output = root / "arm-presentation.xml"
+          subprocess.run([test, "--gtest_filter=" + ":".join(selected), f"--gtest_output=xml:{output}"],
+                         cwd=root / "unittests" / "lift", check=True, timeout=180)
+          result = audit.parse_gtest_xml_result(output.read_text(encoding="utf-8"))
+          if result.tests != len(selected) or set(result.runtime_names) != set(selected):
+              raise SystemExit(f"Incomplete regression coverage: {result}")
+          PY
+
+      - name: Repeat the Windows Web MCP checks in isolation
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' && runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import time
+          from pathlib import Path
+
+          root = Path("build-ci").resolve()
+          test = root / "bin" / "neverd-web-mcp-web-tests.exe"
+          results = []
+          for i in range(1, 11):
+              start = time.monotonic()
+              subprocess.run([test], cwd=root / "tools" / "neverd-web-mcp", check=True, timeout=60)
+              results.append({"round": i, "seconds": time.monotonic() - start})
+              (root / "web-mcp-repeated.json").write_text(json.dumps(results, indent=2) + "\n")
+          PY
+
       # Report the export and C emitter regressions early. The full profile
       # still executes these cases and accounts for them exactly once.
       - name: Check object exports and LLVM C record handling
@@ -568,6 +615,8 @@ jobs:
             build-ci/output-regressions.xml
             build-ci/grouped-filter.xml
             build-ci/grouped-filter.json
+            build-ci/arm-presentation.xml
+            build-ci/web-mcp-repeated.json
           if-no-files-found: error
           retention-days: 7
 
