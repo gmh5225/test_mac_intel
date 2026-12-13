@@ -1,4 +1,4 @@
-name: NeverD Linux paging comparisons
+name: NeverD Linux five-level paging comparisons
 on:
   workflow_dispatch:
   push:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [1, 2, 3, 4, 5, 6]
+        host: [1, 2, 3, 4, 5, 6, 7, 8]
     env:
       SCCACHE_GHA_ENABLED: 'true'
     steps:
@@ -31,7 +31,7 @@ jobs:
           mkdir -p build-ci/results
           git rev-parse HEAD > build-ci/results/source.txt
           lscpu | grep -E 'Vendor ID|Model name|Address sizes|^CPU\(s\)' | tee build-ci/results/host.txt
-          if grep -q GenuineIntel build-ci/results/host.txt; then
+          if grep -q GenuineIntel build-ci/results/host.txt && grep -q '57 bits virtual' build-ci/results/host.txt; then
             echo "intel=yes" >> "$GITHUB_OUTPUT"
           else
             echo "This host does not implement the Intel test profile" >> "$GITHUB_STEP_SUMMARY"
@@ -127,7 +127,7 @@ jobs:
           retention-days: 7
 
   evidence:
-    name: Require executed Intel comparisons
+    name: Require executed five-level Intel comparisons
     needs: paging
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
@@ -145,11 +145,11 @@ jobs:
           import xml.etree.ElementTree as ET
 
           reports = sorted(Path("results").glob("linux-paging-*"))
-          if len(reports) != 6:
+          if len(reports) != 8:
               raise SystemExit("Missing host reports")
           eligible = 0
           required = {"PagingModes/X86PagingNativeTest.OriginalInstructionsMatchPagingFaultsAndCommit/" + str(i)
-                      for i in (2, 3, 4)}
+                      for i in (2, 3, 4, 5)}
           required.update("LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriority" + cpl + "/" + str(i)
                           for i in (2, 3) for cpl in ("", "CPL1", "CPL2", "CPL3"))
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as out:
@@ -157,8 +157,8 @@ jobs:
                   host = (folder / "host.txt").read_text()
                   model = next(line.partition(":")[2].strip() for line in host.splitlines() if "Model name:" in line)
                   print(f"* {folder.name} {model}", file=out)
-                  if "GenuineIntel" not in host:
-                      print(f"* {folder.name} is outside the Intel profile", file=out)
+                  if "GenuineIntel" not in host or "57 bits virtual" not in host:
+                      print(f"* {folder.name} is outside the five-level Intel profile", file=out)
                       continue
                   eligible += 1
                   print(f"* {folder.name} " + " ".join((folder / "backing.txt").read_text().split()), file=out)
@@ -171,5 +171,5 @@ jobs:
                               or any(c.find("failure") is not None or c.find("error") is not None for c in cases)):
                           raise SystemExit("Missing or failed native comparisons")
           if not eligible:
-              raise SystemExit("No Intel host supplied executable evidence")
+              raise SystemExit("No Intel host with five-level paging supplied executable evidence")
           PY
