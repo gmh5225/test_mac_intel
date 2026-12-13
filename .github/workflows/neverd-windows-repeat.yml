@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: e2fb5768c8972d3399cfb39222c8c16701aa02a4
+          ref: 534d768c876bc0aaf4aa4ccc80d679ec9376726f
           persist-credentials: false
       - name: Initialize pinned dependencies and record revisions
         run: |
@@ -48,7 +48,6 @@ jobs:
         with:
           arch: x64
       - name: Build Windows Web tests
-        id: web_build
         run: |
           cmake -S . -B build-ci -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl \
@@ -71,7 +70,6 @@ jobs:
           PY
       - name: Build the CLI, MCP and timestamp owners
         id: build
-        if: ${{ !cancelled() && steps.web_build.outcome == 'success' }}
         run: |
           python scripts/build.py build-ci --config Release --parallel 4 \
             --target neverd neverd_shared copy_sigs neverd-web-mcp-web-tests \
