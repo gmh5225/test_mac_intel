@@ -1,80 +1,112 @@
-#define main baseline_record_corpus_main
-#include "public-records.cpp"
-#undef main
-#include <array>
+#include "guard-intel.h"
+#include <cstdlib>
 
-struct Cache {
-    Api &api;
-    cs_insn *value;
-    explicit Cache(Api &a) : api(a), value(a.symbol<decltype(&cs_malloc)>("cs_malloc")(a.handle)) {
-        if (!value) throw std::runtime_error("cs_malloc");
-    }
-    ~Cache() { api.release(value, 1); }
-    Cache(const Cache &) = delete;
-    void reset() {
-        auto *detail = value->detail;
-        std::memset(value, 0, sizeof(*value));
-        value->detail = detail;
-        std::memset(value->bytes, 0x5a, sizeof(value->bytes));
-        std::memset(value->mnemonic, 0x5a, sizeof(value->mnemonic));
-        std::memset(value->op_str, 0x5a, sizeof(value->op_str));
-        if (detail) std::memset(detail, 0, sizeof(*detail));
-    }
-};
+static unsigned formatter_calls;
 
-int main(int argc, char **argv) {
-    if (argc != 3) return 1;
-    Api old(argv[1], CS_MODE_32), updated(argv[2], CS_MODE_32);
-    auto set = [&](cs_opt_type opt, size_t val) {
-        return old.option(old.handle, opt, val) == updated.option(updated.handle, opt, val);
+static int observed_format(char *buffer, size_t size, const char *format,
+                           va_list args)
+{
+    ++formatter_calls;
+    // A custom printf can observe an intermediate printer state. Keep the
+    // real conversion so differences in complete output stay detectable.
+    return vsnprintf(buffer, size, format, args);
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3)
+        return 2;
+    const cs_opt_mem stock = {malloc, calloc, realloc, free, vsnprintf};
+    const cs_opt_mem custom = {malloc, calloc, realloc, free, observed_format};
+    Pair clients(argv[1], argv[2], CS_MODE_64, 1, false, &stock);
+    auto &a = clients.a;
+    auto &b = clients.b;
+    for (Api *api : {&a, &b})
+        api->iter = api->symbol<decltype(api->iter)>("cs_probe_linked_iter");
+    const uint8_t data[][15] = {
+        {0x48, 0x8b, 0x44, 0x8c, 0x08},
+        {0x66, 0x0f, 0xef, 0xc1}, {0xf3, 0x0f, 0x10, 0x02},
+        {0xc5, 0xfd, 0x70, 0x45, 0x08, 0x01},
+        {0x62, 0xf1, 0x7c, 0x48, 0x58, 0x04, 0x24},
+        {0x62, 0xf2, 0xed, 0x18, 0xa8, 0xd9},
+        {0x62, 0xf2, 0x7d, 0x42, 0x93, 0x3c, 0x21},
+        {0x0f, 0x1f, 0x84, 0x0, 0xf0, 0xff, 0, 0},
+        {0x48, 0x83, 0xc0, 0x7f}, {0x48, 0xe9, 0xce, 0xff, 0xff, 0xff},
+        {0xd9, 0x20}, {0x66, 0x48, 0xd9, 0x20}, {0x0f, 0x0b},
+        {0xf3, 0x66, 0x67, 0xc4, 0xe3, 0xfd, 0x66, 0x08, 0x12},
     };
-    if (!set(CS_OPT_DETAIL, CS_OPT_ON)) return 2;
-    Cache retained_old(old), retained_new(updated);
-    if (!retained_old.value->detail || !retained_new.value->detail) return 3;
-    const std::array<std::array<uint8_t, 8>, 8> codes{{
-        {0x48,0x8b,0xc1}, {0x67,0x8b,0x04,0x24}, {0xc5,0xf8,0x77},
-        {0x66,0x48,0xd9,0x30}, {0x0f,0x0b}, {0x62,0xf1,0x7d,0x48,0xfe,0xd9},
-        {0xc5,0xdc,0x59,0xc4}, {0xc4,0,0,0xff}
-    }};
-    const size_t modes[] = {CS_MODE_16,CS_MODE_32,CS_MODE_64,CS_MODE_64|CS_MODE_X86_INTEL,
-                            CS_MODE_32|CS_MODE_X86_AMD,CS_MODE_X86_INTEL|CS_MODE_X86_AMD};
-    const size_t details[] = {CS_OPT_ON,CS_OPT_DETAIL_REAL,CS_OPT_OFF,CS_OPT_DETAIL_REAL,
-                              CS_OPT_DETAIL_REAL|CS_OPT_ON,CS_OPT_OFF};
-    unsigned count = 0;
-    for (auto syntax : {CS_OPT_SYNTAX_INTEL, CS_OPT_SYNTAX_ATT, CS_OPT_SYNTAX_DEFAULT})
-    for (int pass=0; pass<2; ++pass) for (size_t mode : modes) {
-        if (!set(CS_OPT_SYNTAX,syntax)) return 8;
-        if (!set(CS_OPT_MODE, mode)) return 4;
-        for (auto flags : details) for (auto text : {CS_OPT_ON,CS_OPT_OFF})
-            for (auto skip : {CS_OPT_OFF,CS_OPT_ON}) {
-                if (!set(CS_OPT_TEXT,text) || !set(CS_OPT_DETAIL,flags) || !set(CS_OPT_SKIPDATA,skip)) return 5;
-                Cache fresh_old(old), fresh_new(updated);
-                for (const auto &bytes : codes) for (size_t n=0; n<=bytes.size(); ++n)
-                    for (bool retained : {false,true}) {
-                        Cache &a = retained ? retained_old : fresh_old;
-                        Cache &b = retained ? retained_new : fresh_new;
-                        a.reset(); b.reset();
-                        auto *ad = a.value->detail, *bd = b.value->detail;
-                        const uint8_t *pa = bytes.data(), *pb = pa;
-                        size_t na = n, nb = n;
-                        uint64_t ia = UINT64_MAX-3, ib = ia;
-                        const bool va = old.iter(old.handle,&pa,&na,&ia,a.value);
-                        const bool vb = updated.iter(updated.handle,&pb,&nb,&ib,b.value);
-                        if (a.value->detail!=ad || b.value->detail!=bd || bool(ad)!=bool(bd)) return 6;
-                        b.value->detail = ad;
-                        const bool equal = std::memcmp(a.value,b.value,sizeof(cs_insn))==0;
-                        b.value->detail = bd;
-                        if (va!=vb || pa!=pb || na!=nb || ia!=ib || !equal ||
-                            old.error(old.handle)!=updated.error(updated.handle) ||
-                            (ad && std::memcmp(ad,bd,sizeof(cs_detail)))) {
-                            std::fprintf(stderr,"pass=%d mode=%zu flags=%zu text=%d skip=%d retained=%d index=%zu length=%zu\n",
-                                         pass,mode,flags,text,skip,retained,size_t(&bytes-&codes[0]),n);
-                            return 7;
-                        }
-                        ++count;
-                    }
+    struct Config { size_t mode, syntax, text, detail, data, imm; bool rename, fmt; };
+    const Config steps[] = {
+        {CS_MODE_64,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,true},
+        {CS_MODE_64,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,true,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_ATT,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_MASM,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_ON,false,false},
+        {CS_MODE_32,CS_OPT_SYNTAX_ATT,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_32,CS_OPT_SYNTAX_INTEL,CS_OPT_OFF,CS_OPT_OFF,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_32,CS_OPT_SYNTAX_INTEL,CS_OPT_OFF,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_16,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,false,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_DEFAULT,CS_OPT_ON,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,false,true},
+        {CS_MODE_64|CS_MODE_X86_AMD,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+        {CS_MODE_64,CS_OPT_SYNTAX_INTEL,CS_OPT_ON,CS_OPT_ON,CS_OPT_OFF,CS_OPT_OFF,false,false},
+    };
+    cs_insn ins[2]{};
+    cs_detail detail[2]{};
+    for (auto &i : ins)
+        std::memset(&i, 0x5a, sizeof(i));
+    for (auto &d : detail)
+        std::memset(&d, 0x5a, sizeof(d));
+    for (auto &i : ins)
+        i.usesAliasDetails=i.is_alias=i.illegal=false;
+    uint64_t pairs=0;
+    unsigned observed=0;
+    for (auto config : steps) {
+        const cs_opt_mem *allocator = config.fmt ? &custom : &stock;
+        const cs_opt_mnem rename = {X86_INS_MOV, config.rename ? "observed_mov" : nullptr};
+        for (Api *api : {&a,&b}) {
+            if (api->option(0, CS_OPT_MEM, reinterpret_cast<size_t>(allocator)))
+                return 3;
+            for (auto [type,value] : {std::pair{CS_OPT_MODE, config.mode},
+                    {CS_OPT_SYNTAX,config.syntax}, {CS_OPT_TEXT,config.text},
+                    {CS_OPT_DETAIL,config.detail}, {CS_OPT_SKIPDATA,config.data},
+                    {CS_OPT_UNSIGNED,config.imm}, {CS_OPT_MNEMONIC,reinterpret_cast<size_t>(&rename)}})
+                if (api->option(api->handle,type,value))
+                    return 4;
+        }
+        for (const auto &code : data)
+            for (size_t length = 0; length <= sizeof(code); ++length) {
+                bool status[2];
+                cs_err err[2];
+                const uint8_t *cursor[2]={code,code};
+                size_t left[2]={length,length};
+                uint64_t ip[2]={UINT64_C(0xfffffffc),UINT64_C(0xfffffffc)};
+                Api *apis[]={&a,&b};
+                unsigned calls[2]={0,0};
+                for (unsigned i=0;i<2;++i) {
+                    ins[i].detail=&detail[i];
+                    formatter_calls=0;
+                    status[i]=apis[i]->iter(apis[i]->handle,&cursor[i],&left[i],&ip[i],&ins[i]);
+                    calls[i]=formatter_calls;
+                    if (ins[i].detail!=&detail[i])
+                        return 5;
+                    ins[i].detail=nullptr;
+                    err[i]=apis[i]->error(apis[i]->handle);
+                }
+                if (status[0]!=status[1] || cursor[0]!=cursor[1] ||
+                    left[0]!=left[1] || ip[0]!=ip[1] || err[0]!=err[1] ||
+                    calls[0]!=calls[1] ||
+                    memcmp(ins,ins+1,sizeof(cs_insn)) ||
+                    memcmp(detail,detail+1,sizeof(cs_detail))) {
+                    fprintf(stderr,"configuration %zu, length %zu first bytes %02x %02x\n",
+                            config.syntax,length,code[0],code[1]);
+                    return 6;
+                }
+                observed+=calls[0];
+                ++pairs;
             }
     }
-    std::printf("%u\n",count);
-    return 0;
+    if (!observed)
+        return 7;
+    std::printf("%" PRIu64 " %u\n", pairs,observed);
 }
