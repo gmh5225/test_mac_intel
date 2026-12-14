@@ -1,100 +1,242 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
+diff --git a/arch/X86/X86ATTInstPrinter.c b/arch/X86/X86ATTInstPrinter.c
+index d0d2071957398b57a9597aaee6c555849afd0d89..f65743a5ab7117436bc48ec94bb2cbc7b6e9f251 100644
+--- a/arch/X86/X86ATTInstPrinter.c
++++ b/arch/X86/X86ATTInstPrinter.c
+@@ -1183,6 +1183,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ 		switch (MCInst_getOpcode(MI)) {
+ 		default:
+ 			break;
++#ifndef CAPSTONE_X86_REDUCE
+ 		case X86_VGETEXPPDZrb:
+ 		case X86_VGETEXPPDZrbk:
+ 		case X86_VGETEXPPDZrbkz:
+@@ -1192,6 +1193,7 @@ void X86_ATT_printInst(MCInst *MI, SStream *OS, void *info)
+ 			/* The generated AT&T string includes the {sae} prefix. */
+ 			op_addAvxSae(MI);
+ 			break;
++#endif
+ 		case X86_SHL8r1:
+ 		case X86_SHL16r1:
+ 		case X86_SHL32r1:
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ce10aa7a5b0da08b6af39d169ccccbfff44a1d3e..50c1e1f8534a6ddfe9b8a27464ddaf2b38678636 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -569,6 +569,24 @@ groups. The generator derives the rows from the full instruction
+ mapping. The canonical mapper handles longer lists and instructions
+ whose details depend on the mode or operands.
+ 
++In the mixed static Linux x86-64 Release build, exact `CS_MODE_16` uses
++a separate public iterator. Text-off scans without detail use the public ID
++and fixed extent projected by `x86_operand_specializations.py`, plus the
++ModR/M address tail. A segment prefix on MOV (88-8B) does not change
++that extent. Absolute MOV offsets (A0-A3) take the address width
++independently of the operand width. Intel and AT&T output share the
++address and immediate readers, but use separate operand order, mnemonic
++and access records. INC, DEC, PUSH and POP share one row per opcode group,
++dialect and width. The low opcode bits supply the register for both the
++operand spelling and the detail record.
++Far pointers keep selector and offset order distinct from the two encoded
++fields. MOVS uses generated memory and implicit-register records. The
++unary F6/F7 forms take one operand; only the TEST form has an immediate.
++Regenerate these with `x86_simple_output.cpp --legacy16` against a full
++x86 build with AT&T support. A custom mnemonic keeps generation on the
++ordinary decoder. Unrecognized encodings, unsupported options and text-off
++requests with live detail stay on the ordinary path.
++
+ The Intel printer in the mixed static Linux x86-64 build uses the
+ per-handle operand cache to recognize opcodes without embedded
+ register operands. The cache also marks the two-register forms, so
+diff --git a/tests/unit/detail_option.c b/tests/unit/detail_option.c
+index 78730f95ea11af10011042dc54bf4d356ad6715d..67a1ecba8881a63944192828c48db71dc723c79f 100644
+--- a/tests/unit/detail_option.c
++++ b/tests/unit/detail_option.c
+@@ -422,6 +422,18 @@ int main(void)
+ 						       CS_OPT_SYNTAX_ATT,
+ 						       mov_add_ret,
+ 						       sizeof(mov_add_ret));
++	/* Reuse a text-only cache after enabling detail. Cross the boundary
++	 * between direct 16-bit output and the ordinary prefix reader. */
++	static const uint8_t real16[] = {
++		0x8b, 0x02, 0xf3, 0xa5, 0x66, 0xf7, 0xe3, 0x67, 0x8b,
++		0x44, 0x24, 4,	  0x66, 0x66, 0x85, 0xc0, 0x75, 0xfc,
++	};
++	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_16,
++						       CS_OPT_SYNTAX_INTEL,
++						       real16, sizeof(real16));
++	success &= test_cache_allocated_without_detail(CS_ARCH_X86, CS_MODE_16,
++						       CS_OPT_SYNTAX_ATT,
++						       real16, sizeof(real16));
+ 	/* ite eq; moveq r0, r1; movne r0, r2; mov r0, r3 */
+ 	static const uint8_t thumb_it[] = { 0x0c, 0xbf, 0x08, 0x46,
+ 					    0x10, 0x46, 0x18, 0x46 };
+diff --git a/tests/unit/x86_scan_batch.c b/tests/unit/x86_scan_batch.c
+index 1d19ba31a03f80e59d59b4e8faa86996f8206d3d..aab475af467f78c8888cf1be243198b6b079cbf4 100644
+--- a/tests/unit/x86_scan_batch.c
++++ b/tests/unit/x86_scan_batch.c
+@@ -298,13 +298,16 @@ static bool check_pe32_sse_prefix(void)
+ 	CHECK(cs_option(handle, CS_OPT_TEXT, CS_OPT_OFF) == CS_ERR_OK);
+ 	cs_insn *insn = cs_malloc(handle);
+ 	CHECK(insn);
++	/* The reduced decoder omits these SSE forms. Even complete bytes
++	 * must leave its cursor unchanged. */
++	const bool sse = !cs_support(CS_SUPPORT_X86_REDUCE);
+ 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+ 		for (size_t n = 0; n <= cases[i].size; ++n) {
+ 			const uint8_t *cursor = cases[i].bytes;
+ 			size_t left = n;
+ 			const uint64_t start = UINT64_C(0xfffffffd);
+ 			uint64_t address = start;
+-			const bool full = n == cases[i].size;
++			const bool full = sse && n == cases[i].size;
+ 			CHECK(cs_disasm_iter(handle, &cursor, &left, &address,
+ 					     insn) == full);
+ 			if (full) {
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index 2bf9b60290da4815caf6b0f6ebd275783227f1b5..8c748afd2cfca5a458cb36fc5fcc6331efb8b13c 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -2065,8 +2065,143 @@ done:
+ 	return ok;
+ }
+ 
++/* Compare both public dialects against the ordinary decoder, including
++ * retained detail and truncation before every byte of the address or tail. */
++static bool check_legacy16(void)
++{
++	static const struct {
++		uint8_t size;
++		uint8_t bytes[9];
++	} cases[] = {
++		{ 3, { 0x36, 0x88, 0xc7 } },
++		{ 5, { 0x26, 0x89, 0x06, 0xff, 0xff } },
++		{ 6, { 0x2e, 0x66, 0x8a, 0x16, 0, 0x80 } },
++		{ 9, { 0x65, 0x67, 0x8b, 4, 0x25, 0, 0, 0, 0x80 } },
++		{ 4, { 0x26, 0x3e, 0x8b, 0x07 } },
++		{ 5, { 0x26, 0x66, 0x66, 0x8b, 0x07 } },
++		{ 3, { 0xa0, 0xff, 0xff } },
++		{ 4, { 0x26, 0xa1, 0, 0x80 } },
++		{ 5, { 0x2e, 0x66, 0xa2, 0xf0, 0x7f } },
++		{ 6, { 0x67, 0xa3, 0, 0, 0, 0x80 } },
++		{ 8, { 0x64, 0x67, 0x66, 0xa1, 0xff, 0xff, 0xff, 0xff } },
++		{ 8, { 0x65, 0x66, 0x67, 0xa3, 1, 0, 0, 0 } },
++		{ 1, { 0xa4 } },
++		{ 1, { 0xa5 } },
++		{ 2, { 0xf3, 0xa4 } },
++		{ 2, { 0xf3, 0xa5 } },
++		{ 2, { 0xf2, 0xa4 } },
++		{ 3, { 0xf3, 0x66, 0xa5 } },
++		{ 5, { 0xea, 0x1f, 6, 0, 0 } },
++		{ 5, { 0x9a, 0xff, 0xff, 1, 0 } },
++		{ 8, { 0x66, 0xea, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff } },
++		{ 8, { 0x66, 0x9a, 4, 0x10, 0, 0x80, 0xfe, 9 } },
++		{ 2, { 0xf6, 0xf5 } },
++		{ 3, { 0x66, 0xf6, 0xf5 } },
++		{ 2, { 0xf7, 0xe3 } },
++		{ 4, { 0xf7, 0x36, 0x10, 0x7c } },
++		{ 5, { 0x66, 0xf7, 0x3e, 0, 0x80 } },
++		{ 6, { 0x66, 0x67, 0xf7, 0x64, 0x24, 0xf0 } },
++		{ 3, { 0x67, 0xf6, 0x33 } },
++		{ 4, { 0xf6, 0x16, 0x9, 0 } },
++		{ 1, { 0x06 } },
++		{ 2, { 0x66, 0x5a } },
++		{ 2, { 0x8e, 0xd8 } },
++		{ 2, { 0x8e, 0xc8 } },
++		{ 2, { 0x8c, 0xc8 } },
++		{ 2, { 0x8b, 0x02 } },
++		{ 4, { 0x8d, 0xb4, 0, 0x80 } },
++		{ 4, { 0x8b, 0x06, 0x80, 0xff } },
++		{ 3, { 0x8e, 0x56, 0x80 } },
++		{ 7, { 0x26, 0x67, 0x66, 0x89, 0x44, 0x24, 4 } },
++		{ 5, { 0x66, 0x67, 0x8b, 0x14, 0xb7 } },
++		{ 8, { 0x67, 0x66, 0x8b, 5, 0, 0, 0, 0x80 } },
++		{ 9, { 0x67, 0x66, 0x8b, 4, 0x8d, 0, 0, 0, 0x80 } },
++		{ 6, { 0x67, 0x66, 0x0f, 0xb6, 4, 0x24 } },
++		{ 4, { 0x66, 0x0f, 0xbf, 0xc2 } },
++		{ 4, { 0x66, 0x0f, 0xaf, 0xd1 } },
++		{ 3, { 0x83, 0xe0, 0xff } },
++		{ 3, { 0x83, 0xd0, 0xff } },
++		{ 6, { 0x66, 0xb8, 0xff, 0xff, 0xff, 0xff } },
++		{ 3, { 0x66, 0xd1, 0xf3 } },
++		{ 4, { 0x66, 0xc1, 0xf3, 1 } },
++		{ 3, { 0x66, 0x6a, 0x80 } },
++		{ 2, { 0xe6, 0x70 } },
++		{ 2, { 0xcd, 0x13 } },
++		{ 4, { 0x83, 0x66, 0xfe, 0xff } },
++		{ 4, { 0xf6, 0x45, 0x30, 4 } },
++		{ 9, { 0x66, 0xc7, 6, 0x8d, 0, 0xfe, 0xfe, 0xff, 0 } },
++		{ 2, { 0x74, 0xfe } },
++		{ 4, { 0x0f, 0x84, 0, 0x80 } },
++		{ 6, { 0x66, 0xe8, 0, 0x80, 0, 0 } },
++		{ 6, { 0x66, 0xe9, 0, 0x80, 0, 0 } },
++		{ 2, { 0xe2, 0xdf } },
++		{ 4, { 0x66, 0x66, 0x85, 0xc0 } },
++		{ 3, { 0xf0, 0x01, 0x00 } },
++		{ 3, { 0x0f, 0x38, 0 } },
++	};
++	csh handles[2] = { 0 };
++	bool ok = false;
++	cs_opt_mnem ordinary = { X86_INS_UD2, "ud2" };
++	if (cs_open(CS_ARCH_X86, CS_MODE_16, &handles[0]) ||
++	    cs_open(CS_ARCH_X86, CS_MODE_16, &handles[1]) ||
++	    cs_option(handles[1], CS_OPT_MNEMONIC, (size_t)&ordinary))
++		goto done;
++	for (unsigned att = 0; att < 2; ++att) {
++		cs_opt_value syntax = att ? CS_OPT_SYNTAX_ATT :
++					    CS_OPT_SYNTAX_INTEL;
++		cs_err a = cs_option(handles[0], CS_OPT_SYNTAX, syntax);
++		cs_err b = cs_option(handles[1], CS_OPT_SYNTAX, syntax);
++		if (att && a == CS_ERR_X86_ATT && b == CS_ERR_X86_ATT)
++			continue;
++		if (a || b)
++			goto done;
++		for (unsigned phase = 0; phase < 4; ++phase) {
++			for (unsigned side = 0; side < 2; ++side) {
++				if (cs_option(handles[side], CS_OPT_DETAIL,
++					      phase & 1 ? CS_OPT_OFF :
++							  CS_OPT_ON) ||
++				    cs_option(handles[side], CS_OPT_TEXT,
++					      phase & 2 ? CS_OPT_OFF :
++							  CS_OPT_ON))
++					goto done;
++			}
++			for (unsigned op = 0x40; op < 0x60; ++op) {
++				const uint8_t bytes[] = { 0x66, (uint8_t)op };
++				for (unsigned off = 0; off <= 1; ++off) {
++					if (!compare_at(handles, bytes + off,
++							2 - off, 0xa5, 0x1000))
++						goto done;
++				}
++			}
++			for (unsigned i = 0; i < ARR_SIZE(cases); ++i) {
++				for (size_t n = 0; n <= cases[i].size; ++n) {
++					if (!compare_at(handles, cases[i].bytes,
++							n, 0xa5,
++							UINT64_MAX - 3))
++						goto done;
++				}
++			}
++		}
++	}
++	for (unsigned side = 0; side < 2; ++side) {
++		if (cs_option(handles[side], CS_OPT_SYNTAX, CS_OPT_SYNTAX_INTEL) ||
++		    cs_option(handles[side], CS_OPT_TEXT, CS_OPT_ON) ||
++		    cs_option(handles[side], CS_OPT_DETAIL, CS_OPT_ON))
++			goto done;
++	}
++	ok = check_callbacks(handles);
++done:
++	for (unsigned side = 0; side < 2; ++side)
++		if (handles[side])
++			cs_close(&handles[side]);
++	return ok;
++}
++
+ int main(void)
  {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++	private_iter = cs_disasm_iter;
++	if (!check_legacy16())
++		return 1;
+ 	private_iter = X86_disasmIter32;
+ 	if (!check_mode(CS_MODE_32))
+ 		return 1;
