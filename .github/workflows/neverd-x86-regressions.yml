@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 7de8d850f68384807cd7cc9266278c3c77765377
+          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,10 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.ByteStoreAfterSetccDoesNotReadUpperRegister",
+              "X86LinuxKernelSource.ConditionalFormatsRequireMatchingCarriers",
+              "X86LinuxKernelSource.RecomputedFieldGuardRequiresTheSameDisplacement",
+              "X86LinuxKernelSource.StackCheckFailureDoesNotReadTheArgumentBank",
               "LLVMCIntrinsicSemantics.AnMSVCBlockTakesNoOperandAndSetsNoResult",
               "LLVMCIntrinsicSemantics.SerializeRequiresItsMemoryClobber",
               "Win64CallContract.CpuidScratchExchangeAddsNoPhantomParameters",
@@ -231,11 +235,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Include all 40 additional LLVM C and Linux kernel projection cases.
-          # The sorted name lists have 1,149 entries and 1,475 on Linux.
-          inventory = "13fd86e0011860457ecd611dc033b19b0304958d79075012c19c1f91a11b012e"
+          # Require the four additional kernel projections alongside the prior 40 cases.
+          # The sorted name lists have 1,153 entries and 1,479 on Linux.
+          inventory = "40b55e51fbb44c0aab903d08f8aa5a67e4a3d5df14b1f6bac8b1fa9b8d3523fb"
           if system == "Linux":
-              inventory = "17b8c27fe6fde2ad26844bae3f7143f48422bab7494fa9180e0e6a2658ece57c"
+              inventory = "bbd60cc4a4f32ce0025cb1b297db8b09827ddae7063f19ba541d3f6d2fb5fd0c"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
@@ -312,7 +316,7 @@ jobs:
             --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
 
-      - name: Check all 1883 registrations and require the corrected cases to execute
+      - name: Check all 1885 registrations and require the corrected cases to execute
         if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
@@ -328,10 +332,11 @@ jobs:
           # Full Release inventory, retaining both copies of every common test.
           # The changed test now checks the call and stored value at O0 and O2.
           inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-          expected = "fe35b3a8b931fea1c49a1a9d64a8fc4d019d40fccf03508e4b11318102eca1a0"
+          expected = "c783b31c67471c822dd3c79f68ea18e83b3afee7aa308032534c4489a641b938"
           guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
           required = Counter({
               guarded: 2,
+              "LLVMCPointerAddresses.JoinPhiAtCallKeepsMissingStateGuarded": 2,
               "X87Capabilities.GeneratedDocumentationMatchesPublicReport": 1,
               "X87CapabilitiesPublic.CLIAndCUseIdenticalInventory": 1,
               "X87CapabilitiesPublic.UnloadedSessionHasNoExecutionPrerequisite": 1,
