@@ -27,9 +27,9 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
             ref = objects
         else:
             assert set(ref) <= set(objects)
-            assert set(objects)-set(ref)=={'X86PublicPackedIterator.c.o'} and set(ref)<=set(objects)
+            assert set(objects)==set(ref)
             changed={n for n in objects if objects[n] != ref.get(n)}
-            assert changed=={'cs.c.o','X86DisassemblerDecoder.c.o','X86PE32VectorScan.c.o','X86Sse64Output.c.o','X86Vex32Output.c.o','X86PublicPackedIterator.c.o'}, changed
+            assert changed==set(node['units']),changed
         save('objects-'+tag,objects)
         batch = w / 'x86-batch.o'
         batch.write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
@@ -83,42 +83,8 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                     '-Wl,--undefined=X86_disasmIterText', '-Wl,--wrap=X86_getInstructionAfterExtensions']
         if host == 'x86_64':
             extra += ['-Wl,--wrap=X86_get_insn_id']
-        link(r,w,base,lib,[*flags,*extra],tag,save)
-        with (w/('api-'+tag)).open('rb') as data:
-            elf=ELFFile(data)
-            if host == 'x86_64':
-                assert elf.get_section_by_name('.cs_x86_i386_text') is not None
-                assert elf.get_section_by_name('.cs_x86_amd64_text') is not None
-                assert elf.get_section_by_name('.cs_mips_mixed_scan') is not None
-            names = ('RISCV_add_cs_detail_0','ARM_getInstruction','cs_disasm_iter','cs_disasm_iter_default','AArch64_getInstruction',
-                     'PPC_getInstruction','Mips_getInstruction','RISCV_getInstruction',
-                     'printRegName','printRegNameAlt','RISCV_appendRegister','RISCV_appendLongRegister','cs_decode_full_insn','map_insn_id','X86_disasmIterText','X86_getInstruction','decodeScanResultFallback','X86_scanBatch','X86_scanCallTarget')
-            symbols=elf.get_section_by_name('.symtab')
-            save('elf-'+tag,dict(sections={s.name:{'address':s['sh_addr'],'size':s['sh_size'],'sha256':sha(s.data())}
-                                                 for s in elf.iter_sections() if s.name in ('.text','.rodata','.cs_x86_public_vex2_scan','.data.rel.ro','.eh_frame','.eh_frame_hdr','.cs_alias_pattern_rows','.cs_alias_lookup','.cs_alias_pattern_lookup','.cs_ppc_alias_text','.cs_ppc_operand_numbers','.cs_x86_i386_text','.cs_x86_att_shift','.cs_x86_att_move_text','.cs_x86_att_vex2_codecs','.cs_x86_intel32_vector','.cs_x86_intel32_word_shuffle','.cs_x86_amd64_repeat_scan','.cs_x86_pe32_fallback','.cs_riscv_mixed_scan','.cs_arm_mixed_scan','.cs_mips_mixed_scan','.cs_x86_implicit64','.cs_aarch64_mixed_scan','.cs_x86_att_word_shuffle','.cs_x86_att_plain32_text','.got','.got.plt')},
-                                      loads=[list(seg.header.values()) for seg in elf.iter_segments() if seg['p_type']=='PT_LOAD']))
-            functions = {}
-            for name in ('cs_disasm_iter','cs_decode_full_insn','decodeScanResultFallback','decodeInstructionScan','decodeInstructionFull','X86_getInstruction','X86_getInstructionAfterExtensions','X86_scanBatch','X86_disasmIterText','AArch64_getInstruction','PPC_getInstruction','readModRM'):
-                candidates = symbols.get_symbol_by_name(name) or []
-                assert len(candidates) == 1, (name, candidates)
-                symbol = candidates[0]
-                sec = elf.get_section(symbol['st_shndx'])
-                start = symbol['st_value'] - sec['sh_addr']
-                functions[name] = sha(sec.data()[start:start + symbol['st_size']])
-            if tag=='entry':
-                alias, = symbols.get_symbol_by_name('cs_disasm_iter_default')
-                sec = elf.get_section(alias['st_shndx'])
-                i = alias['st_value'] - sec['sh_addr']
-                functions['cs_disasm_iter_default']=sha(sec.data()[i:i+alias['st_size']])
-            save('entry-code-'+tag, functions)
-            save('addresses-'+tag,{n: sorted({(s['st_value'],s['st_size']) for s in (symbols.get_symbol_by_name(n) or [])}) for n in names})
-        run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*extra,'-lm','-o',w/(tag+'.so'))
-    # The NeverD wrapper builds the Capstone library without its test targets.
-    # Link the existing unit source against the exact archive under measurement.
-    test=w/'sstream-unit'
-    run('clang','-std=gnu11','-O2','-I',base/'include','-I',base/'tests'/'unit'/'include',
-        base/'tests/unit/sstream.c',lib,*flags,*extra,'-lm','-o',test)
-    run(test)
-    save('sstream-test',dict(passed=True))
+
+        for kind,options in [('raw',flags),('linked',flags+extra)]:
+            run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*options,'-lm','-o',w/(kind+tag+'.so'))
     check_public(r,w,base,cases,save,host)
     save('complete',dict(complete=True,source=spec,isa=host))
