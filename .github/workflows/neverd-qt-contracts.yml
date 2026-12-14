@@ -1,0 +1,229 @@
+name: NeverD desktop Qt checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-qt-contracts.yml']
+
+permissions:
+  contents: read
+
+# Match the hosted Qt 6.12 fixture configuration from NeverSight/NeverD gui.yml.
+# Retain only the test reports and revision, never the fixture binaries.
+jobs:
+  desktop:
+    name: Qt Widgets (${{ matrix.runner }})
+    timeout-minutes: 110
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      # Leave runner slots for the main builds in the shared organization pool.
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, host: linux, arch: linux_gcc_64, qt_dir: gcc_64, library: libneverd_fixture.so}
+          - {runner: macos-15, host: mac, arch: clang_64, qt_dir: macos, library: libneverd_fixture.dylib}
+          - {runner: windows-latest, host: windows, arch: win64_msvc2022_64, qt_dir: msvc2022_64, library: neverd_fixture.dll}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          persist-credentials: false
+      - name: Record the tested revision
+        shell: bash
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Install Qt and build tools
+        shell: bash
+        run: |
+          if [ '${{ runner.os }}' = Windows ]; then
+            # Qt 6.11+ uses per-architecture Windows repositories (aqt #1000).
+            python -m pip install 'aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' ninja==1.11.1.3
+          else
+            python -m pip install aqtinstall==3.3.0 ninja==1.11.1.3
+          fi
+          python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.0 '${{ matrix.arch }}' -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}/bin" >> "$GITHUB_PATH"
+          if [ '${{ runner.os }}' = Linux ]; then
+            sudo apt-get update
+            # libsecret-1-dev: NeverD Agent keeps model credentials in the
+            # desktop keyring.
+            sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+              libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+              libsecret-1-dev
+            # Qt's generic xcb startup error can name cursor support even when
+            # another shared library is missing. Check the actual plugin before
+            # spending a build on native tests that cannot start.
+            ldd "$RUNNER_TEMP/Qt/6.12.0/gcc_64/plugins/platforms/libqxcb.so"
+            python - <<'PY'
+          import ctypes
+          import os
+          from pathlib import Path
+
+          plugin = Path(os.environ["RUNNER_TEMP"]) / "Qt/6.12.0/gcc_64/plugins/platforms/libqxcb.so"
+          ctypes.CDLL(str(plugin), mode=os.RTLD_NOW)
+          PY
+          fi
+      - name: Configure Windows offscreen fonts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # The offscreen plugin uses FreeType, not the Windows font database.
+          $offscreenFontDir = Join-Path $env:WINDIR 'Fonts'
+          if (-not (Test-Path (Join-Path $offscreenFontDir 'segoeui.ttf'))) {
+            throw 'Windows system fonts are unavailable for offscreen tests'
+          }
+          "QT_QPA_FONTDIR=$offscreenFontDir" >> $env:GITHUB_ENV
+      - name: Build test-only C ABI fixture
+        shell: bash
+        run: |
+          cmake -S tools/neverd-qt/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-fixture --parallel 3
+      - name: Build workbench with fixture SDK
+        id: build_workbench
+        shell: bash
+        run: |
+          cmake -S tools/neverd-qt -B build-gui -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}" \
+            -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/${{ matrix.library }}" \
+            -DNEVERD_ENGINE_IMPLIB="$GITHUB_WORKSPACE/build-fixture/bin/neverd_fixture.lib" \
+            -DNEVERD_GUI_CI_DIAGNOSTICS=${{ runner.os != 'Linux' && 'ON' || 'OFF' }} \
+            -DNEVERD_BUILD_AGENT=ON \
+            -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
+          python scripts/build.py build-gui --parallel 3
+          cp "build-fixture/bin/${{ matrix.library }}" build-gui/bin/
+      - name: Check translations, icons and benchmark scripts
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python scripts/check_gui_i18n.py --check-sources
+          python scripts/check_agent_i18n.py --check-sources
+          python scripts/check_agent_qml_text.py
+          python -m unittest scripts.tests.test_check_agent_qml_text -v
+          python scripts/check_gui_icons.py
+          python -m unittest discover -s tools/neverd-qt/benchmarks/tests -p test_startup_bench.py -v
+      - name: Run every offscreen desktop fixture test
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          mkdir -p build-gui/ci-diagnostics
+          ctest --test-dir build-gui --show-only=json-v1 > results/inventory.json
+          ctest --test-dir build-gui --no-tests=error --output-on-failure \
+            --output-junit "$GITHUB_WORKSPACE/results/ctest.xml"
+      - name: Check suite identities and counts
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          root = Path("results")
+          expected = Counter(row["name"] for row in json.loads((root / "inventory.json").read_bytes())["tests"])
+          tests = ET.parse(root / "ctest.xml").findall(".//testcase")
+          actual = Counter(t.get("name") for t in tests)
+          required = {"NeverDGuiAppearance", "NeverDGuiUnits",
+                      "NeverDGuiController", "NeverDGuiPlugins",
+                      "NeverDGuiLanguages", "NeverDMcpQt"}
+          passed = {t.get("name") for t in tests if t.get("status") == "run" and
+                    all(t.find(tag) is None for tag in ("skipped", "error", "failure"))}
+          summary = dict(selected=expected.total(), passed=len(passed),
+                         missing=sorted(required - passed), unpassed=sorted(set(actual) - passed))
+          print(summary)
+          (root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
+          if expected != actual or required - passed or len(passed) != len(tests):
+              raise SystemExit("Incomplete Qt fixture results")
+          PY
+      - name: Retain Qt test evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qt-fixture-${{ matrix.runner }}
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
+
+  engine:
+    name: Qt comparisons, lineage and source types with NeverD
+    timeout-minutes: 300
+    runs-on: ubuntu-24.04
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: 'v0.16.0'
+      - name: Prepare the pinned engine and the Qt desktop toolchain
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+          git submodule update --init --depth 1 third_party/capstone signatures
+          git submodule status >> results/source.txt
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 cmake ninja-build zstd libgl1-mesa-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-keysyms1 libxcb-shape0 libsecret-1-dev
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/gcc_64/bin" >> "$GITHUB_PATH"
+      - name: Build the affected tests with the real worker
+        run: |
+          cmake -S . -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/gcc_64" \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=ON -DNEVERD_BUILD_SHARED=ON \
+            -DBUILD_TESTING=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-qt --config Release --parallel 4 --target \
+            neverd neverd_shared copy_sigs neverd-qt-comparison-tests \
+            neverd-qt-lineage-tests neverd-qt-source-types-tests
+      - name: Run all three engine-dependent suites
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ctest --test-dir build-qt/tools/neverd-qt --no-tests=error --output-on-failure \
+            -R '^NeverDGui(Comparison|Lineage|SourceVariableTypes)$' \
+            --output-junit "$GITHUB_WORKSPACE/results/ctest.xml"
+          python - <<'PY'
+          from collections import Counter
+          from xml.etree import ElementTree as ET
+          cases = ET.parse("results/ctest.xml").findall(".//testcase")
+          expected = Counter(["NeverDGuiComparison", "NeverDGuiLineage", "NeverDGuiSourceVariableTypes"])
+          if Counter(t.get("name") for t in cases) != expected or any(
+                  t.get("status") != "run" or any(t.find(k) is not None for k in ("skipped", "error", "failure"))
+                  for t in cases):
+              raise SystemExit("Incomplete real worker evidence")
+          PY
+      - name: Retain the worker test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qt-engine-ubuntu-24.04
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
