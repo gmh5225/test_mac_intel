@@ -41,7 +41,11 @@ jobs:
       - name: Check source and history before initializing dependencies
         run: |
           python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/x86-provenance.log"
-          git submodule update --init --depth 1 third_party/capstone signatures
+          git submodule update --init --depth 1 third_party/capstone signatures unittests/corpus
+          test "$(git rev-parse HEAD:unittests/corpus)" = "$(git -C unittests/corpus rev-parse HEAD)"
+          for line in windows-eh rust-eh go-eh cxx-itanium-eh objc-eh ada-d-eh; do
+            test -s "unittests/corpus/manifests/$line.json"
+          done
           mkdir -p build-ci/results
           cp "$RUNNER_TEMP/x86-provenance.log" build-ci/results/provenance.log
           git rev-parse HEAD > build-ci/results/source.txt
@@ -148,6 +152,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
+            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${args[@]}"
           extra=()
           if [ "$RUNNER_OS" = Linux ]; then
@@ -331,6 +336,57 @@ jobs:
               "X87CapabilitiesPublic.CLIAndCUseIdenticalInventory": 1,
               "X87CapabilitiesPublic.UnloadedSessionHasNoExecutionPrerequisite": 1,
           })
+          # Each of these 46 Windows, Rust and Itanium cases is registered in
+          # both executables. An absent fixture must never count as evidence.
+          corpus_cases = {
+              "HighCPointerAddresses.ACatchContinuationFollowsItsTry",
+              "HighCPointerAddresses.AContinuationAfterAThrowKeepsItsValue",
+              "HighCPointerAddresses.AHomeOnlyAFinallyClauseReadsStays",
+              "HighCPointerAddresses.ARegisterPairRecordReadsItsLowMember",
+              "HighCPointerAddresses.ARustPanicContinuationKeepsItsCode",
+              "HighCPointerAddresses.ASelfLinkedRegistrationCatchesItsThrow",
+              "HighCPointerAddresses.AnARMSEHFilterIsNoVoidFunction",
+              "HighCPointerAddresses.AnFH4ContinuationRunsInItsParentsFrame",
+              "HighCPointerAddresses.AnFH4HandlerListingItsContinuationsTakesAnIndex",
+              "HighCPointerAddresses.AnI386CRTCallTakesItsCNamesPrototype",
+              "HighCPointerAddresses.AnItaniumTryJumpsToNoMissingLabel",
+              "HighCPointerAddresses.AnSEHFilterReturnsItsDisposition",
+              "HighCPointerAddresses.AnX64CookieCheckKeepsWhatItsCallerReturns",
+              "HighCPointerAddresses.AnX86CatchBlockReadsItsParentsFrame",
+              "HighCPointerAddresses.AnX86CatchResumesAtTheContinuationItReturns",
+              "HighCPointerAddresses.AnX86CookieCheckKeepsWhatItsCallerReturns",
+              "HighCPointerAddresses.AnX86FrameWithNoTryKeepsItsGuardAtTheSavedSlot",
+              "HighCPointerAddresses.AnX86UnwindActionReadsItsParentsFrame",
+              "HighCPointerAddresses.CorpusArmPredicatedBranchesStayForwardJumps",
+              "HighCPointerAddresses.CorpusBufferedCatchUsesParentFrameForIndex",
+              "HighCPointerAddresses.CorpusCalleeSavesAreNotStoresOfLaterArguments",
+              "HighCPointerAddresses.CorpusFuncLoadCxxEhProbeCatchReturnsValue",
+              "HighCPointerAddresses.CorpusFuncLoadCxxEhProbeNestedCatchReturnsValues",
+              "HighCPointerAddresses.CorpusFuncLoadCxxEhProbePrintsThrow",
+              "HighCPointerAddresses.CorpusFuncLoadCxxEhProbePrintsUnwindDestructor",
+              "HighCPointerAddresses.CorpusFuncLoadGsCookieReturnsOnTheValidPath",
+              "HighCPointerAddresses.CorpusFuncLoadGsHandlerCheckReturnsOne",
+              "HighCPointerAddresses.CorpusFuncLoadSehProbeRaisesImmediate",
+              "HighCPointerAddresses.CorpusFuncLoadX86FilterThunksPrintTheirValue",
+              "HighCPointerAddresses.CorpusFuncLoadX86SehProbeExceptAssignsResult",
+              "HighCPointerAddresses.CorpusRustFormatKeepsTheEntryStackPointer",
+              "HighCPointerAddresses.CorpusSehIndexedBufferUsesSameFrame",
+              "HighCPointerAddresses.EveryFH3ContinuationKeepsItsCode",
+              "HighCPointerAddresses.EveryFH4ContinuationKeepsItsCode",
+              "HighCPointerAddresses.FuncLoadUsesDebugFunctionNameOnSynthesizedEntry",
+              "LLVMCPointerAddresses.ADataLessFH4CatchReturnsTheNumberItsParentCompares",
+              "LLVMCPointerAddresses.CorpusCalleeSavesStayOutOfTheFrame",
+              "LLVMCPointerAddresses.CorpusFuncLoadCxxEhProbeCatchContinuationEmits",
+              "LLVMCPointerAddresses.CorpusFuncLoadCxxEhProbeLlvmOptIsVerifierClean",
+              "LLVMCPointerAddresses.CorpusFuncLoadGsCookieDoesNotLoadNull",
+              "LLVMCPointerAddresses.CorpusFuncLoadGsWrappedSehLlvmcNestsHandlerBodies",
+              "LLVMCPointerAddresses.CorpusFuncLoadSehProbeHasSingleWin64Arg",
+              "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmOptIsVerifierClean",
+              "LLVMCPointerAddresses.CorpusFuncLoadSehProbeLlvmcExceptContainsHandler",
+              "LLVMCPointerAddresses.CorpusOptimizedSehResultIsAssignedOnBothPaths",
+              "LLVMCPointerAddresses.CorpusSehProbeCliLlvmcKeepsProtectedEffects",
+          }
+          required.update({name: 2 for name in corpus_cases})
           passed = Counter()
           skipped = Counter()
           failed = []
@@ -350,11 +406,12 @@ jobs:
                   failed.append(name)
           report = dict(selected=len(names), distinct=len(set(names)), passed=passed.total(),
                         skipped=skipped.total(), failed=failed, missing=required - passed,
-                        guarded_labels=labels, inventory=inventory)
+                        guarded_labels=labels, inventory=inventory,
+                        corpus_passes=sum(passed[name] for name in corpus_cases))
           (results / "pointer-x87.json").write_text(json.dumps(report, indent=2) + "\n")
           print(report)
           pointer = "NeverDCPointerProjectionTests"
-          if (inventory != expected or failed or required - passed or
+          if (inventory != expected or failed or required - passed or len(corpus_cases) != 46 or
                   sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
               raise SystemExit("Incomplete pointer projection or x87 documentation verification")
           PY
