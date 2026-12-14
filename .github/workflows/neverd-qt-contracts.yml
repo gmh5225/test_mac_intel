@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2571621f6a2d5fb96a061c4bee6151a85adbc1ea
+          ref: b802cc6d2943638b205612491f5b3be95d29c355
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -125,6 +125,22 @@ jobs:
             projectIoDoesNotBlockOpeningOrAcceptAnOldSnapshot \
             closingASessionDoesNotJoinBlockedProjectIo projectFilesChangedOnDiskAreTaken \
             -o ../results/project-watches.xml,xml -o -,txt
+      - name: Exercise held reads, fast views and native path display
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          ./bin/neverd-qt-unit-tests analysisReadsGoAheadOfTheOwnersOrdinaryReads \
+            aPageTheOwnerGaveStartsNoReplicaAfterAChange \
+            aFastViewStartsTheReplicaOnceTheOwnerHasAProject \
+            aReadThatTakesAnEditsPageStartsAReplicaOnlyWhileTheEditIsAnswered \
+            -o ../results/analysis-reads.xml,xml -o -,txt
+          ./bin/neverd-qt-tests fastPseudocodeIsReadAheadOfItsPages \
+            aReadLetGoOfWhileTheFastTextIsReadKeepsTheReplica \
+            quickStartOffersAChoiceForMissingFiles \
+            -o ../results/fast-and-paths.xml,xml -o -,txt
       - name: Run every offscreen desktop fixture test
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -196,6 +212,11 @@ jobs:
                       "NeverDGuiLanguages", "NeverDMcpQt"}
           passed = {t.get("name") for t in tests if t.get("status") == "run" and
                     all(t.find(tag) is None for tag in ("skipped", "error", "failure"))}
+          for name, count in (("project-watches", 4), ("analysis-reads", 4), ("fast-and-paths", 3)):
+              functions = ET.parse(root / (name + ".xml")).findall(".//TestFunction")
+              observed = [t for t in functions if t.get("name") not in ("initTestCase", "cleanupTestCase")]
+              if len(observed) != count or any([i.get("type") for i in t.findall("Incident")] != ["pass"] for t in observed):
+                  raise SystemExit("Incomplete focused Qt checks in " + name)
           summary = dict(selected=expected.total(), passed=len(passed),
                          missing=sorted(required - passed), unpassed=sorted(set(actual) - passed))
           print(summary)
@@ -229,7 +250,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2571621f6a2d5fb96a061c4bee6151a85adbc1ea
+          ref: b802cc6d2943638b205612491f5b3be95d29c355
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
