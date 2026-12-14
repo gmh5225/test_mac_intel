@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 294ae1ef56981ce0b32b1b258ed6d82f4cf5fccb
+          ref: 02a54fcf47d04e2fc7a984c4976a6d1e0414221e
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -226,11 +226,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Include the new SERIALIZE and 13 Linux kernel projection cases.
-          # The sorted name lists have 1,109 entries and 1,435 on Linux.
-          inventory = "ee9f5ce77e85c2b6e892bf4825b592389c2cd90b36934812f87e13ea23c5d1d2"
+          # Include all 40 additional LLVM C and Linux kernel projection cases.
+          # The sorted name lists have 1,149 entries and 1,475 on Linux.
+          inventory = "13fd86e0011860457ecd611dc033b19b0304958d79075012c19c1f91a11b012e"
           if system == "Linux":
-              inventory = "c1477cec7eb31f89bc586f0d2d60287697906f23e1c1083b47b970a6bf8f0999"
+              inventory = "17b8c27fe6fde2ad26844bae3f7143f48422bab7494fa9180e0e6a2658ece57c"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
