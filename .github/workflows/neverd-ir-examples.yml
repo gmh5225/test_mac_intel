@@ -1,0 +1,166 @@
+name: NeverD IR reference and executor checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-ir-examples.yml']
+
+permissions:
+  contents: read
+
+# Exercise the worked IR examples and the two concrete executor suites.
+jobs:
+  verify:
+    name: IR reference and executor (${{ matrix.runner }})
+    timeout-minutes: 300
+    runs-on: ${{ matrix.runner }}
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, cc: clang-18, cxx: clang++-18, parallel: 4}
+          - {runner: macos-15, cc: clang, cxx: clang++, parallel: 3}
+          - {runner: windows-latest, cc: cl, cxx: cl, parallel: 4}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 50189ecebe1da64e868ac6b12d9e652cfa44ee90
+          persist-credentials: false
+          fetch-depth: 32
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Check source and history before initializing dependencies
+        run: |
+          python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/ir-provenance.log"
+          git submodule update --init --depth 1 third_party/capstone signatures
+          mkdir -p build-ci/results
+          cp "$RUNNER_TEMP/ir-provenance.log" build-ci/results/provenance.log
+          git rev-parse HEAD > build-ci/results/source.txt
+          git submodule status >> build-ci/results/source.txt
+      - name: Enable compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross strace zstd
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          # Keep and remove only the downloads made by this step, not
+          # installed toolchains or any pre-existing Homebrew cache.
+          brew_cache="$(mktemp -d "${RUNNER_TEMP:?}/neverd-brew-cache.XXXXXXXX")"
+          export HOMEBREW_CACHE="$brew_cache"
+          trap 'rm -rf -- "$brew_cache"' EXIT
+          brew install cmake lld ninja llvm@22
+          lld_prefix="$(brew --prefix lld)"
+          printf '%s/bin\n' "$lld_prefix" >> "$GITHUB_PATH"
+          echo "Disposable Homebrew cache (KiB):"
+          du -sk "$brew_cache" || :
+
+      - name: Install Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ninja --yes --no-progress
+
+      - name: Enable the MSVC x64 toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Build the reference checker and both emulator suites
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          PARALLEL: ${{ matrix.parallel }}
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
+            --target NeverDIRReferenceExampleTests NeverDNdOpEmulatorTests NeverDNdOpEmulatorWideMemoryTests
+      - name: Require all 78 tests and verify the count of compared examples
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          from xml.etree import ElementTree as ET
+
+          root = Path("build-ci")
+          result = root / "results"
+          counts = {}
+          for target, count in [
+              ("NeverDIRReferenceExampleTests", 1),
+              ("NeverDNdOpEmulatorTests", 70),
+              ("NeverDNdOpEmulatorWideMemoryTests", 7),
+          ]:
+              binary = root / "bin" / (target + (".exe" if sys.platform == "win32" else ""))
+              xml = result / (target + ".xml")
+              subprocess.run([str(binary), "--gtest_output=xml:" + str(xml)], check=True)
+              tests = ET.parse(xml).findall(".//testcase")
+              names = {c.get("classname") + "." + c.get("name") for c in tests}
+              if len(tests) != count or len(names) != count:
+                  raise SystemExit(f"Unexpected test inventory for {target}")
+              if any(c.get("status") != "run" or c.get("result") != "completed" or any(
+                      c.find(tag) is not None for tag in ("failure", "error", "skipped"))
+                      for c in tests):
+                  raise SystemExit(f"Incomplete test result for {target}")
+              counts[target] = count
+              if target == "NeverDNdOpEmulatorTests":
+                  if "NdOpEmulatorTest.OrderedComparisonsAndNaNsPreserveIEEEBits" not in names:
+                      raise SystemExit("Missing ordered comparisons and NaN checks")
+              if target == "NeverDIRReferenceExampleTests":
+                  if names != {"IRReferenceExamples.TheEngineComputesWhatEveryExampleRecords"}:
+                      raise SystemExit("Missing IR reference check")
+                  props = {p.get("name"): p.get("value") for p in tests[0].findall("./properties/property")}
+                  counts["examples_run"] = int(props["examples_run"])
+                  counts["examples_total"] = int(props["examples_total"])
+                  if counts["examples_run"] != 117 or counts["examples_total"] != 151:
+                      raise SystemExit("Unexpected IR example inventory")
+          print(counts)
+          (result / "summary.json").write_text(json.dumps(counts, indent=2) + "\n")
+          PY
+      - name: Retain complete XML and source revision
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: ir-examples-${{ matrix.runner }}
+          path: build-ci/results/
+          if-no-files-found: error
+          retention-days: 7
