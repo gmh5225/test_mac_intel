@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 20295f9d998b6f0785bacc6a6e7884ecf578f8d6
+          ref: 7de8d850f68384807cd7cc9266278c3c77765377
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -287,6 +287,76 @@ jobs:
                   or set(outcomes) - {"run", "notrun"} or kvm - passed - skipped_kvm
                   or any(t.find("failure") is not None or t.find("error") is not None for t in cases)):
               raise SystemExit("Incomplete or failed regression evidence")
+          PY
+      # Build the aggregate target after validating the original x86 inventory.
+      # It registers the pointer fixture a second time, with its own labels.
+      - name: Build both pointer test programs and the public x87 tests
+        env:
+          PARALLEL: ${{ matrix.parallel }}
+        run: |
+          python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
+            --target NeverDCPointerProjectionTests NeverDX87CapabilitiesPublicTests NeverDLiftTests
+
+      - name: Run all pointer and public x87 tests including duplicate registrations
+        id: pointer_run
+        env:
+          PARALLEL: ${{ matrix.parallel }}
+        run: |
+          ctest --test-dir build-ci/unittests -C Release --no-tests=error \
+            -L '^(NeverDCPointerProjectionTests|NeverDX87CapabilitiesPublicTests)$' \
+            --parallel "$PARALLEL" --output-on-failure \
+            --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
+
+      - name: Check all 1883 registrations and require the corrected cases to execute
+        if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          results = Path("build-ci/results")
+          tests = ET.parse(results / "pointer-x87.xml").findall(".//testcase")
+          names = [t.get("name") for t in tests]
+          # Full Release inventory, retaining both copies of every common test.
+          # The changed test now checks the call and stored value at O0 and O2.
+          inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
+          expected = "fe35b3a8b931fea1c49a1a9d64a8fc4d019d40fccf03508e4b11318102eca1a0"
+          guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
+          required = Counter({
+              guarded: 2,
+              "X87Capabilities.GeneratedDocumentationMatchesPublicReport": 1,
+              "X87CapabilitiesPublic.CLIAndCUseIdenticalInventory": 1,
+              "X87CapabilitiesPublic.UnloadedSessionHasNoExecutionPrerequisite": 1,
+          })
+          passed = Counter()
+          skipped = Counter()
+          failed = []
+          labels = []
+          for case in tests:
+              name = case.get("name")
+              if case.find("failure") is not None or case.find("error") is not None:
+                  failed.append(name)
+              elif case.get("status") == "run" and case.find("skipped") is None:
+                  passed[name] += 1
+                  if name == guarded:
+                      props = case.find("./properties/property[@name='cmake_labels']")
+                      labels.append(sorted(props.get("value").split(";")) if props is not None else [])
+              elif case.get("status") == "notrun" and case.find("skipped") is not None:
+                  skipped[name] += 1
+              else:
+                  failed.append(name)
+          report = dict(selected=len(names), distinct=len(set(names)), passed=passed.total(),
+                        skipped=skipped.total(), failed=failed, missing=required - passed,
+                        guarded_labels=labels, inventory=inventory)
+          (results / "pointer-x87.json").write_text(json.dumps(report, indent=2) + "\n")
+          print(report)
+          pointer = "NeverDCPointerProjectionTests"
+          if (inventory != expected or failed or required - passed or
+                  sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
+              raise SystemExit("Incomplete pointer projection or x87 documentation verification")
           PY
       - name: Upload the source revision and original CTest results
         if: ${{ !cancelled() }}
