@@ -79,49 +79,62 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
             shutil.copy2(binary, copy)
             assert sha256(binary.read_bytes()).digest() == sha256(copy.read_bytes()).digest()
 
+    # The tested driver and its code stay unchanged across fixed/native and both cores.
+    import itertools
+    assert len(os.sched_getaffinity(0))==1
+    first=min(os.sched_getaffinity(0))
+    available=sorted(map(int,os.environ["TEST_CPUS"].split(",")))
+    cores=list(dict.fromkeys([first,available[-1]]))
+    save("cores",dict(first=first,available=available,used=cores))
+    names=('vlc-avcodec-avx2','vlc-x264-sse2','putty-32-0.85')
     times = {}
     executing = w / 'active-benchmark'
-    for name, (buf, index, bits) in selected.items():
-        for route in dialects:
-            for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
-                key = f"{name}/{route}/{mode}"
-                order = list(source) + [t+"-copy" for t in source]
-                order.append("iced")
-                order.extend("public-"+t for t in source)
-                order.extend("public-"+t+"-copy" for t in source)
-
-                def play(tag, n):
-                    if tag == "iced":
-                        exe, engine = w / "gas", ("fast" if route == "intel" else "gas")
-                    elif tag.startswith("public-"):
-                        exe, engine = w / (route + "-" + tag.removeprefix("public-")), "capstone"
-                    else:
-                        exe, engine = w / (route + "-" + tag), "private"
-                    executing.unlink(missing_ok=True)
-                    os.link(exe, executing)
-                    row = list(map(int, get("setarch", "x86_64", "-R", executing, engine,
-                                            str(mode), str(n), buf, index, bits).split()))
-                    assert len(row) == 6 and min(row[:2]) > 0
-                    return row
-
-                runs = {k: play(k, 1) for k in order}
-                assert len({tuple(v[2:]) for k,v in runs.items() if k.startswith("public-")}) <= 1, key
-                assert len({tuple(runs[t][2:]) for t in source}) == 1, key
-                assert all(z[2:5] == runs["base"][2:5] for z in runs.values()), key
-                reps = max(1, math.ceil(40e6 / min(v[0] for v in runs.values())))
-                records = {k: play(k, reps)[2:] for k in order}
-                rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
-                blocks = []
-                for _ in range(19):
-                    rng.shuffle(order)
-                    block = {k: [0, 0] for k in order}
-                    for tag in order + order[::-1]:
-                        row = play(tag, reps)
-                        assert row[2:] == records[tag]
-                        for c in (0, 1):
-                            block[tag][c] += row[c]
-                    blocks.append(block)
-                times[key] = dict(reps=reps, records=records, blocks=blocks)
-    save("timings", times)
-    assert len(times) == 40
-    save("complete", dict(complete=True, source=source))
+    route="att"
+    positions={}
+    byseg={}
+    for stage in ('base','entry'):
+        with (w / ("att-" + stage)).open("rb") as f:
+            elf=ELFFile(f)
+            positions[stage]=dict(filesha=sha256((w/('att-'+stage)).read_bytes()).hexdigest(),functions={})
+            for sym in elf.get_section_by_name(".symtab").iter_symbols():
+                if sym['st_info']['type']!='STT_FUNC' or not sym['st_size']:continue
+                section=elf.get_section(sym['st_shndx'])
+                offset=sym['st_value']-section['sh_addr']
+                idx=stage,sym['st_shndx']
+                if idx not in byseg:byseg[idx]=section.data()
+                data=byseg[idx][offset:offset+sym['st_size']]
+                positions[stage]['functions'].setdefault(sym.name,[]).append([sym['st_value'],sym['st_size'],sha256(data).hexdigest()])
+    a,b=[v['functions'] for v in positions.values()]
+    save("address-check",dict(delta={k:[a[k],b.get(k)] for k in a if a[k]!=b.get(k)},extra=sorted(set(b)-set(a)),count=len(a),hashes=[v['filesha'] for v in positions.values()]))
+    def play(tag, n):
+        exe=w/("att-"+tag)
+        executing.unlink(missing_ok=True)
+        os.link(exe,executing)
+        row = list(map(int, get("setarch","x86_64",*(["-R"]if fixed else []),executing,"capstone",
+                               str(mode),str(n),buf,index,bits).split()))
+        assert len(row)==6 and min(row[:2])>0
+        return row
+    tags=['base','entry','base-copy','entry-copy']
+    for name,mode in [(n,1)for n in names]+[('vlc-avcodec-avx2',2)]:
+        buf,index,bits=selected[name]
+        for core,fixed in itertools.product(cores,(True,False)):
+            os.sched_setaffinity(0,{core})
+            assert os.sched_getaffinity(0)=={core}
+            key=f"{name}/att/{mode}/cpu{core}/"+("fixed" if fixed else "native")
+            one=[play(t,1)for t in tags]
+            assert all(z[2:]==one[0][2:] for z in one)
+            reps=max(1,math.ceil(65e6/min(z[0]for z in one)))
+            truth=play('base',reps)[2:]
+            rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
+            blocks=[]
+            for _ in range(31):
+                rng.shuffle(tags);block={}
+                for tag in tags+tags[::-1]:
+                    row=play(tag,reps)
+                    assert row[2:]==truth
+                    v=block.setdefault(tag,[0,0]);v[0]+=row[0];v[1]+=row[1]
+                blocks.append(block)
+            times[key]=dict(one=one[0][2:],expected=truth,reps=reps,blocks=blocks)
+            save("public-timings",times)
+    assert len(times)==8*len(cores)
+    save("complete",dict(complete=True,source=source))
