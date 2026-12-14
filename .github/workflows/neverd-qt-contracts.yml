@@ -21,14 +21,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: ubuntu-24.04, host: linux, arch: linux_gcc_64, qt_dir: gcc_64, library: libneverd_fixture.so}
-          - {runner: macos-15, host: mac, arch: clang_64, qt_dir: macos, library: libneverd_fixture.dylib}
           - {runner: windows-latest, host: windows, arch: win64_msvc2022_64, qt_dir: msvc2022_64, library: neverd_fixture.dll}
+          - {runner: macos-15, host: mac, arch: clang_64, qt_dir: macos, library: libneverd_fixture.dylib}
+          - {runner: ubuntu-24.04, host: linux, arch: linux_gcc_64, qt_dir: gcc_64, library: libneverd_fixture.so}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          ref: 2571621f6a2d5fb96a061c4bee6151a85adbc1ea
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -114,6 +114,17 @@ jobs:
           python -m unittest scripts.tests.test_check_agent_qml_text -v
           python scripts/check_gui_icons.py
           python -m unittest discover -s tools/neverd-qt/benchmarks/tests -p test_startup_bench.py -v
+      - name: Verify project watch creation, I/O handoff, retirement and reload
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          ./bin/neverd-qt-tests nativeProjectWatchIsDeferredUntilTheFirstRead \
+            projectIoDoesNotBlockOpeningOrAcceptAnOldSnapshot \
+            closingASessionDoesNotJoinBlockedProjectIo projectFilesChangedOnDiskAreTaken \
+            -o ../results/project-watches.xml,xml -o -,txt
       - name: Run every offscreen desktop fixture test
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -124,6 +135,48 @@ jobs:
           ctest --test-dir build-gui --show-only=json-v1 > results/inventory.json
           ctest --test-dir build-gui --no-tests=error --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/results/ctest.xml"
+      - name: Repeat cache reopen and window teardown on the affected hosts
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os != 'Linux' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          from xml.etree import ElementTree as ET
+
+          work = Path("build-gui").resolve()
+          dest = Path("results").resolve()
+          windows = sys.platform == "win32"
+          exe = "neverd-qt-docking-tests.exe" if windows else "neverd-qt-tests"
+          names = (["quickStartChoosesWorkbenchSize"] if windows else [
+              "idleProjectRendersBeforeTheFirstSourceView",
+              "ownerAnswersForItsPagesWhileAReplicaIsReady",
+              "ownerReadsWhatChangedOfThePageItGave",
+          ])
+          results = []
+          for n in range(3):
+              report = dest / f"repeat-{n}.xml"
+              cmd = [str(work / "bin" / exe), *names, "-o", f"{report},xml", "-o", "-,txt"]
+              rc = subprocess.run(cmd, cwd=work, timeout=300).returncode
+              passed = {}
+              if report.exists():
+                  for test in ET.parse(report).findall(".//TestFunction"):
+                      name = test.get("name")
+                      if name in names:
+                          passed[name] = [i.findtext("DataTag") for i in test.findall("Incident") if i.get("type") == "pass"]
+              ok = rc == 0 and all(passed.get(name) for name in names)
+              expected = ({"startup-go", "startup-recent", "workbench-go", "workbench-recent"}
+                          if windows else {"ordinary", "costly-preparation"})
+              ok = ok and set(passed[names[0]]) == expected
+              results.append(dict(round=n + 1, exit_code=rc, passed=passed, ok=ok))
+              (dest / "repeats.json").write_text(json.dumps(results, indent=2))
+          if not all(r["ok"] for r in results):
+              raise SystemExit("At least one focused Qt repetition failed")
+          PY
       - name: Check suite identities and counts
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -150,6 +203,13 @@ jobs:
           if expected != actual or required - passed or len(passed) != len(tests):
               raise SystemExit("Incomplete Qt fixture results")
           PY
+      - name: Save controller diagnostics on failure
+        if: ${{ failure() }}
+        shell: bash
+        run: |
+          for f in build-gui/ci-diagnostics/*.{txt,xml}; do
+            if test -f "$f"; then cp "$f" results/; fi
+          done
       - name: Retain Qt test evidence
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -169,7 +229,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          ref: 2571621f6a2d5fb96a061c4bee6151a85adbc1ea
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
