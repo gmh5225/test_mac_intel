@@ -1,729 +1,2340 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 271ae215697f88c6ef7313a90a4af73ad9bf4768..7c5356d44604f5e2da4e470eff348a4cb74d37d1 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1479,6 +1479,21 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 "$<BUILD_INTERFACE:$<$<CONFIG:Release>:LINKER:--wrap=cs_option>>")
-             set_property(SOURCE arch/X86/X86Sse64Output.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_AMD64_ATTEVEX_OUTPUT>")
-+            if(NOT CAPSTONE_BUILD_CSTEST AND NOT CAPSTONE_BUILD_CSTOOL)
-+                target_compile_definitions(capstone_build_settings INTERFACE
-+                    "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_ITER_ROUTE>")
-+                set_property(SOURCE arch/X86/X86DisassemblerDecoder.c
-+                    arch/X86/X86Vex32Output.c arch/X86/X86Sse64Output.c APPEND PROPERTY
-+                    COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_AMD64_TEXT>")
-+                if(NOT CAPSTONE_X86_SCAN_ADAPTER)
-+                    set_property(SOURCE arch/X86/X86PublicPackedIterator.c arch/X86/X86PE32VectorScan.c
-+                        APPEND PROPERTY COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_MIXED_PUBLIC_PACKED_SCAN>")
-+                    target_sources(capstone PRIVATE
-+                        "$<$<CONFIG:Release>:arch/X86/X86PublicPackedIterator.c>")
-+                    set_property(SOURCE arch/X86/X86PublicPackedIterator.c
-+                        APPEND PROPERTY COMPILE_OPTIONS -fno-unwind-tables -fno-asynchronous-unwind-tables)
-+                endif()
-+            endif()
-             target_sources(capstone_x86_native PRIVATE
-                 "$<$<CONFIG:Release>:arch/X86/X86ATTPlainEvexOutput.c>"
-                 "$<$<CONFIG:Release>:arch/X86/X86Intel32VectorOutput.c>"
-diff --git a/arch/X86/X86BatchScanImpl.h b/arch/X86/X86BatchScanImpl.h
-index 195f54e880a50143bafcd5a36c1d98947cf77e24..0cae6c449ff7c4338e9808f14d611d3cf76fbdbb 100644
---- a/arch/X86/X86BatchScanImpl.h
-+++ b/arch/X86/X86BatchScanImpl.h
-@@ -56,138 +56,7 @@
- #include "X86PackedScanPlan.h"
- #undef X86_PACKED_REPEAT64
- 
--static uint32_t readVex3Plan(const uint8_t *code, size_t size)
--{
--	if (size < 4)
--		return 0;
--	const unsigned map = code[1] & 31;
--	const unsigned payload = code[2], opcode = code[3];
--	if (map < 1 || map > 3 ||
--	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
--		return 0;
--	/* Map 0F with W=0 shares all public decisions with two-byte VEX. */
--	if (map == 1 && !(payload & 0x80)) {
--		const uint32_t word = readVex2Plan(code + 1, size - 1);
--		return word ? word + 1 : 0;
--	}
--	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
--	const unsigned row = x86Vex3OpcodeRows[map - 1][opcode];
--	unsigned plan = x86Vex3PublicRows[row][selector];
--	if (plan & 0x8000) {
--		if (size < 5)
--			return 0;
--		plan = x86Vex3FormPlans[plan & 0x7fff][code[4] >= 0xc0];
--	}
--	return finishVexPlan(code, size, 4, payload, plan);
--}
--
--static uint32_t readFirst32(const uint8_t *code, size_t size)
--{
--	const unsigned plan = x86Batch32Primary[code[0]];
--	if (plan)
--		return readPrimary(code, size, plan);
--	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
--		return readVex2Plan(code, size);
--#ifdef CAPSTONE_PE32_SECONDARY_SCAN
--	return readSecondary32(code, size);
--#else
--	return 0;
--#endif
--}
--
--/* The offset includes the 0F escape. All extents in the projected
-- * descriptors start at the secondary opcode, just as readPrimary expects. */
--static uint32_t readSecondary64(const uint8_t *code, size_t size,
--				unsigned offset, bool wide_operand,
--				bool operand_prefix)
--{
--	if (offset >= size)
--		return 0;
--	const uint32_t *plans;
--	if (operand_prefix)
--		plans = wide_operand ? x86Batch64RexWOpSizeSecondary :
--				       x86Batch64OpSizeSecondary;
--	else
--		plans = wide_operand ? x86Batch64RexWSecondary :
--				       x86Batch64Secondary;
--	const unsigned plan = plans[code[offset]];
--	const uint32_t word =
--		plan ? readPrimary(code + offset, size - offset, plan) : 0;
--	return word ? word + offset : 0;
--}
--
--static uint32_t readFirst64(const uint8_t *code, size_t size)
--{
--	const unsigned byte = code[0];
--	if ((byte & 0xf0) == 0x40) {
--		if (size < 2)
--			return 0;
--		const unsigned opcode = code[1];
--		if (opcode == 0x0f)
--			return readSecondary64(code, size, 2, byte & 8, false);
--		/* getIDForMode repairs 90 with REX.B to XCHG. */
--		if (opcode == 0x90 && (byte & 1))
--			return 0;
--		const unsigned plan = (byte & 8 ? x86Batch64RexWPrimary :
--						  x86Batch64Primary)[opcode];
--		const uint32_t word =
--			plan ? readPrimary(code + 1, size - 1, plan) : 0;
--		return word ? word + 1 : 0;
--	}
--	const unsigned primary = x86Batch64Primary[byte];
--	if (primary)
--		return readPrimary(code, size, primary);
--	if (byte == 0x0f)
--		return readSecondary64(code, size, 1, false, false);
--	if (byte == 0x66 && size >= 3) {
--		const bool rex = (code[1] & 0xf0) == 0x40;
--		if (code[1 + rex] == 0x0f)
--			return readSecondary64(code, size, 2 + rex,
--					       rex && (code[1] & 8), true);
--	}
--	if (byte == 0xc5)
--		return readVex2Plan(code, size);
--	if (byte == 0xc4)
--		return readVex3Plan(code, size);
--#ifdef X86_BATCH_EVEX_PLANS
--	if (byte == 0x62 && size >= 6) {
--		if ((code[3] & 0x10) && code[5] >= 0xc0) {
--			const unsigned row = X86_roundedRegisterRow(code);
--			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
--		}
--		/* Register/immediate group opcodes use the ModR/M reg field as
--		 * the operation selector. All 32 source and destination registers
--		 * have been checked by the canonical output generator. */
--		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
--		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
--		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
--			const unsigned row =
--				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
--					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
--			if (row)
--				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
--		}
--		unsigned id, length;
--		if (X86_readEvexScanPlan(code, size, &id, &length))
--			return (id << 8) | length;
--	}
--#endif
--	if ((byte & 0xfe) == 0xf2 && size >= 3)
--		return readRepeatSecondary64(code, size);
--	return 0;
--}
--
--#ifdef X86_SHARED_PACKED_SCAN
--/* Return the same public opcode and extent that the native batch loop uses. */
--uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
--{
--	if (mode == CS_MODE_64)
--		return readFirst64(code, size);
--	if (mode == CS_MODE_32)
--		return readFirst32(code, size);
--	return 0;
--}
--#endif
-+#include "X86LegacyAndVectorScan.h"
- 
- CS_DECODE_INLINE X86ScanBatchResult scanBatch(csh ud, const uint8_t *code,
- 					      size_t size, uint64_t address,
 diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 7ade79fa0940c0bef1dcbb32fc588c6193c626ea..ede56377b02b434964cd7288b2322c6ed3f61ea2 100644
+index 357dec44ded576450b657a276eb782bffb8ee6d5..da8822257ff748a6d9298af8faaee57381e78ced 100644
 --- a/arch/X86/X86DisassemblerDecoder.c
 +++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -3910,6 +3910,25 @@ X86_DECODE_INLINE bool decodeIteratorScan(cs_struct *handle,
- 	return true;
- }
- 
-+#if defined(X86_MIXED_PUBLIC_AMD64_TEXT)
-+CAPSTONE_INTERNAL X86_DECODE_ALIGN bool
-+cs_disasm_iter_default(csh ud, const uint8_t **code, size_t *size,
-+		      uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_core(ud, code, size, address, insn);
-+}
-+
-+CAPSTONE_EXPORT __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
-+bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
-+				 uint64_t *address, cs_insn *insn)
-+{
-+	const cs_struct *handle = (const cs_struct *)(uintptr_t)ud;
-+	if (!handle || !*size)
-+		return false;
-+	__attribute__((musttail)) return handle->public_iter(ud, code, size,
-+							   address, insn);
-+}
-+#else
- CAPSTONE_EXPORT
- X86_DECODE_ALIGN
- bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
-@@ -3917,6 +3936,7 @@ bool CAPSTONE_API cs_disasm_iter(csh ud, const uint8_t **code, size_t *size,
- {
- 	return cs_disasm_iter_core(ud, code, size, address, insn);
- }
+@@ -3925,6 +3925,7 @@ X86_disasmIterATT64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ CAPSTONE_INTERNAL bool
+ X86_disasmIterPrepared32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ #ifndef CAPSTONE_X86_SCAN_ADAPTER
++CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle);
+ CAPSTONE_INTERNAL bool
+ X86_disasmIterPacked32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ CAPSTONE_INTERNAL bool
+@@ -3952,8 +3953,12 @@ void cs_select_public_iter(cs_struct *handle)
+ 	}
+ 	handle->public_iter = cs_disasm_iter_default;
+ 	const cs_mode mode = handle->mode;
+-	if (mode != CS_MODE_32 && mode != CS_MODE_64)
++	if (mode != CS_MODE_32 && mode != CS_MODE_64) {
++#ifndef CAPSTONE_X86_SCAN_ADAPTER
++		X86_selectLegacy16(handle);
 +#endif
- 
- X86_DECODE_ALIGN
- CAPSTONE_INTERNAL X86ScanBatchResult X86_scanBatch(csh ud, const uint8_t *code,
-diff --git a/arch/X86/X86LegacyAndVectorScan.h b/arch/X86/X86LegacyAndVectorScan.h
+ 		return;
++	}
+ 	if (handle->no_text) {
+ #ifndef CAPSTONE_X86_SCAN_ADAPTER
+ 		if (!handle->detail_opt && handle->insn_id == X86_get_insn_id &&
+diff --git a/arch/X86/X86GenBatchPrimary.inc b/arch/X86/X86GenBatchPrimary.inc
+index b5210982071f4e41a45d530acc296afcccc4172a..655f1393c738d04933bd1e867c01f33c1368b965 100644
+--- a/arch/X86/X86GenBatchPrimary.inc
++++ b/arch/X86/X86GenBatchPrimary.inc
+@@ -771,4 +771,166 @@ static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {
+ 	{ 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00000000u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u, 0x00017d12u },
+ };
+ #endif
++#ifdef X86_LEGACY16_SCAN
++static const uint16_t x86Legacy16Scan[3][256] X86_LEGACY16_SCAN = {
++	{
++		0x0112u, 0x0112u, 0x0112u, 0x0112u, 0x0102u, 0x0103u, 0x4c21u, 0x4921u,
++		0x4012u, 0x4012u, 0x4012u, 0x4012u, 0x4002u, 0x4003u, 0x4c21u, 0x0000u,
++		0x00d2u, 0x00d2u, 0x00d2u, 0x00d2u, 0x00c2u, 0x00c3u, 0x4c21u, 0x4921u,
++		0x5192u, 0x5192u, 0x5192u, 0x5192u, 0x5182u, 0x5183u, 0x4c21u, 0x4921u,
++		0x0312u, 0x0312u, 0x0312u, 0x0312u, 0x0302u, 0x0303u, 0x0000u, 0x1201u,
++		0x5972u, 0x5972u, 0x5972u, 0x5972u, 0x5962u, 0x5963u, 0x0000u, 0x1221u,
++		0xbbf2u, 0xbbf2u, 0xbbf2u, 0xbbf2u, 0xbbe2u, 0xbbe3u, 0x0000u, 0x0021u,
++		0x0d32u, 0x0d32u, 0x0d32u, 0x0d32u, 0x0d22u, 0x0d23u, 0x0000u, 0x0081u,
++		0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u,
++		0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u,
++		0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u,
++		0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u,
++		0x4c41u, 0x4941u, 0x0000u, 0x03d2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x4c23u, 0x1c94u, 0x4c22u, 0x1c93u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x21a2u, 0x2142u, 0x2022u, 0x1fc2u, 0x2082u, 0x2122u, 0x2002u, 0x1fe2u,
++		0x2202u, 0x2182u, 0x21c2u, 0x2162u, 0x2102u, 0x20a2u, 0x20e2u, 0x20c2u,
++		0x0010u, 0x0030u, 0x0010u, 0x0010u, 0x5bd2u, 0x5bd2u, 0x0000u, 0x0000u,
++		0x3992u, 0x3992u, 0x3992u, 0x3992u, 0x0000u, 0x0050u, 0x0000u, 0x0000u,
++		0x3fc1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u,
++		0x11e1u, 0x0801u, 0x1545u, 0xb8c1u, 0x4c81u, 0x49a1u, 0x50c1u, 0x2881u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x5bc2u, 0x5bc3u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u,
++		0x3983u, 0x3983u, 0x3983u, 0x3983u, 0x3983u, 0x3983u, 0x3983u, 0x3983u,
++		0x0070u, 0x0070u, 0x4f23u, 0x4f21u, 0x0000u, 0x0000u, 0x0090u, 0x00b0u,
++		0x14c4u, 0x29a1u, 0x2be3u, 0x2be1u, 0x1e01u, 0x1dc2u, 0x1e21u, 0x1f01u,
++		0x00d0u, 0x00d0u, 0x00d0u, 0x00d0u, 0x0062u, 0x0000u, 0x5101u, 0xbbc1u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x2bc2u, 0x2ba2u, 0x2b82u, 0x0000u, 0x1ca2u, 0x1ca2u, 0x4062u, 0x4062u,
++		0x07c3u, 0x1583u, 0x1565u, 0x1582u, 0x1ca1u, 0x1ca1u, 0x4061u, 0x4061u,
++		0x0000u, 0x1de1u, 0x0000u, 0x0000u, 0x1be1u, 0x09e1u, 0x00f0u, 0x0110u,
++		0x0881u, 0x57e1u, 0x0941u, 0x5841u, 0x08a1u, 0x5801u, 0x0130u, 0x0150u,
++	},
++	{
++		0x0112u, 0x0112u, 0x0112u, 0x0112u, 0x0102u, 0x0105u, 0x4c21u, 0x4921u,
++		0x4012u, 0x4012u, 0x4012u, 0x4012u, 0x4002u, 0x4005u, 0x4c21u, 0x0000u,
++		0x00d2u, 0x00d2u, 0x00d2u, 0x00d2u, 0x00c2u, 0x00c5u, 0x4c21u, 0x4921u,
++		0x5192u, 0x5192u, 0x5192u, 0x5192u, 0x5182u, 0x5185u, 0x4c21u, 0x4921u,
++		0x0312u, 0x0312u, 0x0312u, 0x0312u, 0x0302u, 0x0305u, 0x0000u, 0x1201u,
++		0x5972u, 0x5972u, 0x5972u, 0x5972u, 0x5962u, 0x5965u, 0x0000u, 0x1221u,
++		0xbbf2u, 0xbbf2u, 0xbbf2u, 0xbbf2u, 0xbbe2u, 0xbbe5u, 0x0000u, 0x0021u,
++		0x0d32u, 0x0d32u, 0x0d32u, 0x0d32u, 0x0d22u, 0x0d25u, 0x0000u, 0x0081u,
++		0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u, 0x1cc1u,
++		0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u, 0x1261u,
++		0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u, 0x4c21u,
++		0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u, 0x4921u,
++		0x4c61u, 0x4961u, 0x0000u, 0x03d2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x4c25u, 0x1c96u, 0x4c22u, 0x1c93u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x21a2u, 0x2142u, 0x2022u, 0x1fc2u, 0x2082u, 0x2122u, 0x2002u, 0x1fe2u,
++		0x2202u, 0x2182u, 0x21c2u, 0x2162u, 0x2102u, 0x20a2u, 0x20e2u, 0x20c2u,
++		0x0010u, 0x0170u, 0x0010u, 0x0010u, 0x5bd2u, 0x5bd2u, 0x0000u, 0x0000u,
++		0x3992u, 0x3992u, 0x3992u, 0x3992u, 0x0000u, 0x0050u, 0x0000u, 0x0000u,
++		0x3fc1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u, 0xbaa1u,
++		0x11e1u, 0x0801u, 0x1547u, 0xb8c1u, 0x4ca1u, 0x49c1u, 0x50c1u, 0x2881u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x5bc2u, 0x5bc5u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u, 0x3982u,
++		0x3985u, 0x3985u, 0x3985u, 0x3985u, 0x3985u, 0x3985u, 0x3985u, 0x3985u,
++		0x0070u, 0x0070u, 0x4f23u, 0x4f21u, 0x0000u, 0x0000u, 0x0090u, 0x0190u,
++		0x14c4u, 0x29a1u, 0x2be3u, 0x2be1u, 0x1e01u, 0x1dc2u, 0x1e21u, 0x1f21u,
++		0x00d0u, 0x00d0u, 0x00d0u, 0x00d0u, 0x0062u, 0x0000u, 0x5101u, 0xbbc1u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x2bc2u, 0x2ba2u, 0x2b82u, 0x0000u, 0x1ca2u, 0x1ca2u, 0x4062u, 0x4062u,
++		0x07c5u, 0x1585u, 0x1567u, 0x1582u, 0x1ca1u, 0x1ca1u, 0x4061u, 0x4061u,
++		0x0000u, 0x1de1u, 0x0000u, 0x0000u, 0x1be1u, 0x09e1u, 0x00f0u, 0x01b0u,
++		0x0881u, 0x57e1u, 0x0941u, 0x5841u, 0x08a1u, 0x5801u, 0x0130u, 0x01d0u,
++	},
++	{
++		0x0000u, 0x0000u, 0x28b2u, 0x2c32u, 0x0000u, 0x5ae1u, 0x0981u, 0x5b61u,
++		0x1e41u, 0xb8e1u, 0x0000u, 0x5d81u, 0x0000u, 0x01f0u, 0x1641u, 0x0000u,
++		0x3df2u, 0x3df2u, 0x0210u, 0x0230u, 0x5e52u, 0x5e12u, 0x0250u, 0x0270u,
++		0x0290u, 0x3fd2u, 0x0000u, 0x0000u, 0x0000u, 0x02b0u, 0x02b0u, 0x3fd2u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x39f2u, 0x39f2u, 0x2e72u, 0x02d0u, 0x2ed2u, 0x2e92u, 0x5c92u, 0x0eb2u,
++		0xb961u, 0x4ea1u, 0x4da1u, 0x4e01u, 0x5b01u, 0x5b21u, 0x0000u, 0x1b21u,
++		0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u,
++		0x0cb2u, 0x0c12u, 0x0a52u, 0x0a32u, 0x0ad2u, 0x0bd2u, 0x0a72u, 0x0a12u,
++		0x0d12u, 0x0c92u, 0x0cd2u, 0x0c32u, 0x0b52u, 0x0b32u, 0x0b72u, 0x0b12u,
++		0x02f0u, 0x5752u, 0x507au, 0x4d1au, 0x03b2u, 0x0372u, 0x4052u, 0xbc32u,
++		0x0152u, 0x3e92u, 0x1072u, 0x0ff2u, 0x59b2u, 0x2dd2u, 0x12d2u, 0x2d32u,
++		0x38b2u, 0x38f2u, 0x38d2u, 0x3052u, 0x3292u, 0x32d2u, 0x32b2u, 0x3072u,
++		0x3852u, 0x3892u, 0x3872u, 0x3032u, 0x0000u, 0x0000u, 0x2f32u, 0x2f52u,
++		0x35d3u, 0x0310u, 0x0330u, 0x0350u, 0x3232u, 0x3272u, 0x3252u, 0x2ee1u,
++		0x0000u, 0x84f2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x2f32u, 0x2f52u,
++		0x21a3u, 0x2143u, 0x2023u, 0x1fc3u, 0x2083u, 0x2123u, 0x2003u, 0x1fe3u,
++		0x2203u, 0x2183u, 0x21c3u, 0x2163u, 0x2103u, 0x20a3u, 0x20e3u, 0x20c3u,
++		0x53d2u, 0x5372u, 0x5292u, 0x5232u, 0x52b2u, 0x5352u, 0x5272u, 0x5252u,
++		0x5432u, 0x53b2u, 0x53f2u, 0x5392u, 0x5332u, 0x52d2u, 0x5312u, 0x52f2u,
++		0x4c21u, 0x4921u, 0x0f61u, 0x0732u, 0x0000u, 0x5592u, 0x0000u, 0x0000u,
++		0x4c21u, 0x4921u, 0x5041u, 0x0792u, 0x0000u, 0x55f2u, 0x0000u, 0x1c92u,
++		0x0e52u, 0x0e52u, 0x0370u, 0x0772u, 0x0390u, 0x03b0u, 0x3e12u, 0x3e12u,
++		0x0000u, 0x0000u, 0x03d0u, 0x0752u, 0x06d2u, 0x06f2u, 0x3d92u, 0x3d92u,
++		0x0000u, 0x0000u, 0x0000u, 0x0478u, 0x33d3u, 0x03f0u, 0x5653u, 0x0000u,
++		0x0701u, 0x0701u, 0x0701u, 0x0701u, 0x0701u, 0x0701u, 0x0701u, 0x0701u,
++		0x0000u, 0x3732u, 0x36f2u, 0x3712u, 0x30d2u, 0x3532u, 0x0000u, 0x0410u,
++		0x37f2u, 0x3812u, 0x3492u, 0x31d2u, 0x3132u, 0x3152u, 0x3452u, 0x31b2u,
++		0x31f2u, 0x36d2u, 0x36b2u, 0x3212u, 0x34f2u, 0x3512u, 0x0000u, 0x0430u,
++		0x37b2u, 0x37d2u, 0x3472u, 0x3572u, 0x30f2u, 0x3112u, 0x3432u, 0x3912u,
++		0x0000u, 0x3692u, 0x3652u, 0x3672u, 0x3552u, 0x3412u, 0x3592u, 0x0450u,
++		0x3752u, 0x3832u, 0x3772u, 0x3792u, 0x3092u, 0x3172u, 0x30b2u, 0x5d41u,
++	},
++};
++static const uint16_t x86Legacy16Groups[][16] X86_LEGACY16_SCAN = {
++	{ 0x0113u, 0x4013u, 0x00d3u, 0x5193u, 0x0313u, 0x5973u, 0xbbf3u, 0x0d33u, 0x0113u, 0x4013u, 0x00d3u, 0x5193u, 0x0313u, 0x5973u, 0xbbf3u, 0x0d33u },
++	{ 0x0114u, 0x4014u, 0x00d4u, 0x5194u, 0x0314u, 0x5974u, 0xbbf4u, 0x0d34u, 0x0114u, 0x4014u, 0x00d4u, 0x5194u, 0x0314u, 0x5974u, 0xbbf4u, 0x0d34u },
++	{ 0x2992u, 0x2992u, 0x2992u, 0x2992u, 0x2992u, 0x2992u, 0x2992u, 0x2992u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x4f73u, 0x4f93u, 0x4cf3u, 0x4d53u, 0x5573u, 0x55d3u, 0x50f3u, 0x5133u, 0x4f73u, 0x4f93u, 0x4cf3u, 0x4d53u, 0x5573u, 0x55d3u, 0x50f3u, 0x5133u },
++	{ 0x3993u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3993u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x3994u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3994u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x4f72u, 0x4f92u, 0x4cf2u, 0x4d52u, 0x5572u, 0x55d2u, 0x50f2u, 0x5132u, 0x4f72u, 0x4f92u, 0x4cf2u, 0x4d52u, 0x5572u, 0x55d2u, 0x50f2u, 0x5132u },
++	{ 0x5bd3u, 0x5bd3u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u, 0x5bd3u, 0x5bd3u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u },
++	{ 0x5bd4u, 0x5bd4u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u, 0x5bd4u, 0x5bd4u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u },
++	{ 0x1cd2u, 0x1272u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x1cd2u, 0x1272u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x1cd2u, 0x1272u, 0x07d2u, 0x1552u, 0x1592u, 0x1572u, 0x4c32u, 0x0000u, 0x1cd2u, 0x1272u, 0x07d2u, 0x0000u, 0x1592u, 0x0000u, 0x4c32u, 0x0000u },
++	{ 0x0116u, 0x4016u, 0x00d6u, 0x5196u, 0x0316u, 0x5976u, 0xbbf6u, 0x0d36u, 0x0116u, 0x4016u, 0x00d6u, 0x5196u, 0x0316u, 0x5976u, 0xbbf6u, 0x0d36u },
++	{ 0x3996u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3996u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x5bd6u, 0x5bd6u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u, 0x5bd6u, 0x5bd6u, 0x3ff2u, 0x3fb2u, 0x3e52u, 0x1c92u, 0x1292u, 0x1c52u },
++	{ 0x1cd2u, 0x1272u, 0x07d2u, 0x07d2u, 0x1592u, 0x1592u, 0x4c32u, 0x0000u, 0x1cd2u, 0x1272u, 0x07d2u, 0x0000u, 0x1592u, 0x0000u, 0x4c32u, 0x0000u },
++	{ 0x4a12u, 0x4ab2u, 0x4ad2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3ad2u, 0x3ad2u, 0x3ad2u, 0x3ad2u, 0x3ad2u, 0x3ad2u, 0x3ad2u, 0x3ad2u },
++	{ 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x3b72u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b32u, 0x3b32u, 0x3b32u, 0x3b32u, 0x3b32u, 0x3b32u, 0x3b32u, 0x3b32u },
++	{ 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x3b12u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x4a32u, 0x4a52u, 0x4a72u, 0x4a92u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u },
++	{ 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x3fd2u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x3c52u, 0x3c52u, 0x3c52u, 0x3c52u, 0x3c52u, 0x3c52u, 0x3c52u, 0x3c52u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3bb2u, 0x3bb2u, 0x3bb2u, 0x3bb2u, 0x3bb2u, 0x3bb2u, 0x3bb2u, 0x3bb2u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3733u, 0x0000u, 0x36d3u, 0x0000u, 0x3693u, 0x0000u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x36f3u, 0x0000u, 0x36b3u, 0x0000u, 0x3653u, 0x0000u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x3713u, 0x0000u, 0x0000u, 0x0000u, 0x3673u, 0x0000u },
++	{ 0x2c52u, 0x2c52u, 0x2c52u, 0x2c52u, 0x2c52u, 0x2c52u, 0x2c52u, 0x2c52u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x2a12u, 0x2a12u, 0x2a12u, 0x2a12u, 0x2a12u, 0x2a12u, 0x2a12u, 0x2a12u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x2a52u, 0x2a52u, 0x2a52u, 0x2a52u, 0x2a52u, 0x2a52u, 0x2a52u, 0x2a52u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0733u, 0x0793u, 0x0773u, 0x0753u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0733u, 0x0793u, 0x0773u, 0x0753u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x32f3u, 0x32f3u, 0x32f3u, 0x32f3u, 0x32f3u, 0x32f3u, 0x32f3u, 0x32f3u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x34b2u, 0x34b2u, 0x34b2u, 0x34b2u, 0x34b2u, 0x34b2u, 0x34b2u, 0x34b2u },
++	{ 0x2f92u, 0x2f92u, 0x2f92u, 0x2f92u, 0x2f92u, 0x2f92u, 0x2f92u, 0x2f92u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++	{ 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x2f12u, 0x2f12u, 0x2f12u, 0x2f12u, 0x2f12u, 0x2f12u, 0x2f12u, 0x2f12u },
++	{ 0x3c12u, 0x3c12u, 0x3c12u, 0x3c12u, 0x3c12u, 0x3c12u, 0x3c12u, 0x3c12u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u, 0x0000u },
++};
++static const uint8_t x86Legacy16ModRM[256] X86_LEGACY16_SCAN = {
++	0, 0, 0, 0, 0, 0, 2, 0, 4, 4, 4, 4, 4, 4, 6, 4,
++	8, 8, 8, 8, 8, 8, 10, 8, 12, 12, 12, 12, 12, 12, 14, 12,
++	16, 16, 16, 16, 16, 16, 18, 16, 20, 20, 20, 20, 20, 20, 22, 20,
++	24, 24, 24, 24, 24, 24, 26, 24, 28, 28, 28, 28, 28, 28, 30, 28,
++	1, 1, 1, 1, 1, 1, 1, 1, 5, 5, 5, 5, 5, 5, 5, 5,
++	9, 9, 9, 9, 9, 9, 9, 9, 13, 13, 13, 13, 13, 13, 13, 13,
++	17, 17, 17, 17, 17, 17, 17, 17, 21, 21, 21, 21, 21, 21, 21, 21,
++	25, 25, 25, 25, 25, 25, 25, 25, 29, 29, 29, 29, 29, 29, 29, 29,
++	2, 2, 2, 2, 2, 2, 2, 2, 6, 6, 6, 6, 6, 6, 6, 6,
++	10, 10, 10, 10, 10, 10, 10, 10, 14, 14, 14, 14, 14, 14, 14, 14,
++	18, 18, 18, 18, 18, 18, 18, 18, 22, 22, 22, 22, 22, 22, 22, 22,
++	26, 26, 26, 26, 26, 26, 26, 26, 30, 30, 30, 30, 30, 30, 30, 30,
++	32, 32, 32, 32, 32, 32, 32, 32, 36, 36, 36, 36, 36, 36, 36, 36,
++	40, 40, 40, 40, 40, 40, 40, 40, 44, 44, 44, 44, 44, 44, 44, 44,
++	48, 48, 48, 48, 48, 48, 48, 48, 52, 52, 52, 52, 52, 52, 52, 52,
++	56, 56, 56, 56, 56, 56, 56, 56, 60, 60, 60, 60, 60, 60, 60, 60,
++};
++#endif
+ #endif
+diff --git a/arch/X86/X86GenLegacy16.inc b/arch/X86/X86GenLegacy16.inc
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b28b07665da31ebe5453aff5a459c10aded1280
+index 0000000000000000000000000000000000000000..381bd2e25314d1e679abfa58a8ea48e0dc788ded
 --- /dev/null
-+++ b/arch/X86/X86LegacyAndVectorScan.h
-@@ -0,0 +1,148 @@
++++ b/arch/X86/X86GenLegacy16.inc
+@@ -0,0 +1,534 @@
++/* Generated by suite/synctools/x86_simple_output.cpp --legacy16. */
++static const struct Legacy16Plans legacy16_plans[2] = {
++	{ .primary = {
++		{
++			69, 73, 70, 74, 0, 0, 76, 80, 85, 89, 86, 90, 0, 0, 92, 0,
++			97, 101, 98, 102, 0, 0, 104, 108, 113, 117, 114, 118, 0, 0, 120, 124,
++			129, 133, 130, 134, 0, 0, 0, 0, 137, 141, 138, 142, 0, 0, 0, 0,
++			145, 149, 146, 150, 0, 0, 0, 0, 153, 157, 154, 158, 0, 0, 0, 0,
++			160, 160, 160, 160, 160, 160, 160, 160, 164, 164, 164, 164, 164, 164, 164, 164,
++			168, 168, 168, 168, 168, 168, 168, 168, 172, 172, 172, 172, 172, 172, 172, 172,
++			0, 0, 0, 0, 0, 0, 0, 0, 412, 0, 416, 0, 0, 0, 0, 0,
++			179, 183, 187, 191, 195, 199, 203, 207, 211, 215, 219, 223, 227, 231, 235, 239,
++			0, 0, 0, 0, 241, 245, 249, 253, 257, 261, 258, 262, 261, 266, 410, 0,
++			268, 272, 276, 280, 284, 288, 292, 296, 300, 304, 524, 0, 308, 312, 316, 320,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 324, 0, 0, 0, 0, 0, 328, 0, 332, 336, 420, 0, 340,
++			0, 0, 0, 0, 0, 0, 0, 344, 0, 0, 0, 0, 0, 0, 0, 0,
++			443, 447, 451, 455, 424, 428, 432, 436, 351, 355, 528, 359, 360, 364, 368, 372,
++			0, 0, 0, 0, 376, 380, 0, 0, 384, 388, 392, 396, 400, 404, 0, 0,
++		},
++		{
++			565, 569, 566, 570, 0, 0, 572, 576, 581, 585, 582, 586, 0, 0, 588, 0,
++			593, 597, 594, 598, 0, 0, 600, 604, 609, 613, 610, 614, 0, 0, 616, 620,
++			625, 629, 626, 630, 0, 0, 0, 0, 633, 637, 634, 638, 0, 0, 0, 0,
++			641, 645, 642, 646, 0, 0, 0, 0, 649, 653, 650, 654, 0, 0, 0, 0,
++			656, 656, 656, 656, 656, 656, 656, 656, 660, 660, 660, 660, 660, 660, 660, 660,
++			664, 664, 664, 664, 664, 664, 664, 664, 668, 668, 668, 668, 668, 668, 668, 668,
++			0, 0, 0, 0, 0, 0, 0, 0, 756, 0, 760, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 673, 677, 681, 685, 689, 693, 690, 694, 0, 698, 0, 0,
++			268, 700, 704, 708, 712, 716, 720, 724, 300, 304, 848, 0, 728, 732, 316, 320,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 736, 0, 0, 0, 0, 0, 328, 0, 740, 336, 764, 0, 744,
++			0, 0, 0, 0, 0, 0, 0, 344, 0, 0, 0, 0, 0, 0, 0, 0,
++			791, 795, 799, 803, 768, 772, 776, 780, 787, 0, 852, 0, 360, 748, 368, 752,
++			0, 0, 0, 0, 376, 380, 0, 0, 384, 388, 392, 396, 400, 404, 0, 0,
++		},
++	}, .near_jcc = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 },
++	.escaped = { { 115, 116, 117, 118, 114 }, { 202, 203, 204, 205, 201 } },
++	.shift = { { 133, 134, 135, 136, 137, 138, 139, 140 }, { 214, 215, 216, 217, 218, 219, 220, 221 } },
++	.unary = { { 119, 120, 121, 122, 123, 124 }, { 125, 126, 127, 128, 129, 130 }, { 206, 207, 208, 209, 210, 211 } } },
++	{ .primary = {
++		{
++			890, 894, 889, 893, 0, 0, 896, 900, 906, 910, 905, 909, 0, 0, 912, 0,
++			918, 922, 917, 921, 0, 0, 924, 928, 934, 938, 933, 937, 0, 0, 940, 944,
++			950, 954, 949, 953, 0, 0, 0, 0, 958, 962, 957, 961, 0, 0, 0, 0,
++			966, 970, 965, 969, 0, 0, 0, 0, 974, 978, 973, 977, 0, 0, 0, 0,
++			980, 980, 980, 980, 980, 980, 980, 980, 984, 984, 984, 984, 984, 984, 984, 984,
++			988, 988, 988, 988, 988, 988, 988, 988, 992, 992, 992, 992, 992, 992, 992, 992,
++			0, 0, 0, 0, 0, 0, 0, 0, 1104, 0, 1108, 0, 0, 0, 0, 0,
++			179, 183, 187, 191, 195, 199, 203, 207, 211, 215, 219, 223, 227, 231, 235, 239,
++			0, 0, 0, 0, 998, 1002, 1006, 1010, 1014, 1018, 1013, 1017, 1018, 1021, 1101, 0,
++			268, 1024, 1028, 1032, 1036, 1040, 1044, 1048, 1052, 1056, 1196, 0, 1060, 1064, 316, 320,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 1068, 0, 0, 0, 0, 0, 328, 0, 1072, 336, 420, 0, 1076,
++			0, 0, 0, 0, 0, 0, 0, 344, 0, 0, 0, 0, 0, 0, 0, 0,
++			443, 447, 451, 455, 1112, 1116, 1120, 1124, 1083, 355, 1200, 359, 1084, 1088, 1092, 1096,
++			0, 0, 0, 0, 376, 380, 0, 0, 384, 388, 392, 396, 400, 404, 0, 0,
++		},
++		{
++			1238, 1242, 1237, 1241, 0, 0, 1244, 1248, 1254, 1258, 1253, 1257, 0, 0, 1260, 0,
++			1266, 1270, 1265, 1269, 0, 0, 1272, 1276, 1282, 1286, 1281, 1285, 0, 0, 1288, 1292,
++			1298, 1302, 1297, 1301, 0, 0, 0, 0, 1306, 1310, 1305, 1309, 0, 0, 0, 0,
++			1314, 1318, 1313, 1317, 0, 0, 0, 0, 1322, 1326, 1321, 1325, 0, 0, 0, 0,
++			1328, 1328, 1328, 1328, 1328, 1328, 1328, 1328, 1332, 1332, 1332, 1332, 1332, 1332, 1332, 1332,
++			1336, 1336, 1336, 1336, 1336, 1336, 1336, 1336, 1340, 1340, 1340, 1340, 1340, 1340, 1340, 1340,
++			0, 0, 0, 0, 0, 0, 0, 0, 1428, 0, 1432, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 1346, 1350, 1354, 1358, 1362, 1366, 1361, 1365, 0, 1369, 0, 0,
++			268, 1372, 1376, 1380, 1384, 1388, 1392, 1396, 1052, 1056, 1500, 0, 1400, 1404, 316, 320,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
++			0, 0, 0, 1408, 0, 0, 0, 0, 0, 328, 0, 1412, 336, 764, 0, 1416,
++			0, 0, 0, 0, 0, 0, 0, 344, 0, 0, 0, 0, 0, 0, 0, 0,
++			791, 795, 799, 803, 1436, 1440, 1444, 1448, 1455, 0, 1504, 0, 1084, 1420, 1092, 1424,
++			0, 0, 0, 0, 376, 380, 0, 0, 384, 388, 392, 396, 400, 404, 0, 0,
++		},
++	}, .near_jcc = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 },
++	.escaped = { { 283, 284, 285, 286, 282 }, { 365, 366, 367, 368, 364 } },
++	.shift = { { 301, 302, 303, 304, 305, 306, 307, 308 }, { 377, 378, 379, 380, 381, 382, 383, 384 } },
++	.unary = { { 287, 288, 289, 290, 291, 292 }, { 293, 294, 295, 296, 297, 298 }, { 369, 370, 371, 372, 373, 374 } } },
++};
++static const struct Legacy16String legacy16_strings[2][2][2] = {
++	{
++		{
++			{ 485, "movsb", "byte ptr es:[di], byte ptr [si]", { 14, 45, 25, 17, 0 }, { 14, 45, 0 }, 4, 2, UINT64_C(549755813888), { { 28, 14, 1, 2 }, { 0, 45, 1, 1 } } },
++			{ 491, "movsw", "word ptr es:[di], word ptr [si]", { 14, 45, 25, 17, 0 }, { 14, 45, 0 }, 4, 2, UINT64_C(549755813888), { { 28, 14, 2, 2 }, { 0, 45, 2, 1 } } },
++		},
++		{
++			{ 485, "rep movsb", "byte ptr es:[di], byte ptr [si]", { 14, 45, 25, 17, 12 }, { 14, 45, 12 }, 5, 3, UINT64_C(549755813888), { { 28, 14, 1, 2 }, { 0, 45, 1, 1 } } },
++			{ 491, "rep movsw", "word ptr es:[di], word ptr [si]", { 14, 45, 25, 17, 12 }, { 14, 45, 12 }, 5, 3, UINT64_C(549755813888), { { 28, 14, 2, 2 }, { 0, 45, 2, 1 } } },
++		},
++	},
++	{
++		{
++			{ 485, "movsb", "(%si), %es:(%di)", { 14, 45, 25, 17, 0 }, { 14, 45, 0 }, 4, 2, UINT64_C(549755813888), { { 0, 45, 1, 1 }, { 28, 14, 1, 2 } } },
++			{ 491, "movsw", "(%si), %es:(%di)", { 14, 45, 25, 17, 0 }, { 14, 45, 0 }, 4, 2, UINT64_C(549755813888), { { 0, 45, 2, 1 }, { 28, 14, 2, 2 } } },
++		},
++		{
++			{ 485, "rep movsb", "(%si), %es:(%di)", { 14, 45, 25, 17, 12 }, { 14, 45, 12 }, 5, 3, UINT64_C(549755813888), { { 0, 45, 1, 1 }, { 28, 14, 1, 2 } } },
++			{ 491, "rep movsw", "(%si), %es:(%di)", { 14, 45, 25, 17, 12 }, { 14, 45, 12 }, 5, 3, UINT64_C(549755813888), { { 0, 45, 2, 1 }, { 28, 14, 2, 2 } } },
++		},
++	},
++};
++static const struct X86SimpleRegister legacy16_segments[6] = {
++		{ 28, 2, "es" },
++		{ 11, 2, "cs" },
++		{ 49, 2, "ss" },
++		{ 17, 2, "ds" },
++		{ 32, 2, "fs" },
++		{ 33, 2, "gs" },
++};
++static const struct X86SimpleRegister legacy16_regs[3][8] = {
++	{
++		{ 2, 2, "al" },
++		{ 10, 2, "cl" },
++		{ 16, 2, "dl" },
++		{ 5, 2, "bl" },
++		{ 1, 2, "ah" },
++		{ 9, 2, "ch" },
++		{ 13, 2, "dh" },
++		{ 4, 2, "bh" },
++	},
++	{
++		{ 3, 2, "ax" },
++		{ 12, 2, "cx" },
++		{ 18, 2, "dx" },
++		{ 8, 2, "bx" },
++		{ 47, 2, "sp" },
++		{ 6, 2, "bp" },
++		{ 45, 2, "si" },
++		{ 14, 2, "di" },
++	},
++	{
++		{ 19, 3, "eax" },
++		{ 22, 3, "ecx" },
++		{ 24, 3, "edx" },
++		{ 21, 3, "ebx" },
++		{ 30, 3, "esp" },
++		{ 20, 3, "ebp" },
++		{ 29, 3, "esi" },
++		{ 23, 3, "edi" },
++	},
++};
++static const struct X86SimpleOutput legacy16_rows[] = {
++	{ 0 },
++	{ 269, "jo", "", .flags = UINT64_C(8589934592), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 266, "jno", "", .flags = UINT64_C(8589934592), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 257, "jb", "", .flags = UINT64_C(137438953472), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 254, "jae", "", .flags = UINT64_C(137438953472), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 260, "je", "", .flags = UINT64_C(34359738368), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 265, "jne", "", .flags = UINT64_C(34359738368), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 256, "jbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 255, "ja", "", .flags = UINT64_C(171798691840), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 272, "js", "", .flags = UINT64_C(17179869184), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 268, "jns", "", .flags = UINT64_C(17179869184), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 270, "jp", "", .flags = UINT64_C(68719476736), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 267, "jnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 264, "jl", "", .flags = UINT64_C(25769803776), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 261, "jge", "", .flags = UINT64_C(25769803776), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 263, "jle", "", .flags = UINT64_C(60129542144), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 262, "jg", "", .flags = UINT64_C(60129542144), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 609, "push", "es", .flags = UINT64_C(0), .reads = { 28, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 28, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "es", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 28, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 28, 2, 2 }, { 0, 0, 0 } } },
++	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 609, "push", "cs", .flags = UINT64_C(0), .reads = { 11, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 11, 2, 0 }, { 0, 0, 0 } } },
++	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 609, "push", "ss", .flags = UINT64_C(0), .reads = { 49, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 49, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "ss", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 49, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 49, 2, 2 }, { 0, 0, 0 } } },
++	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 609, "push", "ds", .flags = UINT64_C(0), .reads = { 17, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 17, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "ds", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 17, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 17, 2, 2 }, { 0, 0, 0 } } },
++	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 1 } } },
++	{ 230, "inc", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 1, 2, 0, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 585, "pop", "", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 1, 2, 0, 0, 0, { { 0, 2, 2 }, { 0, 0, 0 } } },
++	{ 269, "jo", "", .flags = UINT64_C(8589934592), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 266, "jno", "", .flags = UINT64_C(8589934592), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 257, "jb", "", .flags = UINT64_C(137438953472), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 254, "jae", "", .flags = UINT64_C(137438953472), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 260, "je", "", .flags = UINT64_C(34359738368), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 265, "jne", "", .flags = UINT64_C(34359738368), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 256, "jbe", "", .flags = UINT64_C(171798691840), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 255, "ja", "", .flags = UINT64_C(171798691840), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 272, "js", "", .flags = UINT64_C(17179869184), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 268, "jns", "", .flags = UINT64_C(17179869184), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 270, "jp", "", .flags = UINT64_C(68719476736), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 267, "jnp", "", .flags = UINT64_C(68719476736), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 264, "jl", "", .flags = UINT64_C(25769803776), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 261, "jge", "", .flags = UINT64_C(25769803776), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 263, "jle", "", .flags = UINT64_C(60129542144), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 262, "jg", "", .flags = UINT64_C(60129542144), .reads = { 25, 34, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 734, "test", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 734, "test", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 1 } } },
++	{ 1493, "xchg", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 3 } } },
++	{ 1493, "xchg", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 3 } } },
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 1, 2 }, { 0, 1, 1 } } },
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 2 }, { 0, 2, 1 } } },
++	{ 332, "lea", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 2 }, { 0, 2, 1 } } },
++	{ 510, "nop", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 1493, "xchg", "cx, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 12, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "dx, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 18, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "bx, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 8, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "sp, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 47, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "bp, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 6, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "si, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 45, 2, 3 }, { 3, 2, 3 } } },
++	{ 1493, "xchg", "di, ax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 14, 2, 3 }, { 3, 2, 3 } } },
++	{ 143, "cwde", "", .flags = UINT64_C(0), .reads = { 3, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 64, "cdq", "", .flags = UINT64_C(0), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 612, "pushf", "", .flags = UINT64_C(0), .reads = { 30, 25, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 589, "popf", "", .flags = UINT64_C(2047), .reads = { 30, 0, 0, 0 }, .writes = { 30, 25, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 646, "sahf", "", .flags = UINT64_C(31), .reads = { 1, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 324, "lahf", "", .flags = UINT64_C(0), .reads = { 25, 0, 0, 0 }, .writes = { 1, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 633, "ret", "", .flags = UINT64_C(0), .reads = { 47, 49, 0, 0 }, .writes = { 47, 34, 0, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 2, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 333, "leave", "", .flags = UINT64_C(0), .reads = { 6, 47, 0, 0 }, .writes = { 6, 47, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 2, 2, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 351, "retf", "", .flags = UINT64_C(0), .reads = { 47, 49, 0, 0 }, .writes = { 47, 34, 11, 0 }, .groups = { 3, 145, 0, 0 }, .read_count = 2, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 240, "int3", "", .flags = UINT64_C(70368878396032), .reads = { 25, 30, 0, 0 }, .writes = { 25, 26, 30, 0 }, .groups = { 4, 0, 0, 0 }, .read_count = 2, 3, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 248, "iret", "", .flags = UINT64_C(2047), .reads = { 47, 49, 25, 0 }, .writes = { 34, 47, 25, 0 }, .groups = { 6, 5, 0, 0 }, .read_count = 3, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 1502, "xlatb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 62, "call", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 7, 0, 0 }, .read_count = 2, 2, 2, 1, 2, 0, 1, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 34, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 1, 1, 2, 1, 2, 0, 1, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 172, "jmp", "", .flags = UINT64_C(0), .reads = { 34, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 1, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 229, "in", "al, dx", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 2, 1, 2 }, { 18, 2, 1 } } },
++	{ 229, "in", "ax, dx", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 3, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 3, 2, 2 }, { 18, 2, 1 } } },
++	{ 515, "out", "dx, al", .flags = UINT64_C(0), .reads = { 18, 2, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 2, 1, 1 } } },
++	{ 515, "out", "dx, ax", .flags = UINT64_C(0), .reads = { 18, 3, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 3, 2, 1 } } },
++	{ 223, "hlt", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 0, 0, 0 }, .read_count = 0, 0, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 79, "cmc", "", .flags = UINT64_C(2), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 68, "clc", "", .flags = UINT64_C(4194304), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 703, "stc", "", .flags = UINT64_C(1073741824), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 74, "cli", "", .flags = UINT64_C(16777216), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 0, 0, 0 }, .read_count = 0, 0, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 706, "sti", "", .flags = UINT64_C(4294967296), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 0, 0, 0 }, .read_count = 0, 0, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 69, "cld", "", .flags = UINT64_C(8388608), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 704, "std", "", .flags = UINT64_C(2147483648), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 1, 0, 0, { { 0, 2, 2 }, { 0, 2, 1 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 1, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 238, "int", "", .flags = UINT64_C(70368878396032), .reads = { 25, 30, 0, 0 }, .writes = { 25, 26, 30, 0 }, .groups = { 4, 0, 0, 0 }, .read_count = 2, 3, 1, 1, 2, 0, 1, 1, { { 0, 1, 0 }, { 0, 0, 0 } } },
++	{ 229, "in", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 1, 1, { { 2, 1, 2 }, { 0, 1, 0 } } },
++	{ 229, "in", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 3, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 1, 1, { { 3, 2, 2 }, { 0, 1, 0 } } },
++	{ 515, "out", "", .flags = UINT64_C(0), .reads = { 2, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 1, 1, { { 0, 1, 0 }, { 2, 1, 1 } } },
++	{ 515, "out", "", .flags = UINT64_C(0), .reads = { 3, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 1, 1, { { 0, 1, 0 }, { 3, 2, 1 } } },
++	{ 350, "loopne", "", .flags = UINT64_C(34359738368), .reads = { 34, 12, 25, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 3, 2, 1, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 349, "loope", "", .flags = UINT64_C(34359738368), .reads = { 34, 12, 25, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 3, 2, 1, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 348, "loop", "", .flags = UINT64_C(0), .reads = { 34, 12, 0, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 2, 2, 1, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 258, "jcxz", "", .flags = UINT64_C(0), .reads = { 34, 12, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 2, 3 }, { 0, 2, 1 } } },
++	{ 496, "movzx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 2 }, { 0, 1, 1 } } },
++	{ 496, "movzx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 2 }, { 0, 2, 1 } } },
++	{ 492, "movsx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 2 }, { 0, 1, 1 } } },
++	{ 492, "movsx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 2 }, { 0, 2, 1 } } },
++	{ 511, "not", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 0, 0 } } },
++	{ 509, "neg", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 0, 0 } } },
++	{ 498, "mul", "", .flags = UINT64_C(32985348833314), .reads = { 2, 0, 0, 0 }, .writes = { 2, 25, 3, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 2, 0, 0, 0 }, .writes = { 2, 25, 3, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 148, "div", "", .flags = UINT64_C(69269232549888), .reads = { 3, 0, 0, 0 }, .writes = { 2, 1, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 226, "idiv", "", .flags = UINT64_C(69269232549888), .reads = { 3, 0, 0, 0 }, .writes = { 2, 1, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 511, "not", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 509, "neg", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 498, "mul", "", .flags = UINT64_C(32985348833314), .reads = { 3, 0, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 3, 0, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 148, "div", "", .flags = UINT64_C(69269232549888), .reads = { 3, 18, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 226, "idiv", "", .flags = UINT64_C(69269232549888), .reads = { 3, 18, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 170, "lcall", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 2, 2, 0, 3, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 171, "ljmp", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 2, 2, 0, 3, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 635, "rol", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 636, "ror", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 615, "rcl", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 618, "rcr", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 683, "shl", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 686, "shr", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 647, "sal", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 649, "sar", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 3 }, { 0, 1, 0 } } },
++	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 8, "add", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 609, "push", "es", .flags = UINT64_C(0), .reads = { 28, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 28, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "es", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 28, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 28, 2, 2 }, { 0, 0, 0 } } },
++	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 512, "or", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 609, "push", "cs", .flags = UINT64_C(0), .reads = { 11, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 11, 2, 0 }, { 0, 0, 0 } } },
++	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 6, "adc", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 609, "push", "ss", .flags = UINT64_C(0), .reads = { 49, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 49, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "ss", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 49, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 49, 2, 2 }, { 0, 0, 0 } } },
++	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 652, "sbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 609, "push", "ds", .flags = UINT64_C(0), .reads = { 17, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 17, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "pop", "ds", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 17, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 17, 2, 2 }, { 0, 0, 0 } } },
++	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 24, "and", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 715, "sub", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 1 } } },
++	{ 1503, "xor", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 105, "cmp", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
++	{ 230, "inc", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 147, "dec", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 585, "pop", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 2 }, { 0, 0, 0 } } },
++	{ 734, "test", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 734, "test", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
++	{ 1493, "xchg", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 3 } } },
++	{ 1493, "xchg", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 3 } } },
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 2 }, { 0, 1, 1 } } },
++	{ 460, "mov", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
++	{ 332, "lea", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 4, 1 } } },
++	{ 1493, "xchg", "ecx, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 22, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "edx, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 24, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "ebx, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 21, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "esp, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 30, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "ebp, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 20, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "esi, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 29, 4, 3 }, { 19, 4, 3 } } },
++	{ 1493, "xchg", "edi, eax", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 23, 4, 3 }, { 19, 4, 3 } } },
++	{ 613, "pushfd", "", .flags = UINT64_C(0), .reads = { 30, 25, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 2, 1, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 590, "popfd", "", .flags = UINT64_C(2047), .reads = { 30, 0, 0, 0 }, .writes = { 30, 25, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 2, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 633, "ret", "", .flags = UINT64_C(0), .reads = { 30, 49, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 2, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 351, "retf", "", .flags = UINT64_C(0), .reads = { 30, 49, 0, 0 }, .writes = { 30, 26, 11, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 249, "iretd", "", .flags = UINT64_C(2047), .reads = { 30, 49, 25, 0 }, .writes = { 26, 30, 25, 0 }, .groups = { 6, 5, 0, 0 }, .read_count = 3, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 229, "in", "eax, dx", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 19, 4, 2 }, { 18, 2, 1 } } },
++	{ 515, "out", "dx, eax", .flags = UINT64_C(0), .reads = { 18, 19, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 19, 4, 1 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 2, 4, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 609, "push", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 238, "int", "", .flags = UINT64_C(70368878396032), .reads = { 25, 30, 0, 0 }, .writes = { 25, 26, 30, 0 }, .groups = { 4, 0, 0, 0 }, .read_count = 2, 3, 1, 1, 2, 0, 2, 1, { { 0, 1, 0 }, { 0, 0, 0 } } },
++	{ 229, "in", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 2, 1, { { 2, 1, 2 }, { 0, 1, 0 } } },
++	{ 229, "in", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 2, 1, { { 19, 4, 2 }, { 0, 1, 0 } } },
++	{ 515, "out", "", .flags = UINT64_C(0), .reads = { 2, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 2, 1, { { 0, 1, 0 }, { 2, 1, 1 } } },
++	{ 515, "out", "", .flags = UINT64_C(0), .reads = { 19, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 2, 1, { { 0, 1, 0 }, { 19, 4, 1 } } },
++	{ 62, "call", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 7, 161, 0 }, .read_count = 2, 2, 3, 1, 2, 0, 2, 4, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 350, "loopne", "", .flags = UINT64_C(34359738368), .reads = { 34, 12, 25, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 3, 2, 1, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 349, "loope", "", .flags = UINT64_C(34359738368), .reads = { 34, 12, 25, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 3, 2, 1, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 348, "loop", "", .flags = UINT64_C(0), .reads = { 34, 12, 0, 0 }, .writes = { 34, 12, 0, 0 }, .groups = { 7, 0, 0, 0 }, .read_count = 2, 2, 1, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 258, "jcxz", "", .flags = UINT64_C(0), .reads = { 34, 12, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 7, 1, 0, 0 }, .read_count = 2, 1, 2, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 1 } } },
++	{ 496, "movzx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 1, 1 } } },
++	{ 496, "movzx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 2, 1 } } },
++	{ 492, "movsx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 1, 1 } } },
++	{ 492, "movsx", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 2 }, { 0, 2, 1 } } },
++	{ 511, "not", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 509, "neg", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 498, "mul", "", .flags = UINT64_C(32985348833314), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 228, "imul", "", .flags = UINT64_C(30786325577766), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 148, "div", "", .flags = UINT64_C(69269232549888), .reads = { 19, 24, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 226, "idiv", "", .flags = UINT64_C(69269232549888), .reads = { 19, 24, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 170, "lcall", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 2, 2, 0, 6, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 171, "ljmp", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 2, 2, 0, 6, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 635, "rol", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 636, "ror", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 615, "rcl", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 618, "rcr", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 683, "shl", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 686, "shr", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 647, "sal", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 649, "sar", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 3 }, { 0, 1, 0 } } },
++	{ 8, "addb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 8, "addw", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 609, "pushw", "%es", .flags = UINT64_C(0), .reads = { 28, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 28, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popw", "%es", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 28, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 28, 2, 2 }, { 0, 0, 0 } } },
++	{ 512, "orb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 512, "orw", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 609, "pushw", "%cs", .flags = UINT64_C(0), .reads = { 11, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 11, 2, 0 }, { 0, 0, 0 } } },
++	{ 6, "adcb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 6, "adcw", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 609, "pushw", "%ss", .flags = UINT64_C(0), .reads = { 49, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 49, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popw", "%ss", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 49, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 49, 2, 2 }, { 0, 0, 0 } } },
++	{ 652, "sbbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 652, "sbbw", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 609, "pushw", "%ds", .flags = UINT64_C(0), .reads = { 17, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 17, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popw", "%ds", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 17, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 17, 2, 2 }, { 0, 0, 0 } } },
++	{ 24, "andb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 24, "andw", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 715, "subb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 715, "subw", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 1503, "xorb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 1503, "xorw", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 105, "cmpb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 105, "cmpw", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 1 } } },
++	{ 230, "incw", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 147, "decw", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 609, "pushw", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 1, 2, 0, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 585, "popw", "", .flags = UINT64_C(0), .reads = { 47, 0, 0, 0 }, .writes = { 47, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 1, 2, 0, 0, 0, { { 0, 2, 2 }, { 0, 0, 0 } } },
++	{ 734, "testb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 734, "testw", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 1 } } },
++	{ 1493, "xchgb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 1, 3 } } },
++	{ 1493, "xchgw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 2, 3 } } },
++	{ 460, "movb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 1, 2 } } },
++	{ 460, "movw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 2 } } },
++	{ 332, "leaw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 2 } } },
++	{ 1493, "xchgw", "%ax, %cx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 12, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %dx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 18, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %bx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 8, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %sp", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 47, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %bp", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 6, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %si", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 45, 2, 3 } } },
++	{ 1493, "xchgw", "%ax, %di", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 3 }, { 14, 2, 3 } } },
++	{ 143, "cwtl", "", .flags = UINT64_C(0), .reads = { 3, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 64, "cltd", "", .flags = UINT64_C(0), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 612, "pushfw", "", .flags = UINT64_C(0), .reads = { 30, 25, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 1, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 589, "popfw", "", .flags = UINT64_C(2047), .reads = { 30, 0, 0, 0 }, .writes = { 30, 25, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 2, 0, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 633, "retw", "", .flags = UINT64_C(0), .reads = { 47, 49, 0, 0 }, .writes = { 47, 34, 0, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 2, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 351, "lretw", "", .flags = UINT64_C(0), .reads = { 47, 49, 0, 0 }, .writes = { 47, 34, 11, 0 }, .groups = { 3, 145, 0, 0 }, .read_count = 2, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 248, "iretw", "", .flags = UINT64_C(2047), .reads = { 47, 49, 25, 0 }, .writes = { 34, 47, 25, 0 }, .groups = { 6, 5, 0, 0 }, .read_count = 3, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 62, "callw", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 7, 0, 0 }, .read_count = 2, 2, 2, 1, 2, 0, 1, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 229, "inb", "%dx, %al", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 2, 1, 2 } } },
++	{ 229, "inw", "%dx, %ax", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 3, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 3, 2, 2 } } },
++	{ 515, "outb", "%al, %dx", .flags = UINT64_C(0), .reads = { 18, 2, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 2, 1, 1 }, { 18, 2, 1 } } },
++	{ 515, "outw", "%ax, %dx", .flags = UINT64_C(0), .reads = { 18, 3, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 3, 2, 1 }, { 18, 2, 1 } } },
++	{ 460, "movw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 6, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 2, 2 } } },
++	{ 609, "pushw", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 1, 2, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 609, "pushw", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 1, 1, { { 0, 2, 0 }, { 0, 0, 0 } } },
++	{ 229, "inb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 1, 1, { { 0, 1, 0 }, { 2, 1, 2 } } },
++	{ 229, "inw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 3, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 1, 1, { { 0, 1, 0 }, { 3, 2, 2 } } },
++	{ 515, "outb", "", .flags = UINT64_C(0), .reads = { 2, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 1, 1, { { 2, 1, 1 }, { 0, 1, 0 } } },
++	{ 515, "outw", "", .flags = UINT64_C(0), .reads = { 3, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 1, 1, { { 3, 2, 1 }, { 0, 1, 0 } } },
++	{ 228, "imulw", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 2, 1 }, { 0, 2, 3 } } },
++	{ 496, "movzbw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 2, 2 } } },
++	{ 496, "movzww", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 1 }, { 0, 2, 2 } } },
++	{ 492, "movsbw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 2, 2 } } },
++	{ 492, "movsww", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 1 }, { 0, 2, 2 } } },
++	{ 511, "notb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 0, 0 } } },
++	{ 509, "negb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 1, 0, 0, { { 0, 1, 3 }, { 0, 0, 0 } } },
++	{ 498, "mulb", "", .flags = UINT64_C(32985348833314), .reads = { 2, 0, 0, 0 }, .writes = { 2, 25, 3, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 228, "imulb", "", .flags = UINT64_C(30786325577766), .reads = { 2, 0, 0, 0 }, .writes = { 2, 25, 3, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 148, "divb", "", .flags = UINT64_C(69269232549888), .reads = { 3, 0, 0, 0 }, .writes = { 2, 1, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 226, "idivb", "", .flags = UINT64_C(69269232549888), .reads = { 3, 0, 0, 0 }, .writes = { 2, 1, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 1, 1 }, { 0, 0, 0 } } },
++	{ 511, "notw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 509, "negw", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 1, 0, 0, { { 0, 2, 3 }, { 0, 0, 0 } } },
++	{ 498, "mulw", "", .flags = UINT64_C(32985348833314), .reads = { 3, 0, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 228, "imulw", "", .flags = UINT64_C(30786325577766), .reads = { 3, 0, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 148, "divw", "", .flags = UINT64_C(69269232549888), .reads = { 3, 18, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 226, "idivw", "", .flags = UINT64_C(69269232549888), .reads = { 3, 18, 0, 0 }, .writes = { 3, 18, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 1, 0, 0, { { 0, 2, 1 }, { 0, 0, 0 } } },
++	{ 170, "lcallw", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 2, 2, 0, 3, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 171, "ljmpw", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 2, 2, 0, 3, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 635, "rolw", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 636, "rorw", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 615, "rclw", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 618, "rcrw", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 683, "shlw", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 686, "shrw", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 647, "salw", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 2, 0 }, { 0, 2, 3 } } },
++	{ 649, "sarw", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 1, 2, 1, { { 0, 1, 0 }, { 0, 2, 3 } } },
++	{ 8, "addb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 8, "addl", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 609, "pushl", "%es", .flags = UINT64_C(0), .reads = { 28, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 28, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popl", "%es", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 28, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 28, 2, 2 }, { 0, 0, 0 } } },
++	{ 512, "orb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 512, "orl", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 609, "pushl", "%cs", .flags = UINT64_C(0), .reads = { 11, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 11, 2, 0 }, { 0, 0, 0 } } },
++	{ 6, "adcb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 6, "adcl", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 609, "pushl", "%ss", .flags = UINT64_C(0), .reads = { 49, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 49, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popl", "%ss", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 49, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 49, 2, 2 }, { 0, 0, 0 } } },
++	{ 652, "sbbb", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 652, "sbbl", "", .flags = UINT64_C(137438953535), .reads = { 25, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 609, "pushl", "%ds", .flags = UINT64_C(0), .reads = { 17, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 17, 2, 0 }, { 0, 0, 0 } } },
++	{ 585, "popl", "%ds", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 17, 0, 0 }, .groups = { 6, 161, 0, 0 }, .read_count = 1, 2, 2, 1, 2, 0, 0, 0, { { 17, 2, 2 }, { 0, 0, 0 } } },
++	{ 24, "andb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 24, "andl", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 715, "subb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 715, "subl", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 1503, "xorb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 3 } } },
++	{ 1503, "xorl", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 105, "cmpb", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 105, "cmpl", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
++	{ 230, "incl", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 147, "decl", "", .flags = UINT64_C(61), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 609, "pushl", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 585, "popl", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 0, 0, { { 0, 4, 2 }, { 0, 0, 0 } } },
++	{ 734, "testb", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 1 } } },
++	{ 734, "testl", "", .flags = UINT64_C(17592192335900), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 1 } } },
++	{ 1493, "xchgb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 3 }, { 0, 1, 3 } } },
++	{ 1493, "xchgl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 4, 3 } } },
++	{ 460, "movb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 1, 2 } } },
++	{ 460, "movl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 2 } } },
++	{ 332, "leal", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 2 } } },
++	{ 1493, "xchgl", "%eax, %ecx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 22, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %edx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 24, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %ebx", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 21, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %esp", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 30, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %ebp", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 20, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %esi", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 29, 4, 3 } } },
++	{ 1493, "xchgl", "%eax, %edi", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 0, 0, 1, 2, 2, 0, 0, 0, { { 19, 4, 3 }, { 23, 4, 3 } } },
++	{ 613, "pushfl", "", .flags = UINT64_C(0), .reads = { 30, 25, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 2, 1, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 590, "popfl", "", .flags = UINT64_C(2047), .reads = { 30, 0, 0, 0 }, .writes = { 30, 25, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 2, 1, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 633, "retl", "", .flags = UINT64_C(0), .reads = { 30, 49, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 2, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 351, "lretl", "", .flags = UINT64_C(0), .reads = { 30, 49, 0, 0 }, .writes = { 30, 26, 11, 0 }, .groups = { 3, 161, 0, 0 }, .read_count = 2, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 249, "iretl", "", .flags = UINT64_C(2047), .reads = { 30, 49, 25, 0 }, .writes = { 26, 30, 25, 0 }, .groups = { 6, 5, 0, 0 }, .read_count = 3, 3, 2, 0, 2, 0, 0, 0, { { 0, 0, 0 }, { 0, 0, 0 } } },
++	{ 229, "inl", "%dx, %eax", .flags = UINT64_C(0), .reads = { 18, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 1, 0, 2, 2, 0, 0, 0, { { 18, 2, 1 }, { 19, 4, 2 } } },
++	{ 515, "outl", "%eax, %dx", .flags = UINT64_C(0), .reads = { 18, 19, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 0, 0, 2, 2, 0, 0, 0, { { 19, 4, 1 }, { 18, 2, 1 } } },
++	{ 609, "pushl", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 2, 4, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 609, "pushl", "", .flags = UINT64_C(0), .reads = { 30, 0, 0, 0 }, .writes = { 30, 0, 0, 0 }, .groups = { 161, 0, 0, 0 }, .read_count = 1, 1, 1, 1, 2, 0, 2, 1, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 229, "inb", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 2, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 2, 1, { { 0, 1, 0 }, { 2, 1, 2 } } },
++	{ 229, "inl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 19, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 0, 2, 1, { { 0, 1, 0 }, { 19, 4, 2 } } },
++	{ 515, "outb", "", .flags = UINT64_C(0), .reads = { 2, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 2, 1, { { 2, 1, 1 }, { 0, 1, 0 } } },
++	{ 515, "outl", "", .flags = UINT64_C(0), .reads = { 19, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 0, 0, 2, 2, 0, 2, 1, { { 19, 4, 1 }, { 0, 1, 0 } } },
++	{ 62, "calll", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 7, 161, 0 }, .read_count = 2, 2, 3, 1, 2, 0, 2, 4, { { 0, 4, 0 }, { 0, 0, 0 } } },
++	{ 228, "imull", "", .flags = UINT64_C(30786325577766), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 4, 3 } } },
++	{ 496, "movzbl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 4, 2 } } },
++	{ 496, "movzwl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 1 }, { 0, 4, 2 } } },
++	{ 492, "movsbl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 1, 1 }, { 0, 4, 2 } } },
++	{ 492, "movswl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 2, 2, 2, 0, 0, { { 0, 2, 1 }, { 0, 4, 2 } } },
++	{ 511, "notl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 0, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 0, 0, 1, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 509, "negl", "", .flags = UINT64_C(63), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 1, 2, 2, 0, 0, { { 0, 4, 3 }, { 0, 0, 0 } } },
++	{ 498, "mull", "", .flags = UINT64_C(32985348833314), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 228, "imull", "", .flags = UINT64_C(30786325577766), .reads = { 19, 0, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 1, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 148, "divl", "", .flags = UINT64_C(69269232549888), .reads = { 19, 24, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 226, "idivl", "", .flags = UINT64_C(69269232549888), .reads = { 19, 24, 0, 0 }, .writes = { 19, 24, 25, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 2, 3, 0, 1, 2, 2, 0, 0, { { 0, 4, 1 }, { 0, 0, 0 } } },
++	{ 170, "lcalll", "", .flags = UINT64_C(0), .reads = { 30, 26, 0, 0 }, .writes = { 30, 26, 0, 0 }, .groups = { 2, 161, 0, 0 }, .read_count = 2, 2, 2, 2, 2, 0, 6, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 171, "ljmpl", "", .flags = UINT64_C(0), .reads = { 0, 0, 0, 0 }, .writes = { 34, 0, 0, 0 }, .groups = { 161, 1, 0, 0 }, .read_count = 0, 1, 2, 2, 2, 0, 6, 2, { { 0, 2, 0 }, { 0, 4, 0 } } },
++	{ 635, "roll", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 636, "rorl", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 615, "rcll", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 618, "rcrl", "", .flags = UINT64_C(1099511627778), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 683, "shll", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 686, "shrl", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++	{ 647, "sall", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 4, 0 }, { 0, 4, 3 } } },
++	{ 649, "sarl", "", .flags = UINT64_C(17592186044478), .reads = { 0, 0, 0, 0 }, .writes = { 25, 0, 0, 0 }, .groups = { 0, 0, 0, 0 }, .read_count = 0, 1, 0, 2, 2, 2, 3, 1, { { 0, 1, 0 }, { 0, 4, 3 } } },
++};
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8b1076fce6cb1b9ee761e322ab95bf8103407f4
+--- /dev/null
++++ b/arch/X86/X86Legacy16Output.h
+@@ -0,0 +1,904 @@
 +/* Capstone Disassembly Engine */
 +/* SPDX-License-Identifier: BSD-3-Clause */
 +
-+#ifndef CS_X86_LEGACY_AND_VECTOR_SCAN_H
-+#define CS_X86_LEGACY_AND_VECTOR_SCAN_H
++/* Exact CS_MODE_16 on the mixed static public iterator. Keep this reader
++ * and its plans outside the PE32/AMD64 instruction and data sections. */
++#pragma clang section text = ".cs_x86_legacy16_text" rodata = \
++	".cs_x86_legacy16_rodata"
++#include "X86OutputOptions.h"
++#define X86_VEX_HEX_BYTE_PAIRS
++#include "X86SimpleOutput.h"
++#undef X86_VEX_HEX_BYTE_PAIRS
 +
-+static uint32_t readVex3Plan(const uint8_t *code, size_t size)
++struct Legacy16Plans {
++	uint16_t primary[2][256], near_jcc[16], escaped[2][5], shift[2][8],
++		unary[3][6];
++};
++
++/* MOVS has two implicit addresses and REP adds a counter read/write. */
++struct Legacy16String {
++	uint16_t id;
++	char mnemonic[12], operands[36];
++	uint16_t reads[5], writes[3];
++	uint8_t read_count, write_count;
++	uint64_t flags;
++	struct {
++		uint16_t segment, base;
++		uint8_t size, access;
++	} ops[2];
++};
++#include "X86GenLegacy16.inc"
++
++static inline uint32_t legacy16Value(const uint8_t *p, unsigned width)
 +{
-+	if (size < 4)
-+		return 0;
-+	const unsigned map = code[1] & 31;
-+	const unsigned payload = code[2], opcode = code[3];
-+	if (map < 1 || map > 3 ||
-+	    X86_vexFeatureFamily(map, opcode) != X86_VEX_FEATURE_NONE)
-+		return 0;
-+	/* Map 0F with W=0 shares all public decisions with two-byte VEX. */
-+	if (map == 1 && !(payload & 0x80)) {
-+		const uint32_t word = readVex2Plan(code + 1, size - 1);
-+		return word ? word + 1 : 0;
-+	}
-+	const unsigned selector = (payload & 7) | ((payload >> 4) & 8);
-+	const unsigned row = x86Vex3OpcodeRows[map - 1][opcode];
-+	unsigned plan = x86Vex3PublicRows[row][selector];
-+	if (plan & 0x8000) {
-+		if (size < 5)
-+			return 0;
-+		plan = x86Vex3FormPlans[plan & 0x7fff][code[4] >= 0xc0];
-+	}
-+	return finishVexPlan(code, size, 4, payload, plan);
++	if (width == 1)
++		return p[0];
++	if (width == 2)
++		return (uint16_t)(p[0] | p[1] << 8);
++	return (uint32_t)X86_readDisp32(p);
 +}
 +
-+#ifdef X86_MIXED_PUBLIC_PACKED_SCAN
-+CS_DECODE_INLINE uint32_t readFirst32(const uint8_t *code, size_t size)
-+#else
-+static uint32_t readFirst32(const uint8_t *code, size_t size)
-+#endif
++/* Only logical group-1 operations mask a sign-extended imm8 back
++ * to operand width in the public record. */
++static inline int64_t legacy16SignExtended(const struct X86SimpleOutput *row,
++					   int8_t value, bool op32)
 +{
-+	const unsigned plan = x86Batch32Primary[code[0]];
-+	if (plan)
-+		return readPrimary(code, size, plan);
-+	if (code[0] == 0xc5 && size >= 3 && (code[1] & 0xc0) == 0xc0)
-+		return readVex2Plan(code, size);
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+	return readSecondary32(code, size);
-+#else
-+	return 0;
-+#endif
++	if (row->id == X86_INS_OR || row->id == X86_INS_AND ||
++	    row->id == X86_INS_XOR)
++		return op32 ? (uint32_t)value : (uint16_t)value;
++	return value;
 +}
 +
-+/* The offset includes the 0F escape. All extents in the projected
-+ * descriptors start at the secondary opcode, just as readPrimary expects. */
-+static uint32_t readSecondary64(const uint8_t *code, size_t size,
-+				unsigned offset, bool wide_operand,
-+				bool operand_prefix)
++/* Only the high byte can have a leading zero nibble. The second
++ * store overwrites it for a one-digit result. */
++static inline char *legacy16Top(char *out, unsigned byte)
 +{
-+	if (offset >= size)
-+		return 0;
-+	const uint32_t *plans;
-+	if (operand_prefix)
-+		plans = wide_operand ? x86Batch64RexWOpSizeSecondary :
-+				       x86Batch64OpSizeSecondary;
-+	else
-+		plans = wide_operand ? x86Batch64RexWSecondary :
-+				       x86Batch64Secondary;
-+	const unsigned plan = plans[code[offset]];
-+	const uint32_t word =
-+		plan ? readPrimary(code + offset, size - offset, plan) : 0;
-+	return word ? word + offset : 0;
++	const char *pair = x86_hex_byte_pairs + 2 * byte;
++	*out = pair[0];
++	out += byte >= 16;
++	*out++ = pair[1];
++	return out;
 +}
 +
-+#ifdef X86_MIXED_PUBLIC_PACKED_SCAN
-+CS_DECODE_INLINE uint32_t readFirst64(const uint8_t *code, size_t size)
-+#else
-+static uint32_t readFirst64(const uint8_t *code, size_t size)
-+#endif
++static inline char *legacy16Unsigned(char *out, uint32_t n, bool hex)
 +{
-+	const unsigned byte = code[0];
-+	if ((byte & 0xf0) == 0x40) {
-+		if (size < 2)
-+			return 0;
-+		const unsigned opcode = code[1];
-+		if (opcode == 0x0f)
-+			return readSecondary64(code, size, 2, byte & 8, false);
-+		/* getIDForMode repairs 90 with REX.B to XCHG. */
-+		if (opcode == 0x90 && (byte & 1))
-+			return 0;
-+		const unsigned plan = (byte & 8 ? x86Batch64RexWPrimary :
-+						  x86Batch64Primary)[opcode];
-+		const uint32_t word =
-+			plan ? readPrimary(code + 1, size - 1, plan) : 0;
-+		return word ? word + 1 : 0;
++	if (!hex && n <= HEX_THRESHOLD) {
++		*out++ = (char)('0' + n);
++		return out;
 +	}
-+	const unsigned primary = x86Batch64Primary[byte];
-+	if (primary)
-+		return readPrimary(code, size, primary);
-+	if (byte == 0x0f)
-+		return readSecondary64(code, size, 1, false, false);
-+	if (byte == 0x66 && size >= 3) {
-+		const bool rex = (code[1] & 0xf0) == 0x40;
-+		if (code[1 + rex] == 0x0f)
-+			return readSecondary64(code, size, 2 + rex,
-+					       rex && (code[1] & 8), true);
-+	}
-+	if (byte == 0xc5)
-+		return readVex2Plan(code, size);
-+	if (byte == 0xc4)
-+		return readVex3Plan(code, size);
-+#ifdef X86_BATCH_EVEX_PLANS
-+	if (byte == 0x62 && size >= 6) {
-+		if ((code[3] & 0x10) && code[5] >= 0xc0) {
-+			const unsigned row = X86_roundedRegisterRow(code);
-+			return row ? ((uint32_t)evex_rounded_ids[row] << 8) | 6 : 0;
++	memcpy(out, "0x", 2);
++	out += 2;
++	if (n < 256)
++		return legacy16Top(out, n);
++	if (n < 65536)
++		out = legacy16Top(out, n >> 8);
++	else {
++		if (n < 0x1000000)
++			out = legacy16Top(out, n >> 16);
++		else {
++			out = legacy16Top(out, n >> 24);
++			memcpy(out, x86_hex_byte_pairs + 2 * ((n >> 16) & 255),
++			       2);
++			out += 2;
 +		}
-+		/* Register/immediate group opcodes use the ModR/M reg field as
-+		 * the operation selector. All 32 source and destination registers
-+		 * have been checked by the canonical output generator. */
-+		if (code[4] >= 0x71 && code[4] <= 0x73 && size >= 7 &&
-+		    code[5] >= 0xc0 && (code[1] & 0x9f) == 0x91 &&
-+		    !X86_EVEX_REGISTER_PREFIX_REJECTS(code, size)) {
-+			const unsigned row =
-+				evex_shift_plans[code[4] - 0x71][(code[5] >> 3) & 7]
-+					       [(code[2] >> 7) * 3 + (code[3] >> 5)];
-+			if (row)
-+				return ((uint32_t)evex_shift_ids[row] << 8) | 7;
-+		}
-+		unsigned id, length;
-+		if (X86_readEvexScanPlan(code, size, &id, &length))
-+			return (id << 8) | length;
++		memcpy(out, x86_hex_byte_pairs + 2 * ((n >> 8) & 255), 2);
++		out += 2;
 +	}
-+#endif
-+	if ((byte & 0xfe) == 0xf2 && size >= 3)
-+		return readRepeatSecondary64(code, size);
-+	return 0;
++	memcpy(out, x86_hex_byte_pairs + 2 * (n & 255), 2);
++	return out + 2;
 +}
 +
-+#ifdef X86_SHARED_PACKED_SCAN
-+/* Return the same public opcode and extent that the native batch loop uses. */
-+uint32_t X86_readPackedScanRecord(cs_mode mode, const uint8_t *code, size_t size)
++static inline char *legacy16Number(char *out, int64_t n)
 +{
-+	if (mode == CS_MODE_64)
-+		return readFirst64(code, size);
-+	if (mode == CS_MODE_32)
-+		return readFirst32(code, size);
-+	return 0;
++	if (n < 0)
++		*out++ = '-';
++	return legacy16Unsigned(out, (uint32_t)(n < 0 ? -n : n), false);
 +}
-+#endif
 +
-+#endif
-diff --git a/arch/X86/X86PE32VectorScan.c b/arch/X86/X86PE32VectorScan.c
-index 9167536938a828047110f486f60fe760fe54a905..6aa94819b8e37d3c0f319688590d738aea83fd6d 100644
---- a/arch/X86/X86PE32VectorScan.c
-+++ b/arch/X86/X86PE32VectorScan.c
-@@ -49,6 +49,15 @@ static inline __attribute__((always_inline)) uint32_t readVex3Plan32(const uint8
- 	return finishVexPlan(code, size, 4, payload, plan);
- }
- 
-+#ifdef X86_MIXED_PUBLIC_PACKED_SCAN
-+/* The public scan dispatcher already checked the exact mode and bare C4. */
-+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_packed_scan_text")))
-+uint32_t X86_readBareVex3Scan32(const uint8_t *code, size_t size)
++static inline char *
++legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
 +{
-+	return readVex3Plan32(code, size);
++	if (att)
++		*out++ = '%';
++	memcpy(out, r->name, sizeof(r->name));
++	return out + r->length;
 +}
-+#endif
 +
- /* Only complete VEX encodings and known secondary SIMD records are fast. */
- static bool tryPE32VectorScan(const uint8_t *code, size_t size, MCInst *instr, uint16_t *length)
- {
++static inline __attribute__((always_inline)) void
++legacy16Header(cs_insn *insn, const uint8_t *code, unsigned length, unsigned id,
++	       const char *mnemonic)
++{
++	insn->id = id;
++	insn->size = (uint16_t)length;
++	if (length < 4) {
++		insn->bytes[0] = code[0];
++		if (length > 1)
++			memcpy(insn->bytes + length - 2, code + length - 2, 2);
++	} else
++		copy_insn_bytes(insn, code, true);
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, mnemonic, sizeof(legacy16_rows[0].mnemonic));
++	memset(insn->op_str, 0, sizeof(insn->op_str));
++}
++
++static inline __attribute__((always_inline)) void
++legacy16Record(cs_insn *insn, const uint8_t *code, unsigned length,
++	       const struct X86SimpleOutput *row)
++{
++	legacy16Header(insn, code, length, row->id, row->mnemonic);
++}
++
++static bool legacy16String(const uint8_t *code, cs_insn *insn,
++			   cs_detail *detail, bool rep, bool att)
++{
++	const uint8_t opcode = code[rep];
++	const struct Legacy16String *row =
++		&legacy16_strings[att][rep][opcode & 1];
++	legacy16Header(insn, code, 1 + rep, row->id, row->mnemonic);
++	memcpy(insn->op_str, row->operands, sizeof(row->operands));
++	if (detail) {
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++		memcpy(detail->regs_read, row->reads, sizeof(row->reads));
++		memcpy(detail->regs_write, row->writes, sizeof(row->writes));
++		detail->regs_read_count = row->read_count;
++		detail->regs_write_count = row->write_count;
++		cs_x86 *x = &detail->x86;
++		if (rep)
++			x->prefix[0] = X86_PREFIX_REP;
++		x->opcode[0] = opcode;
++		x->addr_size = 2;
++		x->eflags = row->flags;
++		x->op_count = 2;
++		for (unsigned i = 0; i < 2; ++i) {
++			cs_x86_op *o = &x->operands[i];
++			o->type = X86_OP_MEM;
++			o->size = row->ops[i].size;
++			o->access = (cs_ac_type)row->ops[i].access;
++			o->mem.base = (x86_reg)row->ops[i].base;
++			o->mem.segment = (x86_reg)row->ops[i].segment;
++			o->mem.scale = 1;
++		}
++	}
++	return true;
++}
++
++/* A far pointer encodes the offset before the selector, but both printers
++ * place the selector first and report its encoding as the last immediate. */
++static bool legacy16Far(const uint8_t *code, size_t size, cs_insn *insn,
++			cs_detail *detail, const struct X86SimpleOutput *row,
++			unsigned at, bool op32, bool att)
++{
++	const unsigned width = 2u << op32;
++	if (size < at + width + 2)
++		return false;
++	uint8_t opcode = code[at - 1];
++	uint32_t offset = legacy16Value(code + at, width);
++	uint32_t selector = legacy16Value(code + at + width, 2);
++	legacy16Record(insn, code, at + width + 2, row);
++	char *out = insn->op_str;
++	if (att)
++		*out++ = '$';
++	out = legacy16Unsigned(out, selector, att);
++	if (opcode == 0xea)
++		*out++ = ':';
++	else {
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	if (att)
++		*out++ = '$';
++	legacy16Unsigned(out, offset, att);
++	if (detail) {
++		X86_writeSimpleDetail(detail, row, opcode, 0, 0, 0, 0);
++		cs_x86 *x = &detail->x86;
++		if (op32)
++			x->prefix[2] = X86_PREFIX_OPSIZE;
++		x->operands[0].type = x->operands[1].type = X86_OP_IMM;
++		x->operands[0].imm = selector;
++		x->operands[1].imm = offset;
++	}
++	return true;
++}
++
++struct Legacy16Operand {
++	const struct X86SimpleRegister *reg;
++	int64_t imm;
++	unsigned width;
++};
++
++static inline char *legacy16Operand(char *out, const struct Legacy16Operand *op,
++				    bool att)
++{
++	if (op->reg)
++		return legacy16Register(out, op->reg, att);
++	if (att)
++		*out++ = '$';
++	return legacy16Number(out, op->imm);
++}
++
++static inline void legacy16SetImmediate(cs_x86 *x, unsigned i, int64_t imm,
++					unsigned offset, unsigned width)
++{
++	x->operands[i].type = X86_OP_IMM;
++	x->operands[i].imm = imm;
++	x->operands[i].access = 0;
++	x->encoding.imm_offset = (uint8_t)offset;
++	x->encoding.imm_size = (uint8_t)width;
++}
++
++/* Both dialects share the address reader. The row gives the public operand
++ * order, not the order in which the fields occurred in the encoding. */
++static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
++			   cs_detail *detail, unsigned at,
++			   const struct X86SimpleOutput *row,
++			   struct Legacy16Operand other, bool reg_first,
++			   bool addr32, bool op32, bool att, unsigned segment)
++{
++	const uint8_t mr = code[at];
++	const unsigned mod = mr >> 6, rm = mr & 7;
++	const bool sib = addr32 && rm == 4;
++	const bool absolute = !mod && !addr32 && rm == 6;
++	const unsigned offset = at + 1 + sib;
++	const unsigned width = mod == 2 ? (addr32 ? 4 : 2) : absolute ? 2 : mod;
++	const unsigned tail = offset + width;
++	if (size < tail + other.width || (addr32 && !mod && rm == 5))
++		return false;
++	const struct X86SimpleRegister *base = NULL, *index = NULL;
++	unsigned scale = 0;
++	if (addr32) {
++		unsigned b = rm;
++		if (sib) {
++			const uint8_t s = code[offset - 1];
++			b = s & 7;
++			const unsigned i = (s >> 3) & 7;
++			scale = s >> 6;
++			if ((!mod && b == 5) || (i == 4 && s != 0x24))
++				return false;
++			if (i != 4)
++				index = &legacy16_regs[2][i];
++		}
++		base = &legacy16_regs[2][b];
++	} else if (!absolute) {
++		static const uint8_t bases[] = { 3, 3, 5, 5, 6, 7, 5, 3 };
++		base = &legacy16_regs[1][bases[rm]];
++		if (rm < 4)
++			index = &legacy16_regs[1][6 + (rm & 1)];
++	}
++	const bool escaped = at >= 2 && code[at - 2] == 0x0f;
++	const uint8_t opcode = code[at - 1];
++	if (other.width) {
++		other.imm = legacy16Value(code + tail, other.width);
++		if (opcode == 0x83)
++			other.imm = legacy16SignExtended(row, (int8_t)other.imm,
++							 op32);
++	}
++	int32_t disp = 0;
++	if (width == 1)
++		disp = (int8_t)code[offset];
++	else if (width == 2)
++		disp = (int16_t)legacy16Value(code + offset, 2);
++	else if (width == 4)
++		disp = X86_readDisp32(code + offset);
++	legacy16Record(insn, code, tail + other.width, row);
++	char *out = insn->op_str;
++	if (reg_first) {
++		out = legacy16Operand(out, &other, att);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	if (!att && opcode != 0x8d) {
++		const unsigned n = row->ops[reg_first].size;
++		if (n == 4) {
++			memcpy(out, "dword ptr ", 10);
++			out += 10;
++		} else {
++			memcpy(out, n == 1 ? "byte ptr " : "word ptr ", 9);
++			out += 9;
++		}
++	}
++	if (segment) {
++		out = legacy16Register(out, &legacy16_segments[segment - 1],
++				       att);
++		*out++ = ':';
++	}
++	if (att) {
++		if (absolute)
++			out = legacy16Unsigned(out, (uint16_t)disp, false);
++		else {
++			if (disp)
++				out = legacy16Number(out, disp);
++			*out++ = '(';
++			out = legacy16Register(out, base, true);
++			if (index) {
++				memcpy(out, ", ", 2);
++				out += 2;
++				out = legacy16Register(out, index, true);
++				if (scale) {
++					memcpy(out, ", ", 2);
++					out += 2;
++					*out++ = (char)('0' + (1u << scale));
++				}
++			}
++			*out++ = ')';
++		}
++	} else {
++		*out++ = '[';
++		if (absolute)
++			out = legacy16Unsigned(out, (uint16_t)disp, false);
++		else {
++			out = legacy16Register(out, base, false);
++			if (index)
++				out = X86_writeScaledIndex(out, index, scale);
++			out = X86_writeDisplacement(out, disp);
++		}
++		*out++ = ']';
++	}
++	if (!reg_first && row->operand_count == 2) {
++		memcpy(out, ", ", 2);
++		legacy16Operand(out + 2, &other, att);
++	}
++	if (detail) {
++		unsigned reg = other.reg ? other.reg->reg : 0;
++		X86_writeSimpleDetail(detail, row, escaped ? 0x0f : opcode, 0,
++				      mr, reg_first ? reg : 0,
++				      reg_first ? 0 : reg);
++		cs_x86 *x = &detail->x86;
++		if (escaped)
++			x->opcode[1] = opcode;
++		if (segment)
++			x->prefix[1] = code[0];
++		if (op32)
++			x->prefix[2] = X86_PREFIX_OPSIZE;
++		if (addr32) {
++			x->prefix[3] = X86_PREFIX_ADDRSIZE;
++			x->addr_size = 4;
++		}
++		x->encoding.modrm_offset = (uint8_t)at;
++		if (other.width)
++			legacy16SetImmediate(x, !reg_first, other.imm, tail,
++					     other.width);
++		cs_x86_op *mem = &x->operands[reg_first];
++		mem->type = X86_OP_MEM;
++		if (segment)
++			mem->mem.segment =
++				(x86_reg)legacy16_segments[segment - 1].reg;
++		if (base)
++			mem->mem.base = (x86_reg)base->reg;
++		if (index)
++			mem->mem.index = (x86_reg)index->reg;
++		mem->mem.scale = 1 << scale;
++		mem->mem.disp = x->disp = disp;
++		if (width) {
++			x->encoding.disp_offset = (uint8_t)offset;
++			x->encoding.disp_size = (uint8_t)width;
++		}
++		if (sib) {
++			x->sib = code[offset - 1];
++			x->sib_base = mem->mem.base;
++			x->sib_index = mem->mem.index;
++			x->sib_scale = (int8_t)mem->mem.scale;
++		}
++	}
++	return true;
++}
++
++static inline __attribute__((always_inline)) bool
++legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
++		  cs_detail *detail, unsigned lead, uint8_t opcode, bool op32,
++		  bool addr32, bool att, unsigned segment)
++{
++	const struct Legacy16Plans *plans = &legacy16_plans[att];
++	unsigned offset = lead + 1;
++	bool byte = !(opcode & 1);
++	unsigned r = 0, pair;
++	uint8_t mr = 0;
++	const bool shift = opcode == 0xc1 || opcode == 0xd1;
++	if ((opcode & 0xf0) == 0xb0) {
++		byte = opcode < 0xb8;
++		pair = byte ? 0x88 : 0x89;
++		r = opcode & 7;
++	} else if ((opcode & 0xc6) == 4 || (opcode & 0xfe) == 0xa8) {
++		pair = opcode < 0x40 ? opcode & 0x39 : opcode - 0x24;
++	} else if (opcode == 0x80 || opcode == 0x81 || opcode == 0x83 ||
++		   shift || (opcode & 0xfe) == 0xf6 ||
++		   (opcode & 0xfe) == 0xc6) {
++		if (size <= offset)
++			return false;
++		mr = code[offset++];
++		if ((opcode & 0xfe) == 0xc6) {
++			if (mr & 0x38)
++				return false;
++			pair = opcode & 1 ? 0x89 : 0x88;
++		} else {
++			if (opcode >= 0xf6 && (mr & 0x38)) {
++				const unsigned group = (mr >> 3) & 7;
++				if (group == 1)
++					return false;
++				const unsigned bank = byte ? 0 : 1 + op32;
++				const struct X86SimpleOutput *row =
++					&legacy16_rows[plans->unary[bank]
++								   [group - 2]];
++				if (mr < 0xc0)
++					return legacy16Memory(
++						code, size, insn, detail,
++						offset - 1, row,
++						(struct Legacy16Operand){ 0 },
++						false, addr32, op32, att,
++						segment);
++				if (segment || addr32)
++					return false;
++				const struct X86SimpleRegister *reg =
++					&legacy16_regs[bank][mr & 7];
++				legacy16Record(insn, code, offset, row);
++				legacy16Register(insn->op_str, reg, att);
++				if (detail) {
++					X86_writeSimpleDetail(detail, row,
++							      opcode, 0, mr,
++							      reg->reg, 0);
++					if (op32)
++						detail->x86.prefix[2] =
++							X86_PREFIX_OPSIZE;
++					detail->x86.encoding.modrm_offset =
++						(uint8_t)(offset - 1);
++				}
++				return true;
++			}
++			pair = (opcode >= 0xf6 ? 0x84 : (mr & 0x38)) |
++			       (opcode & 1);
++		}
++		r = mr & 7;
++	} else
++		return false;
++	const unsigned width = opcode == 0xd1		       ? 0 :
++			       byte || shift || opcode == 0x83 ? 1 :
++								 2u << op32;
++	const unsigned index = shift ? plans->shift[op32][(mr >> 3) & 7] :
++				       plans->primary[op32][pair] >> 2;
++	const struct X86SimpleOutput *row = &legacy16_rows[index];
++	if (offset == lead + 2 && mr < 0xc0) {
++		if (shift)
++			return false;
++		return legacy16Memory(
++			code, size, insn, detail, offset - 1, row,
++			(struct Legacy16Operand){ .width = width }, att, addr32,
++			op32, att, segment);
++	}
++	if (segment || addr32 || size < offset + width)
++		return false;
++	const struct X86SimpleRegister *reg =
++		&legacy16_regs[byte ? 0 : 1 + op32][r];
++	int64_t value = width ? legacy16Value(code + offset, width) : 1;
++	if (opcode == 0x83)
++		value = legacy16SignExtended(row, (int8_t)value, op32);
++	legacy16Record(insn, code, offset + width, row);
++	char *out = insn->op_str;
++	if (att) {
++		*out++ = '$';
++		out = legacy16Number(out, value);
++		memcpy(out, ", ", 2);
++		legacy16Register(out + 2, reg, true);
++	} else {
++		out = legacy16Register(out, reg, false);
++		memcpy(out, ", ", 2);
++		legacy16Number(out + 2, value);
++	}
++	if (detail) {
++		X86_writeSimpleDetail(detail, row, opcode, 0, mr,
++				      att ? 0 : reg->reg, att ? reg->reg : 0);
++		cs_x86 *x = &detail->x86;
++		if (op32)
++			x->prefix[2] = X86_PREFIX_OPSIZE;
++		x->encoding.modrm_offset = mr ? (uint8_t)(1 + op32) : 0;
++		legacy16SetImmediate(x, !att, value, width ? offset : 0, width);
++		if (!width)
++			x->operands[!att].size = att ? 1 : x->operands[0].size;
++	}
++	return true;
++}
++
++static inline bool legacy16SegmentPrefix(uint8_t opcode)
++{
++	return (opcode & 0xe7) == 0x26 || (opcode & 0xfe) == 0x64;
++}
++
++static inline __attribute__((always_inline)) bool
++legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
++	     bool att)
++{
++	const struct Legacy16Plans *plans = &legacy16_plans[att];
++	unsigned lead = 0, segment = 0;
++	uint8_t opcode = code[0];
++	/* Size prefixes have dedicated maps. A leading string operation or
++	 * segment override belongs to the unprojected part of map zero. */
++	bool op32 = false, addr32 = false;
++	if ((opcode & 0xfe) != 0x66 && !plans->primary[0][opcode]) {
++		if ((opcode & 0xfe) == 0xa4 ||
++		    (opcode == 0xf3 && size > 1 && (code[1] & 0xfe) == 0xa4))
++			return legacy16String(code, insn, detail,
++					      opcode == 0xf3, att);
++		if (legacy16SegmentPrefix(opcode)) {
++			if (size < 2)
++				return false;
++			segment = opcode >= 0x64 ? 5 + (opcode & 1) :
++						   1 + ((opcode >> 3) & 3);
++			opcode = code[++lead];
++		}
++	}
++	if ((opcode & 0xfe) == 0x66) {
++		if (size <= ++lead)
++			return false;
++		addr32 = opcode == 0x67;
++		op32 = !addr32;
++		if (code[lead] == (opcode ^ 1)) {
++			if (size <= ++lead)
++				return false;
++			op32 = addr32 = true;
++		}
++		opcode = code[lead];
++	}
++	unsigned plan = plans->primary[op32][opcode];
++	const bool escaped = opcode == 0x0f;
++	const bool segment_move = (opcode == 0x8c || opcode == 0x8e);
++	const unsigned at = lead + 1 + escaped;
++	uint8_t sub = 0;
++	if (escaped) {
++		if (size < at)
++			return false;
++		sub = code[lead + 1];
++		if (!op32 && (sub & 0xf0) == 0x80)
++			plan = (plans->near_jcc[sub & 15] << 2) |
++			       X86_SIMPLE_RELATIVE;
++		else if (sub == 0xaf || (sub & 0xf6) == 0xb6) {
++			const unsigned bank =
++				sub == 0xaf ? 4 : ((sub >> 2) & 2) + (sub & 1);
++			plan = (plans->escaped[op32][bank] << 2) |
++			       (att ? X86_SIMPLE_RM_REG : X86_SIMPLE_REG_RM);
++		} else
++			return false;
++	} else if (!plan) {
++		return legacy16Immediate(code, size, insn, detail, lead, opcode,
++					 op32, addr32, att, segment);
++	}
++	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
++	const unsigned form = plan & 3;
++	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
++		if (segment || addr32)
++			return false;
++		if (opcode == 0x9a || opcode == 0xea) {
++			return legacy16Far(code, size, insn, detail, row, at,
++					   op32, att);
++		}
++		const unsigned n = row->imm_size;
++		if (size < at + n)
++			return false;
++		legacy16Record(insn, code, n ? at + n : 1 + op32, row);
++		/* INC, DEC, PUSH and POP need one row per operation and
++		 * width. Use the same register for the spelling and detail. */
++		const struct X86SimpleRegister *embedded =
++			(opcode & 0xe0) == 0x40 ?
++				&legacy16_regs[1 + op32][opcode & 7] :
++				NULL;
++		if (detail)
++			X86_writeSimpleDetail(
++				detail, row, opcode, 0, 0,
++				embedded ? embedded->reg : row->ops[0].reg,
++				row->ops[1].reg);
++		if (embedded)
++			legacy16Register(insn->op_str, embedded, att);
++		else if (!n)
++			memcpy(insn->op_str, row->operands,
++			       sizeof(row->operands));
++		else {
++			const uint32_t raw = legacy16Value(code + at, n);
++			int64_t value = raw;
++			unsigned i = 0;
++			if (form == X86_SIMPLE_RELATIVE) {
++				const int64_t delta = n == 1 ? (int8_t)raw :
++						      n == 2 ? (int16_t)raw :
++							       (int32_t)raw;
++				value = (int64_t)X86_relativeBranchTarget(
++					CS_MODE_16, insn->address, insn->size,
++					delta, n);
++				legacy16Unsigned(insn->op_str, (uint32_t)value,
++						 false);
++			} else {
++				const bool port = opcode >= 0xe4 &&
++						  opcode <= 0xe7;
++				if (opcode == 0x6a)
++					value = (int8_t)raw;
++				const struct X86SimpleRegister *acc =
++					&legacy16_regs[(opcode & 1) ? 1 + op32 :
++								      0][0];
++				i = port && (att == (opcode >= 0xe6));
++				char *out = insn->op_str;
++				if (i) {
++					out = legacy16Register(out, acc, att);
++					memcpy(out, ", ", 2);
++					out += 2;
++				}
++				if (att)
++					*out++ = '$';
++				out = legacy16Number(out, value);
++				if (port && !i) {
++					memcpy(out, ", ", 2);
++					legacy16Register(out + 2, acc, att);
++				}
++			}
++			if (detail) {
++				if (escaped)
++					detail->x86.opcode[1] = sub;
++				legacy16SetImmediate(&detail->x86, i, value, at,
++						     n);
++			}
++		}
++	} else {
++		if (size <= at)
++			return false;
++		const uint8_t mr = code[at];
++		const unsigned r = (mr >> 3) & 7, rm = mr & 7;
++		const bool first = form == X86_SIMPLE_REG_RM;
++		const unsigned bank =
++			escaped || segment_move || (opcode & 1) ? 1 + op32 : 0;
++		if (segment_move && (r >= 6 || (opcode == 0x8e && r == 1)))
++			return false;
++		const struct X86SimpleRegister *reg =
++			segment_move ? &legacy16_segments[r] :
++				       &legacy16_regs[bank][r];
++		if (mr < 0xc0) {
++			if ((opcode & 0xfe) == 0x86 ||
++			    (escaped && sub == 0xaf) ||
++			    (opcode == 0x8d && segment))
++				return false;
++			return legacy16Memory(
++				code, size, insn, detail, at, row,
++				(struct Legacy16Operand){ .reg = reg }, first,
++				addr32, op32, att, segment);
++		}
++		if (opcode == 0x8d || addr32 || segment)
++			return false;
++		legacy16Record(insn, code, at + 1, row);
++		const struct X86SimpleRegister *other =
++			&legacy16_regs[escaped && sub != 0xaf ? sub & 1 : bank]
++				      [rm];
++		const struct X86SimpleRegister *a = first ? reg : other,
++					       *b = first ? other : reg;
++		char *out = legacy16Register(insn->op_str, a, att);
++		memcpy(out, ", ", 2);
++		legacy16Register(out + 2, b, att);
++		if (detail) {
++			X86_writeSimpleDetail(detail, row, opcode, 0, mr,
++					      a->reg, b->reg);
++			if (escaped) {
++				detail->x86.opcode[1] = sub;
++				detail->x86.encoding.modrm_offset = (uint8_t)at;
++			}
++		}
++	}
++	if (detail && op32)
++		detail->x86.prefix[2] = X86_PREFIX_OPSIZE;
++	return true;
++}
++
++/* The projection already carries the public ID and the fixed part of
++ * the extent. Bit four requests ModR/M. A nonzero plan with no fixed
++ * bytes uses its upper bits as the group index instead of the ID.
++ * Successful scans replace all five low bits with the final length. */
++static inline uint32_t legacy16Extent(const uint8_t *code, size_t size,
++				      unsigned off, unsigned plan, bool addr32)
++{
++	if (!(plan & 0x10))
++		return (plan & 15) + off <= size ? plan + off : 0;
++	if (size <= off + 1)
++		return 0;
++	/* Both address sizes use the same register/memory group slot. */
++	const unsigned modrm = x86Legacy16ModRM[code[off + 1]];
++	if (!(plan & 15)) {
++		plan = x86Legacy16Groups[plan >> 5][modrm >> 2];
++		if (!plan)
++			return 0;
++	}
++	unsigned tail = modrm & 3;
++	if (addr32 && !addressBytes(code, size, off + 1, &tail))
++		return 0;
++	const unsigned length = off + tail + (plan & 15);
++	return length <= size ? (plan & ~31u) | length : 0;
++}
++
++/* The address override, escape map and special opcodes need additional
++ * validation. Do not keep their prefix state live for primary opcodes. */
++static inline uint32_t legacy16ExtendedScan(const uint8_t *code, size_t size)
++{
++	unsigned off = 0, map = 0;
++	uint8_t op = code[0];
++	const bool segment = legacy16SegmentPrefix(op);
++	if (segment) {
++		if (size <= ++off)
++			return 0;
++		op = code[off];
++	}
++	if ((op & 0xfe) == 0x66) {
++		const uint8_t other = op ^ 1;
++		if (size <= ++off)
++			return 0;
++		map = 1 + (op & 1);
++		op = code[off];
++		if (op == other) {
++			if (size <= ++off)
++				return 0;
++			map = 3;
++			op = code[off];
++		}
++	}
++	/* A0-A3 encode an absolute offset, not a ModR/M operand. Only the
++	 * address override changes its width. All four forms map to MOV. */
++	if ((op & 0xfc) == 0xa0) {
++		const unsigned length = off + 1 + ((map & 2) ? 4 : 2);
++		return size >= length ? (X86_INS_MOV << 5) | length : 0;
++	}
++	/* A segment override on a plain MOV changes neither its public ID
++	 * nor the ModR/M extent. Other overrides stay with the decoder. */
++	if (segment && (op & 0xfc) != 0x88)
++		return 0;
++	unsigned plan = x86Legacy16Scan[map & 1][op];
++	if (!plan) {
++		if (op == 0x0f) {
++			if (size <= off + 1)
++				return 0;
++			const uint8_t sub = code[++off];
++			/* Operand-size-prefixed near branches use getIDForMode. */
++			if ((map & 1) && (sub & 0xf0) == 0x80)
++				return 0;
++			plan = x86Legacy16Scan[2][sub];
++			/* Bit three marks an address-override-only escape. */
++			if ((plan & 8) && !(map & 2))
++				return 0;
++			plan &= ~8u;
++			if (!plan)
++				return 0;
++		} else if ((op & 0xfe) == 0xa4 && !map)
++			return ((op & 1 ? X86_INS_MOVSW : X86_INS_MOVSB) << 5) |
++			       1;
++		else if (!map && op == 0xf3 && size > 1 &&
++			 (code[1] & 0xfe) == 0xa4)
++			return ((code[1] & 1 ? X86_INS_MOVSW : X86_INS_MOVSB)
++				<< 5) |
++			       2;
++		else {
++			if ((op != 0x8c && op != 0x8e) || size <= off + 1)
++				return 0;
++			const unsigned reg = (code[off + 1] >> 3) & 7;
++			if (reg >= 6 || (op == 0x8e && reg == 1))
++				return 0;
++			plan = (X86_INS_MOV << 5) | 0x12;
++		}
++	}
++	return legacy16Extent(code, size, off, plan, map & 2);
++}
++
++static inline uint32_t legacy16PrimaryScan(const uint8_t *code, size_t size)
++{
++	/* One bound covers prefix, opcode and ModR/M. Let the extended
++	 * reader decode the last one or two bytes with exact bounds. */
++	if (size < 3)
++		return 0;
++	unsigned off = 0;
++	unsigned op = code[0];
++	if (op == 0x66) {
++		op = code[1];
++		off = 1;
++	}
++	const unsigned plan = x86Legacy16Scan[off][op];
++	if (!plan)
++		return 0;
++	return legacy16Extent(code, size, off, plan, false);
++}
++
++static inline __attribute__((always_inline)) bool
++legacy16Iter(csh ud, const uint8_t **code, size_t *size, uint64_t *address,
++	     cs_insn *insn, bool att, bool with_detail)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	handle->errnum = CS_ERR_OK;
++	insn->address = *address;
++	cs_detail *detail = with_detail && handle->detail_opt ? insn->detail :
++								NULL;
++	if (handle->imm_unsigned || handle->mnem_list || handle->doing_mem ||
++	    handle->disasm != X86_getInstruction ||
++	    handle->insn_id != X86_get_insn_id ||
++	    handle->printer !=
++		    (att ? X86_ATT_printInst : X86_Intel_printInst) ||
++	    handle->post_printer != X86_postprinter ||
++	    cs_vsnprintf != cs_default_vsnprintf ||
++	    !legacy16Read(*code, *size, insn, detail, att))
++		return false;
++	cs_disasm_iter_advance(code, size, address, insn->size);
++	return true;
++}
++
++static bool X86_disasmIterIntel16(csh ud, const uint8_t **code, size_t *size,
++				  uint64_t *address, cs_insn *insn)
++{
++	if (legacy16Iter(ud, code, size, address, insn, false, true))
++		return true;
++	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
++								address, insn);
++}
++
++/* The selector is refreshed on CS_OPT_DETAIL changes. A cache retained
++ * after detail was disabled must remain untouched. */
++static bool X86_disasmIterText16(csh ud, const uint8_t **code, size_t *size,
++				 uint64_t *address, cs_insn *insn)
++{
++	if (legacy16Iter(ud, code, size, address, insn, false, false))
++		return true;
++	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
++								address, insn);
++}
++
++static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
++				uint64_t *address, cs_insn *insn)
++{
++	if (legacy16Iter(ud, code, size, address, insn, true, true))
++		return true;
++	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
++								address, insn);
++}
++
++static inline __attribute__((always_inline)) bool
++legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
++		    uint64_t *address, cs_insn *insn, uint32_t word)
++{
++	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
++	handle->errnum = CS_ERR_OK;
++	insn->address = *address;
++	const uint8_t *const first = *code;
++	const unsigned length = word & 31;
++	insn->size = (uint16_t)length;
++	insn->id = word >> 5;
++	fill_insn_without_text(insn, 0, first, true);
++	cs_disasm_iter_advance(code, size, address, length);
++	return true;
++}
++
++/* Tail-dispatch the uncommon maps with the iterator ABI. The primary
++ * reader need not save its five arguments across an extended decode. */
++static __attribute__((noinline)) bool
++X86_disasmIterExtended16(csh ud, const uint8_t **code, size_t *size,
++			 uint64_t *address, cs_insn *insn)
++{
++	const uint32_t word = legacy16ExtendedScan(*code, *size);
++	if (!word) {
++		__attribute__((musttail)) return cs_disasm_iter_default(
++			ud, code, size, address, insn);
++	}
++	return legacy16PublishScan(ud, code, size, address, insn, word);
++}
++
++static bool X86_disasmIterPacked16(csh ud, const uint8_t **code, size_t *size,
++				   uint64_t *address, cs_insn *insn)
++{
++	const uint32_t word = legacy16PrimaryScan(*code, *size);
++	if (!word) {
++		__attribute__((musttail)) return X86_disasmIterExtended16(
++			ud, code, size, address, insn);
++	}
++	return legacy16PublishScan(ud, code, size, address, insn, word);
++}
++
++/* Start from the ordinary iterator. Never project a scan with live detail,
++ * even if a cache allocated before the option change has no detail slot. */
++CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle)
++{
++	if (handle->mode != CS_MODE_16 || handle->skipdata)
++		return;
++	if (handle->no_text) {
++		if (!handle->detail_opt && handle->insn_id == X86_get_insn_id &&
++		    handle->disasm == X86_getInstruction)
++			handle->public_iter = X86_disasmIterPacked16;
++	} else if (handle->syntax == CS_OPT_SYNTAX_INTEL)
++		handle->public_iter = handle->detail_opt ?
++					      X86_disasmIterIntel16 :
++					      X86_disasmIterText16;
++	else if (handle->syntax == CS_OPT_SYNTAX_ATT)
++		handle->public_iter = X86_disasmIterATT16;
++}
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 35ca19bf2487bd684a4d966a0635ba58d4ff7436..b1286414fa397119577d8051006102c46993dc95 100644
+index cc8b6691b54f0448b12534d4cbb1109e04768aab..b64544d9980d8175ab5dc8f3f4efa211948dffff 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -403,5 +403,15 @@ SECTIONS
+@@ -422,5 +422,14 @@ SECTIONS
    {
-     *(.cs_x86_pe32_sse_scan_text)
+     *(.cs_x86_i386_accumulator_text)
    }
-+  /* Do not interleave standalone scan tables with other ISA readers. */
-+  .cs_x86_public_iter_text :
++  .cs_x86_legacy16_text :
 +  {
-+    *(.cs_x86_public_amd64_text)
-+    *(.cs_x86_public_packed_scan_text)
++    *(.cs_x86_legacy16_text)
 +  }
-+  .cs_x86_public_iter_rodata :
++  .cs_x86_legacy16_rodata :
 +  {
-+    *(.cs_x86_public_packed_scan_rodata)
++    *(.cs_x86_legacy16_rodata)
++    *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
 +  }
  }
  INSERT AFTER .bss;
 diff --git a/arch/X86/X86PublicPackedIterator.c b/arch/X86/X86PublicPackedIterator.c
-new file mode 100644
-index 0000000000000000000000000000000000000000..b9129f247decc1c5fccc1b6ae784b93f5c2455b5
---- /dev/null
+index b9129f247decc1c5fccc1b6ae784b93f5c2455b5..2073816bf6b4e05c285cbc039c75f7f07cb299b8 100644
+--- a/arch/X86/X86PublicPackedIterator.c
 +++ b/arch/X86/X86PublicPackedIterator.c
-@@ -0,0 +1,100 @@
-+/* Capstone Disassembly Engine */
-+/* SPDX-License-Identifier: BSD-3-Clause */
-+
-+#pragma clang section text = ".cs_x86_public_packed_scan_text" rodata = ".cs_x86_public_packed_scan_rodata"
-+#define CAPSTONE_PE32_SECONDARY_SCAN
-+#include "X86ScanAdapter.h"
-+#include "../../cs_priv.h"
-+
-+#include "../../cs_disasm_internal.h"
-+#define X86_DEFINE_VEX3_PUBLIC_PLANS
-+#define X86_DEFINE_VEX2_PUBLIC_PLANS
-+#include "X86GenVexPublicPlans.inc"
-+#undef X86_DEFINE_VEX2_PUBLIC_PLANS
-+#undef X86_DEFINE_VEX3_PUBLIC_PLANS
-+#ifdef CAPSTONE_PE32_SECONDARY_SCAN
-+#if defined(__ELF__)
-+#define X86_PE32_SCAN_DATA __attribute__((section(".cs_x86_public_packed_scan_rodata")))
-+#else
-+#define X86_PE32_SCAN_DATA
-+#endif
-+#endif
-+#include "X86GenBatchPrimary.inc"
-+#undef X86_PE32_SCAN_DATA
-+#include "X86FeatureExtension.h"
-+#if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
-+	!defined(CAPSTONE_HAS_OSXKERNEL) && !defined(_KERNEL_MODE) && \
-+	!defined(_WIN32_WCE)
-+#define X86_BATCH_EVEX_PLANS
-+#define X86_EVEX_SCAN_RODATA ".cs_x86_public_packed_scan_rodata"
-+#define X86_EVEX_TRANSFER_RODATA X86_EVEX_SCAN_RODATA
-+#define X86_EVEX_BATCH_PACKED
-+#include "X86EvexScanPlan.h"
-+#define X86_ROUNDED_SCAN_IDS
-+#include "X86RoundedRegisterPlan.h"
-+#undef X86_ROUNDED_SCAN_IDS
-+#include "X86EvexAdmission.h"
-+#define X86_SHIFT_SCAN_IDS
-+#include "X86GenEvexShiftOutput.inc"
-+#undef X86_SHIFT_SCAN_IDS
-+#endif
-+
-+#define X86_PACKED_REPEAT64
-+#include "X86PackedScanPlan.h"
-+#undef X86_PACKED_REPEAT64
-+
-+#include "X86LegacyAndVectorScan.h"
-+
-+CAPSTONE_INTERNAL bool
-+cs_disasm_iter_default(csh ud, const uint8_t **code, size_t *size,
-+		      uint64_t *address, cs_insn *insn);
-+
-+CAPSTONE_INTERNAL uint32_t
-+X86_readBareVex3Scan32(const uint8_t *code, size_t size);
-+
-+CAPSTONE_INTERNAL
-+__attribute__((nouwtable, section(".cs_x86_public_packed_scan_text")))
-+bool X86_disasmIterPacked32(csh ud, const uint8_t **code, size_t *size,
-+			   uint64_t *address, cs_insn *insn)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	handle->errnum = CS_ERR_OK;
-+	insn->address = *address;
-+	const uint8_t *const first = *code;
-+	const size_t available = *size;
-+	const uint32_t word = *first == 0xc4 ? X86_readBareVex3Scan32(first, available) :
-+					    readFirst32(first, available);
-+	if (!word)
-+		__attribute__((musttail)) return cs_disasm_iter_default(
-+			ud, code, size, address, insn);
-+
-+	const uint16_t length = (uint8_t)word;
-+	insn->id = word >> 8;
-+	insn->size = length;
-+	fill_insn_without_text(insn, 0, first, true);
-+	cs_disasm_iter_advance(code, size, address, length);
-+	return true;
-+}
-+
-+CAPSTONE_INTERNAL
-+__attribute__((nouwtable, section(".cs_x86_public_packed_scan_text")))
-+bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
-+			   uint64_t *address, cs_insn *insn)
-+{
-+	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
-+	handle->errnum = CS_ERR_OK;
-+	insn->address = *address;
-+	const uint8_t *const first = *code;
-+	const size_t available = *size;
-+	const uint32_t word = readFirst64(first, available);
-+	if (!word)
-+		__attribute__((musttail)) return cs_disasm_iter_default(
-+			ud, code, size, address, insn);
-+
-+	const uint16_t length = (uint8_t)word;
-+	insn->id = word >> 8;
-+	insn->size = length;
-+	fill_insn_without_text(insn, 0, first, true);
-+	cs_disasm_iter_advance(code, size, address, length);
-+	return true;
-+}
-diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 3ec479aba411197f5bb2935164f2d80f678408de..5a41cef3007be077bb05a40ce78cfb337f7687d9 100644
---- a/arch/X86/X86Sse64Output.c
-+++ b/arch/X86/X86Sse64Output.c
-@@ -375,4 +375,16 @@ CAPSTONE_INTERNAL bool X86_disasmIterText(csh ud, const uint8_t **code,
+@@ -19,7 +19,9 @@
+ #define X86_PE32_SCAN_DATA
  #endif
- 	return X86_disasmIter32(ud, code, size, address, insn);
- }
-+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
-+/* The mixed public caller already checked the handle, ISA, width and text
-+ * option. Individual record writers still check the live formatter hooks. */
-+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
-+bool X86_disasmIterIntelPrepared64(csh ud, const uint8_t **code, size_t *size,
-+				uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
-+				    address, insn, false);
-+}
-+#endif
-+
  #endif
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 48468aada4b00b18cb4edf74ab86481812db34c9..fb796ba9b42cf54a965689f050d4950b5df97351 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -468,4 +468,16 @@ CAPSTONE_INTERNAL bool X86_disasmIter32(csh ud, const uint8_t **code,
- #endif
- 	return X86_disasmIter(ud, code, size, address, insn);
- }
-+#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
-+/* The mixed public caller already checked the handle, ISA, width and text
-+ * option. Individual record writers still check the live formatter hooks. */
-+CAPSTONE_INTERNAL __attribute__((nouwtable, section(".cs_x86_public_amd64_text")))
-+bool X86_disasmIterPrepared32(csh ud, const uint8_t **code, size_t *size,
-+				uint64_t *address, cs_insn *insn)
-+{
-+	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
-+				    address, insn, false);
-+}
-+#endif
-+
- #endif
-diff --git a/cs.c b/cs.c
-index 66db194a07981e2b9a449575c88a60dfd8610f0d..fbc2916a95306d9d5a44df95736e640d981169e6 100644
---- a/cs.c
-+++ b/cs.c
-@@ -856,7 +856,7 @@ const char *CAPSTONE_API cs_strerror(cs_err code)
- 	}
- }
- 
--#ifdef CS_X86_SHARED_ITERATOR
-+#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
- static void select_iter_record(cs_struct *handle);
- #else
- #define select_iter_record(handle) ((void)0)
-@@ -984,7 +984,52 @@ static int str_replace(char *result, char *target, const char *str1, char *str2)
- 
- #include "cs_disasm_internal.h"
- 
--#ifdef CS_X86_SHARED_ITERATOR
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+CAPSTONE_INTERNAL bool
-+cs_disasm_iter_default(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+CAPSTONE_INTERNAL bool
-+X86_disasmIterIntelPrepared64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+CAPSTONE_INTERNAL bool
-+X86_disasmIterATT64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+CAPSTONE_INTERNAL bool
-+X86_disasmIterPrepared32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+#ifndef CAPSTONE_X86_SCAN_ADAPTER
-+CAPSTONE_INTERNAL bool
-+X86_disasmIterPacked32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+CAPSTONE_INTERNAL bool
-+X86_disasmIterPacked64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-+#endif
-+
-+/* The writer tests any mutable formatting callbacks itself. Text-off with
-+ * live detail must never enter a projected scan, even with an old cache. */
-+__attribute__((noinline, nouwtable, section(".cs_x86_public_amd64_text")))
-+static void select_iter_record(cs_struct *handle)
-+{
-+	handle->public_iter = cs_disasm_iter_default;
-+	if (handle->arch != CS_ARCH_X86)
-+		return;
-+	const cs_mode mode = handle->mode;
-+	if (mode != CS_MODE_32 && mode != CS_MODE_64)
-+		return;
-+	if (handle->no_text) {
-+#ifndef CAPSTONE_X86_SCAN_ADAPTER
-+		if (!handle->detail_opt && handle->insn_id == X86_get_insn_id &&
-+		    handle->disasm == X86_getInstruction)
-+			handle->public_iter = mode == CS_MODE_32 ?
-+				X86_disasmIterPacked32 : X86_disasmIterPacked64;
-+#endif
-+		return;
-+	}
-+	if (handle->skipdata)
-+		return;
-+	const int syntax = handle->syntax;
-+	if (syntax == CS_OPT_SYNTAX_INTEL || syntax == CS_OPT_SYNTAX_ATT)
-+		handle->public_iter = mode == CS_MODE_32 ? X86_disasmIterPrepared32 :
-+			syntax == CS_OPT_SYNTAX_INTEL ? X86_disasmIterIntelPrepared64 :
-+						      X86_disasmIterATT64;
-+}
-+
-+#elif defined(CS_X86_SHARED_ITERATOR)
- /* The public iterator uses the same output route until an option changes.
-  * The record reader owns operand checks and the iterator owns cursor updates. */
- static void select_iter_record(cs_struct *handle)
-@@ -1485,6 +1530,9 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 
- 	case CS_OPT_SKIPDATA:
- 		handle->skipdata = (value == CS_OPT_ON);
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+		select_iter_record(handle);
-+#endif
- 		if (handle->skipdata) {
- 			if (handle->skipdata_size == 0) {
- 				// set the default skipdata size
-@@ -1592,7 +1640,7 @@ cs_err CAPSTONE_API cs_option(csh ud, cs_opt_type type, uintptr_t value)
- 		return CS_ERR_ARCH;
- 
- 	const cs_err result = arch_configs[handle->arch].arch_option(handle, type, value);
--#ifdef CS_X86_SHARED_ITERATOR
-+#if defined(CS_X86_SHARED_ITERATOR) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)
- 	if (result == CS_ERR_OK && (type == CS_OPT_MODE || type == CS_OPT_SYNTAX))
- 		select_iter_record(handle);
- #endif
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 741da4cf9044c677d99fda765b93ddcba68618b9..cba2648bcb344552291e47da1dac9632b40c838a 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -220,7 +220,8 @@ CS_DECODE_INLINE void cs_disasm_iter_advance(const uint8_t **code, size_t *size,
- 
- CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 					  const uint8_t **code, size_t *size,
--					  uint64_t *address, cs_insn *insn)
-+					  uint64_t *address, cs_insn *insn,
-+						  bool allow_scan)
- {
- 	uint16_t insn_size;
- 	bool r;
-@@ -228,7 +229,7 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
- 	handle->errnum = CS_ERR_OK;
- 
- #ifndef CS_PUBLIC_ITER_SELECT
--	const bool scan = use_x86_scan(handle);
-+	const bool scan = allow_scan && use_x86_scan(handle);
- #endif
- 	insn->address = *address;
- #ifdef CAPSTONE_DIET
-@@ -265,17 +266,13 @@ CS_DECODE_INLINE bool cs_disasm_iter_body(struct cs_struct *handle,
++#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_rodata")))
+ #include "X86GenBatchPrimary.inc"
++#undef X86_LEGACY16_SCAN
+ #undef X86_PE32_SCAN_DATA
+ #include "X86FeatureExtension.h"
+ #if !defined(CAPSTONE_DIET) && defined(CAPSTONE_USE_SYS_DYN_MEM) && \
+@@ -98,3 +100,5 @@ bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
+ 	cs_disasm_iter_advance(code, size, address, length);
  	return true;
  }
++
++#include "X86Legacy16Output.h"
+diff --git a/suite/synctools/x86_operand_specializations.py b/suite/synctools/x86_operand_specializations.py
+index f22abd48a47f1b95127e7ab5bf22ae1cbf6b9df5..b1f5aabe04ba20bd1f03710df26277b642c65beb 100644
+--- a/suite/synctools/x86_operand_specializations.py
++++ b/suite/synctools/x86_operand_specializations.py
+@@ -964,13 +964,15 @@ def emit_batch_primary(suffix):
+     group_bit = 1 << 31
  
--CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
--					  size_t *size, uint64_t *address,
--					  cs_insn *insn)
-+CS_DECODE_INLINE bool cs_disasm_iter_valid(struct cs_struct *handle,
-+						 const uint8_t **code, size_t *size,
-+						 uint64_t *address, cs_insn *insn,
-+						 bool allow_scan)
- {
--	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
- 	cs_detail *detail;
- 	bool r;
--
--	if (*size == 0 || !handle)
--		return false;
--
- 	// An instruction cs_malloc() allocated while detail was on keeps its
- 	// detail after detail is turned off.  Much of the decoder tests only
- 	// whether that pointer is set, so a decode without detail hides it, as
-@@ -305,10 +302,20 @@ CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
- #else
- 	if (CS_DECODE_LIKELY(!handle->detail_opt))
- 		insn->detail = NULL;
--	r = cs_disasm_iter_body(handle, code, size, address, insn);
-+	r = cs_disasm_iter_body(handle, code, size, address, insn, allow_scan);
- #endif
- 	insn->detail = detail;
- 	return r;
+     def opcode_plans(context, secondary):
+-        legacy = context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
++        mode16 = context.startswith("X86_TERMINAL_16")
++        legacy = mode16 or context in ("X86_TERMINAL_32", "X86_TERMINAL_32_OPSIZE",
+                              "X86_BATCH_32_F2", "X86_BATCH_32_F3")
+         direct = []
+         index = next(i for i, row in enumerate(contexts) if row[0] == context)
+         has_opsize = contexts[index][3]
+-        immediate_size = 2 if has_opsize and "REXW" not in context else 4
+-        extents = {handler: (reads_modrm, terminal_immediate_bytes(tail, immediate_size, 4 if legacy else 8))
++        immediate_size = 2 if has_opsize != mode16 and "REXW" not in context else 4
++        address_size = 2 if mode16 and "ADSIZE" not in context else 4 if legacy else 8
++        extents = {handler: (reads_modrm, terminal_immediate_bytes(tail, immediate_size, address_size))
+                    for handler, (reads_modrm, tail) in widths.items()}
+         for opcode, (first, kind) in enumerate(rows[index][int(secondary)]):
+             if secondary:
+@@ -1077,6 +1079,65 @@ def emit_batch_primary(suffix):
+     lines.append("static const uint32_t x86Batch32LegacyGroups[][16] X86_PE32_SCAN_DATA = {")
+     for group in indexed or [[0] * 16]:
+         lines.append("\t{ " + ", ".join(f"0x{v:08x}u" for v in group) + " },")
++    lines += ["};", "#endif", "#ifdef X86_LEGACY16_SCAN"]
++    indexed.clear()
++    # The primary map depends on operand size. On the 0F map, address
++    # size selects the table and an operand override defers near Jcc.
++    # Prove all eight projections before sharing storage.
++    def maps16(secondary):
++        return [
++            opcode_plans("X86_TERMINAL_16" + prefix, secondary)
++            for prefix in ("", "_OPSIZE", "_ADSIZE", "_OPSIZE_ADSIZE")
++        ]
++
++    primary = maps16(False)
++    escaped = maps16(True)
++    tables.require(primary[:2] == primary[2:], "Address-dependent 16-bit primary plan")
++    for plain, overridden in zip(escaped[::2], escaped[1::2]):
++        expected = plain.copy()
++        expected[0x80:0x90] = [0] * 16
++        tables.require(overridden == expected, "Operand-dependent 16-bit escape plan")
++
++    # Only the address-override escape map admits additional opcodes.
++    # Reserve bit three of the extent for those entries. A width of 8
++    # or a disagreement between two nonzero plans invalidates the fold.
++    for plain, overridden in zip(escaped[0], escaped[2]):
++        tables.require(not plain or plain == overridden, "Conflicting 16-bit escape plan")
++
++    # Use eleven bits for the public ID. Bit four says to read ModR/M.
++    # A nonzero cell with no fixed bytes is a group, not an instruction.
++    def pack16(plan):
++        if plan & group_bit:
++            group = plan & ~group_bit
++            tables.require(group < 2048, "16-bit group index overflow")
++            return (group << 5) | 0x10
++        public_id = plan >> 8
++        tables.require(not plan or (public_id < 2048 and plan & 7 and not plan & 0xe8),
++                       "16-bit scan plan overflow")
++        return (public_id << 5) | (plan & 31)
++
++    maps = [[pack16(v) for v in row] for row in primary[:2]]
++    maps.append([pack16(plan) | (8 if plan and not plain else 0)
++                 for plain, plan in zip(escaped[0], escaped[2])])
++    lines.append("static const uint16_t x86Legacy16Scan[3][256] X86_LEGACY16_SCAN = {")
++    for direct in maps:
++        lines.append("\t{")
++        for start in range(0, 256, 8):
++            lines.append("\t\t" + ", ".join(f"0x{v:04x}u" for v in direct[start:start+8]) + ",")
++        lines.append("\t},")
++    lines.append("};\nstatic const uint16_t x86Legacy16Groups[][16] X86_LEGACY16_SCAN = {")
++    for group in indexed:
++        lines.append("\t{ " + ", ".join(f"0x{pack16(v):04x}u" for v in group) + " },")
++    # One byte gives both the ModR/M group slot and the 16-bit displacement.
++    lines.append("};\nstatic const uint8_t x86Legacy16ModRM[256] X86_LEGACY16_SCAN = {")
++    modrm = []
++    for mr in range(256):
++        mod, rm = mr >> 6, mr & 7
++        displacement = (2 if rm == 6 else 0, 1, 2, 0)[mod]
++        slot = ((mr >> 3) & 7) + (8 if mod == 3 else 0)
++        modrm.append((slot << 2) | displacement)
++    for start in range(0, 256, 16):
++        lines.append("\t" + ", ".join(str(v) for v in modrm[start:start+16]) + ",")
+     return "\n".join(lines + ["};", "#endif"])
+ 
+ 
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index cbabbc625a4711644965bfeed7e715b52633dfe2..e7ed6d1f9ef4ae528ee7e900ce1d1614767792ec 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -7,6 +7,7 @@
+ // tables already compiled in. From the source root, run
+ // c++ -std=c++17 -Iinclude suite/synctools/x86_simple_output.cpp /path/to/libcapstone.a -o /tmp/gen-x86-output
+ // /tmp/gen-x86-output > arch/X86/X86GenSimpleOutput.inc
++// /tmp/gen-x86-output --legacy16 > arch/X86/X86GenLegacy16.inc
+ // The exhaustive x86_simple_output unit compares the result to normal decoding.
+ #include "../../arch/X86/X86ATT64OutputPlan.h"
+ #include "../../arch/X86/X86SimpleOutput.h"
+@@ -163,10 +164,10 @@ std::string describe(const cs_insn &insn, uint8_t opcode, uint8_t rex,
+ 	std::copy_n(d.groups, row.group_count, row.groups);
+ 	for (unsigned i = 0; i < x.op_count; ++i) {
+ 		const auto &op = x.operands[i];
+-		if (lea && i == 1) {
++		if (lea && i == unsigned(!att)) {
+ 			if (op.type != X86_OP_MEM)
+ 				return {};
+-			row.ops[1] = { 0, op.size,
++			row.ops[i] = { 0, op.size,
+ 				       static_cast<uint8_t>(op.access) };
+ 			continue;
+ 		}
+@@ -191,11 +192,11 @@ std::string describe(const cs_insn &insn, uint8_t opcode, uint8_t rex,
+ 			rebuilt.x86.prefix[2] = mandatory;
+ 	}
+ 	if (lea) {
+-		if (x.op_count != 2 || x.operands[0].type != X86_OP_REG)
++		if (x.op_count != 2 || x.operands[att].type != X86_OP_REG)
+ 			return {};
+-		rebuilt.x86.operands[0].reg = x.operands[0].reg;
+-		rebuilt.x86.operands[1].type = X86_OP_MEM;
+-		rebuilt.x86.operands[1].mem = x.operands[1].mem;
++		rebuilt.x86.operands[att].reg = x.operands[att].reg;
++		rebuilt.x86.operands[!att].type = X86_OP_MEM;
++		rebuilt.x86.operands[!att].mem = x.operands[!att].mem;
+ 	}
+ 	if (branch) {
+ 		if (x.op_count != 1)
+@@ -574,20 +575,22 @@ bool relative_opcode(unsigned cls, unsigned op)
+ 			    op == 0xe8 || op == 0xe9);
  }
  
-+CS_DECODE_INLINE bool cs_disasm_iter_core(csh ud, const uint8_t **code,
-+						  size_t *size, uint64_t *address,
-+						  cs_insn *insn)
+-CheckedRow check_relative(Decoder &d, bool wide, unsigned cls, unsigned op)
++CheckedRow check_relative(Decoder &d, bool wide, unsigned cls, unsigned op,
++			  unsigned near_width = 4)
+ {
+ 	CheckedRow row;
+ 	const unsigned offset = cls == 3 ? 2 : 1;
+ 	const unsigned width =
+-		offset == 1 && (op == 0xeb || (op & 0xf0) == 0x70) ? 1 : 4;
++		offset == 1 && (op == 0xeb || (op & 0xf0) == 0x70) ? 1 : near_width;
+ 	uint8_t bytes[6]{};
+ 	bytes[0] = cls == 3 ? 0x0f : op;
+ 	bytes[offset - 1] = op;
+-	for (uint32_t bits : { 0u, 1u, 9u, 10u, 127u, 128u, 255u, 0x80000000u,
+-			       0x7fffffffu, 0xffffffffu }) {
++	for (uint32_t bits : { 0u, 1u, 9u, 10u, 127u, 128u, 255u, 0x7fffu,
++			       0x8000u, 0x80000000u, 0x7fffffffu, 0xffffffffu }) {
+ 		for (unsigned j = 0; j < width; ++j)
+ 			bytes[offset + j] = uint8_t(bits >> (j * 8));
+-		const int64_t delta = width == 1 ? int8_t(bits) : int32_t(bits);
++		const int64_t delta = width == 1 ? int8_t(bits) :
++				      width == 2 ? int16_t(bits) : int32_t(bits);
+ 		for (uint64_t target :
+ 		     { uint64_t(0), uint64_t(1), uint64_t(9), uint64_t(10),
+ 		       uint64_t(0x12345678), uint64_t(0xffffffffu), UINT64_MAX,
+@@ -808,6 +811,475 @@ void emit_register(const X86SimpleRegister &v)
+ 		  << v.name << "\" },\n";
+ }
+ 
++// In 16-bit mode the operand-size prefix selects a different register bank.
++// Keep segment and stack effects from the actual decoder, not i386 records.
++void emit_legacy16()
 +{
-+	struct cs_struct *handle = (struct cs_struct *)(uintptr_t)ud;
-+	if (*size == 0 || !handle)
-+		return false;
-+	return cs_disasm_iter_valid(handle, code, size, address, insn, true);
++	Decoder intel(CS_MODE_16), gas(CS_MODE_16, CS_OPT_SYNTAX_ATT);
++
++	X86SimpleRegister names[3][8]{}, segments[6]{};
++	for (unsigned bank = 0; bank < 3; ++bank) {
++		for (unsigned r = 0; r < 8; ++r) {
++			uint8_t bytes[] = { 0x66, uint8_t(bank ? 0x89 : 0x88),
++					    uint8_t(0xc0 | r * 9) };
++			const bool prefix = bank == 2;
++			intel.decode(bytes + !prefix, 2 + prefix, 2 + prefix,
++				     0);
++			auto &reg = names[bank][r];
++			reg.reg = intel.insn->detail->x86.operands[0].reg;
++			const char *name = cs_reg_name(intel.handle, reg.reg);
++			if (!name || strlen(name) >= sizeof(reg.name))
++				throw std::runtime_error(
++					"invalid legacy register name");
++			reg.length = uint8_t(strlen(name));
++			strcpy(reg.name, name);
++		}
++	}
++
++	std::vector<std::string> rows(1, "{ 0 }");
++	auto index = [&](const CheckedRow &row) {
++		if (!row.encodings)
++			throw std::runtime_error("missing legacy record");
++		auto it = std::find(rows.begin(), rows.end(), row.fields);
++		const size_t n = it - rows.begin();
++		if (it == rows.end())
++			rows.push_back(row.fields);
++		if (n > UINT16_MAX >> 2)
++			throw std::runtime_error(
++				"legacy record index overflow");
++		return uint16_t(n);
++	};
++	std::cout
++		<< "/* Generated by suite/synctools/x86_simple_output.cpp --legacy16. */\n"
++		   "static const struct Legacy16Plans legacy16_plans[2] = {\n";
++	for (bool att : { false, true }) {
++		Decoder &decoder = att ? gas : intel;
++		uint16_t plans[2][256]{}, near_jcc[16]{}, escaped[2][5]{},
++			shifts[2][8]{}, unary[3][6]{};
++		for (unsigned i = 0; i < 16; ++i)
++			near_jcc[i] = index(
++				check_relative(decoder, false, 3, 0x80 + i, 2));
++		for (unsigned prefix = 0; prefix < 2; ++prefix) {
++			auto decode = [&](uint8_t *bytes,
++					  unsigned width) -> cs_insn & {
++				const unsigned length = width + prefix;
++				decoder.decode(bytes + !prefix, length, length,
++					       0);
++				auto &p = decoder.insn->detail->x86.prefix[2];
++				if (p != (prefix ? X86_PREFIX_OPSIZE : 0))
++					throw std::runtime_error(
++						"unexpected operand-size prefix");
++				p = 0;
++				return *decoder.insn;
++			};
++			for (unsigned op = 0; op < 256; ++op) {
++				const bool segment = op == 0x06 || op == 0x07 ||
++						     op == 0x0e || op == 0x16 ||
++						     op == 0x17 || op == 0x1e ||
++						     op == 0x1f;
++				CheckedRow row;
++				X86SimpleForm form = X86_SIMPLE_FIXED;
++				uint8_t bytes[] = { 0x66, uint8_t(op), 0xc1,
++						    0 };
++				if (!prefix && relative_opcode(0, op)) {
++					form = X86_SIMPLE_RELATIVE;
++					row = check_relative(decoder, false, 0,
++							     op, 2);
++				} else if (pair_opcode(op)) {
++					const auto &regs =
++						names[(op & 1) ? 1 + prefix : 0];
++					const auto &x =
++						decode(bytes, 2).detail->x86;
++					const bool reverse =
++						x.operands[0].reg ==
++						regs[0].reg;
++					form = reverse ? X86_SIMPLE_REG_RM :
++							 X86_SIMPLE_RM_REG;
++					for (unsigned mr = 0xc0; mr <= 0xff;
++					     ++mr) {
++						bytes[2] = uint8_t(mr);
++						unsigned a = (mr >> 3) & 7,
++							 b = mr & 7;
++						if (!reverse)
++							std::swap(a, b);
++						row.observe(describe(
++							decode(bytes, 2), op, 0,
++							mr, &regs[a], &regs[b],
++							false, false, false, 0,
++							0, att));
++					}
++				} else if (op == 0x8d) {
++					form = att ? X86_SIMPLE_RM_REG :
++						     X86_SIMPLE_REG_RM;
++					for (unsigned mr = 0; mr < 64; ++mr) {
++						if ((mr & 7) == 6)
++							continue;
++						bytes[2] = uint8_t(mr);
++						row.observe(describe(
++							decode(bytes, 2), op, 0,
++							mr, nullptr, nullptr,
++							false, true, false, 0,
++							0, att));
++					}
++				} else if ((op & 0xe0) == 0x40) {
++					// INC, DEC, PUSH and POP encode their register
++					// in the opcode. Share the record, not its ID.
++					auto &insn = decode(bytes, 1);
++					auto &x = insn.detail->x86;
++					const auto &reg = names[1 + prefix][op & 7];
++					const std::string text =
++						std::string(att ? "%" : "") + reg.name;
++					if (x.op_count != 1 || x.operands[0].type != X86_OP_REG ||
++					    x.operands[0].reg != reg.reg || insn.op_str != text)
++						throw std::runtime_error(
++							"unexpected embedded register");
++					insn.op_str[0] = 0;
++					x.operands[0].reg = X86_REG_INVALID;
++					row.observe(describe(insn, op, 0, 0,
++							     nullptr, nullptr));
++				} else if (fixed_opcode(op, false) || segment) {
++					const auto value = describe(
++						decode(bytes, 1), op, 0, 0,
++						nullptr, nullptr);
++					if (value.empty())
++						continue;
++					row.observe(value);
++				} else {
++					continue;
++				}
++				plans[prefix][op] =
++					uint16_t((index(row) << 2) | form);
++			}
++			if (!prefix) {
++				for (unsigned op : { 0x8c, 0x8e }) {
++					CheckedRow row;
++					const bool first = (op == 0x8e) != att;
++					for (unsigned r = 0; r < 6; ++r) {
++						if (op == 0x8e && r == 1)
++							continue;
++						for (unsigned rm = 0; rm < 8;
++						     ++rm) {
++							const uint8_t mr =
++								uint8_t(0xc0 +
++									r * 8 +
++									rm);
++							uint8_t bytes[] = {
++								0x66,
++								uint8_t(op), mr
++							};
++							auto &insn = decode(
++								bytes, 2);
++							auto &seg = segments[r];
++							seg.reg =
++								insn.detail->x86
++									.operands[!first]
++									.reg;
++							const char *name = cs_reg_name(
++								decoder.handle,
++								seg.reg);
++							if (!name ||
++							    strlen(name) != 2)
++								throw std::runtime_error(
++									"unexpected segment name");
++							seg.length = 2;
++							strcpy(seg.name, name);
++							const auto &reg =
++								names[1][rm];
++							row.observe(describe(
++								insn, op, 0, mr,
++								first ? &seg :
++									&reg,
++								first ? &reg :
++									&seg,
++								false, false,
++								false, 0, 0,
++								att));
++						}
++					}
++					plans[0][op] = uint16_t(
++						(index(row) << 2) |
++						(first ? X86_SIMPLE_REG_RM :
++							 X86_SIMPLE_RM_REG));
++				}
++			}
++			for (unsigned op :
++			     { 0x68, 0x6a, 0xcd, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8,
++			       0xe0, 0xe1, 0xe2, 0xe3 }) {
++				if ((op == 0xe8) && !prefix)
++					continue;
++				const unsigned n = op == 0x68 || op == 0xe8 ?
++							   2u << prefix :
++							   1;
++				const bool relative =
++					op == 0xe8 ||
++					(op >= 0xe0 && op <= 0xe3);
++				CheckedRow row;
++				for (unsigned v :
++				     { 0u, 1u, 9u, 10u, 0x7fu, 0x80u, 0x8000u,
++				       0x80000000u, UINT32_MAX }) {
++					uint8_t bytes[] = { 0x66,
++							    uint8_t(op),
++							    uint8_t(v),
++							    uint8_t(v >> 8),
++							    uint8_t(v >> 16),
++							    uint8_t(v >> 24) };
++					auto &insn = decode(bytes, 1 + n);
++					auto &x = insn.detail->x86;
++					const unsigned i =
++						(op >= 0xe4 && op <= 0xe7) &&
++						(att == (op >= 0xe6));
++					if (x.operands[i].type != X86_OP_IMM ||
++					    x.encoding.imm_size != n ||
++					    x.encoding.imm_offset != 1 + prefix)
++						throw std::runtime_error(
++							"unexpected 16-bit immediate");
++					insn.op_str[0] = 0;
++					x.operands[i].type = X86_OP_REG;
++					x.operands[i].imm = 0;
++					row.observe(describe(insn, op, 0, 0,
++							     nullptr, nullptr));
++				}
++				plans[prefix][op] = uint16_t(
++					(index(row) << 2) |
++					(relative ? X86_SIMPLE_RELATIVE :
++						    X86_SIMPLE_FIXED));
++			}
++			for (unsigned op : { 0xaf, 0xb6, 0xb7, 0xbe, 0xbf }) {
++				CheckedRow pair;
++				for (unsigned mr = 0xc0; mr <= 0xff; ++mr) {
++					uint8_t bytes[] = { 0x66, 0x0f,
++							    uint8_t(op),
++							    uint8_t(mr) };
++					auto &insn = decode(bytes, 3);
++					auto &x = insn.detail->x86;
++					if (x.encoding.modrm_offset !=
++					    2 + prefix)
++						throw std::runtime_error(
++							"unexpected two-byte ModR/M offset");
++					x.encoding.modrm_offset = 2;
++					const auto &dst =
++						names[1 + prefix][(mr >> 3) & 7];
++					const auto &src =
++						names[op == 0xaf ? 1 + prefix :
++								   op & 1]
++						     [mr & 7];
++					pair.observe(describe(insn, op, 0, mr,
++							      att ? &src : &dst,
++							      att ? &dst : &src,
++							      false, false,
++							      true, 0, 0, att));
++				}
++				escaped[prefix][op == 0xaf ? 4 :
++							     ((op >> 2) & 2) +
++								     (op & 1)] =
++					index(pair);
++			}
++			// F6/F7 unary forms use one explicit operand. The ModR/M byte
++			// selects both the operation and the implicit register effects.
++			for (unsigned w = prefix; w < 2; ++w) {
++				for (unsigned group = 2; group < 8; ++group) {
++					CheckedRow row;
++					const unsigned op = 0xf6 + w;
++					for (unsigned rm = 0; rm < 8; ++rm) {
++						const auto mr = uint8_t(
++							0xc0 + group * 8 + rm);
++						uint8_t bytes[] = { 0x66,
++								    uint8_t(op),
++								    mr };
++						auto &insn = decode(bytes, 2);
++						auto &x = insn.detail->x86;
++						if (x.op_count != 1 ||
++						    x.operands[0].reg !=
++							    names[w ? 1 + prefix :
++								      0][rm]
++								    .reg)
++							throw std::runtime_error(
++								"unexpected unary operand");
++						x.operands[0].reg =
++							X86_REG_INVALID;
++						insn.op_str[0] = 0;
++						row.observe(describe(
++							insn, op, 0, mr,
++							nullptr, nullptr));
++					}
++					unary[w ? 1 + prefix : 0][group - 2] =
++						index(row);
++				}
++			}
++			for (unsigned op : { 0x9a, 0xea }) {
++				CheckedRow row;
++				unsigned n = prefix ? 4 : 2;
++				for (unsigned fill : { 0u, 1u, 0x80u, 0xffu }) {
++					uint8_t bytes[8] = { 0x66,
++							     uint8_t(op) };
++					memset(bytes + 2, fill, n + 2);
++					auto &insn = decode(bytes, n + 3);
++					auto &x = insn.detail->x86;
++					if (x.op_count != 2 ||
++					    x.encoding.imm_offset !=
++						    1 + prefix + n ||
++					    x.encoding.imm_size != 2)
++						throw std::runtime_error(
++							"unexpected far address");
++					for (unsigned i = 0; i != 2; ++i) {
++						if (x.operands[i].type !=
++						    X86_OP_IMM)
++							throw std::runtime_error(
++								"unexpected far operand");
++						x.operands[i].type = X86_OP_REG;
++						x.operands[i].imm = 0;
++					}
++					insn.op_str[0] = 0;
++					row.observe(describe(insn, op, 0, 0,
++							     nullptr, nullptr));
++				}
++				plans[prefix][op] = uint16_t(index(row) << 2);
++			}
++
++			const auto &regs = names[1 + prefix];
++			for (unsigned group = 0; group < 8; ++group) {
++				CheckedRow row;
++				for (unsigned rm = 0; rm < 8; ++rm) {
++					const auto mr =
++						uint8_t(0xc0 + 8 * group + rm);
++					for (unsigned count = 0; count < 256;
++					     ++count) {
++						uint8_t bytes[] = {
++							0x66, 0xc1, mr,
++							uint8_t(count)
++						};
++						auto &insn = decode(bytes, 3);
++						auto &x = insn.detail->x86;
++						if (x.op_count != 2 ||
++						    x.operands[att].reg !=
++							    regs[rm].reg ||
++						    x.operands[!att].type !=
++							    X86_OP_IMM ||
++						    x.operands[!att].imm !=
++							    count)
++							throw std::runtime_error(
++								"unexpected shift operands");
++						insn.op_str[0] = 0;
++						x.operands[att].reg =
++							X86_REG_INVALID;
++						x.operands[!att].type =
++							X86_OP_REG;
++						x.operands[!att].imm = 0;
++						row.observe(describe(
++							insn, 0xc1, 0, mr,
++							nullptr, nullptr));
++					}
++				}
++				shifts[prefix][group] = index(row);
++			}
++		}
++		std::cout << "\t{ .primary = {\n";
++		for (const auto &bank : plans) {
++			std::cout << "\t\t{\n";
++			for (unsigned i = 0; i < 256; i += 16) {
++				std::cout << "\t\t\t";
++				for (unsigned j = 0; j < 16; ++j)
++					std::cout << (j ? " " : "")
++						  << bank[i + j] << ',';
++				std::cout << '\n';
++			}
++			std::cout << "\t\t},\n";
++		}
++		std::cout << "\t}, .near_jcc = ";
++		emit_array(std::cout, near_jcc);
++		std::cout << ",\n\t.escaped = { ";
++		emit_array(std::cout, escaped[0]);
++		std::cout << ", ";
++		emit_array(std::cout, escaped[1]);
++		std::cout << " }";
++		std::cout << ",\n\t.shift = { ";
++		emit_array(std::cout, shifts[0]);
++		std::cout << ", ";
++		emit_array(std::cout, shifts[1]);
++		std::cout << " },\n\t.unary = { ";
++		emit_array(std::cout, unary[0]);
++		std::cout << ", ";
++		emit_array(std::cout, unary[1]);
++		std::cout << ", ";
++		emit_array(std::cout, unary[2]);
++		std::cout << " } },\n";
++	}
++	std::cout
++		<< "};\nstatic const struct Legacy16String legacy16_strings[2][2][2] = {\n";
++	for (bool att : { false, true }) {
++		Decoder &decoder = att ? gas : intel;
++		std::cout << "\t{\n";
++		for (bool rep : { false, true }) {
++			std::cout << "\t\t{\n";
++			for (unsigned op : { 0xa4, 0xa5 }) {
++				uint8_t bytes[] = { 0xf3, uint8_t(op) };
++				decoder.decode(bytes + !rep, 1 + rep, 1 + rep,
++					       0);
++				const auto &insn = *decoder.insn;
++				const auto &d = *insn.detail;
++				const auto &x = d.x86;
++				uint16_t reads[5]{}, writes[3]{};
++				if (d.regs_read_count > 5 ||
++				    d.regs_write_count > 3 || d.groups_count ||
++				    x.op_count != 2 ||
++				    strlen(insn.mnemonic) >= 12 ||
++				    strlen(insn.op_str) >= 36 ||
++				    strpbrk(insn.mnemonic, "\n\r\t\\\"") ||
++				    strpbrk(insn.op_str, "\n\r\t\\\""))
++					throw std::runtime_error(
++						"unexpected string record");
++				std::copy_n(d.regs_read, d.regs_read_count,
++					    reads);
++				std::copy_n(d.regs_write, d.regs_write_count,
++					    writes);
++				std::cout << "\t\t\t{ " << insn.id << ", \""
++					  << insn.mnemonic << "\", \""
++					  << insn.op_str << "\", ";
++				emit_array(std::cout, reads);
++				std::cout << ", ";
++				emit_array(std::cout, writes);
++				std::cout
++					<< ", " << unsigned(d.regs_read_count)
++					<< ", " << unsigned(d.regs_write_count)
++					<< ", UINT64_C(" << x.eflags << "), { ";
++				for (unsigned i = 0; i != 2; ++i) {
++					const auto &o = x.operands[i];
++					if (o.type != X86_OP_MEM ||
++					    o.mem.index || o.mem.disp ||
++					    o.mem.scale != 1)
++						throw std::runtime_error(
++							"unexpected string operand");
++					std::cout << (i ? ", " : "") << "{ "
++						  << o.mem.segment << ", "
++						  << o.mem.base << ", "
++						  << unsigned(o.size) << ", "
++						  << unsigned(o.access) << " }";
++				}
++				std::cout << " } },\n";
++			}
++			std::cout << "\t\t},\n";
++		}
++		std::cout << "\t},\n";
++	}
++	std::cout
++		<< "};\nstatic const struct X86SimpleRegister legacy16_segments[6] = {\n";
++	for (const auto &reg : segments)
++		emit_register(reg);
++	std::cout
++		<< "};\nstatic const struct X86SimpleRegister legacy16_regs[3][8] = {\n";
++	for (const auto &bank : names) {
++		std::cout << "\t{\n";
++		for (const auto &reg : bank)
++			emit_register(reg);
++		std::cout << "\t},\n";
++	}
++	std::cout
++		<< "};\nstatic const struct X86SimpleOutput legacy16_rows[] = {\n";
++	for (const auto &row : rows)
++		std::cout << '\t' << row << ",\n";
++	std::cout << "};\n";
 +}
 +
- #endif
-diff --git a/cs_priv.h b/cs_priv.h
-index 96a2fa003fcf0c9f581250eb4341decf9e3f6c6b..d1623368ea3a1e4ad04b0cb019056636887d5a70 100644
---- a/cs_priv.h
-+++ b/cs_priv.h
-@@ -115,6 +115,11 @@ typedef struct insn_map {
- enum { CS_ITER_FULL, CS_ITER_SCAN, CS_ITER_INTEL32, CS_ITER_INTEL64 };
- #endif
+ void emit_test32(const PlanTable &plans, const RegisterTable &regs,
+ 		 const std::vector<std::string> &rows)
+ {
+@@ -1672,6 +2144,10 @@ static void emit_amd64_modrm_plans(const PlanTable &plans)
  
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+typedef bool (*cs_public_iter_reader)(csh, const uint8_t **, size_t *,
-+				     uint64_t *, cs_insn *);
-+#endif
-+
- struct cs_struct {
- 	cs_arch arch;
- 	cs_mode mode;
-@@ -160,6 +165,9 @@ struct cs_struct {
- 	uint32_t LITBASE; ///< The LITBASE register content. Bit 0 (LSB) indicatess if it is set. Bit[23:8] are the literal base address.
- 	const void *alias_opcode_table; // immutable alias table
- 	size_t alias_opcode_count; // cached sorted prefix length
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+	cs_public_iter_reader public_iter;
-+#endif
- #ifdef CAPSTONE_X86_SCAN_ADAPTER
- 	X86ScanAdapter x86_scan_adapter;
- 	void *x86_scan_adapter_data;
+ int main(int argc, char **argv)
+ {
++	if (argc == 2 && std::strcmp(argv[1], "--legacy16") == 0) {
++		emit_legacy16();
++		return 0;
++	}
+ 	if (argc == 2 && std::strcmp(argv[1], "--att64-group1") == 0) {
+ 		Decoder intel(CS_MODE_64), att(CS_MODE_64, CS_OPT_SYNTAX_ATT);
+ 		RegisterTable regs{};
+@@ -1739,7 +2215,7 @@ int main(int argc, char **argv)
+ 	const bool group3 = argc == 2 && std::strcmp(argv[1], "--group3-registers32") == 0;
+ 	if (argc != 1 && !indirect && !extend && !test32 && !group3)
+ 		throw std::runtime_error(
+-			"expected no arguments, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers, --group3-registers32 or --escaped-gpr32");
++			"expected no arguments, --legacy16, --sse64-registers, --vex64-packed-memory, --legacy-packed-memory, --indirect-memory, --indirect64, --extend32, --extend64, --test32-registers, --group3-registers32 or --escaped-gpr32");
+ 	Decoder x86(CS_MODE_32), x64(CS_MODE_64);
+ 	RegisterTable regs{};
+ 	describe_registers(x64, regs);
