@@ -1,0 +1,19 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index eb5e7ae99953457d5b96646a248215333dcd852f..72a116dd6b19e3b33f3fe941a98b32abb63d9c92 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -771,8 +771,12 @@ static inline uint32_t legacy16PrimaryScan(const uint8_t *code, size_t size)
+ 	 * reader decode the last one or two bytes with exact bounds. */
+ 	if (size < 3)
+ 		return 0;
+-	const unsigned off = code[0] == 0x66;
+-	const unsigned plan = x86Legacy16Scan[off][code[off]];
++	/* Read the two possible opcode bytes together: the table lookup
++	 * need not wait for a load indexed by the prefix decision. */
++	const uint16_t pair = (uint16_t)legacy16Value(code, 2);
++	const unsigned off = (uint8_t)pair == 0x66;
++	const unsigned op = off ? pair >> 8 : (uint8_t)pair;
++	const unsigned plan = x86Legacy16Scan[off][op];
+ 	if (!plan)
+ 		return 0;
+ 	return legacy16Extent(code, size, off, plan, false);
