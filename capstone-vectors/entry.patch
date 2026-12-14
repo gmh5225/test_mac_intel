@@ -1,110 +1,94 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 1eba8e9cb088dc2c2260f4cebfeaf1cf7f991b78..62d9c975a3811b0e01c1ffce21442813853c821d 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -700,14 +700,13 @@ static inline uint32_t legacy16Extent(const uint8_t *code, size_t size,
+ 		};
+ 		tail = length[mr >> 6][mr & 7];
+ 	}
+-	const unsigned word = (plan & ~0xffu) | (off + tail + (plan & 15));
+-	return (uint8_t)word <= size ? word : 0;
++	const unsigned length = off + tail + (plan & 15);
++	return length <= size ? (plan & ~0xffu) | length : 0;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
+ /* The address override, escape map and special opcodes need additional
+  * validation. Do not keep their prefix state live for primary opcodes. */
+-static __attribute__((noinline)) uint32_t
+-legacy16ExtendedScan(const uint8_t *code, size_t size)
++static inline uint32_t legacy16ExtendedScan(const uint8_t *code, size_t size)
+ {
+ 	unsigned off = 0, map = 0;
+ 	uint8_t op = code[0];
+@@ -772,7 +771,7 @@ legacy16ExtendedScan(const uint8_t *code, size_t size)
+ 	return legacy16Extent(code, size, off, plan, map & 2);
+ }
+ 
+-static inline uint32_t legacy16Scan(const uint8_t *code, size_t size)
++static inline uint32_t legacy16PrimaryScan(const uint8_t *code, size_t size)
+ {
+ 	unsigned off = 0;
+ 	uint8_t op = code[0];
+@@ -783,7 +782,7 @@ static inline uint32_t legacy16Scan(const uint8_t *code, size_t size)
+ 	}
+ 	const unsigned plan = x86Legacy16Scan[off][op];
+ 	if (!plan)
+-		return legacy16ExtendedScan(code, size);
++		return 0;
+ 	return legacy16Extent(code, size, off, plan, false);
+ }
+ 
+@@ -838,18 +837,14 @@ static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
+ 								address, insn);
+ }
+ 
+-static bool X86_disasmIterPacked16(csh ud, const uint8_t **code, size_t *size,
+-				   uint64_t *address, cs_insn *insn)
++static inline __attribute__((always_inline)) bool
++legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
++		    uint64_t *address, cs_insn *insn, uint32_t word)
+ {
+ 	cs_struct *handle = (cs_struct *)(uintptr_t)ud;
+ 	handle->errnum = CS_ERR_OK;
+ 	insn->address = *address;
+ 	const uint8_t *const first = *code;
+-	const uint32_t word = legacy16Scan(first, *size);
+-	if (!word) {
+-		__attribute__((musttail)) return cs_disasm_iter_default(
+-			ud, code, size, address, insn);
+-	}
+ 	insn->size = (uint8_t)word;
+ 	insn->id = word >> 8;
+ 	fill_insn_without_text(insn, 0, first, true);
+@@ -857,6 +852,31 @@ static bool X86_disasmIterPacked16(csh ud, const uint8_t **code, size_t *size,
+ 	return true;
+ }
+ 
++/* Tail-dispatch the uncommon maps with the iterator ABI. The primary
++ * reader need not save its five arguments across an extended decode. */
++static __attribute__((noinline)) bool
++X86_disasmIterExtended16(csh ud, const uint8_t **code, size_t *size,
++			 uint64_t *address, cs_insn *insn)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	const uint32_t word = legacy16ExtendedScan(*code, *size);
++	if (!word) {
++		__attribute__((musttail)) return cs_disasm_iter_default(
++			ud, code, size, address, insn);
 +	}
-+	return writeVectorRegister(out, 0, number);
++	return legacy16PublishScan(ud, code, size, address, insn, word);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++static bool X86_disasmIterPacked16(csh ud, const uint8_t **code, size_t *size,
++				   uint64_t *address, cs_insn *insn)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
++	const uint32_t word = legacy16PrimaryScan(*code, *size);
++	if (!word) {
++		__attribute__((musttail)) return X86_disasmIterExtended16(
++			ud, code, size, address, insn);
 +	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	return legacy16PublishScan(ud, code, size, address, insn, word);
 +}
 +
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ /* Start from the ordinary iterator. Never project a scan with live detail,
+  * even if a cache allocated before the option change has no detail slot. */
+ CAPSTONE_INTERNAL void X86_selectLegacy16(cs_struct *handle)
