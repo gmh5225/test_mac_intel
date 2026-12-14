@@ -1,0 +1,149 @@
+name: NeverD Windows Qt docking comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-qt-compare.yml']
+
+permissions:
+  contents: read
+
+# Match the hosted Qt 6.12 fixture configuration from NeverSight/NeverD gui.yml.
+# Retain only the test reports and revision, never the fixture binaries.
+jobs:
+  desktop:
+    name: Windows offscreen window teardown
+    timeout-minutes: 60
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - {runner: windows-latest, host: windows, arch: win64_msvc2022_64, qt_dir: msvc2022_64, library: neverd_fixture.dll}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          persist-credentials: false
+      - name: Record the tested revision
+        shell: bash
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        if: runner.os == 'Windows'
+        with:
+          arch: x64
+      - name: Install Qt and build tools
+        shell: bash
+        run: |
+          if [ '${{ runner.os }}' = Windows ]; then
+            # Qt 6.11+ uses per-architecture Windows repositories (aqt #1000).
+            python -m pip install 'aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b' ninja==1.11.1.3
+          else
+            python -m pip install aqtinstall==3.3.0 ninja==1.11.1.3
+          fi
+          python -m aqt install-qt '${{ matrix.host }}' desktop 6.12.0 '${{ matrix.arch }}' -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}/bin" >> "$GITHUB_PATH"
+          if [ '${{ runner.os }}' = Linux ]; then
+            sudo apt-get update
+            # libsecret-1-dev: NeverD Agent keeps model credentials in the
+            # desktop keyring.
+            sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+              libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+              libsecret-1-dev
+            # Qt's generic xcb startup error can name cursor support even when
+            # another shared library is missing. Check the actual plugin before
+            # spending a build on native tests that cannot start.
+            ldd "$RUNNER_TEMP/Qt/6.12.0/gcc_64/plugins/platforms/libqxcb.so"
+            python - <<'PY'
+          import ctypes
+          import os
+          from pathlib import Path
+
+          plugin = Path(os.environ["RUNNER_TEMP"]) / "Qt/6.12.0/gcc_64/plugins/platforms/libqxcb.so"
+          ctypes.CDLL(str(plugin), mode=os.RTLD_NOW)
+          PY
+          fi
+      - name: Configure Windows offscreen fonts
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # The offscreen plugin uses FreeType, not the Windows font database.
+          $offscreenFontDir = Join-Path $env:WINDIR 'Fonts'
+          if (-not (Test-Path (Join-Path $offscreenFontDir 'segoeui.ttf'))) {
+            throw 'Windows system fonts are unavailable for offscreen tests'
+          }
+          "QT_QPA_FONTDIR=$offscreenFontDir" >> $env:GITHUB_ENV
+      - name: Build test-only C ABI fixture
+        shell: bash
+        run: |
+          cmake -S tools/neverd-qt/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-fixture --parallel 3
+      - name: Build workbench with fixture SDK
+        id: build_workbench
+        shell: bash
+        run: |
+          cmake -S tools/neverd-qt -B build-gui -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}" \
+            -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/${{ matrix.library }}" \
+            -DNEVERD_ENGINE_IMPLIB="$GITHUB_WORKSPACE/build-fixture/bin/neverd_fixture.lib" \
+            -DNEVERD_GUI_CI_DIAGNOSTICS=${{ runner.os != 'Linux' && 'ON' || 'OFF' }} \
+            -DNEVERD_BUILD_AGENT=ON \
+            -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
+          python scripts/build.py build-gui --parallel 3 --target neverd-qt-docking-tests
+          cp "build-fixture/bin/${{ matrix.library }}" build-gui/bin/
+      - name: Compare teardown on the same runner and SDK
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import subprocess
+          import sys
+
+          root = Path("build-gui")
+          source = root / "_deps/neverd_docking-src/src/core/FloatingWindow.cpp"
+          original = source.read_text(encoding="utf-8")
+          delete = "    delete m_nchittestFilter;"
+          guard = "if (Platform::instance()->isQtWidgets()) {\n        view()->createPlatformWindow();"
+          assert original.count(delete) == original.count(guard) == 1
+          variants = {
+              "control": original,
+              "remove": original.replace(delete, "    if (m_nchittestFilter)\n"
+                                              "        qGuiApp->removeNativeEventFilter(m_nchittestFilter);\n" + delete),
+              "native": original.replace(guard, guard.replace("isQtWidgets())", 'isQtWidgets() && QGuiApplication::platformName() == QLatin1String("windows"))')),
+          }
+          test = root.resolve() / "bin/neverd-qt-docking-tests.exe"
+          data = {}
+          for key, candidate in variants.items():
+              if candidate != original:
+                  source.write_text(candidate, encoding="utf-8")
+                  subprocess.run([sys.executable, "scripts/build.py", str(root), "--parallel", "3",
+                                  "--target", "neverd-qt-docking-tests"], check=True)
+              data[key] = []
+              for i in range(3):
+                  log = Path(f"results/{key}-{i}.txt")
+                  with log.open("wb") as stream:
+                      rc = subprocess.run([str(test), "quickStartChoosesWorkbenchSize", "-o", "-,txt"],
+                                          cwd=root, stdout=stream, stderr=subprocess.STDOUT, timeout=90).returncode
+                  print(key, i, rc, log.read_text(errors="replace")[-550:], flush=True)
+                  data[key].append(rc)
+              Path("results/variants.json").write_text(json.dumps(data, indent=2))
+          if all(any(data[k]) for k in ("remove", "native")):
+              raise SystemExit("Neither adjustment resolved the Windows offscreen crash")
+          PY
+      - name: Record outcomes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qt-windows-comparison
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
