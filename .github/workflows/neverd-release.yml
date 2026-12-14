@@ -25,7 +25,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 294ae1ef56981ce0b32b1b258ed6d82f4cf5fccb
+          ref: 02a54fcf47d04e2fc7a984c4976a6d1e0414221e
           persist-credentials: false
 
       - name: Set up Python
@@ -123,7 +123,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 294ae1ef56981ce0b32b1b258ed6d82f4cf5fccb
+          ref: 02a54fcf47d04e2fc7a984c4976a6d1e0414221e
           # check_source_provenance.py reads the most recent 16 commits.
           fetch-depth: 32
           persist-credentials: false

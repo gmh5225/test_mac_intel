@@ -1,4 +1,5 @@
 name: NeverD exception comparisons
+run-name: Hosted mobile and desktop exception comparisons · ${{ github.run_number }}
 on:
   workflow_dispatch:
   push:
