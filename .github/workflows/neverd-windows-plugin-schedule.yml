@@ -1,0 +1,275 @@
+name: NeverD Windows plugin process scheduling
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-windows-plugin-schedule.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Check Windows process deadlines with parallel CTest
+    timeout-minutes: 360
+    runs-on: ${{ matrix.runner }}
+    env:
+      NEVERD_LLVM_PREBUILT_MODE: 'ON'
+      SCCACHE_GHA_ENABLED: 'true'
+      GOTOOLCHAIN: local
+      NEVERD_SOURCE_DIALECT_CORPUS: ${{ github.workspace }}/build-ci/source-dialects/corpus
+      NEVERD_SOURCE_DIALECT_FILE: ${{ github.workspace }}/build-ci/source-dialects/corpus/x64-c.c
+      NEVERD_SOURCE_DIALECT: go
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{"name": "Windows x64", "runner": "windows-latest", "cc": "cl", "cxx": "cl", "parallel": 4, "test_profile": "windows-focused", "exclude_labels": "^NeverD(Semantic|PatchFull)Tests$", "python": "python", "python_version": "3.12"}]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 4070689bdef9541645386b49e31ec047f8a7e1b6
+          fetch-depth: 32
+          persist-credentials: false
+
+      # The flag checks explicitly configure LLVM from source even when
+      # the full Release build uses the pinned prebuilt LLVM archive.
+      - name: Initialize Release dependencies and record the source
+        shell: bash
+        run: |
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus \
+            third_party/highway third_party/simdutf third_party/simdjson third_party/mimalloc third_party/oneTBB
+          if [[ "$RUNNER_OS" != macOS && "0" == 0 ]]; then
+            git submodule update --init --depth 1 third_party/llvm-project
+          fi
+          mkdir -p build-ci
+          git rev-parse HEAD > build-ci/source-revision.txt
+          git submodule status >> build-ci/source-revision.txt
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python_version }}
+
+      # NeverDGoSourceEHTests builds its fixture with the Go EH corpus's
+      # release, whose defer layouts and recover ABI each lane qualifies
+      # (NEVERD_TEST_GO_EH); the later setup puts the source differential
+      # tests' release on PATH.
+      - name: Set up Go for exception source tests
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.26.5'
+          cache: false
+
+      - name: Pin Go for exception source tests
+        shell: bash
+        run: echo "NEVERD_TEST_GO_EH=$(go env GOROOT)/bin/go$(go env GOEXE)" >> "$GITHUB_ENV"
+
+      - name: Set up Go for source differential tests
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version: '1.27.2'
+          cache: false
+
+      - name: Set up and verify source dialect compilers
+        shell: bash
+        run: |
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+          rustc_path="$(rustup which --toolchain "$RUST_TOOLCHAIN" rustc)"
+          echo "NEVERD_TEST_RUSTC=$rustc_path" >> "$GITHUB_ENV"
+          mkdir -p build-ci/source-dialects
+          rustup run "$RUST_TOOLCHAIN" rustc --version > build-ci/source-dialects/toolchains.txt
+          go version >> build-ci/source-dialects/toolchains.txt
+          env -u GOROOT "$NEVERD_TEST_GO_EH" version >> build-ci/source-dialects/toolchains.txt
+          cat build-ci/source-dialects/toolchains.txt
+        env:
+          RUST_TOOLCHAIN: '1.93.1'
+
+      # Reuse compiled translation units across retries of the same configuration.
+      - name: Enable compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+
+      - name: Install Windows dependencies
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ninja --yes --no-progress
+
+      - name: Install the Unicode path policy for Windows Web tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ICU = Join-Path $env:RUNNER_TEMP 'neverd-web-icu'
+          ./scripts/ci/Install-WindowsWebICU.ps1 -Destination $ICU -RuntimeDirectory build-ci/bin
+          "ICU_ROOT=$ICU" >> $env:GITHUB_ENV
+
+      - name: Install Clang for Darwin arm64e fixtures
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/ci/Install-WindowsFixtureClang.ps1
+
+      - name: Install Clang for current LLVM IR fixtures
+        if: runner.os == 'Windows'
+        shell: bash
+        run: bash scripts/ci/install-windows-ir-clang.sh
+
+      - name: Enable the MSVC x64 toolchain
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Verify Windows toolchain
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake --version
+          ninja --version
+          where.exe cl
+          where.exe clang
+          where.exe ld.lld
+          where.exe lld-link
+
+      - name: Verify the pinned binary corpus
+        shell: bash
+        run: |
+          missing=0
+          for line in windows-eh rust-eh go-eh cxx-itanium-eh objc-eh ada-d-eh; do
+            manifest="unittests/corpus/manifests/$line.json"
+            if [[ ! -f "$manifest" ]]; then
+              echo "missing $manifest" >&2
+              missing=1
+              continue
+            fi
+            count="$("$PYTHON" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["artifacts"]))' "$manifest")"
+            echo "$line: $count pinned artifacts"
+          done
+          if [[ "$missing" != 0 ]]; then
+            echo "the unittests/corpus submodule did not check out" >&2
+            exit 1
+          fi
+        env:
+          PYTHON: ${{ matrix.python }}
+
+      - name: Configure Release build
+        shell: bash
+        run: |
+          PYTHON_EXECUTABLE="$("$PYTHON" -c 'import sys; print(sys.executable)')"
+          fixture_compiler_args=()
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            fixture_compiler_args+=(-C "$RUNNER_TEMP/driver-fixtures/fixtures.cmake")
+          elif [ "$RUNNER_OS" = "macOS" ]; then
+            # Apple Clang's Darwin probe-stack method is not admitted by the
+            # LLVM IR replacement backend. Select its supported frontend profile
+            # explicitly without changing the compiler used to build NeverD.
+            source_patch_clang="$(brew --prefix llvm@22)/bin/clang"
+            "$source_patch_clang" --version
+            fixture_compiler_args+=(
+              "-DNEVERD_SOURCE_PATCH_TEST_CLANG_EXECUTABLE=$source_patch_clang")
+          elif [ "$RUNNER_OS" = "Windows" ]; then
+            fixture_compiler_args+=(
+              "-DNEVERD_OBJC_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")"
+              "-DNEVERD_ARM64E_TEST_CLANG_EXECUTABLE=$(cygpath -m "$NEVERD_SOURCE_CLANG")"
+              "-DNEVERD_IR_TEST_CLANG_EXECUTABLE=$NEVERD_IR_CLANG")
+          fi
+          cmake -E make_directory build-ci/.cmake/api/v1/query
+          cmake -E touch build-ci/.cmake/api/v1/query/codemodel-v2
+          cmake -E touch build-ci/.cmake/api/v1/query/cmakeFiles-v1
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$CC" \
+            -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON \
+            -DNEVERD_BUILD_WEB_MCP=ON \
+            -DNEVERD_BUILD_PLUGINS=ON \
+            -DNEVERD_ENABLE_PYTHON_PLUGINS=ON \
+            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_DRIVER_EMULATION=ON \
+            -DPython3_EXECUTABLE="$PYTHON_EXECUTABLE" \
+            -DNEVERD_LLVM_PREBUILT="$NEVERD_LLVM_PREBUILT_MODE" \
+            "${fixture_compiler_args[@]}"
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Build the Release test executables
+        shell: bash
+        run: |
+          mkdir build-ci/results
+          cp build-ci/source-revision.txt build-ci/results/
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target neverd neverd_shared copy_sigs neverd-plugin-host NeverDLLVMCSourcePointerTests \
+              NeverDX86F16CStateTests NeverDSafetyIntegrationTests
+
+      - name: Verify Windows scheduling and process deadlines under parallel CTest
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          import subprocess
+          from xml.etree import ElementTree as ET
+
+          root = Path("build-ci/results").resolve()
+          plugin = "NeverDPluginCLI"
+          store = "F16CFixture.StoreFaultsPreserveOutputsAndAccessBounds"
+          identity = "Fixtures/SafetyIntegration.MapOnlyIdentityAfterDecliningNativeDebug/PE_x86_64"
+          load = [plugin, "NeverDToolsConsumer", "NeverDModelScanCLI", "NeverDAnalysisSectionsCLI",
+                  "LLVMCSourcePointers.DefinitionAndCallsShareObjectAndCallbackTypes"]
+          selected = load + [store, identity]
+          limits = dict(zip(selected, [60, 60, 120, 90, 120, 120, 300], strict=True))
+          args = ["ctest", "--test-dir", "build-ci", "-C", "Release", "--no-tests=error"]
+          def choose(names):
+              return ["-R", "^(" + "|".join(name.replace(".", "[.]") for name in names) + ")$"]
+
+          inventory = json.loads(subprocess.check_output(
+              args + choose(selected) + ["--show-only=json-v1"]))["tests"]
+          (root / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+          if sorted(t["name"] for t in inventory) != sorted(selected):
+              raise SystemExit("Unexpected set of registered cases")
+          for test in inventory:
+              props = {p["name"]: p["value"] for p in test["properties"]}
+              name = test["name"]
+              if props.get("RUN_SERIAL", False) != (name in (plugin, store)):
+                  raise SystemExit(f"Unexpected scheduling for {name}")
+              if props.get("TIMEOUT") != limits[name]:
+                  raise SystemExit(f"Unexpected timeout for {name}")
+
+          results = []
+          def check(group, iteration, names):
+              report = root / f"{group}-{iteration}.xml"
+              subprocess.run(args + choose(names) + ["-j", "4", "--output-on-failure",
+                             "--output-junit", str(report)], check=True)
+              tests = ET.parse(report).findall(".//testcase")
+              if sorted(t.get("name") for t in tests) != sorted(names):
+                  raise SystemExit("Unexpected CTest results")
+              if any(t.get("status") != "run" or any(t.find(k) is not None
+                     for k in ("failure", "skipped", "error")) for t in tests):
+                  raise SystemExit("Not all selected tests passed")
+              output = next(t for t in tests if t.get("name") == plugin).findtext("system-out", "")
+              if "Ran 16 tests" not in output or "OK (skipped=3)" not in output:
+                  raise SystemExit("Unexpected plugin process results")
+              results.append(dict(group=group, iteration=iteration, parallel=4,
+                                  seconds={t.get("name"): float(t.get("time")) for t in tests}))
+              (root / "summary.json").write_text(json.dumps(results, indent=2) + "\n")
+
+          check("all", 1, selected)
+          for i in range(1, 3):
+              check("load", i, load)
+          for i in range(1, 11):
+              check("plugin", i, [plugin])
+          PY
+      - name: Retain only CTest receipts and source metadata
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: windows-plugin-schedule
+          path: build-ci/results/
+          retention-days: 7
+          if-no-files-found: error
