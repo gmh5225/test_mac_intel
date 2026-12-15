@@ -10,6 +10,7 @@ setup = Path(vs) / 'VC/Auxiliary/Build/vcvarsall.bat'
 assert setup.is_file(), setup
 import json
 d=Path('arm64-abi/nested')
+sp.run(["git","-C","code","apply","--ignore-space-change",str((d/"bridge.patch").resolve())],check=True)
 cases=json.loads((d/'cases.json').read_text())
 flags='clang-cl --target=aarch64-pc-windows-msvc /nologo /MD /EHa /W0 /clang:-fno-strict-aliasing /clang:-fno-delete-null-pointer-checks /clang:-fwrapv '
 c=flags+'/TC /std:c11 '
