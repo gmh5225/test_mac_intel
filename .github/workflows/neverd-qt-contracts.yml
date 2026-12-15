@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b802cc6d2943638b205612491f5b3be95d29c355
+          ref: a18faa075f7ae899b9be144f012915d8b84c795a
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -55,7 +55,7 @@ jobs:
           echo "$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}/bin" >> "$GITHUB_PATH"
           if [ '${{ runner.os }}' = Linux ]; then
             sudo apt-get update
-            # libsecret-1-dev: NeverD Agent keeps model credentials in the
+            # libsecret-1-dev: NeverD Harness keeps model credentials in the
             # desktop keyring.
             sudo apt-get install -y libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
               libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
@@ -98,7 +98,7 @@ jobs:
             -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/${{ matrix.library }}" \
             -DNEVERD_ENGINE_IMPLIB="$GITHUB_WORKSPACE/build-fixture/bin/neverd_fixture.lib" \
             -DNEVERD_GUI_CI_DIAGNOSTICS=${{ runner.os != 'Linux' && 'ON' || 'OFF' }} \
-            -DNEVERD_BUILD_AGENT=ON \
+            -DNEVERD_BUILD_HARNESS=ON \
             -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
           python scripts/build.py build-gui --parallel 3
           cp "build-fixture/bin/${{ matrix.library }}" build-gui/bin/
@@ -109,9 +109,9 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           python scripts/check_gui_i18n.py --check-sources
-          python scripts/check_agent_i18n.py --check-sources
-          python scripts/check_agent_qml_text.py
-          python -m unittest scripts.tests.test_check_agent_qml_text -v
+          python scripts/check_harness_i18n.py --check-sources
+          python scripts/check_harness_qml_text.py
+          python -m unittest scripts.tests.test_check_harness_qml_text -v
           python scripts/check_gui_icons.py
           python -m unittest discover -s tools/neverd-qt/benchmarks/tests -p test_startup_bench.py -v
       - name: Verify project watch creation, I/O handoff, retirement and reload
@@ -121,7 +121,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           cd build-gui
-          ./bin/neverd-qt-tests nativeProjectWatchIsDeferredUntilTheFirstRead \
+          ./bin/neverd-qt-tests nativeProjectWatchIsDeferredUntilTheFirstRead nativeProjectWatchStartsOnTheIoThread \
             projectIoDoesNotBlockOpeningOrAcceptAnOldSnapshot \
             closingASessionDoesNotJoinBlockedProjectIo projectFilesChangedOnDiskAreTaken \
             -o ../results/project-watches.xml,xml -o -,txt
@@ -212,7 +212,7 @@ jobs:
                       "NeverDGuiLanguages", "NeverDMcpQt"}
           passed = {t.get("name") for t in tests if t.get("status") == "run" and
                     all(t.find(tag) is None for tag in ("skipped", "error", "failure"))}
-          for name, count in (("project-watches", 4), ("analysis-reads", 4), ("fast-and-paths", 3)):
+          for name, count in (("project-watches", 5), ("analysis-reads", 4), ("fast-and-paths", 3)):
               functions = ET.parse(root / (name + ".xml")).findall(".//TestFunction")
               observed = [t for t in functions if t.get("name") not in ("initTestCase", "cleanupTestCase")]
               if len(observed) != count or any([i.get("type") for i in t.findall("Incident")] != ["pass"] for t in observed):
@@ -250,7 +250,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: b802cc6d2943638b205612491f5b3be95d29c355
+          ref: a18faa075f7ae899b9be144f012915d8b84c795a
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:

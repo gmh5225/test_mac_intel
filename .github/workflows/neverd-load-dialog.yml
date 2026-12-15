@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          ref: a18faa075f7ae899b9be144f012915d8b84c795a
           fetch-depth: 32
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -55,7 +55,7 @@ jobs:
           cmake -S tools/neverd-qt -B build-gui -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/gcc_64" \
             -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/libneverd_fixture.so" \
-            -DNEVERD_GUI_CI_DIAGNOSTICS=OFF -DNEVERD_BUILD_AGENT=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
+            -DNEVERD_GUI_CI_DIAGNOSTICS=OFF -DNEVERD_BUILD_HARNESS=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=OFF
           python scripts/build.py build-gui --parallel 3 --target neverd-qt-unit-tests
           cp build-fixture/bin/libneverd_fixture.so build-gui/bin/
       - name: Verify the displayed name and exact long path offscreen

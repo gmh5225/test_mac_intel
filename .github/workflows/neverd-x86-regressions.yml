@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: cba4edab4e1a2b4118ea7b559da5a13f1657b766
+          ref: a18faa075f7ae899b9be144f012915d8b84c795a
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,33 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.AcpiTableStatusDoesNotConsumeScratchRegisters",
+              "X86LinuxKernelSource.Atomic64ResultsFollowTheAsmOutputs",
+              "X86LinuxKernelSource.Atomic64SetHasNoAccumulatorInputOrResult",
+              "X86LinuxKernelSource.BalancedPopsBeforeSplitPushesHaveACommonBase",
+              "X86LinuxKernelSource.CdeclFormatProvesIncomingAndJoinedWords",
+              "X86LinuxKernelSource.ELFLeadingUnderscoresDistinguishRoutines",
+              "X86LinuxKernelSource.EntryLoopCapturesItsInitialRegisterOnlyOnce",
+              "X86LinuxKernelSource.FixedRegisterCallDoesNotConsumeTheSavedStackWord",
+              "X86LinuxKernelSource.HweightRetainsTheOtherRegisterInputs",
+              "X86LinuxKernelSource.ImageCpuidNameDoesNotExpandTheHeaderMacro",
+              "X86LinuxKernelSource.ImageRoutineDoesNotUseHeaderArity",
+              "X86LinuxKernelSource.LargeUnsizedDataLabelUsesItsMappedAddress",
+              "X86LinuxKernelSource.MixedLoggerPrefixesDoNotConsumeSpareRegisters",
+              "X86LinuxKernelSource.NarrowHelperViewsUseTheSameRegisterPair",
+              "X86LinuxKernelSource.NarrowRuntimeFieldIsNotAPartialRelocation",
+              "X86LinuxKernelSource.NoArgumentHelpersDoNotReadOrReturnScratchState",
+              "X86LinuxKernelSource.OmittedPairRequiresAWriteOnEveryExit",
+              "X86LinuxKernelSource.OmittedPairResultKeepsNarrowAndScalarViews",
+              "X86LinuxKernelSource.OrdinaryParavirtSlotsKeepNormalCallClobbers",
+              "X86LinuxKernelSource.OrdinaryVoidSlotKillsOnlyTheOldResult",
+              "X86LinuxKernelSource.RequiredCdeclWordIsNotAPrologueSave",
+              "X86LinuxKernelSource.ScalarCounterSurvivesLoopCarriedRepCount",
+              "X86LinuxKernelSource.ScheduledSystemReadKeepsPushedCdeclArguments",
+              "X86LinuxKernelSource.SegmentedPairDisplacementIsNotAnImagePointer",
+              "X86LinuxKernelSource.SegmentedPairKeepsTheUnlockedWriteCycle",
+              "X86LinuxKernelSource.StackFormatKeepsTheWholeArgumentList",
+              "X86LinuxKernelSource.SwapgsHasANativeVoidGNUForm",
               "X86LinuxKernelSource.ByteStoreAfterSetccDoesNotReadUpperRegister",
               "X86LinuxKernelSource.ConditionalFormatsRequireMatchingCarriers",
               "X86LinuxKernelSource.RecomputedFieldGuardRequiresTheSameDisplacement",
@@ -235,11 +262,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Require the four additional kernel projections alongside the prior 40 cases.
-          # The sorted name lists have 1,153 entries and 1,479 on Linux.
-          inventory = "40b55e51fbb44c0aab903d08f8aa5a67e4a3d5df14b1f6bac8b1fa9b8d3523fb"
+          # Require all 27 new kernel cases in addition to the 44 earlier regressions.
+          # The sorted name lists have 1,180 entries and 1,506 on Linux.
+          inventory = "fa2dc51c25d5fcab332e5613af8521720be134fd4562e5057ce0d06ee8e68028"
           if system == "Linux":
-              inventory = "bbd60cc4a4f32ce0025cb1b297db8b09827ddae7063f19ba541d3f6d2fb5fd0c"
+              inventory = "702d50b31c3bc107b83aded9cc8b91b38789089df8b1e32857fe7cd59ca400bd"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
