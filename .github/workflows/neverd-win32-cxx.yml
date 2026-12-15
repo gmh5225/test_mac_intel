@@ -54,13 +54,15 @@ jobs:
           call "%VS%\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
           set "PATH=C:\Program Files\LLVM\bin;%PATH%"
           python -c "import hashlib,pathlib; print('I386 SHA',hashlib.sha256(pathlib.Path('cxx-check/finally.c').read_text().encode()).hexdigest())"
+          clang-cl --version
           for %%c in (cl clang-cl) do (
             for %%o in (Od O2) do (
+              echo Building %%c %%o
               if "%%c"=="clang-cl" (
-                clang-cl --target=i686-pc-windows-msvc /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
+                clang-cl --target=i686-pc-windows-msvc /EHa /clang:-fno-strict-aliasing /clang:-fasync-exceptions /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
               ) else (
                 cl /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
               )
-              finally-%%c-%%o.exe || exit /b 1
+              python -c "import subprocess; r=subprocess.run(['finally-%%c-%%o.exe']); print('%%c %%o rc',hex(r.returncode + (4294967296 if r.returncode<0 else 0))); exit(r.returncode!=0)" || exit /b 1
             )
           )
