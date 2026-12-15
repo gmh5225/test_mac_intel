@@ -78,16 +78,21 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
-    if n not in ['159','255','327']:
+    if n not in ['159','165']:
         continue
-    for o in (0,2):
-        # Compare only store visibility, only load visibility, and both.
-        marker='uint32_t var_m20;'
-        assert src.count(marker)>=1
-        var=src.replace("        "+marker, "        "+'volatile '+marker)
-        build(var,'single'+n+'o'+str(o),o)
-        if o:
-            fields=src.replace('} frame0;', '} volatile frame0;')
-            build(fields,'whole'+n+'o'+str(o),o)
-            access=re.sub(r'\*\(uint32_t \*\)\(\(void\*\)\(uint64_t\)\(\(uint32_t\)\(frame0\.',r'*(volatile uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.',var)
-            build(access,'also'+n+'o'+str(o),o)
+    if n=='159':src=src.replace('int r=printf("%s",(const char*)arg0);', 'int r=printf((const char*)arg0,arg1);')
+    def mark(t):
+        a=src.index('0x%XU'%(bytes(img).index(('test%d...'%t).encode())-4))
+        return src.rindex('\n',0,a)+1
+    a,b=mark(25),mark(27)
+    # Only the derivative cases skip long jumps; leave the original unchanged.
+    right=src[:a]+'    goto probe_next;\n'+src[a:b]+'probe_next:\n'+src[b:]
+    for name,code in [('all',src),('isolated',right)]:
+        build(code,name+n,2)
+        for j in range(3):
+            execute(out/(name+n+'.exe'))
+        observe=re.sub(r'\*\(uint32_t \*\)\(\(void\*\)\(uint64_t\)\(\(uint32_t\)\(frame0\.',r'*(volatile uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.',code)
+        observe=observe.replace('} frame0;', '} volatile frame0;')
+        build(observe,name+n+'mem',2)
+        for j in range(3):
+            execute(out/(name+n+'mem.exe'))
