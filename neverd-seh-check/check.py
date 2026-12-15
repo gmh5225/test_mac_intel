@@ -14,7 +14,18 @@ sha = lambda s: hashlib.sha256(s).hexdigest()
 def call(cmd):
     subprocess.run(cmd, check=True, cwd=out)
 call([clang, '--version'])
-exports = dict(kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
+if windows:
+    source = Path('inputs/sources/windows-seh-tests/src/xcpt4/xcpt4cxx.cpp').resolve()
+    assert source.is_file()
+    vs = subprocess.check_output([r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe','-latest','-products','*','-requires','Microsoft.VisualStudio.Component.VC.Tools.x86.x64','-property','installationPath'],text=True).strip()
+    setup = Path(vs)/'VC/Auxiliary/Build/vcvars32.bat'
+    assert setup.is_file()
+    native = Path('native')
+    native.mkdir(exist_ok=True)
+    (native/'cxx.cmd').write_text(f'call "{setup}" && cl /nologo /MD /EHsc /O2 /LD "{source}" /link /export:Test82 /export:Test90 /out:fixture.dll\n')
+    subprocess.run(['cmd','/c','cxx.cmd'],check=True,cwd=native)
+    shutil.copy2(native/'fixture.dll',out)
+exports = dict(fixture='Test82 Test90',kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
                ntdll='_chkstk', ucrtbase='log exp _controlfp_s _libm_sse2_exp_precise _libm_sse2_log_precise',
                msvcrt='printf fflush longjmp memset memcpy memmove memcpy_s',
                vcruntime140='_except_handler3 _setjmp3 _seh_longjmp_unwind@4 _seh_longjmp_unwind4@4 _longjmpex')
@@ -99,12 +110,10 @@ static void __stdcall neverd_parent_unwind(void *context) {
     calls = r'(\b_setjmp3\(.*?), [23], \(uint32_t\)\(void\*\)_seh_longjmp_unwind4?, ([^,;]+).*?\);'
     capture, count = re.subn(calls, r'\1, 2, (uint32_t)(void*)neverd_parent_unwind, neverd_current_level());',src)
     assert count==7
-    def original(m):
-        level=m[2]
-        if '_unwind4,' in m[0]:
-            level='(('+level+') == -2 ? -1 : ('+level+'))'
-        return m[1]+', 2, (uint32_t)(void*)neverd_parent_unwind, '+level+');'
     for o in (0,2):
         build(bridge+capture,'active'+n+'o'+str(o),o)
-        if n in ('147','153','159','165'):
-            build(bridge+re.sub(calls,original,src),'source'+n+'o'+str(o),o)
+    if n in ('153','249','321'):
+        corrected, count = re.subn(r'uint32_t var_m30;(?=.{0,650}_seh_filter_\d+\(\(void \*\)GetExceptionInformation\(\), &arg0_filter\d+, &var_m30\))',r'uint32_t frame_aux[12];',capture,flags=re.S)
+        if count:
+            corrected = corrected.replace(', &var_m30)) {',', &frame_aux)) {').replace('var_m30 = arg0;', 'frame_aux[0] = arg0;', 1)
+            build(bridge+corrected,'extent'+n+'o0',0)

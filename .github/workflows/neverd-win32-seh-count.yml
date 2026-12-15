@@ -21,6 +21,8 @@ jobs:
           path: inputs
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /corpus/windows-eh/msvc/**/x86/native/*/**/windows-seh-tests/xcpt4-*.exe
+          sparse-checkout: |
+            /corpus/windows-eh/msvc/**/x86/native/*/**/windows-seh-tests/xcpt4-*.exe
+            /sources/windows-seh-tests/src/xcpt4/xcpt4cxx.cpp
       - name: Observe original PE32, isolated cleanup and recompiled Win32 functions
         run: python neverd-seh-check/check.py
