@@ -30,3 +30,12 @@ jobs:
         run: python arm64-abi/run.py
       - name: Check frame reloads on Windows ARM64
         run: python arm64-abi/frames.py
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: 1dfbe71369fce7754f850217fc6da62fb1497c47
+          path: code
+          persist-credentials: false
+          sparse-checkout: resources/c-support
+      - name: Run nested Windows ARM64 catches and parent continuations
+        run: python arm64-abi/nested/run.py

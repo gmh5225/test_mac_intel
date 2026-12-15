@@ -1,0 +1,34 @@
+{
+ "case-66-llvm-single.c": {
+  "sha": "93919ee60152f0a81e8d17b02691dee9214ec58a1eb3c5070142fa0d596e8c9b",
+  "unused": []
+ },
+ "case-66-hc-single.c": {
+  "sha": "80a0586bba6d68cee58ddb449153f30792e455b47cc40a67223d7579f6d74a9c",
+  "unused": [
+   "sub_1400013A8",
+   "sub_140001550",
+   "sub_140001560",
+   "sub_1400015A8",
+   "sub_140001660",
+   "sub_140001680",
+   "sub_14000212C"
+  ]
+ },
+ "case-54-llvm-single.c": {
+  "sha": "7cbd4f50f183f75e0f5baa273704ebf650faf72e26a33ed4a3c3860c08c26e31",
+  "unused": []
+ },
+ "case-54-hc-single.c": {
+  "sha": "85d0f095355ce8eac36d09c19f89adb017ad94e85dd3e0e4a67180f6532d9b74",
+  "unused": [
+   "sub_1400013D4",
+   "sub_1400015D0",
+   "sub_1400015E0",
+   "sub_140001640",
+   "sub_1400016F8",
+   "sub_140001718",
+   "sub_1400021C4"
+  ]
+ }
+}
