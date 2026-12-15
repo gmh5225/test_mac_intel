@@ -1,5 +1,6 @@
 from pathlib import Path
 import hashlib
+import io
 import json
 import os
 import platform
@@ -9,6 +10,7 @@ import subprocess as sp
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from elftools.elf.elffile import ELFFile
 
 import corpus
 
@@ -58,18 +60,41 @@ try:
     samples = json.loads((root / "inputs.json").read_bytes())
     inputs = {}
     for name, sample in samples.items():
-        package = work / (name + ".deb")
+        package = work / (name + ".download")
         run(["curl", "--fail", "--location", "--silent", "--show-error",
              "--retry", "4", "--max-time", "120", sample["url"], "-o", package], "download-" + name)
-        assert hashlib.sha256(package.read_bytes()).hexdigest() == sample["package"]
-        binary = corpus.deb_binary(package, sample["command"])
+        image = package.read_bytes()
+        if "dll" in sample:
+            assert hashlib.sha256(image).hexdigest() == sample["package"]
+            binary = sp.check_output([shutil.which("7zz") or "7z", "x", package, "-so", sample["dll"]])
+            assert hashlib.sha256(binary).hexdigest() == sample["binary"]
+            import struct
+            pe = struct.unpack_from("<I", binary, 60)[0]
+            assert binary[pe:pe+4] == b"PE\0\0" and struct.unpack_from("<H", binary, pe+4)[0] == 332
+            base = struct.unpack_from("<I", binary, pe+24+28)[0]
+            table = pe + 24 + struct.unpack_from("<H", binary, pe+20)[0]
+            section, = [v for v in range(table, table + 40*struct.unpack_from("<H",binary,pe+6)[0], 40) if binary[v:v+8].rstrip(b"\0") == b".text"]
+            extent, va, raw, offset = struct.unpack_from("<IIII", binary, section+8)
+            text = binary[offset:offset+min(raw,extent)]
+            assert sample["starts"] == [base+va+at for at in sample["offsets"]]
+        elif "member" in sample:
+            assert hashlib.sha256(image).hexdigest() == sample["package"]
+            binary = corpus.deb_binary(package, name, sample["member"])
+            text = corpus.elf_text(binary)
+            elf = ELFFile(io.BytesIO(binary))
+            assert elf.get_section_by_name(".text")["sh_addr"] == sample["text_address"]
+        else:
+            binary = image
+            text = corpus.pe_text(binary)
         assert hashlib.sha256(binary).hexdigest() == sample["binary"]
-        (work / (name + ".elf")).write_bytes(binary)
-        inputs[name] = dict(elf=sample["binary"], text=hashlib.sha256(corpus.elf_text(binary)).hexdigest())
+        (work / (name + sample["extension"])).write_bytes(binary)
+        inputs[name] = dict(binary=sample["binary"], text=hashlib.sha256(text).hexdigest())
         package.unlink()
-    (work / "samples.json").write_text(json.dumps(list(samples)))
+    (work / "samples.json").write_text(json.dumps(samples))
     save("inputs", inputs)
 
+    run(["git", "apply", "--index", root / "initial.patch"], "apply-initial.patch", capstone)
+    assert git(capstone, "write-tree") == meta["base_tree"]
     build = work / "build"
     run(["cmake", "-S", neverd, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
          "-DCMAKE_C_COMPILER=clang", "-DCMAKE_CXX_COMPILER=clang++",
@@ -87,7 +112,8 @@ try:
         trees = [git(repo, "write-tree") for repo in (neverd, capstone)]
         assert trees[1] == meta[stage + "_tree"]
         run([sys.executable, neverd / "scripts/build.py", build, "--target",
-             "LLVMSwiftDemangle", "neverd_shared", *targets, "--parallel", "4"], "build-" + stage, neverd)
+             "LLVMSwiftDemangle", "neverd_shared", *targets, "--parallel", str(min(8, os.cpu_count() or 1))],
+            "build-" + stage, neverd)
         assert git(llvm_source, "rev-parse", "HEAD") == remote
         assert [git(repo, "write-tree") for repo in (neverd, capstone)] == trees
         assert not git(capstone, "diff", "--name-only")
@@ -107,6 +133,7 @@ try:
         images[stage] = dict(trees=trees, sha256=hashlib.sha256(library.read_bytes()).hexdigest())
         records[stage] = json.loads(get(sys.executable, root / "compare.py",
                                         work / (stage + ".so"), work))["records"]
+    assert all(any(span["legacy"] for span in records["entry"]["avcodec-pe32"][flag].values()) for flag in ("0","1","4"))
     assert records["base"] == records["entry"] and tests["base"] == tests["entry"]
     assert images["base"]["sha256"] != images["entry"]["sha256"]
     save("records", records["base"])
