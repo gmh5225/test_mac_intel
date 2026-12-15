@@ -39,7 +39,7 @@ def execute(path):
             return
         print('RESULT',path.name,hex(r.returncode & 0xffffffff))
         for line in r.stdout.decode('ascii',errors='replace').splitlines():
-            if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
+            if re.search(r'test|failed|succeeded|done|enter|suite|observed',line,re.I):
                 print(line.strip()[:120])
         print('END',path.name,flush=True)
 def build(src, name, opt):
@@ -78,6 +78,17 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
+    if n not in ['159','165','333']:
+        continue
     for o in (0,2):
         build((root/('count'+n+'.c')).read_text(),'count'+n+'o'+str(o),o)
-        build(src,'full'+n+'o'+str(o),o)
+        def counted(match):
+            return 'printf("observed %u\\n", (unsigned)(' +match[1]+'));fflush(0);\n    '+match[0]
+        trace=re.sub(r'if \(\(\(unsigned\)([.\w]+) == (?:5|7|8)\)\)',counted,src)
+        build(trace,'trace'+n+'o'+str(o),o)
+        captured=re.sub(r'(_setjmp3\(\(int32_t \*\).*?), 2, \(uint32_t\)\(void\*\)_seh_longjmp_unwind, (?:-1|ld[0-9]+|0x\w+)\);',r'\1, 0);',src)
+        assert captured!=src
+        build(captured,'current'+n+'o'+str(o),o)
+        framed=src.replace('} frame0;', '} frame0;').replace('uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1) {','__attribute__((noinline,optnone)) uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1) {')
+        optless=framed.replace('uint32_t sub_401580() {','__attribute__((noinline,optnone)) uint32_t sub_401580() {').replace('uint32_t sub_4014B0() {','__attribute__((noinline,optnone)) uint32_t sub_4014B0() {').replace('uint32_t sub_4014C0() {','__attribute__((noinline,optnone)) uint32_t sub_4014C0() {')
+        if o:build(optless,'declared'+n+'o'+str(o),o)
