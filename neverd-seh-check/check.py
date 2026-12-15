@@ -39,7 +39,7 @@ def execute(path):
             return
         print('RESULT',path.name,hex(r.returncode & 0xffffffff))
         for line in r.stdout.decode('ascii',errors='replace').splitlines():
-            if re.search(r'test|failed|succeeded|done|enter|suite|observed',line,re.I):
+            if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
                 print(line.strip()[:120])
         print('END',path.name,flush=True)
 def build(src, name, opt):
@@ -78,11 +78,16 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
-    if n not in ['159','165']:
+    if n not in ['159','255','327']:
         continue
     for o in (0,2):
-        build(src,'ucrt'+n+'o'+str(o),o)
-        target=r'(uint32_t \*)'
-        observed=re.sub(r'\*\(uint32_t \*\)\(\(void\*\)\(uint64_t\)\(\(uint32_t\)\(frame0\.',r'*(volatile uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.',src)
-        build(observed,'access'+n+'o'+str(o),o)
-        build(observed.replace('} frame0;', '} volatile frame0;'),'fields'+n+'o'+str(o),o)
+        # Compare only store visibility, only load visibility, and both.
+        marker='uint32_t var_m20;'
+        assert src.count(marker)>=1
+        var=src.replace("        "+marker, "        "+'volatile '+marker)
+        build(var,'single'+n+'o'+str(o),o)
+        if o:
+            fields=src.replace('} frame0;', '} volatile frame0;')
+            build(fields,'whole'+n+'o'+str(o),o)
+            access=re.sub(r'\*\(uint32_t \*\)\(\(void\*\)\(uint64_t\)\(\(uint32_t\)\(frame0\.',r'*(volatile uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.',var)
+            build(access,'also'+n+'o'+str(o),o)
