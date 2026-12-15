@@ -810,6 +810,31 @@ L_bb_10_local_unwind:
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
 /* neverd.exception: encoding=x86-scope-table-eh4, status=complete, personality=_except_handler4
  * code=[0x401530, 0x403DE0) */
+
+#ifndef __NEVERD_REGISTRATION_CAPTURE
+#define __NEVERD_REGISTRATION_CAPTURE
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
+static void __stdcall __neverd_parent_unwind(void *context) {
+    uint32_t local[16];
+    __builtin_memcpy(local, context, sizeof(local));
+    if (local[6] && local[6] != UINT32_MAX)
+        local[0] = local[6] + 16;
+    __neverd_eh3_unwind(local);
+}
+static int __neverd_current_level(void) {
+    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
+    return ((volatile int *)registration)[3];
+}
+#define __neverd_eh3_setjmp(buf, count, unwind, level) \
+    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
+#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
+    __neverd_eh3_setjmp(buf, count, unwind, level)
+#else
+#define __neverd_eh3_setjmp _setjmp3
+#define __neverd_eh4_setjmp _setjmp3
+#endif
+#endif
 #if defined(__clang__) && defined(_MSC_VER)
 __attribute__((optnone))
 #endif
@@ -3166,7 +3191,7 @@ L_bb_197:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = add6172250;
-    call6193251 = _setjmp3((int32_t *)(uintptr_t)((void*)add6172250), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call6193251 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6172250), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_198;
 L_bb_198:
     if (((unsigned)call6193251 == 0)) {
@@ -3201,7 +3226,7 @@ L_bb_202:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = add6277256;
-    call6298257 = _setjmp3((int32_t *)(uintptr_t)((void*)add6277256), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call6298257 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6277256), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_203;
 L_bb_203:
     if (((unsigned)call6298257 == 0)) {
@@ -3246,7 +3271,7 @@ L_seh_after_wait:
         frame0.var_mFC = (uint32_t)(void*)_seh_longjmp_unwind4;
         frame0.var_m100 = 3;
         frame0.var_m104 = add6384262;
-        _setjmp3((int32_t *)(uintptr_t)((void*)add6384262), 3, (uint32_t)(void*)_seh_longjmp_unwind4, 0x1D, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+        __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6384262), 3, (uint32_t)(void*)_seh_longjmp_unwind4, 0x1D, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
         goto L_bb_208;
 L_bb_208:
         ld6421264 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0231 + 0x28)))));
@@ -3322,7 +3347,7 @@ L_bb_213:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = add6522270;
-    call6543271 = _setjmp3((int32_t *)(uintptr_t)((void*)add6522270), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call6543271 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6522270), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_214;
 L_bb_214:
     if (((unsigned)call6543271 == 0)) {
@@ -3364,7 +3389,7 @@ L_bb_221:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = (uint32_t)(uintptr_t)(((char*)&frame0 + 216));
-    call6660278 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call6660278 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_222;
 L_bb_222:
     if (((unsigned)call6660278 != 0)) {
@@ -3516,7 +3541,7 @@ L_bb_239:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = (uint32_t)(uintptr_t)(((char*)&frame0 + 216));
-    call6882294 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call6882294 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_240;
 L_bb_240:
     if (((unsigned)call6882294 == 0)) {
@@ -3558,7 +3583,7 @@ L_bb_249:
     frame0.var_m100 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m104 = 3;
     frame0.var_m108 = (uint32_t)(uintptr_t)(((char*)&frame0 + 216));
-    call7025301 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
+    call7025301 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 216)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9004U));
     goto L_bb_250;
 L_bb_250:
     if (((unsigned)call7025301 == 0)) {

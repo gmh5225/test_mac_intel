@@ -847,6 +847,31 @@ double sub_4015A0(uint32_t arg0, uint32_t arg1) {
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
 /* neverd.exception: encoding=x86-scope-table-eh4, status=complete, personality=_except_handler4
  * code=[0x4015E0, 0x404710) */
+
+#ifndef __NEVERD_REGISTRATION_CAPTURE
+#define __NEVERD_REGISTRATION_CAPTURE
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
+static void __stdcall __neverd_parent_unwind(void *context) {
+    uint32_t local[16];
+    __builtin_memcpy(local, context, sizeof(local));
+    if (local[6] && local[6] != UINT32_MAX)
+        local[0] = local[6] + 16;
+    __neverd_eh3_unwind(local);
+}
+static int __neverd_current_level(void) {
+    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
+    return ((volatile int *)registration)[3];
+}
+#define __neverd_eh3_setjmp(buf, count, unwind, level) \
+    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
+#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
+    __neverd_eh3_setjmp(buf, count, unwind, level)
+#else
+#define __neverd_eh3_setjmp _setjmp3
+#define __neverd_eh4_setjmp _setjmp3
+#endif
+#endif
 #if defined(__clang__) && defined(_MSC_VER)
 __attribute__((optnone))
 #endif
@@ -2931,7 +2956,7 @@ L_bb_221:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = add7445199;
-    call7474201 = _setjmp3((int32_t *)(uintptr_t)((void*)add7445199), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7454200, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call7474201 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add7445199), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7454200, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_222;
 L_bb_222:
     if (((unsigned)call7474201 != 0)) {
@@ -2977,7 +3002,7 @@ L_bb_227:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = add7585210;
-    call7614212 = _setjmp3((int32_t *)(uintptr_t)((void*)add7585210), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7594211, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call7614212 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add7585210), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7594211, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_228;
 L_bb_228:
     if (((unsigned)call7614212 != 0)) {
@@ -3063,7 +3088,7 @@ L_bb_240:
         frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
         frame0.var_m148 = 3;
         frame0.var_m14C = add7746220;
-        call777516024222 = _setjmp3((int32_t *)(uintptr_t)((void*)add7746220), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7755221, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+        call777516024222 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add7746220), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7755221, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
         goto L_bb_241;
 L_bb_241:
         if (((unsigned)call777516024222 != 0)) {
@@ -3151,7 +3176,7 @@ L_bb_252:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = add7925230;
-    call7954232 = _setjmp3((int32_t *)(uintptr_t)((void*)add7925230), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7934231, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call7954232 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add7925230), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld7934231, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_253;
 L_bb_253:
     if (((unsigned)call7954232 != 0)) {
@@ -3253,7 +3278,7 @@ L_bb_268:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = (uint32_t)(uintptr_t)(((char*)&frame0 + 272));
-    call8168245 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8147244, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call8168245 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8147244, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_269;
 L_bb_269:
     if (((unsigned)call8168245 != 0)) {
@@ -3398,7 +3423,7 @@ L_bb_293:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = (uint32_t)(uintptr_t)(((char*)&frame0 + 272));
-    call8414258 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8394257, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call8414258 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8394257, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_294;
 L_bb_294:
     if (((unsigned)call8414258 != 0)) {
@@ -3521,7 +3546,7 @@ L_bb_311:
     frame0.var_m144 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_m148 = 3;
     frame0.var_m14C = (uint32_t)(uintptr_t)(((char*)&frame0 + 272));
-    call8622268 = _setjmp3((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8602267, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
+    call8622268 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 272)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, ld8602267, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0xC1C0U));
     goto L_bb_312;
 L_bb_312:
     if (((unsigned)call8622268 != 0)) {

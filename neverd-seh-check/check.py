@@ -50,7 +50,7 @@ def execute(path):
             return
         print('RESULT',path.name,hex(r.returncode & 0xffffffff))
         for line in r.stdout.decode('ascii',errors='replace').splitlines():
-            if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
+            if re.search(r'test|observed|failed|succeeded|done|enter|suite',line,re.I):
                 print(line.strip()[:120])
         print('END',path.name,flush=True)
 def build(src, name, opt):
@@ -90,39 +90,26 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
-    bridge = r"""#include <stdint.h>
-static int neverd_current_level(void) {
-    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
-    return ((volatile int *)registration)[3];
-}
-#if defined(__clang__) && defined(_WIN32) && defined(__i386__)
-extern void __stdcall neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
-static void __stdcall neverd_parent_unwind(void *context) {
-    uint32_t local[16];
-    __builtin_memcpy(local, context, sizeof(local));
-    if (local[6] && local[6] != UINT32_MAX)
-        local[0] = local[6] + 16;
-    neverd_eh3_unwind(local);
-}
-#else
-#define neverd_parent_unwind _seh_longjmp_unwind
-#endif
-"""
-    calls = r'(\b_setjmp3\(.*?), [23], \(uint32_t\)\(void\*\)_seh_longjmp_unwind4?, ([^,;]+).*?\);'
-    capture, count = re.subn(calls, r'\1, 2, (uint32_t)(void*)neverd_parent_unwind, neverd_current_level());',src)
-    assert count==7
     def protect(m):
-        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in m[0]: return m[0]
-        code='__attribute__((optnone,noinline)) '+m[0]
-        if '_Alignas' in code: return code
+        code=m[0]
+        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in code or '_Alignas' in code: return code
         return code.replace('L_frame_setup:', 'L_frame_setup:\n    __asm__ volatile ("" ::: "esi", "edi", "ebx");',1)
-    guarded=re.sub(r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$',protect,capture,flags=re.M|re.S)
-    assert guarded != capture
-    for o in (0,2):
-        if n=='153':
-            guarded=guarded.replace('ld64740 = *(uint32_t *)&frame0.var_m20;',r'ld64740 = *(uint32_t *)&frame0.var_m20; printf("observed %d ",ld64740);fflush(0);')
-        build(bridge+guarded,'limited'+n+'o'+str(o),o)
-        if n=='153':
-            standalone=re.sub(r'unsigned val=sub_401530\(\);',r'uint32_t val=0;sub_405650((uint32_t)&val);',guarded)
-            assert standalone!=guarded
-            build(bridge+standalone,'only'+n+'o'+str(o),o)
+    pattern=r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$'
+    guarded=re.sub(pattern,protect,src,flags=re.M|re.S)
+    assert guarded != src
+    for o in (0,2):build(guarded,'saved'+n+'o'+str(o),o)
+    if n=='153':
+        code=guarded.replace('void mainCRTStartup(void) {',r"""
+int __stdcall observe(void *ep) {
+    unsigned *context = (unsigned *)((void **)ep)[1];
+    unsigned *exception = (unsigned *)((void **)ep)[0];
+    printf("observed code=%x ip=%x delta=%x fault=%x kind=%d\n",exception[0],context[46],context[46]-(unsigned)&sub_405390,exception[6],exception[5]);fflush(0);
+    return 0;
+}
+void mainCRTStartup(void) { SetUnhandledExceptionFilter(observe);""")
+        build(code,'details'+n+'o2',2)
+        standalone=re.sub(r'unsigned val=sub_401530\(\);',r'uint32_t val=0;sub_405390((uint32_t)&val);',code)
+        assert standalone!=code
+        build(standalone,'only'+n+'o2',2)
+        build(code.replace('uint32_t sub_404D00() {','__attribute__((optnone)) uint32_t sub_404D00() {'),'caller'+n+'o2',2)
+        build(code.replace('uint32_t sub_405390(uint32_t arg0) {','__attribute__((noinline)) uint32_t sub_405390(uint32_t arg0) {'),'callee'+n+'o2',2)
