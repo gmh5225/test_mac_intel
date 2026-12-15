@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 76026d7d7555897432b2169ed1545c2b660422f4
+          ref: 11dddd76c54aee648204a14ac55bd1c55f6e078e
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -33,34 +33,6 @@ jobs:
           echo "$RUNNER_TEMP/Qt/6.12.0/macos/bin" >> "$GITHUB_PATH"
           cmake -S tools/neverd-qt/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-fixture --parallel 3
-      - name: Trace worker page invalidations in the disposable build
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-
-          src = Path("tools/neverd-worker/Engine.cpp")
-          text = src.read_text().replace("#include <cstring>", "#include <cstring>\n#include <cstdlib>")
-          events = [
-              ('void Engine::forgetNamedViews() {', '"forget"'),
-              ('void Engine::decorateNamedViewsAgain(std::string_view viewPrefix) {', '"decorate"'),
-              ('const auto lookupKey = cacheKey();', '"lookup " << lookupKey'),
-              ('const bool behindSave = savesBehind(operation, p) && writeBehind_;', '"request " << operation'),
-              ('const bool resetHistory = !store.current();', '"reset " << resetHistory'),
-              ('const bool noted = edit && rowRead(before, true) == rowRead(after, true);', '"noted " << noted'),
-              ('const auto generation = listing().viewGeneration();', '"compare " << generation'),
-          ]
-          for marker, tag in events:
-              assert text.count(marker) == 1, marker
-              text = text.replace(marker, marker + '''
-            if (const auto *file = std::getenv("NEVERD_CI_PAGE_LOG"))
-              std::ofstream(file, std::ios::app) << instanceTag_ << " " << ''' + tag + '''
-                << " rev=" << revision_ << "/" << namedViewsRevision_
-                << " gen=" << (listing_ ? listing_->generation() : 0) << "/" << namedViewsGeneration_
-                << " view=" << namedViewsListingGeneration_ << " epoch=" << namedViewsEpoch_
-                << " doc=" << namedViewIds_ << " retained=" << namedViews_.size() << '\\n';''')
-          src.write_text(text)
-          PY
-          git diff -- tools/neverd-worker/Engine.cpp > results/trace-changes.txt
       - name: Build both test executables
         run: |
           cmake -S tools/neverd-qt -B build-gui -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -86,7 +58,6 @@ jobs:
           test -x ./bin/neverd-qt-tests
           failures=0
           for n in {1..20}; do
-            export NEVERD_CI_PAGE_LOG="$GITHUB_WORKSPACE/results/worker-$n.log"
             ./bin/neverd-qt-tests ownerAnswersForItsPagesWhileAReplicaIsReady \
               -o "../results/page-$n.xml",xml -o -,txt || failures=$((failures + 1))
           done

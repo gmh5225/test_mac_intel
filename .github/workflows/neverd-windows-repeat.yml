@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          ref: 11dddd76c54aee648204a14ac55bd1c55f6e078e
           persist-credentials: false
       - name: Initialize pinned dependencies and record revisions
         run: |
@@ -105,6 +105,23 @@ jobs:
           python scripts/build.py build-ci --config Release --parallel 4 \
             --target neverd neverd_shared copy_sigs neverd-web-mcp-web-tests \
             neverd-web-mcp-process-tests NeverDX64ContinuationSourceTests
+      - name: Discover the suites once before parallel CTest readers start
+        run: |
+          # PRE_TEST discovery writes shared GoogleTest include files on the
+          # first CTest invocation. Finish that write before the readers race.
+          ctest --test-dir build-ci -C Release --show-only=json-v1 \
+            -R '^(NeverDObjectInspectorCLI|NeverDWebMCP(Process|Claude|Web))$' \
+            > build-ci/results/discovery.json
+          python - <<'PY'
+          from collections import Counter
+          import json
+          from pathlib import Path
+
+          tests = json.loads(Path("build-ci/results/discovery.json").read_bytes())["tests"]
+          expected = ["NeverDObjectInspectorCLI", "NeverDWebMCPProcess", "NeverDWebMCPClaude", "NeverDWebMCPWeb"]
+          if Counter(t["name"] for t in tests) != Counter(expected):
+              raise SystemExit("Incomplete Windows regression inventory")
+          PY
       - name: Repeat Web MCP, CLI and timestamp checks with individual results
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
