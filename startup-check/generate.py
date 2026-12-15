@@ -12,7 +12,7 @@ def make(t):
  if t['filter'] and w:define(t['filter'],'filter64')
  st=None
  for g in t['globals']:
-  addr=int(g.split('_')[1],16);delta=m['state']-addr
+  addr=int(g.split('_')[-2 if g.endswith('_bytes') else -1],16);delta=m['state']-addr
   a=g+'_'+key
   if g.startswith('dword_'):
    assert delta==0
@@ -22,7 +22,7 @@ def make(t):
    if f'{g}.b[{delta}]' in b:st=f'(U*)({a}.b+{delta})'
   else:
    names.append(f'static uint8_t {a}[131072];')
-   if f'{g}[{delta}]' in b or f'{g} + {delta}'in b:st=f'(U*)({a}+{delta})'
+   if f'{g}[{delta}]' in b or f'{g} + {delta}'in b or f'(&{g}) + 0x{delta:X}U'in b:st=f'(U*)({a}+{delta})'
   define(g,a)
  assert st,(t['name'],t['globals'],m['state'])
  if w:
@@ -34,7 +34,11 @@ __asm__(".text\\n.globl {fn}\\n.seh_proc {fn}\\n{fn}:\\n"
   wrap=f'''__attribute__((naked)) static W {fn}(W x) {{
   __asm__("pushl %esi\\nmovl 8(%esp),%esi\\ncalll _{k}\\npopl %esi\\nretl");
 }}'''
- return '\n'.join([*names,*defs,b,*undef,wrap]),f'  status |= verify("{t["hash"]}",{fn},{st});'
+ args='0,&slots[0],&slots[1],APP'
+ if t.get('spec'):
+  a,b1,fixed=t['spec'];alias='unk_400000_'+key
+  args=f'1,(W*)({alias}+{a}),(W*)({alias}+{b1}),'+('0' if fixed else 'APP')
+ return '\n'.join([*names,*defs,b,*undef,wrap]),f'  status |= verify("{t["hash"]}",{fn},{st},{args});'
 def pack(cases,num):
  groups=[]
  for t in cases:
