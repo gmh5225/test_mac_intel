@@ -180,7 +180,7 @@ jobs:
           rows = []
           for n in range(3 if sys.platform == "win32" else 1):
               xml = out / f"models-{n}.xml"
-              cmd = [*test["command"], "-o", str(xml) + ",xml", "-o", "-", "txt"]
+              cmd = [*test["command"], "-o", str(xml) + ",xml", "-o", "-,txt"]
               started = time.monotonic()
               child = subprocess.run(cmd, cwd=props["WORKING_DIRECTORY"], timeout=props["TIMEOUT"])
               elapsed = time.monotonic() - started
