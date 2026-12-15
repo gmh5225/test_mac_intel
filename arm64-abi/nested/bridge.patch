@@ -1,5 +1,5 @@
 diff --git a/resources/c-support/neverd_eh_msvc.c b/resources/c-support/neverd_eh_msvc.c
-index 1fb77881de..a9165273a2 100644
+index 1fb77881de..9d135293f7 100644
 --- a/resources/c-support/neverd_eh_msvc.c
 +++ b/resources/c-support/neverd_eh_msvc.c
 @@ -412,6 +412,34 @@ void *neverd_eh_msvc_throw_info(neverd_eh_msvc_throw *Info) {
@@ -49,8 +49,8 @@ index 1fb77881de..a9165273a2 100644
 +  if (NEVERD_SLOT(Frame, SlotFloor) == -1 && !Handler->continuation_count &&
 +      !(Handler->adjectives & NEVERD_EH_MSVC_INDEPENDENT_CATCH_STATES) &&
 +      arm64EnclosingCatch(Function, Try)) {
-+    neverd_arm64_catch_call Call = {
-+        Handler, (uintptr_t)parentOf((void *)Frame), 0};
++    neverd_arm64_catch_call Call = {Handler, (uintptr_t)parentOf((void *)Frame),
++                                    0};
 +    /* Only the new frame owns the rest of the unwind during this call. */
 +    NEVERD_SLOT(Frame, SlotState) = -1;
 +    NEVERD_SLOT(Frame, SlotActiveTry) = 0;
