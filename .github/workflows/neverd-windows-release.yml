@@ -583,3 +583,37 @@ jobs:
           name: fork-build-${{ matrix.test_profile }}
           path: build-ci/neverd-*.json
           if-no-files-found: ignore
+
+      - name: Verify process completion and timing in the full CTest profile
+        if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+        shell: bash
+        run: |
+          "$PYTHON" - <<'PY'
+          import json
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          limits = {
+              "F16CFixture.StoreFaultsPreserveOutputsAndAccessBounds": 120,
+              "Fixtures/SafetyIntegration.MapOnlyIdentityAfterDecliningNativeDebug/PE_x86_64": 300,
+          }
+          build = Path("build-ci")
+          items = json.loads((build / "ctest-inventory.json").read_bytes())["tests"]
+          outcomes = json.loads((build / "ctest-outcomes.json").read_bytes())
+          cases = ET.parse(build / "ctest-results.xml").findall(".//testcase")
+          for name, timeout in limits.items():
+              entry, = [t for t in items if t["name"] == name]
+              props = {p["name"]: p["value"] for p in entry["properties"]}
+              if props["TIMEOUT"] != timeout:
+                  raise SystemExit(f"Deadline changed for {name}")
+              row, = [t for t in outcomes["tests"] if t["name"] == name]
+              result, = [t for t in cases if t.get("name") == name]
+              print(name, result.get("status"), result.get("time"), row["outcome"])
+              if (row["outcome"] != "passed" or result.get("status") != "run" or
+                      any(result.find(k) is not None for k in ("skipped", "failure", "error"))):
+                  raise SystemExit(f"Missing process completion for {name}")
+          if not outcomes["ok"] or outcomes["counts"]["selected"] != 93546:
+              raise SystemExit("Incomplete Windows profile")
+          PY
+        env:
+          PYTHON: ${{ matrix.python }}
