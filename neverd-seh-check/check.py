@@ -50,7 +50,7 @@ def execute(path):
             return
         print('RESULT',path.name,hex(r.returncode & 0xffffffff))
         for line in r.stdout.decode('ascii',errors='replace').splitlines():
-            if re.search(r'test|observed|failed|succeeded|done|enter|suite',line,re.I):
+            if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
                 print(line.strip()[:120])
         print('END',path.name,flush=True)
 def build(src, name, opt):
@@ -71,7 +71,7 @@ def build(src, name, opt):
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
 for n,r in json.loads((root/'inputs.json').read_text()).items():
-    if n not in ['153','159']:continue
+    if n not in ['153','159','147','165']:continue
     binary = Path('inputs', r['path']) if windows else Path('corpus',r['path'].split('windows-eh/')[1])
     raw = binary.read_bytes()
     assert sha(raw) == r['sha']
@@ -111,22 +111,11 @@ static void __stdcall neverd_parent_unwind(void *context) {
     calls = r'(\b_setjmp3\(.*?), [23], \(uint32_t\)\(void\*\)_seh_longjmp_unwind4?, ([^,;]+).*?\);'
     capture, count = re.subn(calls, r'\1, 2, (uint32_t)(void*)neverd_parent_unwind, neverd_current_level());',src)
     assert count==7
+    def protect(m):
+        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in m[0] or '_Alignas' in m[0]:
+            return m[0]
+        return m[0].replace('L_frame_setup:', 'L_frame_setup:\n    __asm__ volatile ("" ::: "esi", "edi", "ebx");',1)
+    guarded=re.sub(r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$',protect,capture,flags=re.M|re.S)
+    assert guarded != capture
     for o in (0,2):
-        for method,code in [
-            ('actual',capture),
-            ('filter',capture.replace('#define EXCEPTION_EXECUTE_HANDLER 1','#define EXCEPTION_EXECUTE_HANDLER neverd_handler()\n__declspec(noinline) int neverd_handler(void) {volatile int result=1;return result;}')),
-        ]:
-            build(bridge+code,method+n+'o'+str(o),o)
-        if n=='153':
-            standalone=re.sub(r'unsigned val=sub_401530\(\);',r'uint32_t val=0;sub_405130((uint32_t)&val);',capture)
-            assert standalone!=capture
-            build(bridge+standalone,'only'+n+'o'+str(o),o)
-            code=capture.replace('void mainCRTStartup(void) {',r"""
-int __stdcall observe(void *ep) {
-    unsigned *context = (unsigned *)((void **)ep)[1];
-    unsigned *exception = (unsigned *)((void **)ep)[0];
-    printf("observed code=%x ip=%x delta=%x fault=%x kind=%d\n",exception[0],context[46],context[46]-(unsigned)&sub_405130,exception[6],exception[5]);fflush(0);
-    return 0;
-}
-void mainCRTStartup(void) { SetUnhandledExceptionFilter(observe);""")
-            build(bridge+code,'details'+n+'o'+str(o),o)
+        build(bridge+guarded,'saved'+n+'o'+str(o),o)
