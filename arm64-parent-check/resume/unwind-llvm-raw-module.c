@@ -80,11 +80,11 @@ void sub_14000AA88(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_1400042C8(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -110,9 +110,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -131,10 +131,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -151,11 +151,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_1400042C8_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -182,9 +182,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -203,10 +203,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -299,7 +299,7 @@ __declspec(noinline) uint64_t sub_1400015E0(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add323;
+    uint32_t add313;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -326,8 +326,8 @@ L_bb_1:
         #endif
         __try {
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add323 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add323;
+            add313 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add313;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -346,7 +346,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add323 + 1);
+        *(uint32_t*)(void*)v1 = (add313 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -364,7 +364,7 @@ __declspec(noinline) uint64_t sub_1400015E0_fault(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add323;
+    uint32_t add313;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -392,8 +392,8 @@ L_bb_1:
         __try {
             inject();
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add323 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add323;
+            add313 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add313;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -412,7 +412,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add323 + 1);
+        *(uint32_t*)(void*)v1 = (add313 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -508,11 +508,11 @@ void sub_14000A710(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_1400041F8(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -538,9 +538,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -559,10 +559,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -579,11 +579,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_1400041F8_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -610,9 +610,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -631,10 +631,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -727,7 +727,7 @@ __declspec(noinline) uint64_t sub_140001520(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add323;
+    uint32_t add313;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -754,8 +754,8 @@ L_bb_1:
         #endif
         __try {
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add323 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add323;
+            add313 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add313;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -774,7 +774,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add323 + 1);
+        *(uint32_t*)(void*)v1 = (add313 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -792,7 +792,7 @@ __declspec(noinline) uint64_t sub_140001520_fault(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add323;
+    uint32_t add313;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -820,8 +820,8 @@ L_bb_1:
         __try {
             inject();
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add323 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add323;
+            add313 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add313;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -840,7 +840,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add323 + 1);
+        *(uint32_t*)(void*)v1 = (add313 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -944,11 +944,11 @@ void sub_1400076BC(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_140001550(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld462;
-    uint64_t ld533;
-    uint64_t ld594;
-    uint32_t ld615;
-    uint64_t ld696;
+    uint32_t ld452;
+    uint64_t ld523;
+    uint64_t ld584;
+    uint32_t ld605;
+    uint64_t ld686;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -974,9 +974,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld462 = *((uint32_t volatile*)((void*)ld1));
-            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld533 = (ld462 + 1);
+            ld452 = *((uint32_t volatile*)((void*)ld1));
+            ld523 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld523 = (ld452 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -995,10 +995,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld615 = *((uint32_t volatile*)((void*)ld594));
-        ld696 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld696 = (ld615 + 1);
+        ld584 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld605 = *((uint32_t volatile*)((void*)ld584));
+        ld686 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld686 = (ld605 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1015,11 +1015,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_140001550_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld462;
-    uint64_t ld533;
-    uint64_t ld594;
-    uint32_t ld615;
-    uint64_t ld696;
+    uint32_t ld452;
+    uint64_t ld523;
+    uint64_t ld584;
+    uint32_t ld605;
+    uint64_t ld686;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1046,9 +1046,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld462 = *((uint32_t volatile*)((void*)ld1));
-            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld533 = (ld462 + 1);
+            ld452 = *((uint32_t volatile*)((void*)ld1));
+            ld523 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld523 = (ld452 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1067,10 +1067,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld615 = *((uint32_t volatile*)((void*)ld594));
-        ld696 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld696 = (ld615 + 1);
+        ld584 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld605 = *((uint32_t volatile*)((void*)ld584));
+        ld686 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld686 = (ld605 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1163,7 +1163,7 @@ __declspec(noinline) uint64_t sub_140001478(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add313;
+    uint32_t add303;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1190,8 +1190,8 @@ L_bb_1:
         #endif
         __try {
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add313 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add313;
+            add303 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add303;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1210,7 +1210,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add313 + 1);
+        *(uint32_t*)(void*)v1 = (add303 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1228,7 +1228,7 @@ __declspec(noinline) uint64_t sub_140001478_fault(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add313;
+    uint32_t add303;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1256,8 +1256,8 @@ L_bb_1:
         __try {
             inject();
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add313 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add313;
+            add303 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add303;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1276,7 +1276,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add313 + 1);
+        *(uint32_t*)(void*)v1 = (add303 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1380,11 +1380,11 @@ void sub_140007344(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_140001480(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld462;
-    uint64_t ld533;
-    uint64_t ld594;
-    uint32_t ld615;
-    uint64_t ld696;
+    uint32_t ld452;
+    uint64_t ld523;
+    uint64_t ld584;
+    uint32_t ld605;
+    uint64_t ld686;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1410,9 +1410,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld462 = *((uint32_t volatile*)((void*)ld1));
-            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld533 = (ld462 + 1);
+            ld452 = *((uint32_t volatile*)((void*)ld1));
+            ld523 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld523 = (ld452 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1431,10 +1431,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld615 = *((uint32_t volatile*)((void*)ld594));
-        ld696 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld696 = (ld615 + 1);
+        ld584 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld605 = *((uint32_t volatile*)((void*)ld584));
+        ld686 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld686 = (ld605 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1451,11 +1451,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_140001480_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld462;
-    uint64_t ld533;
-    uint64_t ld594;
-    uint32_t ld615;
-    uint64_t ld696;
+    uint32_t ld452;
+    uint64_t ld523;
+    uint64_t ld584;
+    uint32_t ld605;
+    uint64_t ld686;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1482,9 +1482,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld462 = *((uint32_t volatile*)((void*)ld1));
-            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld533 = (ld462 + 1);
+            ld452 = *((uint32_t volatile*)((void*)ld1));
+            ld523 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld523 = (ld452 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1503,10 +1503,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld615 = *((uint32_t volatile*)((void*)ld594));
-        ld696 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld696 = (ld615 + 1);
+        ld584 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld605 = *((uint32_t volatile*)((void*)ld584));
+        ld686 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld686 = (ld605 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1599,7 +1599,7 @@ __declspec(noinline) uint64_t sub_1400013C0(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add313;
+    uint32_t add303;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1626,8 +1626,8 @@ L_bb_1:
         #endif
         __try {
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add313 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add313;
+            add303 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add303;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1646,7 +1646,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add313 + 1);
+        *(uint32_t*)(void*)v1 = (add303 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1664,7 +1664,7 @@ __declspec(noinline) uint64_t sub_1400013C0_fault(void* arg0) {
     void* v0;
     uint64_t v1;
     uint32_t ld2;
-    uint32_t add313;
+    uint32_t add303;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1692,8 +1692,8 @@ L_bb_1:
         __try {
             inject();
             ld2 = *((uint32_t volatile*)((void*)v1));
-            add313 = ld2 + 1;
-            *(uint32_t*)(void*)v1 = add313;
+            add303 = ld2 + 1;
+            *(uint32_t*)(void*)v1 = add303;
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1712,7 +1712,7 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        *(uint32_t*)(void*)v1 = (add313 + 1);
+        *(uint32_t*)(void*)v1 = (add303 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1808,11 +1808,11 @@ void sub_14000ACF0(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_1400042F0(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1838,9 +1838,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1859,10 +1859,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -1879,11 +1879,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_1400042F0_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -1910,9 +1910,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -1931,10 +1931,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -2232,11 +2232,11 @@ void sub_14000A9B8(uint64_t arg0, void* arg1) {
 __declspec(noinline) uint64_t sub_140004220(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -2262,9 +2262,9 @@ L_bb_1:
         #endif
         __try {
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -2283,10 +2283,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
@@ -2303,11 +2303,11 @@ L_bb_3:
 __declspec(noinline) uint64_t sub_140004220_fault(uint64_t arg0) {
     void* v0;
     uint64_t ld1;
-    uint32_t ld472;
-    uint64_t ld543;
-    uint64_t ld604;
-    uint32_t ld625;
-    uint64_t ld716;
+    uint32_t ld462;
+    uint64_t ld533;
+    uint64_t ld594;
+    uint32_t ld615;
+    uint64_t ld706;
     _Alignas(16) uint8_t frame0[112];
 
     volatile unsigned char neverd_seh_normal;
@@ -2334,9 +2334,9 @@ L_bb_1:
         __try {
             inject();
             ld1 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            ld472 = *((uint32_t volatile*)((void*)ld1));
-            ld543 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-            *(uint32_t*)(void*)ld543 = (ld472 + 1);
+            ld462 = *((uint32_t volatile*)((void*)ld1));
+            ld533 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+            *(uint32_t*)(void*)ld533 = (ld462 + 1);
             neverd_seh_normal = 1;
             goto L_bb_2;
         } __finally {
@@ -2355,10 +2355,10 @@ L_bb_1:
         #endif
 L_bb_2:
         neverd_seh_normal = 0;
-        ld604 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        ld625 = *((uint32_t volatile*)((void*)ld604));
-        ld716 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
-        *(uint32_t*)(void*)ld716 = (ld625 + 1);
+        ld594 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        ld615 = *((uint32_t volatile*)((void*)ld594));
+        ld706 = *((uint64_t volatile*)(((char*)&frame0 + 16)));
+        *(uint32_t*)(void*)ld706 = (ld615 + 1);
         neverd_seh_normal = 1;
         goto L_bb_2_seh_unwind;
     } __finally {
