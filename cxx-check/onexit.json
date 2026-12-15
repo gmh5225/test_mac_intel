@@ -1,0 +1,230 @@
+[
+ {
+  "n": "72",
+  "v": "hc",
+  "a": 4202433,
+  "b": 4194304,
+  "entry": "sub_401FC1",
+  "query": "sub_402AE2",
+  "report": "sub_402342",
+  "globalname": "g_404000_bytes",
+  "off": 1133,
+  "body": "__attribute__((naked)) int8_t sub_401FC1(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+1133\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402AE2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+1136\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+1148\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1136\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1140\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1144\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1148\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1152\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+1156\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+1133\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402342\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402AE2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "95aa4941c37fa600797aa35b2a6e28ad894797c742fb67d0b8c70ec3b2c46de2",
+  "sources": [
+   "72-hc-opt-module.c",
+   "72-hc-opt-single.c",
+   "72-hc-raw-module.c",
+   "72-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "72",
+  "v": "llvm",
+  "a": 4202433,
+  "b": 4194304,
+  "entry": "sub_401FC1",
+  "query": "sub_402AE2",
+  "report": "sub_402342",
+  "globalname": "unk_400000",
+  "off": 17517,
+  "body": "__attribute__((naked)) uint8_t sub_401FC1(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+17517\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402AE2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+17520\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+17532\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+17520\\n\\t\"\n            \"movl %ecx, _unk_400000+17524\\n\\t\"\n            \"movl %ecx, _unk_400000+17528\\n\\t\"\n            \"movl %ecx, _unk_400000+17532\\n\\t\"\n            \"movl %ecx, _unk_400000+17536\\n\\t\"\n            \"movl %ecx, _unk_400000+17540\\n\\t\"\n            \"5: movb $1, _unk_400000+17517\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402342\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402AE2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "a50d0a05fe43234549195940e0d125488659adfc5d6afdff261c445781e94ca8",
+  "sources": [
+   "72-llvm-opt-module.c",
+   "72-llvm-opt-single.c",
+   "72-llvm-raw-module.c",
+   "72-llvm-raw-single.c"
+  ]
+ },
+ {
+  "n": "73",
+  "v": "hc",
+  "a": 4201938,
+  "b": 4194304,
+  "entry": "sub_401DD2",
+  "query": "sub_4028F2",
+  "report": "sub_402153",
+  "globalname": "g_404000_bytes",
+  "off": 917,
+  "body": "__attribute__((naked)) int8_t sub_401DD2(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+917\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_4028F2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+920\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+932\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+920\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+924\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+928\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+932\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+936\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+940\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+917\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402153\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_4028F2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "2eac90e1960ec5ca6ab2c0d13c0bfd7028bc3d6695104270d7b1a3e6deed49b0",
+  "sources": [
+   "73-hc-opt-module.c",
+   "73-hc-opt-single.c",
+   "73-hc-raw-module.c",
+   "73-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "73",
+  "v": "llvm",
+  "a": 4201938,
+  "b": 4194304,
+  "entry": "sub_401DD2",
+  "query": "sub_4028F2",
+  "report": "sub_402153",
+  "globalname": "unk_400000",
+  "off": 17301,
+  "body": "__attribute__((naked)) uint8_t sub_401DD2(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+17301\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_4028F2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+17304\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+17316\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+17304\\n\\t\"\n            \"movl %ecx, _unk_400000+17308\\n\\t\"\n            \"movl %ecx, _unk_400000+17312\\n\\t\"\n            \"movl %ecx, _unk_400000+17316\\n\\t\"\n            \"movl %ecx, _unk_400000+17320\\n\\t\"\n            \"movl %ecx, _unk_400000+17324\\n\\t\"\n            \"5: movb $1, _unk_400000+17301\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402153\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_4028F2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "97837e905c56fa0f7cbb189c835671a0977f1faaebfef93cd5ca39ad494a1e9e",
+  "sources": [
+   "73-llvm-opt-module.c",
+   "73-llvm-opt-single.c",
+   "73-llvm-raw-module.c",
+   "73-llvm-raw-single.c"
+  ]
+ },
+ {
+  "n": "74",
+  "v": "hc",
+  "a": 4202450,
+  "b": 4194304,
+  "entry": "sub_401FD2",
+  "query": "sub_402AF2",
+  "report": "sub_402353",
+  "globalname": "g_404000_bytes",
+  "off": 925,
+  "body": "__attribute__((naked)) int8_t sub_401FD2(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+925\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402AF2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+928\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+940\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+928\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+932\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+936\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+940\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+944\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+948\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+925\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402353\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402AF2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "d5f8c00363d8bd3bba10ece3b7f40d76c33fe76b14fa4dd6868f0f8419510e0f",
+  "sources": [
+   "74-hc-opt-module.c",
+   "74-hc-opt-single.c",
+   "74-hc-raw-module.c",
+   "74-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "74",
+  "v": "llvm",
+  "a": 4202450,
+  "b": 4194304,
+  "entry": "sub_401FD2",
+  "query": "sub_402AF2",
+  "report": "sub_402353",
+  "globalname": "unk_400000",
+  "off": 17309,
+  "body": "__attribute__((naked)) uint8_t sub_401FD2(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+17309\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402AF2\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+17312\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+17324\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+17312\\n\\t\"\n            \"movl %ecx, _unk_400000+17316\\n\\t\"\n            \"movl %ecx, _unk_400000+17320\\n\\t\"\n            \"movl %ecx, _unk_400000+17324\\n\\t\"\n            \"movl %ecx, _unk_400000+17328\\n\\t\"\n            \"movl %ecx, _unk_400000+17332\\n\\t\"\n            \"5: movb $1, _unk_400000+17309\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_402353\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402AF2\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "b84472808844838f3da5ac6c34eda1a73dd4b8bcfb9b129daa27bc1de8b1504e",
+  "sources": [
+   "74-llvm-opt-module.c",
+   "74-llvm-opt-single.c",
+   "74-llvm-raw-module.c",
+   "74-llvm-raw-single.c"
+  ]
+ },
+ {
+  "n": "78",
+  "v": "hc",
+  "a": 4201591,
+  "b": 4194304,
+  "entry": "sub_401C77",
+  "query": "sub_402792",
+  "report": "sub_401FF8",
+  "globalname": "g_404000_bytes",
+  "off": 329,
+  "body": "__attribute__((naked)) int8_t sub_401C77(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+329\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402792\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+332\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+344\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+332\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+336\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+340\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+344\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+348\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+352\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+329\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401FF8\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402792\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "d3e1db49e132728eace099b8e54d75d5ef969e4ffaa1d74c1d03b5a1d73f8607",
+  "sources": [
+   "78-hc-opt-module.c",
+   "78-hc-opt-single.c",
+   "78-hc-raw-module.c",
+   "78-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "78",
+  "v": "llvm",
+  "a": 4201591,
+  "b": 4194304,
+  "entry": "sub_401C77",
+  "query": "sub_402792",
+  "report": "sub_401FF8",
+  "globalname": "unk_400000",
+  "off": 16713,
+  "body": "__attribute__((naked)) uint8_t sub_401C77(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+16713\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402792\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+16716\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+16728\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+16716\\n\\t\"\n            \"movl %ecx, _unk_400000+16720\\n\\t\"\n            \"movl %ecx, _unk_400000+16724\\n\\t\"\n            \"movl %ecx, _unk_400000+16728\\n\\t\"\n            \"movl %ecx, _unk_400000+16732\\n\\t\"\n            \"movl %ecx, _unk_400000+16736\\n\\t\"\n            \"5: movb $1, _unk_400000+16713\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401FF8\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402792\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "7d1d9c261d9ac1b60531c4f391c7f0772316a4ed3a00e7dabe5753229256c0f7",
+  "sources": [
+   "78-llvm-opt-module.c",
+   "78-llvm-opt-single.c",
+   "78-llvm-raw-module.c",
+   "78-llvm-raw-single.c"
+  ]
+ },
+ {
+  "n": "79",
+  "v": "hc",
+  "a": 4201048,
+  "b": 4194304,
+  "entry": "sub_401A58",
+  "query": "sub_402572",
+  "report": "sub_401DD9",
+  "globalname": "g_404000_bytes",
+  "off": 173,
+  "body": "__attribute__((naked)) int8_t sub_401A58(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+173\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402572\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+176\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+188\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+176\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+180\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+184\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+188\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+192\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+196\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+173\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401DD9\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402572\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "75d1f116bee3c413d23c7e0a6bd4377eec863f12f75949dc097dd08228008caa",
+  "sources": [
+   "79-hc-opt-module.c",
+   "79-hc-opt-single.c",
+   "79-hc-raw-module.c",
+   "79-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "79",
+  "v": "llvm",
+  "a": 4201048,
+  "b": 4194304,
+  "entry": "sub_401A58",
+  "query": "sub_402572",
+  "report": "sub_401DD9",
+  "globalname": "unk_400000",
+  "off": 16557,
+  "body": "__attribute__((naked)) uint8_t sub_401A58(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+16557\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402572\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+16560\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+16572\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+16560\\n\\t\"\n            \"movl %ecx, _unk_400000+16564\\n\\t\"\n            \"movl %ecx, _unk_400000+16568\\n\\t\"\n            \"movl %ecx, _unk_400000+16572\\n\\t\"\n            \"movl %ecx, _unk_400000+16576\\n\\t\"\n            \"movl %ecx, _unk_400000+16580\\n\\t\"\n            \"5: movb $1, _unk_400000+16557\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401DD9\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402572\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "b51fa3c71ff6584b721ea79ad33af37a2544d3b243480db64abb66deab6c9d02",
+  "sources": [
+   "79-llvm-opt-module.c",
+   "79-llvm-opt-single.c",
+   "79-llvm-raw-module.c",
+   "79-llvm-raw-single.c"
+  ]
+ },
+ {
+  "n": "80",
+  "v": "hc",
+  "a": 4201560,
+  "b": 4194304,
+  "entry": "sub_401C58",
+  "query": "sub_402772",
+  "report": "sub_401FD9",
+  "globalname": "g_404000_bytes",
+  "off": 185,
+  "body": "__attribute__((naked)) int8_t sub_401C58(void* arg0, int32_t arg1, int32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _g_404000_bytes+185\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402772\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_g_404000_bytes+188\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_g_404000_bytes+200\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+188\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+192\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+196\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+200\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+204\\n\\t\"\n            \"movl %ecx, _g_404000_bytes+208\\n\\t\"\n            \"5: movb $1, _g_404000_bytes+185\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401FD9\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402772\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "d9a4e74b74a1886878afa8a890e28f9645943bb6ae149f2f8033d8b8033d2752",
+  "sources": [
+   "80-hc-opt-module.c",
+   "80-hc-opt-single.c",
+   "80-hc-raw-module.c",
+   "80-hc-raw-single.c"
+  ]
+ },
+ {
+  "n": "80",
+  "v": "llvm",
+  "a": 4201560,
+  "b": 4194304,
+  "entry": "sub_401C58",
+  "query": "sub_402772",
+  "report": "sub_401FD9",
+  "globalname": "unk_400000",
+  "off": 16569,
+  "body": "__attribute__((naked)) uint8_t sub_401C58(void* arg0, uint32_t arg1, uint32_t arg2) {\n    __asm__(\"pushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"cmpb $0, _unk_400000+16569\\n\\t\"\n            \"je 1f\\n\\tmovb $1, %al\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"1: pushl %esi\\n\\tmovl 8(%ebp), %esi\\n\\ttestl %esi, %esi\\n\\t\"\n            \"je 2f\\n\\tcmpl $1, %esi\\n\\tjne 7f\\n\\t\"\n            \"2: calll _sub_402772\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 4f\\n\\ttestl %esi, %esi\\n\\tjne 4f\\n\\t\"\n            \"pushl $_unk_400000+16572\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 3f\\n\\t\"\n            \"pushl $_unk_400000+16584\\n\\t\"\n            \"calll __initialize_onexit_table\\n\\tpopl %ecx\\n\\t\"\n            \"testl %eax, %eax\\n\\tje 5f\\n\\t\"\n            \"3: xorb %al, %al\\n\\tjmp 6f\\n\\t\"\n            \"4: orl $-1, %ecx\\n\\t\"\n            \"movl %ecx, _unk_400000+16572\\n\\t\"\n            \"movl %ecx, _unk_400000+16576\\n\\t\"\n            \"movl %ecx, _unk_400000+16580\\n\\t\"\n            \"movl %ecx, _unk_400000+16584\\n\\t\"\n            \"movl %ecx, _unk_400000+16588\\n\\t\"\n            \"movl %ecx, _unk_400000+16592\\n\\t\"\n            \"5: movb $1, _unk_400000+16569\\n\\t\"\n            \"movb $1, %al\\n6: popl %esi\\n\\tpopl %ebp\\n\\tretl\\n\\t\"\n            \"7: pushl $5\\n\\tcalll _sub_401FD9\\n\\t\"\n            \"int3\\n\\tpushl %ebp\\n\\tmovl %esp, %ebp\\n\\t\"\n            \"calll _sub_402772\\n\\t\"\n            \"testl %eax, %eax\\n\\tjne 8f\\n\\tcmpl $1, 12(%ebp)\\n\\tjne 8f\\n\\t\"\n            \"pushl 16(%ebp)\\n\\tmovl 20(%ebp), %ecx\\n\\tpushl %eax\\n\\t\"\n            \"pushl 8(%ebp)\\n\\tcalll *___guard_check_icall_fptr\\n\\t\"\n            \"calll *20(%ebp)\\n\\t\"\n            \"8: pushl 28(%ebp)\\n\\tpushl 24(%ebp)\\n\\tcalll __seh_filter_dll\\n\\t\"\n            \"popl %ecx\\n\\tpopl %ecx\\n\\tpopl %ebp\\n\\tretl\");\n}\n",
+  "sha": "f752d2779b8923ca2f02a206c9ea134d5a356c88d2b72fa4b4fe5300b65e71aa",
+  "sources": [
+   "80-llvm-opt-module.c",
+   "80-llvm-opt-single.c",
+   "80-llvm-raw-module.c",
+   "80-llvm-raw-single.c"
+  ]
+ }
+]
