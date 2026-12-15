@@ -28,6 +28,7 @@ for lib, symbols in exports.items():
                 aliases.append('/alternatename:' + name + sym + '=' + name + sym.split('@')[0])
     (out/(lib+'.def')).write_text(text)
     call([link, '/lib', '/machine:x86', '/def:'+lib+'.def', '/out:'+lib+'.lib'])
+call([clang, '--target=i686-pc-windows-msvc', '-c', str(root/'registration.s'), '-o', 'registration.obj'])
 def execute(path):
     print('CASE',path.name,sha(path.read_bytes()),flush=True)
     if windows:
@@ -50,7 +51,11 @@ def build(src, name, opt):
           '-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin',
           '-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',
-          *aliases,name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
+          *aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
+    raw=(out/(name+'.exe')).read_bytes()
+    header=struct.unpack_from('<I',raw,60)[0]
+    assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
+    assert struct.unpack_from('<I',raw,header+24+96+80)[0]
     execute(out/(name+'.exe'))
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
