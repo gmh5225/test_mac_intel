@@ -61,7 +61,7 @@ if __name__=='__main__':
  def work(job):
   (f,group),opt=job
   key=f.stem+opt
-  r=sp.run(['clang-cl','--target='+('x86_64'if wide else'i686')+'-pc-windows-msvc','/nologo','/TC','/std:c11','/MD','/EHa','/guard:cf','/'+opt,'/I'+str(src),'/Fe:'+key+'.exe','/Fo:'+key+'.obj','-Wno-everything','/clang:-fno-strict-aliasing',str(f),'/link','/guard:cf','legacy_stdio_definitions.lib'],stdout=sp.PIPE,stderr=sp.STDOUT)
+  r=sp.run(['clang-cl','--target='+('x86_64'if wide else'i686')+'-pc-windows-msvc','/nologo','/TC','/std:c11','/MD','/EHa','/guard:cf','/'+opt,'/I'+str(src),'/Fe:'+key+'.exe','/Fo:'+key+'.obj','-Wno-everything','/clang:-fno-strict-aliasing','/clang:-masm=att',str(f),'/link','/guard:cf','legacy_stdio_definitions.lib'],stdout=sp.PIPE,stderr=sp.STDOUT)
   if r.returncode:
    print('BUILD-FAIL',key,r.stdout.decode(errors='replace')[:1400],flush=True);return 1
   r=sp.run([str(P(key+'.exe').resolve())],capture_output=True,timeout=30)
