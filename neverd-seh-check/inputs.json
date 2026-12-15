@@ -7,7 +7,7 @@
   "153": {
     "path": "corpus/windows-eh/msvc/vs2019/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
     "sha": "6481b3f2c543285dbebe967a161fbd200c1cb2b0a90fad4fa03c98df8f34c085",
-    "case": "09153e016d3123f0a971534efb77a4aa3382efbb79f1a4ca44556fb6f7ec865a"
+    "case": "9989596b67605941a17752f0d4cd9b87c757cf879892346130961ce78798a4c4"
   },
   "243": {
     "path": "corpus/windows-eh/msvc/vs2026/x86/native/gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-gs-o0.exe",
@@ -17,7 +17,7 @@
   "249": {
     "path": "corpus/windows-eh/msvc/vs2026/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
     "sha": "1baf5f81b53bdb7bb2764ee121945611c641ed7c5c7dad982d291c399a892840",
-    "case": "e7d1aec1d94f1a6ee462223820ddc949150e2334238a186b0490a706236f18e9"
+    "case": "6fa038928f75ab528b197b566ec72ecf5ab96b0c0cd5e6ea8d7c60049be66caa"
   },
   "315": {
     "path": "corpus/windows-eh/msvc/x86/native/gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-gs-o0.exe",
@@ -27,7 +27,7 @@
   "321": {
     "path": "corpus/windows-eh/msvc/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
     "sha": "727af174baaa16b3a861fb0dbf41ee1d252d791271ff0169333b79274387874b",
-    "case": "2c25f8062989a364187e94cbb9a823c0b894088bb4eb796fe131324ef95f3ea2"
+    "case": "5bdf18eed446ad8b5c15aaf85e5e3d8f752386fc24c3e96609d0a3f3529e338c"
   },
   "159": {
     "path": "corpus/windows-eh/msvc/vs2019/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
@@ -37,7 +37,7 @@
   "165": {
     "path": "corpus/windows-eh/msvc/vs2019/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
     "sha": "3ef1d2d384c8926d7ef0d20593791828dd8fabe5c0d3e2d658d23a10ab77229e",
-    "case": "9429217e906d5c6b503364038214cc512fe228777afa9da9cd6073f2573666c1"
+    "case": "fc4ead68ae92f4a3351e0826cfa5028e0b2d9835d1db2228a65847766bb6cf12"
   },
   "255": {
     "path": "corpus/windows-eh/msvc/vs2026/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
@@ -47,7 +47,7 @@
   "261": {
     "path": "corpus/windows-eh/msvc/vs2026/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
     "sha": "e123cb29badc21b150e378ee2ae4954ab009e172f939bc9d4b9989b518d16244",
-    "case": "0a356794dab2711c784d01453b0742e728b572ad23f763461835e7be36d2aacf"
+    "case": "cdc9b23201b44d187bf65235ff47bf62c016008b2558c6c188c540eb7a478369"
   },
   "327": {
     "path": "corpus/windows-eh/msvc/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
@@ -57,6 +57,6 @@
   "333": {
     "path": "corpus/windows-eh/msvc/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
     "sha": "bba8a693242a6c118ce1b22457534506ec22139c5d47cee4bc5d23665c031738",
-    "case": "d0cd6bce2be12d7677ad76a7662554b3eca4557d5dd52713db21fac3907ac215"
+    "case": "a79235ad58eb5b334b416ed9694515a2886e8e416971b18ae7663611df080147"
   }
 }

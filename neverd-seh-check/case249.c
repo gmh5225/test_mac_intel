@@ -823,788 +823,767 @@ static int __neverd_current_level(void) {
 __attribute__((optnone))
 #endif
 uint32_t sub_401530() {
-    uint8_t ESI_73_062_known63 = 0;
-    uint8_t ESI_75_064_known65 = 0;
-    uint8_t ESI_78_066_known67 = 0;
-    uint8_t zext1220768_known69 = 0;
-    uint8_t zext1221370_known71 = 0;
-    uint8_t zext12272_normal72_known73 = 0;
-    uint8_t zext12278_normal74_known75 = 0;
-    uint8_t ESI_81_076_known77 = 0;
-    uint8_t zext1237378_known79 = 0;
-    uint8_t zext1238080_known81 = 0;
-    uint8_t zext12442_normal82_known83 = 0;
-    uint8_t zext12449_normal84_known85 = 0;
-    uint32_t call86;
-    void* memptr356987;
-    uint32_t call357088;
-    uint32_t ld3637_normal89;
-    uint32_t ld361290;
-    void* memptr362291;
-    uint32_t call362392;
-    uint32_t call365593;
-    uint32_t call366894;
-    uint32_t add370195;
-    uint32_t EAX_21_096;
-    uint32_t call372197;
-    uint32_t call373498;
-    uint32_t call374799;
-    uint32_t ld3781100;
-    uint32_t ld3786101;
-    uint32_t ld3791102;
-    uint32_t ld3814104;
-    uint32_t sub3828105;
-    uint32_t EAX_31_0106;
-    uint32_t call3848107;
-    uint32_t call3861108;
-    uint32_t call3874109;
-    uint32_t ld3908110;
-    uint32_t ld3913111;
-    uint32_t ld3918112;
-    uint32_t ld3943114;
-    uint32_t add3957115;
-    uint32_t EAX_41_0116;
-    uint32_t call3977117;
-    uint32_t call3990118;
-    uint32_t call4003119;
-    uint32_t ld4027120;
-    uint32_t ld4031121;
-    uint32_t add4032122;
-    uint32_t add4051123;
-    uint32_t EAX_52_0124;
-    uint32_t call4071125;
-    uint32_t call4084126;
-    uint32_t call4097127;
-    uint32_t ld4135128;
-    uint32_t ld4140129;
-    uint32_t ld4145130;
-    uint32_t ld4189_normal132;
-    uint32_t ld4195_normal133;
-    uint32_t ld4183134;
-    uint32_t ld4220135;
-    uint32_t EAX_66_0136;
-    uint32_t call4242137;
-    uint32_t call4255138;
-    uint32_t call4268139;
-    uint32_t ld4296140;
-    uint32_t ld4300141;
-    uint32_t ld4331_normal142;
-    uint32_t ld4337_normal143;
-    uint32_t ld4325144;
-    uint32_t ld4362145;
-    uint32_t EAX_82_0146;
-    uint32_t call4384147;
-    uint32_t call4397148;
-    uint32_t call4410149;
-    uint32_t ld4448151;
-    uint32_t add4480152;
-    uint32_t EAX_95_0153;
-    uint32_t call4500154;
-    uint32_t call4513155;
-    uint32_t call4526156;
-    uint32_t ld4578158;
-    uint32_t add4611159;
-    uint32_t EAX_109_0160;
-    uint32_t call4631161;
-    uint32_t call4644162;
-    uint32_t call4657163;
-    uint32_t ld4702165;
-    uint32_t sub4735166;
-    uint32_t EAX_123_0167;
-    uint32_t call4755168;
-    uint32_t call4768169;
-    uint32_t call4781170;
-    uint32_t ld4834172;
-    uint32_t sub4867173;
-    uint32_t EAX_137_0174;
-    uint32_t call4887175;
-    uint32_t call4900176;
-    uint32_t call4913177;
-    uint32_t ld4947179;
-    uint32_t ld5008181;
-    uint32_t ld5042182;
-    uint32_t call5056183;
-    uint32_t call5069184;
-    uint32_t add5085185;
-    uint32_t EAX_160_0186;
-    uint32_t EAX_161_0187;
-    uint32_t call5105188;
-    uint32_t call5118189;
-    uint32_t call5131190;
-    uint32_t ld5179192;
-    uint32_t ld5240194;
-    uint32_t ld5275195;
-    uint32_t call5289196;
-    uint32_t call5302197;
-    uint32_t add5318198;
-    uint32_t EAX_185_0199;
-    uint32_t EAX_186_0200;
-    uint32_t call5338201;
-    uint32_t call5351202;
-    uint32_t call5364203;
-    uint32_t ld5407205;
-    uint32_t EAX_194_0206;
-    uint32_t call5422207;
-    uint32_t ld5464208;
-    uint32_t ld5489209;
-    uint32_t call5506210;
-    uint32_t call5519211;
-    uint32_t ld5553_normal212;
-    uint32_t EBP_51_0213;
-    uint32_t add5575214;
-    uint32_t ld5581215;
-    uint32_t sub5588216;
-    uint32_t call5595217;
-    uint32_t call5621218;
-    uint32_t call5634219;
-    uint32_t ld5754_normal221;
-    uint32_t ld5693222;
-    uint32_t call5706223;
-    uint32_t ld5723224;
-    uint32_t ld5754_local_unwind225;
-    uint32_t ld5748226;
-    uint32_t call5778227;
-    uint32_t call5791228;
-    uint32_t ld5826_normal229;
-    uint32_t EBP_57_0230;
-    uint32_t add5834231;
-    uint32_t ld5849232;
-    uint32_t sub5856233;
-    uint32_t call5863234;
-    uint32_t call5889235;
-    uint32_t call5902236;
-    uint32_t add5923237;
-    uint32_t ld5961239;
-    uint32_t call5974240;
-    uint32_t call6000241;
-    uint32_t call6013242;
-    uint32_t add6034243;
-    uint32_t ld6069245;
-    uint32_t call6082246;
-    uint32_t call6114247;
-    uint32_t call6127248;
-    uint32_t add6142249;
-    uint32_t call6163250;
-    uint32_t add6187251;
-    uint32_t call6206252;
-    uint32_t call6219253;
-    uint32_t call6232254;
-    uint32_t add6247255;
-    uint32_t call6268256;
-    uint32_t add6292257;
-    uint32_t call6311258;
-    uint32_t call6324259;
-    uint32_t call6337260;
-    uint32_t add6354261;
-    uint32_t ld6391263;
-    uint32_t add6448_normal264;
-    uint32_t ld6412265;
-    uint32_t call6425266;
-    uint32_t call6464267;
-    uint32_t call6477268;
-    uint32_t add6492269;
-    uint32_t call6513270;
-    uint32_t add6537271;
-    uint32_t add6549272;
-    uint32_t EAX_314_0273;
-    uint32_t call6569274;
-    uint32_t call6582275;
-    uint32_t call6595276;
-    uint32_t call6630277;
-    uint32_t ld6649278;
-    uint32_t ld6677279;
-    void* memptr6681280;
-    uint32_t ld6682281;
-    void* memptr6686282;
-    uint32_t ld6687283;
-    uint32_t ld6732_normal285;
-    uint32_t ld12992_normal286;
-    uint32_t add6759287;
-    uint32_t add6771288;
-    uint32_t EAX_333_0289;
-    uint32_t call6791290;
-    uint32_t call6804291;
-    uint32_t call6817292;
-    uint32_t call6852293;
-    uint32_t add6902294;
-    uint32_t add6914295;
-    uint32_t EAX_352_0296;
-    uint32_t call6934297;
-    uint32_t call6947298;
-    uint32_t call6960299;
-    uint32_t call6995300;
-    uint32_t add7045301;
-    uint32_t add7057302;
-    uint32_t EAX_368_0303;
-    uint32_t call7077304;
-    uint32_t call7090305;
-    uint32_t call7103306;
-    uint32_t ld7123307;
-    uint32_t ld7189309;
-    uint32_t ld7202310;
-    uint32_t add7209311;
-    uint32_t EAX_386_0312;
-    uint32_t call7229313;
-    uint32_t call7242314;
-    uint32_t call7255315;
-    uint32_t ld7307317;
-    uint32_t add7340318;
-    uint32_t EAX_400_0319;
-    uint32_t call7360320;
-    uint32_t call7373321;
-    uint32_t call7386322;
-    uint32_t call7399323;
-    uint32_t call7412324;
-    uint8_t DL_194_0_low325;
-    uint32_t EDX_194_0326;
-    uint32_t ECX_205_0327;
-    uint32_t EAX_408_0328;
-    uint32_t ld7440329;
-    uint32_t add7441330;
-    uint32_t ld7452331;
-    uint32_t ld7459332;
-    uint32_t ECX_222_0333;
-    uint32_t EAX_433_0334;
-    uint32_t add7462335;
-    uint32_t ECX_223_0336;
-    uint32_t EAX_435_0337;
-    uint32_t add7467338;
-    uint32_t call7483339;
-    uint32_t call7496340;
-    uint32_t call7509341;
-    uint8_t CL_201_0_low342;
-    uint32_t ESI_17_0343;
-    uint32_t ECX_211_0344;
-    uint32_t EAX_416_0345;
-    uint32_t ld7553346;
-    uint32_t add7578347;
-    uint32_t EAX_424_0348;
-    uint32_t add7585349;
-    uint32_t call7620350;
-    uint32_t call7633351;
-    uint32_t call7646352;
-    uint8_t DL_211_0_low353;
-    uint32_t EDX_211_0354;
-    uint32_t ECX_225_0355;
-    uint32_t EAX_438_0356;
-    uint32_t ld7676357;
-    uint32_t add7677358;
-    uint32_t ld7688359;
-    uint32_t add7689360;
-    uint32_t ld7700361;
-    uint32_t ECX_243_0362;
-    uint32_t EAX_466_0363;
-    uint32_t add7704364;
-    uint32_t ld7714365;
-    uint32_t ld7721366;
-    uint32_t ECX_245_0367;
-    uint32_t EAX_471_0368;
-    uint32_t add7724369;
-    uint32_t ECX_246_0370;
-    uint32_t EAX_473_0371;
-    uint32_t add7729372;
-    uint32_t call7745373;
-    uint32_t call7758374;
-    uint32_t call7771375;
-    uint8_t CL_221_0_low376;
-    uint32_t ESI_24_0377;
-    uint32_t ECX_231_0378;
-    uint32_t EAX_446_0379;
-    uint32_t ld7875_local_unwind380;
-    uint32_t ld7881_local_unwind381;
-    uint32_t ld7815382;
-    uint32_t ld7875_normal383;
-    uint32_t ld7881_normal384;
-    uint32_t ld7839385;
-    uint32_t add7861386;
-    uint32_t EAX_457_0387;
-    uint32_t add7868388;
-    uint32_t call7922389;
-    uint32_t call7935390;
-    uint32_t call7948391;
-    uint8_t DL_230_0_low392;
-    uint32_t EDX_230_0393;
-    uint32_t ECX_248_0394;
-    uint32_t EAX_478_0395;
-    uint32_t ld8002_normal396;
-    uint32_t ld8008_normal397;
-    uint32_t EAX_488_0398;
-    uint32_t t57_204_0399;
-    uint32_t add8012400;
-    uint32_t call8028401;
-    uint32_t call8041402;
-    uint32_t call8054403;
-    uint8_t CL_247_0_low404;
-    uint32_t ESI_33_0405;
-    uint32_t ECX_257_0406;
-    uint32_t EAX_489_0407;
-    uint32_t ld8103_normal408;
-    uint32_t ld8109_normal409;
-    uint32_t t57_207_0410;
-    uint32_t EBP_100_0411;
-    uint32_t ld8136412;
-    uint32_t add8151413;
-    uint32_t call8166414;
-    uint32_t call8179415;
-    uint32_t call8192416;
-    uint8_t DL_245_0_low417;
-    uint32_t EDX_245_0418;
-    uint32_t ECX_266_0419;
-    uint32_t EAX_505_0420;
-    uint32_t ld8267_normal421;
-    uint32_t ld8273_normal422;
-    uint32_t ld8245423;
-    uint32_t ld8286_normal424;
-    uint32_t ld8292_normal425;
-    uint32_t EAX_520_0426;
-    uint32_t t57_215_0427;
-    uint32_t add8295428;
-    uint32_t call8310429;
-    uint32_t call8323430;
-    uint32_t call8336431;
-    uint8_t DL_254_0_low432;
-    uint32_t EDX_254_0433;
-    uint32_t ESI_38_0434;
-    uint32_t ECX_277_0435;
-    uint32_t EAX_521_0436;
-    uint32_t ld8369437;
-    uint32_t EAX_524_0438;
-    uint32_t call8382439;
-    uint32_t add8392440;
-    uint32_t ld8405441;
-    uint32_t ld8412442;
-    uint32_t ECX_295_0443;
-    uint32_t EAX_547_0444;
-    uint32_t add8413445;
-    uint32_t add8414446;
-    uint32_t call8419447;
-    uint32_t call8432448;
-    uint8_t DL_260_0_low449;
-    uint32_t EDX_260_0450;
-    uint32_t ESI_40_0451;
-    uint32_t ECX_283_0452;
-    uint32_t EAX_530_0453;
-    uint32_t ld8481454;
-    uint32_t EAX_538_0455;
-    uint32_t call8495456;
-    uint32_t add8539457;
-    uint32_t add8540458;
-    uint32_t call8564459;
-    uint32_t call8577460;
-    uint8_t DL_272_0_low461;
-    uint32_t EDX_272_0462;
-    uint32_t ECX_298_0463;
-    uint32_t EAX_551_0464;
-    uint32_t ld8610465;
-    uint32_t EAX_554_0466;
-    uint32_t call8623467;
-    uint32_t add8634468;
-    uint32_t ld8645469;
-    uint32_t add8646470;
-    uint32_t ld8657471;
-    uint32_t ECX_317_0472;
-    uint32_t EAX_581_0473;
-    uint32_t add8660474;
-    uint32_t ld8670475;
-    uint32_t ld8677476;
-    uint32_t ECX_319_0477;
-    uint32_t EAX_586_0478;
-    uint32_t add8679479;
-    uint32_t call8684480;
-    uint32_t call8697481;
-    uint8_t DL_278_0_low482;
-    uint32_t EDX_278_0483;
-    uint32_t ESI_46_0484;
-    uint32_t ECX_304_0485;
-    uint32_t EAX_560_0486;
-    uint32_t ld8833_local_unwind487;
-    uint32_t ld8839_local_unwind488;
-    uint32_t ld8746489;
-    uint32_t EAX_571_0490;
-    uint32_t call8760491;
-    uint32_t ld8833_normal492;
-    uint32_t ld8839_normal493;
-    uint32_t ld8798494;
-    uint32_t add8825495;
-    uint32_t add8826496;
-    uint32_t call8869497;
-    uint32_t call8882498;
-    uint32_t ld8917_normal499;
-    uint32_t add8918_normal500;
-    uint32_t EAX_593_0501;
-    uint32_t EBP_116_0502;
-    uint32_t add8925503;
-    uint32_t sub8932504;
-    uint32_t call8939505;
-    uint32_t call8952506;
-    uint32_t call8965507;
-    uint32_t ld9000_normal508;
-    uint32_t EBP_117_0509;
-    uint32_t ld9027510;
-    uint32_t call9042511;
-    uint32_t call9068512;
-    uint32_t call9081513;
-    uint32_t ld9136_normal514;
-    uint32_t ld9114515;
-    uint32_t ld9149_normal516;
-    uint32_t add9150_normal517;
-    uint32_t EAX_622_0518;
-    uint32_t EBP_121_0519;
-    uint32_t add9157520;
-    uint32_t sub9164521;
-    uint32_t call9171522;
-    uint32_t call9184523;
-    uint32_t call9197524;
-    uint32_t ld9222525;
-    uint32_t ld9239526;
-    uint32_t ld9245527;
-    uint32_t add9246528;
-    uint32_t EAX_633_0529;
-    uint32_t call9257530;
-    uint32_t EAX_635_0531;
-    uint32_t call9278532;
-    uint32_t call9292533;
-    uint32_t ld9312534;
-    uint32_t ld9342535;
-    uint32_t EAX_643_0536;
-    uint32_t call9361537;
-    uint32_t EAX_646_0538;
-    uint32_t call9382539;
-    uint32_t call9395540;
-    uint32_t ld9416541;
-    uint32_t ld9432542;
-    uint32_t ld9440543;
-    uint32_t add9441544;
-    uint32_t add9448545;
-    uint32_t ld9459546;
-    uint32_t EAX_662_0547;
-    uint32_t add9462548;
-    uint32_t EAX_664_0549;
-    uint32_t call9472550;
-    uint32_t EAX_666_0551;
-    uint32_t call9493552;
-    uint32_t call9507553;
-    uint32_t ld9527554;
-    uint32_t ld9562_local_unwind555;
-    uint32_t ld9556556;
-    uint32_t EAX_674_0557;
-    uint32_t call9575558;
-    uint32_t EAX_677_0559;
-    uint32_t call9609560;
-    uint32_t call9622561;
-    uint32_t ld9643562;
-    uint32_t ld9676_normal563;
-    uint32_t add9677_normal564;
-    uint32_t EAX_690_0565;
-    uint32_t EAX_691_0566;
-    uint32_t call9688567;
-    uint32_t EAX_693_0568;
-    uint32_t call9709569;
-    uint32_t call9723570;
-    uint32_t ld9743571;
-    uint32_t ld9776_normal572;
-    uint32_t EBP_139_0573;
-    uint32_t ld9803574;
-    uint32_t EAX_708_0575;
-    uint32_t call9822576;
-    uint32_t EAX_710_0577;
-    uint32_t call9843578;
-    uint32_t call9857579;
-    uint32_t ld9877580;
-    uint32_t ld9930_normal581;
-    uint32_t ld9908582;
-    uint32_t ld9943_normal583;
-    uint32_t add9944_normal584;
-    uint32_t EAX_724_0585;
-    uint32_t EAX_725_0586;
-    uint32_t call9955587;
-    uint32_t EAX_727_0588;
-    uint32_t call9976589;
-    uint32_t call9990590;
-    uint32_t call1001113746591;
-    uint32_t ld10076_normal592;
-    uint32_t ld10048593;
-    uint32_t call10061594;
-    uint32_t call10095595;
-    uint32_t call10108596;
-    uint32_t EDI_1_0597;
-    uint32_t ESI_51_0598;
-    uint32_t call1014213747599;
-    uint32_t ld10220_normal600;
-    uint32_t ld10178601;
-    uint32_t call10191602;
-    uint32_t add10202603;
-    uint32_t add10209604;
-    uint32_t call10239605;
-    uint32_t call10252606;
-    uint32_t ld10277607;
-    uint32_t ld10336_normal608;
-    uint32_t ld10308609;
-    uint32_t call10321610;
-    uint32_t call10355611;
-    uint32_t call10368612;
-    uint32_t call1039413748613;
-    uint32_t ld10457_normal614;
-    uint32_t ld10463_normal615;
-    uint32_t ld10431616;
-    uint32_t call1043813749617;
-    uint32_t ESI_56_0618;
-    uint32_t ld10526_normal619;
-    uint32_t ld10498620;
-    uint32_t call10511621;
-    uint32_t call10545622;
-    uint32_t call10558623;
-    uint32_t call1058413750624;
-    uint32_t ld10681_normal625;
-    uint32_t ld10689_normal626;
-    uint32_t ld10622627;
-    uint32_t ld10703_normal628;
-    uint32_t ld10652629;
-    uint32_t call10665630;
-    uint32_t call10722631;
-    uint32_t call10735632;
-    uint32_t ld10770633;
-    uint32_t ld10775634;
-    uint32_t ld10780635;
-    uint32_t ld10805637;
-    uint32_t ld10824638;
-    uint32_t ld10879_normal639;
-    uint32_t ld10849640;
-    uint32_t EAX_808_0641;
-    uint32_t call10864642;
-    uint32_t call10898643;
-    uint32_t call10911644;
-    uint32_t ld10993_normal645;
-    uint32_t ld11024_normal_normal646;
-    uint32_t ld10952647;
-    uint32_t call10965648;
-    uint32_t call11049649;
-    uint32_t call11062650;
-    uint32_t call11075651;
-    uint32_t call11088652;
-    uint32_t ld11123653;
-    uint32_t ld11128654;
-    uint32_t ld11133655;
-    uint32_t ld11158657;
-    uint32_t ld11173658;
-    uint32_t ld11196659;
-    uint32_t ld11201660;
-    uint32_t ld11206661;
-    uint32_t ld11231663;
-    uint32_t add11245664;
-    uint32_t EAX_840_0665;
-    uint32_t EAX_841_0666;
-    uint32_t call11265667;
-    uint32_t call11278668;
-    uint32_t call11291669;
-    uint32_t ld11311670;
-    uint32_t ld11335671;
-    uint32_t ld11340672;
-    uint32_t ld11345673;
-    uint32_t ld11369675;
-    uint32_t add11376676;
-    uint32_t EAX_853_0677;
-    uint32_t call11396678;
-    uint32_t call11409679;
-    uint32_t call11422680;
-    uint32_t call11435681;
-    uint32_t call11448682;
-    uint32_t ld11470683;
-    uint32_t call11475684;
-    uint32_t and11494685;
-    uint32_t call11513686;
-    void* memptr11532687;
-    double call1154213755688;
-    double x87_narrow689;
-    uint64_t v690;
-    void* memptr11564691;
-    double call1157413756692;
-    double x87_narrow11587693;
-    uint64_t v694;
-    uint32_t ld11598695;
-    uint32_t add11600696;
-    uint32_t ld11606697;
-    uint32_t EDI_10_0698;
-    uint32_t ESI_68_0699;
-    uint32_t add11615700;
-    uint32_t ld11621701;
-    uint32_t EDI_12_0702;
-    uint32_t ESI_71_0703;
-    uint32_t call11636704;
-    uint32_t call11649705;
-    uint32_t ld11666706;
-    uint32_t call11684707;
-    uint32_t call11697708;
-    uint32_t ld11739_normal709;
-    uint32_t ld11761_normal710;
-    uint32_t ld11766_normal711;
-    uint32_t ld11771_normal712;
-    uint32_t ld11732714;
-    uint32_t add11798716;
-    uint32_t ESI_73_062;
-    uint32_t EAX_887_0717;
-    uint32_t call11818718;
-    uint32_t call11831719;
-    uint32_t call11844720;
-    uint32_t ld11878721;
-    uint32_t ld11883722;
-    uint32_t ld11888723;
-    uint32_t ld11930_normal725;
-    uint32_t ld11952_normal726;
-    uint32_t ld11957_normal727;
-    uint32_t ld11962_normal728;
-    uint32_t ld11923730;
-    uint32_t add11989732;
-    uint32_t ESI_75_064;
-    uint32_t EAX_899_0733;
-    uint32_t call12009734;
-    uint32_t call12022735;
-    uint32_t call12035736;
-    uint32_t ld12074_normal737;
-    uint32_t ld12086_normal738;
-    uint32_t ld12090_normal739;
-    uint32_t ld12096_normal740;
-    uint32_t ld12101_normal741;
-    uint32_t ld12112_normal742;
-    uint32_t ld12068743;
-    uint32_t add12126744;
-    uint32_t ld12137745;
-    uint32_t ESI_78_066;
-    uint32_t EAX_916_0746;
-    uint32_t call12152747;
-    uint32_t call12165748;
-    uint32_t call12178749;
-    uint32_t ld12202750;
-    uint32_t ld12206751;
-    uint64_t zext1220768;
-    uint32_t ld12210752;
-    uint64_t zext1221370;
-    uint32_t ld12221753;
-    uint32_t ld12254_normal754;
-    uint32_t ld12266_normal755;
-    uint32_t ld12270_normal756;
-    uint64_t zext12272_normal72;
-    uint32_t ld12275_normal757;
-    uint64_t zext12278_normal74;
-    uint32_t ld12286_normal758;
-    uint32_t ld12242759;
-    uint32_t add12300760;
-    uint32_t ld12311761;
-    uint32_t ESI_81_076;
-    uint32_t EAX_936_0762;
-    uint32_t call12326763;
-    uint32_t call12339764;
-    uint32_t call12352765;
-    uint32_t ld12368766;
-    uint32_t ld12372767;
-    uint64_t zext1237378;
-    uint32_t ld12376768;
-    uint64_t zext1238080;
-    uint32_t ld12424_normal769;
-    uint32_t ld12436_normal770;
-    uint32_t ld12440_normal771;
-    uint64_t zext12442_normal82;
-    uint32_t ld12445_normal772;
-    uint64_t zext12449_normal84;
-    uint32_t ld12458_normal_normal773;
-    uint32_t ld12464_normal_normal774;
-    uint32_t ld12398775;
-    uint32_t add12485776;
-    uint32_t EAX_957_0777;
-    uint32_t call12505778;
-    uint32_t call12518779;
-    uint32_t call12531780;
-    uint32_t ld12558781;
-    uint32_t ld12563782;
-    uint32_t ld12568783;
-    uint32_t ld12622_normal785;
-    uint32_t ld12644_normal786;
-    uint32_t ld12649_normal787;
-    uint32_t ld12654_normal788;
-    uint32_t ld12679_normal_normal790;
-    uint32_t ld12602791;
-    uint32_t add12700792;
-    uint32_t EAX_976_0793;
-    uint32_t call12720794;
-    uint32_t call12733795;
-    uint32_t call12744796;
-    uint32_t call12754797;
-    uint32_t call12766798;
-    uint32_t ld12807799;
-    uint32_t add12818800;
-    uint32_t ld12833801;
-    uint32_t ld12856_normal802;
-    uint32_t ld12898803;
-    uint32_t ld12920804;
-    void* memptr12924805;
-    uint32_t ld12925806;
-    void* memptr12929807;
-    uint32_t ld12930808;
-    uint32_t ld12966_normal810;
-    uint32_t ld13017811;
-    uint32_t EBP_201_0813;
-    uint32_t ESP_933_0814;
-    uint32_t ld13059815;
-    uint32_t add13067816;
-    uint32_t sub13069817;
-    uint32_t add13073818;
-    uint32_t call1308613765819;
-    uint32_t ld3637820;
-    uint32_t ld12856821;
-    uint32_t add6448822;
-    uint32_t ld8002823;
-    uint32_t ld8008824;
-    uint32_t ld8286825;
-    uint32_t ld8292826;
-    uint32_t ld8917827;
-    uint32_t add8918828;
-    uint32_t ld9149829;
-    uint32_t add9150830;
-    uint32_t ld9676831;
-    uint32_t add9677832;
-    uint32_t ld9943833;
-    uint32_t add9944834;
-    uint32_t ld10076835;
-    uint32_t ld10220836;
-    uint32_t ld10336837;
-    uint32_t ld10526838;
-    uint32_t ld10703839;
-    uint32_t ld10879840;
-    uint32_t ld11024_nested841;
-    uint32_t ld10993842;
-    uint32_t ld11024_normal843;
-    uint32_t ld11024844;
-    uint32_t ld4189845;
-    uint32_t ld4331846;
-    uint32_t ld5553847;
-    uint32_t ld5826848;
-    uint32_t ld8103849;
-    uint32_t ld8109850;
-    uint32_t ld9000851;
-    uint32_t ld9776852;
-    uint32_t ld10457853;
-    uint32_t ld11766854;
-    uint32_t ld11771855;
-    uint32_t ld11957857;
-    uint32_t ld11962858;
-    uint32_t ld12090860;
-    uint32_t ld12101861;
-    uint32_t ld12248862;
-    uint32_t ld12270863;
-    uint32_t ld12275864;
-    uint32_t ld12464_nested865;
-    uint32_t ld12405866;
-    uint32_t ld12440867;
-    uint32_t ld12445868;
-    uint32_t ld12464_normal869;
-    uint32_t ld12464870;
-    uint32_t ld12679_nested871;
-    uint32_t ld12649872;
-    uint32_t ld12654873;
-    uint32_t ld12679_normal875;
-    uint32_t ld12679876;
-    uint32_t ld12992877;
-    uint32_t ld13112878;
+    uint32_t call62;
+    void* memptr356863;
+    uint32_t call356964;
+    uint32_t ld3636_normal65;
+    uint32_t ld361166;
+    void* memptr362167;
+    uint32_t call362268;
+    uint32_t call365469;
+    uint32_t call366770;
+    uint32_t add370071;
+    uint32_t EAX_21_072;
+    uint32_t call372073;
+    uint32_t call373374;
+    uint32_t call374675;
+    uint32_t ld378076;
+    uint32_t ld378577;
+    uint32_t ld379078;
+    uint32_t ld381380;
+    uint32_t sub382781;
+    uint32_t EAX_31_082;
+    uint32_t call384783;
+    uint32_t call386084;
+    uint32_t call387385;
+    uint32_t ld390786;
+    uint32_t ld391287;
+    uint32_t ld391788;
+    uint32_t ld394290;
+    uint32_t add395691;
+    uint32_t EAX_41_092;
+    uint32_t call397693;
+    uint32_t call398994;
+    uint32_t call400295;
+    uint32_t ld402696;
+    uint32_t ld403097;
+    uint32_t add403198;
+    uint32_t add405099;
+    uint32_t EAX_52_0100;
+    uint32_t call4070101;
+    uint32_t call4083102;
+    uint32_t call4096103;
+    uint32_t ld4134104;
+    uint32_t ld4139105;
+    uint32_t ld4144106;
+    uint32_t ld4188_normal108;
+    uint32_t ld4194_normal109;
+    uint32_t ld4182110;
+    uint32_t ld4219111;
+    uint32_t EAX_66_0112;
+    uint32_t call4241113;
+    uint32_t call4254114;
+    uint32_t call4267115;
+    uint32_t ld4295116;
+    uint32_t ld4299117;
+    uint32_t ld4330_normal118;
+    uint32_t ld4336_normal119;
+    uint32_t ld4324120;
+    uint32_t ld4361121;
+    uint32_t EAX_82_0122;
+    uint32_t call4383123;
+    uint32_t call4396124;
+    uint32_t call4409125;
+    uint32_t ld4447127;
+    uint32_t add4479128;
+    uint32_t EAX_95_0129;
+    uint32_t call4499130;
+    uint32_t call4512131;
+    uint32_t call4525132;
+    uint32_t ld4577134;
+    uint32_t add4610135;
+    uint32_t EAX_109_0136;
+    uint32_t call4630137;
+    uint32_t call4643138;
+    uint32_t call4656139;
+    uint32_t ld4701141;
+    uint32_t sub4734142;
+    uint32_t EAX_123_0143;
+    uint32_t call4754144;
+    uint32_t call4767145;
+    uint32_t call4780146;
+    uint32_t ld4833148;
+    uint32_t sub4866149;
+    uint32_t EAX_137_0150;
+    uint32_t call4886151;
+    uint32_t call4899152;
+    uint32_t call4912153;
+    uint32_t ld4946155;
+    uint32_t ld5007157;
+    uint32_t ld5041158;
+    uint32_t call5055159;
+    uint32_t call5068160;
+    uint32_t add5084161;
+    uint32_t EAX_160_0162;
+    uint32_t EAX_161_0163;
+    uint32_t call5104164;
+    uint32_t call5117165;
+    uint32_t call5130166;
+    uint32_t ld5178168;
+    uint32_t ld5239170;
+    uint32_t ld5274171;
+    uint32_t call5288172;
+    uint32_t call5301173;
+    uint32_t add5317174;
+    uint32_t EAX_185_0175;
+    uint32_t EAX_186_0176;
+    uint32_t call5337177;
+    uint32_t call5350178;
+    uint32_t call5363179;
+    uint32_t ld5406181;
+    uint32_t EAX_194_0182;
+    uint32_t call5421183;
+    uint32_t ld5463184;
+    uint32_t ld5488185;
+    uint32_t call5505186;
+    uint32_t call5518187;
+    uint32_t ld5552_normal188;
+    uint32_t EBP_51_0189;
+    uint32_t add5574190;
+    uint32_t ld5580191;
+    uint32_t sub5587192;
+    uint32_t call5594193;
+    uint32_t call5620194;
+    uint32_t call5633195;
+    uint32_t ld5753_normal197;
+    uint32_t ld5692198;
+    uint32_t call5705199;
+    uint32_t ld5722200;
+    uint32_t ld5753_local_unwind201;
+    uint32_t ld5747202;
+    uint32_t call5777203;
+    uint32_t call5790204;
+    uint32_t ld5825_normal205;
+    uint32_t EBP_57_0206;
+    uint32_t add5833207;
+    uint32_t ld5848208;
+    uint32_t sub5855209;
+    uint32_t call5862210;
+    uint32_t call5888211;
+    uint32_t call5901212;
+    uint32_t add5922213;
+    uint32_t ld5960215;
+    uint32_t call5973216;
+    uint32_t call5999217;
+    uint32_t call6012218;
+    uint32_t add6033219;
+    uint32_t ld6068221;
+    uint32_t call6081222;
+    uint32_t call6113223;
+    uint32_t call6126224;
+    uint32_t add6141225;
+    uint32_t call6162226;
+    uint32_t add6186227;
+    uint32_t call6205228;
+    uint32_t call6218229;
+    uint32_t call6231230;
+    uint32_t add6246231;
+    uint32_t call6267232;
+    uint32_t add6291233;
+    uint32_t call6310234;
+    uint32_t call6323235;
+    uint32_t call6336236;
+    uint32_t add6353237;
+    uint32_t ld6390239;
+    uint32_t add6447_normal240;
+    uint32_t ld6411241;
+    uint32_t call6424242;
+    uint32_t call6463243;
+    uint32_t call6476244;
+    uint32_t add6491245;
+    uint32_t call6512246;
+    uint32_t add6536247;
+    uint32_t add6548248;
+    uint32_t EAX_314_0249;
+    uint32_t call6568250;
+    uint32_t call6581251;
+    uint32_t call6594252;
+    uint32_t call6629253;
+    uint32_t ld6648254;
+    uint32_t ld6676255;
+    void* memptr6680256;
+    uint32_t ld6681257;
+    void* memptr6685258;
+    uint32_t ld6686259;
+    uint32_t ld6731_normal261;
+    uint32_t ld12994_normal262;
+    uint32_t add6758263;
+    uint32_t add6770264;
+    uint32_t EAX_333_0265;
+    uint32_t call6790266;
+    uint32_t call6803267;
+    uint32_t call6816268;
+    uint32_t call6851269;
+    uint32_t add6901270;
+    uint32_t add6913271;
+    uint32_t EAX_352_0272;
+    uint32_t call6933273;
+    uint32_t call6946274;
+    uint32_t call6959275;
+    uint32_t call6994276;
+    uint32_t add7044277;
+    uint32_t add7056278;
+    uint32_t EAX_368_0279;
+    uint32_t call7076280;
+    uint32_t call7089281;
+    uint32_t call7102282;
+    uint32_t ld7122283;
+    uint32_t ld7188285;
+    uint32_t ld7201286;
+    uint32_t add7208287;
+    uint32_t EAX_386_0288;
+    uint32_t call7228289;
+    uint32_t call7241290;
+    uint32_t call7254291;
+    uint32_t ld7306293;
+    uint32_t add7339294;
+    uint32_t EAX_400_0295;
+    uint32_t call7359296;
+    uint32_t call7372297;
+    uint32_t call7385298;
+    uint32_t call7398299;
+    uint32_t call7411300;
+    uint8_t DL_194_0_low301;
+    uint32_t EDX_194_0302;
+    uint32_t ECX_205_0303;
+    uint32_t EAX_408_0304;
+    uint32_t ld7439305;
+    uint32_t add7440306;
+    uint32_t ld7451307;
+    uint32_t ld7458308;
+    uint32_t ECX_222_0309;
+    uint32_t EAX_433_0310;
+    uint32_t add7461311;
+    uint32_t ECX_223_0312;
+    uint32_t EAX_435_0313;
+    uint32_t add7466314;
+    uint32_t call7482315;
+    uint32_t call7495316;
+    uint32_t call7508317;
+    uint8_t CL_201_0_low318;
+    uint32_t ESI_16_0319;
+    uint32_t ECX_211_0320;
+    uint32_t EAX_416_0321;
+    uint32_t ld7552322;
+    uint32_t add7577323;
+    uint32_t EAX_424_0324;
+    uint32_t add7584325;
+    uint32_t call7619326;
+    uint32_t call7632327;
+    uint32_t call7645328;
+    uint8_t DL_211_0_low329;
+    uint32_t EDX_211_0330;
+    uint32_t ECX_225_0331;
+    uint32_t EAX_438_0332;
+    uint32_t ld7675333;
+    uint32_t add7676334;
+    uint32_t ld7687335;
+    uint32_t add7688336;
+    uint32_t ld7699337;
+    uint32_t ECX_243_0338;
+    uint32_t EAX_466_0339;
+    uint32_t add7703340;
+    uint32_t ld7713341;
+    uint32_t ld7720342;
+    uint32_t ECX_245_0343;
+    uint32_t EAX_471_0344;
+    uint32_t add7723345;
+    uint32_t ECX_246_0346;
+    uint32_t EAX_473_0347;
+    uint32_t add7728348;
+    uint32_t call7744349;
+    uint32_t call7757350;
+    uint32_t call7770351;
+    uint8_t CL_221_0_low352;
+    uint32_t ESI_23_0353;
+    uint32_t ECX_231_0354;
+    uint32_t EAX_446_0355;
+    uint32_t ld7874_local_unwind356;
+    uint32_t ld7880_local_unwind357;
+    uint32_t ld7814358;
+    uint32_t ld7874_normal359;
+    uint32_t ld7880_normal360;
+    uint32_t ld7838361;
+    uint32_t add7860362;
+    uint32_t EAX_457_0363;
+    uint32_t add7867364;
+    uint32_t call7921365;
+    uint32_t call7934366;
+    uint32_t call7947367;
+    uint8_t DL_230_0_low368;
+    uint32_t EDX_230_0369;
+    uint32_t ECX_248_0370;
+    uint32_t EAX_478_0371;
+    uint32_t ld8001_normal372;
+    uint32_t ld8007_normal373;
+    uint32_t EAX_488_0374;
+    uint32_t t57_204_0375;
+    uint32_t add8011376;
+    uint32_t call8027377;
+    uint32_t call8040378;
+    uint32_t call8053379;
+    uint8_t CL_247_0_low380;
+    uint32_t ESI_32_0381;
+    uint32_t ECX_257_0382;
+    uint32_t EAX_489_0383;
+    uint32_t ld8102_normal384;
+    uint32_t ld8108_normal385;
+    uint32_t t57_207_0386;
+    uint32_t EBP_100_0387;
+    uint32_t ld8135388;
+    uint32_t add8150389;
+    uint32_t call8165390;
+    uint32_t call8178391;
+    uint32_t call8191392;
+    uint8_t DL_245_0_low393;
+    uint32_t EDX_245_0394;
+    uint32_t ECX_266_0395;
+    uint32_t EAX_505_0396;
+    uint32_t ld8266_normal397;
+    uint32_t ld8272_normal398;
+    uint32_t ld8244399;
+    uint32_t ld8285_normal400;
+    uint32_t ld8291_normal401;
+    uint32_t EAX_520_0402;
+    uint32_t t57_215_0403;
+    uint32_t add8294404;
+    uint32_t call8309405;
+    uint32_t call8322406;
+    uint32_t call8335407;
+    uint8_t DL_254_0_low408;
+    uint32_t EDX_254_0409;
+    uint32_t ESI_37_0410;
+    uint32_t ECX_277_0411;
+    uint32_t EAX_521_0412;
+    uint32_t ld8368413;
+    uint32_t EAX_524_0414;
+    uint32_t call8381415;
+    uint32_t add8391416;
+    uint32_t ld8404417;
+    uint32_t ld8411418;
+    uint32_t ECX_295_0419;
+    uint32_t EAX_547_0420;
+    uint32_t add8412421;
+    uint32_t add8413422;
+    uint32_t call8418423;
+    uint32_t call8431424;
+    uint8_t DL_260_0_low425;
+    uint32_t EDX_260_0426;
+    uint32_t ESI_39_0427;
+    uint32_t ECX_283_0428;
+    uint32_t EAX_530_0429;
+    uint32_t ld8480430;
+    uint32_t EAX_538_0431;
+    uint32_t call8494432;
+    uint32_t add8538433;
+    uint32_t add8539434;
+    uint32_t call8563435;
+    uint32_t call8576436;
+    uint8_t DL_272_0_low437;
+    uint32_t EDX_272_0438;
+    uint32_t ECX_298_0439;
+    uint32_t EAX_551_0440;
+    uint32_t ld8609441;
+    uint32_t EAX_554_0442;
+    uint32_t call8622443;
+    uint32_t add8633444;
+    uint32_t ld8644445;
+    uint32_t add8645446;
+    uint32_t ld8656447;
+    uint32_t ECX_317_0448;
+    uint32_t EAX_581_0449;
+    uint32_t add8659450;
+    uint32_t ld8669451;
+    uint32_t ld8676452;
+    uint32_t ECX_319_0453;
+    uint32_t EAX_586_0454;
+    uint32_t add8678455;
+    uint32_t call8683456;
+    uint32_t call8696457;
+    uint8_t DL_278_0_low458;
+    uint32_t EDX_278_0459;
+    uint32_t ESI_45_0460;
+    uint32_t ECX_304_0461;
+    uint32_t EAX_560_0462;
+    uint32_t ld8832_local_unwind463;
+    uint32_t ld8838_local_unwind464;
+    uint32_t ld8745465;
+    uint32_t EAX_571_0466;
+    uint32_t call8759467;
+    uint32_t ld8832_normal468;
+    uint32_t ld8838_normal469;
+    uint32_t ld8797470;
+    uint32_t add8824471;
+    uint32_t add8825472;
+    uint32_t call8868473;
+    uint32_t call8881474;
+    uint32_t ld8916_normal475;
+    uint32_t add8917_normal476;
+    uint32_t EAX_593_0477;
+    uint32_t EBP_116_0478;
+    uint32_t add8924479;
+    uint32_t sub8931480;
+    uint32_t call8938481;
+    uint32_t call8951482;
+    uint32_t call8964483;
+    uint32_t ld8999_normal484;
+    uint32_t EBP_117_0485;
+    uint32_t ld9026486;
+    uint32_t call9041487;
+    uint32_t call9067488;
+    uint32_t call9080489;
+    uint32_t ld9135_normal490;
+    uint32_t ld9113491;
+    uint32_t ld9148_normal492;
+    uint32_t add9149_normal493;
+    uint32_t EAX_622_0494;
+    uint32_t EBP_121_0495;
+    uint32_t add9156496;
+    uint32_t sub9163497;
+    uint32_t call9170498;
+    uint32_t call9183499;
+    uint32_t call9196500;
+    uint32_t ld9221501;
+    uint32_t ld9238502;
+    uint32_t ld9244503;
+    uint32_t add9245504;
+    uint32_t EAX_633_0505;
+    uint32_t call9256506;
+    uint32_t EAX_635_0507;
+    uint32_t call9277508;
+    uint32_t call9291509;
+    uint32_t ld9311510;
+    uint32_t ld9341511;
+    uint32_t EAX_643_0512;
+    uint32_t call9360513;
+    uint32_t EAX_646_0514;
+    uint32_t call9381515;
+    uint32_t call9394516;
+    uint32_t ld9415517;
+    uint32_t ld9431518;
+    uint32_t ld9439519;
+    uint32_t add9440520;
+    uint32_t add9447521;
+    uint32_t ld9458522;
+    uint32_t EAX_662_0523;
+    uint32_t add9461524;
+    uint32_t EAX_664_0525;
+    uint32_t call9471526;
+    uint32_t EAX_666_0527;
+    uint32_t call9492528;
+    uint32_t call9506529;
+    uint32_t ld9526530;
+    uint32_t ld9561_local_unwind531;
+    uint32_t ld9555532;
+    uint32_t EAX_674_0533;
+    uint32_t call9574534;
+    uint32_t EAX_677_0535;
+    uint32_t call9608536;
+    uint32_t call9621537;
+    uint32_t ld9642538;
+    uint32_t ld9675_normal539;
+    uint32_t add9676_normal540;
+    uint32_t EAX_690_0541;
+    uint32_t EAX_691_0542;
+    uint32_t call9687543;
+    uint32_t EAX_693_0544;
+    uint32_t call9708545;
+    uint32_t call9722546;
+    uint32_t ld9742547;
+    uint32_t ld9775_normal548;
+    uint32_t EBP_139_0549;
+    uint32_t ld9802550;
+    uint32_t EAX_708_0551;
+    uint32_t call9821552;
+    uint32_t EAX_710_0553;
+    uint32_t call9842554;
+    uint32_t call9856555;
+    uint32_t ld9876556;
+    uint32_t ld9929_normal557;
+    uint32_t ld9907558;
+    uint32_t ld9942_normal559;
+    uint32_t add9943_normal560;
+    uint32_t EAX_724_0561;
+    uint32_t EAX_725_0562;
+    uint32_t call9954563;
+    uint32_t EAX_727_0564;
+    uint32_t call9975565;
+    uint32_t call9989566;
+    uint32_t call1001013750567;
+    uint32_t ld10075_normal568;
+    uint32_t ld10047569;
+    uint32_t call10060570;
+    uint32_t call10094571;
+    uint32_t call10107572;
+    uint32_t EDI_1_0573;
+    uint32_t ESI_50_0574;
+    uint32_t call1014113751575;
+    uint32_t ld10219_normal576;
+    uint32_t ld10177577;
+    uint32_t call10190578;
+    uint32_t add10201579;
+    uint32_t add10208580;
+    uint32_t call10238581;
+    uint32_t call10251582;
+    uint32_t ld10276583;
+    uint32_t ld10335_normal584;
+    uint32_t ld10307585;
+    uint32_t call10320586;
+    uint32_t call10354587;
+    uint32_t call10367588;
+    uint32_t call1039313752589;
+    uint32_t ld10456_normal590;
+    uint32_t ld10462_normal591;
+    uint32_t ld10430592;
+    uint32_t call1043713753593;
+    uint32_t ESI_55_0594;
+    uint32_t ld10525_normal595;
+    uint32_t ld10497596;
+    uint32_t call10510597;
+    uint32_t call10544598;
+    uint32_t call10557599;
+    uint32_t call1058313754600;
+    uint32_t ld10680_normal601;
+    uint32_t ld10688_normal602;
+    uint32_t ld10621603;
+    uint32_t ld10702_normal604;
+    uint32_t ld10651605;
+    uint32_t call10664606;
+    uint32_t call10721607;
+    uint32_t call10734608;
+    uint32_t ld10769609;
+    uint32_t ld10774610;
+    uint32_t ld10779611;
+    uint32_t ld10804613;
+    uint32_t ld10823614;
+    uint32_t ld10878_normal615;
+    uint32_t ld10848616;
+    uint32_t EAX_808_0617;
+    uint32_t call10863618;
+    uint32_t call10897619;
+    uint32_t call10910620;
+    uint32_t ld10992_normal621;
+    uint32_t ld11023_normal_normal622;
+    uint32_t ld10951623;
+    uint32_t call10964624;
+    uint32_t call11048625;
+    uint32_t call11061626;
+    uint32_t call11074627;
+    uint32_t call11087628;
+    uint32_t ld11122629;
+    uint32_t ld11127630;
+    uint32_t ld11132631;
+    uint32_t ld11157633;
+    uint32_t ld11172634;
+    uint32_t ld11195635;
+    uint32_t ld11200636;
+    uint32_t ld11205637;
+    uint32_t ld11230639;
+    uint32_t add11244640;
+    uint32_t EAX_840_0641;
+    uint32_t EAX_841_0642;
+    uint32_t call11264643;
+    uint32_t call11277644;
+    uint32_t call11290645;
+    uint32_t ld11310646;
+    uint32_t ld11334647;
+    uint32_t ld11339648;
+    uint32_t ld11344649;
+    uint32_t ld11368651;
+    uint32_t add11375652;
+    uint32_t EAX_853_0653;
+    uint32_t call11395654;
+    uint32_t call11408655;
+    uint32_t call11421656;
+    uint32_t call11434657;
+    uint32_t call11447658;
+    uint32_t ld11469659;
+    uint32_t call11474660;
+    uint32_t and11493661;
+    uint32_t call11512662;
+    void* memptr11531663;
+    double call1154113759664;
+    double x87_narrow665;
+    uint64_t v666;
+    void* memptr11563667;
+    double call1157313760668;
+    double x87_narrow11586669;
+    uint64_t v670;
+    uint32_t ld11597671;
+    uint32_t add11599672;
+    uint32_t ld11605673;
+    uint32_t EDI_10_0674;
+    uint32_t ESI_67_0675;
+    uint32_t add11614676;
+    uint32_t ld11620677;
+    uint32_t EDI_12_0678;
+    uint32_t ESI_70_0679;
+    uint32_t call11635680;
+    uint32_t call11648681;
+    uint32_t ld11665682;
+    uint32_t call11683683;
+    uint32_t call11696684;
+    uint32_t ld11738_normal685;
+    uint32_t ld11760_normal686;
+    uint32_t ld11765_normal687;
+    uint32_t ld11770_normal688;
+    uint32_t ld11731690;
+    uint32_t add11796691;
+    uint32_t EAX_887_0692;
+    uint32_t call11816693;
+    uint32_t call11829694;
+    uint32_t call11842695;
+    uint32_t ld11876696;
+    uint32_t ld11881697;
+    uint32_t ld11886698;
+    uint32_t ld11928_normal700;
+    uint32_t ld11950_normal701;
+    uint32_t ld11955_normal702;
+    uint32_t ld11960_normal703;
+    uint32_t ld11921705;
+    uint32_t add11986706;
+    uint32_t EAX_899_0707;
+    uint32_t call12006708;
+    uint32_t call12019709;
+    uint32_t call12032710;
+    uint32_t ld12055711;
+    uint32_t ld12076_normal712;
+    uint32_t ld12088_normal713;
+    uint32_t ld12092_normal714;
+    uint32_t ld12098_normal715;
+    uint32_t ld12103_normal716;
+    uint32_t ld12114_normal717;
+    uint32_t ld12070718;
+    uint32_t add12128719;
+    uint32_t ld12139720;
+    uint32_t ESI_76_0721;
+    uint32_t EAX_916_0722;
+    uint32_t call12154723;
+    uint32_t call12167724;
+    uint32_t call12180725;
+    uint32_t ld12204726;
+    uint32_t ld12208727;
+    uint32_t ld12212728;
+    uint32_t ld12223729;
+    uint32_t ld12256_normal730;
+    uint32_t ld12268_normal731;
+    uint32_t ld12272_normal732;
+    uint32_t ld12277_normal733;
+    uint32_t ld12288_normal734;
+    uint32_t ld12244735;
+    uint32_t add12302736;
+    uint32_t ld12313737;
+    uint32_t ESI_79_0738;
+    uint32_t EAX_936_0739;
+    uint32_t call12328740;
+    uint32_t call12341741;
+    uint32_t call12354742;
+    uint32_t ld12370743;
+    uint32_t ld12374744;
+    uint32_t ld12378745;
+    uint32_t ld12426_normal746;
+    uint32_t ld12438_normal747;
+    uint32_t ld12442_normal748;
+    uint32_t ld12447_normal749;
+    uint32_t ld12460_normal_normal750;
+    uint32_t ld12466_normal_normal751;
+    uint32_t ld12400752;
+    uint32_t add12487753;
+    uint32_t EAX_957_0754;
+    uint32_t call12507755;
+    uint32_t call12520756;
+    uint32_t call12533757;
+    uint32_t ld12560758;
+    uint32_t ld12565759;
+    uint32_t ld12570760;
+    uint32_t ld12624_normal762;
+    uint32_t ld12646_normal763;
+    uint32_t ld12651_normal764;
+    uint32_t ld12656_normal765;
+    uint32_t ld12681_normal_normal767;
+    uint32_t ld12604768;
+    uint32_t add12702769;
+    uint32_t EAX_976_0770;
+    uint32_t call12722771;
+    uint32_t call12735772;
+    uint32_t call12746773;
+    uint32_t call12756774;
+    uint32_t call12768775;
+    uint32_t ld12809776;
+    uint32_t add12820777;
+    uint32_t ld12835778;
+    uint32_t ld12858_normal779;
+    uint32_t ld12900780;
+    uint32_t ld12922781;
+    void* memptr12926782;
+    uint32_t ld12927783;
+    void* memptr12931784;
+    uint32_t ld12932785;
+    uint32_t ld12968_normal787;
+    uint32_t ld13019788;
+    uint32_t EBP_201_0790;
+    uint32_t ESP_933_0791;
+    uint32_t ld13061792;
+    uint32_t add13069793;
+    uint32_t sub13071794;
+    uint32_t add13075795;
+    uint32_t call1308813769796;
+    uint32_t ld3636797;
+    uint32_t ld12858798;
+    uint32_t add6447799;
+    uint32_t ld8001800;
+    uint32_t ld8007801;
+    uint32_t ld8285802;
+    uint32_t ld8291803;
+    uint32_t ld8916804;
+    uint32_t add8917805;
+    uint32_t ld9148806;
+    uint32_t add9149807;
+    uint32_t ld9675808;
+    uint32_t add9676809;
+    uint32_t ld9942810;
+    uint32_t add9943811;
+    uint32_t ld10075812;
+    uint32_t ld10219813;
+    uint32_t ld10335814;
+    uint32_t ld10525815;
+    uint32_t ld10702816;
+    uint32_t ld10878817;
+    uint32_t ld11023_nested818;
+    uint32_t ld10992819;
+    uint32_t ld11023_normal820;
+    uint32_t ld11023821;
+    uint32_t ld4188822;
+    uint32_t ld4330823;
+    uint32_t ld5552824;
+    uint32_t ld5825825;
+    uint32_t ld8102826;
+    uint32_t ld8108827;
+    uint32_t ld8999828;
+    uint32_t ld9775829;
+    uint32_t ld10456830;
+    uint32_t ld11765831;
+    uint32_t ld11770832;
+    uint32_t ld11955834;
+    uint32_t ld11960835;
+    uint32_t ld12092837;
+    uint32_t ld12103838;
+    uint32_t ld12250839;
+    uint32_t ld12272840;
+    uint32_t ld12277841;
+    uint32_t ld12466_nested842;
+    uint32_t ld12407843;
+    uint32_t ld12442844;
+    uint32_t ld12447845;
+    uint32_t ld12466_normal846;
+    uint32_t ld12466847;
+    uint32_t ld12681_nested848;
+    uint32_t ld12651849;
+    uint32_t ld12656850;
+    uint32_t ld12681_normal852;
+    uint32_t ld12681853;
+    uint32_t ld12994854;
+    uint32_t ld13114855;
     _Alignas(16) struct {
         uint8_t gap0[4];
         uint32_t var_m10C;
@@ -1640,9 +1619,9 @@ uint32_t sub_401530() {
     } frame0;
 
     volatile unsigned char neverd_seh_normal;
-    volatile unsigned char seh_inner_normal879;
-    volatile unsigned char seh_inner_normal880;
-    volatile unsigned char seh_inner_normal881;
+    volatile unsigned char seh_inner_normal856;
+    volatile unsigned char seh_inner_normal857;
+    volatile unsigned char seh_inner_normal858;
 L_frame_setup:
     goto L_bb_0;
 L_bb_0:
@@ -1651,12 +1630,12 @@ L_bb_0:
 L_bb_1:
     frame0.var_m10 = 1;
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7110U);
-    call86 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7110U));
+    call62 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7110U));
     frame0.var_m14 = 0;
     frame0.var_m18 = (uint32_t)(uintptr_t)(&frame0.var_m8);
-    memptr356987 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
-    *(uint32_t *)memptr356987 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x712CU);
-    call357088 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x712CU));
+    memptr356863 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
+    *(uint32_t *)memptr356863 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x712CU);
+    call356964 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x712CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1683,57 +1662,57 @@ L_bb_3:
         goto L_bb_6_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup926:
-            goto seh_cleanup927;
-seh_cleanup927:
-            ld3637820 = frame0.var_m8;
+seh_cleanup903:
+            goto seh_cleanup904;
+seh_cleanup904:
+            ld3636797 = frame0.var_m8;
             if (((unsigned)frame0.var_m20 != 0)) {
-                goto seh_cleanup928;
+                goto seh_cleanup905;
             } else {
-                goto seh_cleanup930;
+                goto seh_cleanup907;
             }
-seh_cleanup928:
-            goto seh_cleanup929;
-seh_cleanup929:
-            goto seh_cleanup_done931;
-seh_cleanup930:
-            frame0.var_m8 = (ld3637820 + 1);
-            goto seh_cleanup929;
-seh_cleanup_done931:;
+seh_cleanup905:
+            goto seh_cleanup906;
+seh_cleanup906:
+            goto seh_cleanup_done908;
+seh_cleanup907:
+            frame0.var_m8 = (ld3636797 + 1);
+            goto seh_cleanup906;
+seh_cleanup_done908:;
         }
     }
 L_bb_6_normal:
-    ld3637_normal89 = frame0.var_m8;
+    ld3636_normal65 = frame0.var_m8;
     if (((unsigned)frame0.var_m20 != 0)) {
         goto L_bb_3_finally_after;
     } else {
         goto L_bb_7_normal;
     }
 L_bb_7_normal:
-    frame0.var_m8 = (ld3637_normal89 + 1);
+    frame0.var_m8 = (ld3636_normal65 + 1);
     goto L_bb_3_finally_after;
 L_bb_3_finally_after:
-    ld361290 = frame0.var_m8;
+    ld361166 = frame0.var_m8;
     goto L_bb_4;
 L_bb_4:
-    if (((unsigned)ld361290 == 2)) {
+    if (((unsigned)ld361166 == 2)) {
         goto L_bb_9;
     } else {
         goto L_bb_5;
     }
 L_bb_5:
-    *(uint32_t *)((char*)&frame0 + 36) = ld361290;
-    memptr362291 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
-    *(uint32_t *)memptr362291 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call362392 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    *(uint32_t *)((char*)&frame0 + 36) = ld361166;
+    memptr362167 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
+    *(uint32_t *)memptr362167 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
+    call362268 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_10;
 L_bb_9:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call365593 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call365469 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_10;
 L_bb_10:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x715CU);
-    call366894 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x715CU));
+    call366770 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x715CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1756,35 +1735,35 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_13;
     }
 L_bb_13:
-    add370195 = frame0.var_m8 + 1;
+    add370071 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_21_096 = add370195;
+    EAX_21_072 = add370071;
     goto L_bb_15;
 L_seh_try_end_1_1:
     __try {
-        EAX_21_096 = 1;
+        EAX_21_072 = 1;
         goto L_bb_15;
     } __except ((int32_t)sub_401530_seh_filter_4199963((void *)GetExceptionInformation(), &frame0)) {
         goto L_bb_13;
     }
 L_bb_15:
-    if (((unsigned)EAX_21_096 == 1)) {
+    if (((unsigned)EAX_21_072 == 1)) {
         goto L_bb_17;
     } else {
         goto L_bb_16;
     }
 L_bb_16:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_21_096;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_21_072;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call372197 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call372073 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_18;
 L_bb_17:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call373498 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call373374 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_18;
 L_bb_18:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x716CU);
-    call374799 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x716CU));
+    call374675 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x716CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1800,10 +1779,10 @@ L_bb_19:
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld3781100 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld3786101 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld3791102 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld3781100, ld3786101, (const uintptr_t *)(uintptr_t)(ld3791102));
+        ld378076 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld378577 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld379078 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld378076, ld378577, (const uintptr_t *)(uintptr_t)(ld379078));
         goto L_bb_19_seh_cont;
 L_bb_19_seh_cont:
         
@@ -1817,32 +1796,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_22;
     }
 L_bb_20:
-    ld3814104 = frame0.var_m8;
-    EAX_31_0106 = ld3814104;
+    ld381380 = frame0.var_m8;
+    EAX_31_082 = ld381380;
     goto L_bb_23;
 L_bb_22:
-    sub3828105 = frame0.var_m8 - 1;
+    sub382781 = frame0.var_m8 - 1;
     frame0.var_m8 -= 1;
-    EAX_31_0106 = sub3828105;
+    EAX_31_082 = sub382781;
     goto L_bb_23;
 L_bb_23:
-    if (((unsigned)EAX_31_0106 == (unsigned)-1)) {
+    if (((unsigned)EAX_31_082 == (unsigned)-1)) {
         goto L_bb_25;
     } else {
         goto L_bb_24;
     }
 L_bb_24:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_31_0106;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_31_082;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call3848107 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call384783 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_26;
 L_bb_25:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call3861108 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call386084 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_26;
 L_bb_26:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x717CU);
-    call3874109 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x717CU));
+    call387385 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x717CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1858,10 +1837,10 @@ L_bb_27:
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld3908110 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld3913111 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld3918112 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld3908110, ld3913111, (const uintptr_t *)(uintptr_t)(ld3918112));
+        ld390786 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld391287 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld391788 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld390786, ld391287, (const uintptr_t *)(uintptr_t)(ld391788));
         goto L_bb_27_seh_cont;
 L_bb_27_seh_cont:
         
@@ -1875,32 +1854,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_30;
     }
 L_bb_28:
-    ld3943114 = frame0.var_m8;
-    EAX_41_0116 = ld3943114;
+    ld394290 = frame0.var_m8;
+    EAX_41_092 = ld394290;
     goto L_bb_31;
 L_bb_30:
-    add3957115 = frame0.var_m8 + 1;
+    add395691 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_41_0116 = add3957115;
+    EAX_41_092 = add395691;
     goto L_bb_31;
 L_bb_31:
-    if (((unsigned)EAX_41_0116 == 2)) {
+    if (((unsigned)EAX_41_092 == 2)) {
         goto L_bb_33;
     } else {
         goto L_bb_32;
     }
 L_bb_32:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_41_0116;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_41_092;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call3977117 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call397693 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_34;
 L_bb_33:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call3990118 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call398994 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_34;
 L_bb_34:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x718CU);
-    call4003119 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x718CU));
+    call400295 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x718CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1912,10 +1891,10 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_35:
     __try {
         frame0.var_m8 = 1;
-        ld4027120 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld4031121 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld4027120))));
-        add4032122 = ld4031121 + 1;
-        frame0.var_m8 = add4032122;
+        ld402696 = *((uint32_t volatile*)(&frame0.var_m14));
+        ld403097 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld402696))));
+        add403198 = ld403097 + 1;
+        frame0.var_m8 = add403198;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -1927,35 +1906,35 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_37;
     }
 L_bb_37:
-    add4051123 = frame0.var_m8 + 1;
+    add405099 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_52_0124 = add4051123;
+    EAX_52_0100 = add405099;
     goto L_bb_39;
 L_seh_try_end_4_1:
     __try {
-        EAX_52_0124 = add4032122;
+        EAX_52_0100 = add403198;
         goto L_bb_39;
     } __except ((int32_t)sub_401530_seh_filter_4200305((void *)GetExceptionInformation(), &frame0)) {
         goto L_bb_37;
     }
 L_bb_39:
-    if (((unsigned)EAX_52_0124 == 2)) {
+    if (((unsigned)EAX_52_0100 == 2)) {
         goto L_bb_41;
     } else {
         goto L_bb_40;
     }
 L_bb_40:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_52_0124;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_52_0100;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4071125 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4070101 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_42;
 L_bb_41:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4084126 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4083102 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_42;
 L_bb_42:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x719CU);
-    call4097127 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x719CU));
+    call4096103 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x719CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -1982,10 +1961,10 @@ L_bb_44:
             *(uint32_t*)((char*)&frame0 + 32) = 0;
             frame0.var_mF4 = 0;
             frame0.var_mF8 = -1073741675;
-            ld4135128 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld4140129 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld4145130 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld4135128, ld4140129, (const uintptr_t *)(uintptr_t)(ld4145130));
+            ld4134104 = *((uint32_t volatile*)(&frame0.var_mF4));
+            ld4139105 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+            ld4144106 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+            RaiseException(-1073741675, ld4134104, ld4139105, (const uintptr_t *)(uintptr_t)(ld4144106));
             goto L_bb_44_seh_cont;
 L_bb_44_seh_cont:
             
@@ -2001,38 +1980,38 @@ L_bb_45:
             goto L_bb_47_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup933:
-                goto seh_cleanup934;
-seh_cleanup934:
-                ld4189845 = frame0.var_m8;
+seh_cleanup910:
+                goto seh_cleanup911;
+seh_cleanup911:
+                ld4188822 = frame0.var_m8;
                 if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup935;
+                    goto seh_cleanup912;
                 } else {
-                    goto seh_cleanup937;
+                    goto seh_cleanup914;
                 }
-seh_cleanup935:
-                goto seh_cleanup936;
-seh_cleanup936:
-                goto seh_cleanup_done938;
-seh_cleanup937:
-                frame0.var_m8 = (ld4189845 + 1);
-                goto seh_cleanup936;
-seh_cleanup_done938:;
+seh_cleanup912:
+                goto seh_cleanup913;
+seh_cleanup913:
+                goto seh_cleanup_done915;
+seh_cleanup914:
+                frame0.var_m8 = (ld4188822 + 1);
+                goto seh_cleanup913;
+seh_cleanup_done915:;
             }
         }
 L_bb_47_normal:
-        ld4189_normal132 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld4195_normal133 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld4195_normal133 == 0)) {
+        ld4188_normal108 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld4194_normal109 = *((uint32_t volatile*)(&frame0.var_m24));
+        if (((unsigned)ld4194_normal109 == 0)) {
             goto L_bb_45_finally_after;
         } else {
             goto L_bb_48_normal;
         }
 L_bb_48_normal:
-        frame0.var_m8 = (ld4189_normal132 + 1);
+        frame0.var_m8 = (ld4188_normal108 + 1);
         goto L_bb_45_finally_after;
 L_bb_45_finally_after:
-        ld4183134 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld4182110 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_46;
 L_bb_46:
         
@@ -2046,44 +2025,44 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_51;
     }
 L_bb_51:
-    ld4220135 = frame0.var_m8;
-    if (((unsigned)ld4220135 != 2)) {
+    ld4219111 = frame0.var_m8;
+    if (((unsigned)ld4219111 != 2)) {
         goto L_bb_51_phi_bb_53;
     } else {
         goto L_bb_52;
     }
 L_bb_52:
     frame0.var_m8 = 3;
-    EAX_66_0136 = 3;
+    EAX_66_0112 = 3;
     goto L_bb_54;
 L_bb_51_phi_bb_53:
-    EAX_66_0136 = ld4220135;
+    EAX_66_0112 = ld4219111;
     goto L_bb_54;
 L_seh_try_end_5_1:
     __try {
-        EAX_66_0136 = ld4183134;
+        EAX_66_0112 = ld4182110;
         goto L_bb_54;
     } __except ((int32_t)sub_401530_seh_filter_4200464((void *)GetExceptionInformation(), &frame0)) {
         goto L_bb_51;
     }
 L_bb_54:
-    if (((unsigned)EAX_66_0136 == 3)) {
+    if (((unsigned)EAX_66_0112 == 3)) {
         goto L_bb_56;
     } else {
         goto L_bb_55;
     }
 L_bb_55:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_66_0136;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_66_0112;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4242137 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4241113 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_57;
 L_bb_56:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4255138 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4254114 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_57;
 L_bb_57:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ACU);
-    call4268139 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ACU));
+    call4267115 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ACU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2106,9 +2085,9 @@ L_bb_59:
         __try {
             frame0.var_m28 = 1;
             frame0.var_m8 = 1;
-            ld4296140 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld4300141 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld4296140))));
-            frame0.var_m8 = (ld4300141 + 1);
+            ld4295116 = *((uint32_t volatile*)(&frame0.var_m14));
+            ld4299117 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld4295116))));
+            frame0.var_m8 = (ld4299117 + 1);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -2122,38 +2101,38 @@ L_bb_60:
             goto L_bb_62_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup940:
-                goto seh_cleanup941;
-seh_cleanup941:
-                ld4331846 = frame0.var_m8;
+seh_cleanup917:
+                goto seh_cleanup918;
+seh_cleanup918:
+                ld4330823 = frame0.var_m8;
                 if (((unsigned)frame0.var_m28 == 0)) {
-                    goto seh_cleanup942;
+                    goto seh_cleanup919;
                 } else {
-                    goto seh_cleanup944;
+                    goto seh_cleanup921;
                 }
-seh_cleanup942:
-                goto seh_cleanup943;
-seh_cleanup943:
-                goto seh_cleanup_done945;
-seh_cleanup944:
-                frame0.var_m8 = (ld4331846 + 1);
-                goto seh_cleanup943;
-seh_cleanup_done945:;
+seh_cleanup919:
+                goto seh_cleanup920;
+seh_cleanup920:
+                goto seh_cleanup_done922;
+seh_cleanup921:
+                frame0.var_m8 = (ld4330823 + 1);
+                goto seh_cleanup920;
+seh_cleanup_done922:;
             }
         }
 L_bb_62_normal:
-        ld4331_normal142 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld4337_normal143 = *((uint32_t volatile*)(&frame0.var_m28));
-        if (((unsigned)ld4337_normal143 == 0)) {
+        ld4330_normal118 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld4336_normal119 = *((uint32_t volatile*)(&frame0.var_m28));
+        if (((unsigned)ld4336_normal119 == 0)) {
             goto L_bb_60_finally_after;
         } else {
             goto L_bb_63_normal;
         }
 L_bb_63_normal:
-        frame0.var_m8 = (ld4331_normal142 + 1);
+        frame0.var_m8 = (ld4330_normal118 + 1);
         goto L_bb_60_finally_after;
 L_bb_60_finally_after:
-        ld4325144 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld4324120 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_61;
 L_bb_61:
         
@@ -2167,44 +2146,44 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_66;
     }
 L_bb_66:
-    ld4362145 = frame0.var_m8;
-    if (((unsigned)ld4362145 != 2)) {
+    ld4361121 = frame0.var_m8;
+    if (((unsigned)ld4361121 != 2)) {
         goto L_bb_66_phi_bb_68;
     } else {
         goto L_bb_67;
     }
 L_bb_67:
     frame0.var_m8 = 3;
-    EAX_82_0146 = 3;
+    EAX_82_0122 = 3;
     goto L_bb_69;
 L_bb_66_phi_bb_68:
-    EAX_82_0146 = ld4362145;
+    EAX_82_0122 = ld4361121;
     goto L_bb_69;
 L_seh_try_end_7_1:
     __try {
-        EAX_82_0146 = ld4325144;
+        EAX_82_0122 = ld4324120;
         goto L_bb_69;
     } __except ((int32_t)sub_401530_seh_filter_4200624((void *)GetExceptionInformation(), &frame0)) {
         goto L_bb_66;
     }
 L_bb_69:
-    if (((unsigned)EAX_82_0146 == 3)) {
+    if (((unsigned)EAX_82_0122 == 3)) {
         goto L_bb_71;
     } else {
         goto L_bb_70;
     }
 L_bb_70:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_82_0146;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_82_0122;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4384147 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4383123 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_72;
 L_bb_71:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4397148 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4396124 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_72;
 L_bb_72:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71BCU);
-    call4410149 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71BCU));
+    call4409125 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71BCU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2231,32 +2210,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_76;
     }
 L_bb_74:
-    ld4448151 = frame0.var_m8;
-    EAX_95_0153 = ld4448151;
+    ld4447127 = frame0.var_m8;
+    EAX_95_0129 = ld4447127;
     goto L_bb_77;
 L_bb_76:
-    add4480152 = frame0.var_m8 + 1;
+    add4479128 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_95_0153 = add4480152;
+    EAX_95_0129 = add4479128;
     goto L_bb_77;
 L_bb_77:
-    if (((unsigned)EAX_95_0153 == 2)) {
+    if (((unsigned)EAX_95_0129 == 2)) {
         goto L_bb_79;
     } else {
         goto L_bb_78;
     }
 L_bb_78:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_95_0153;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_95_0129;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4500154 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4499130 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_80;
 L_bb_79:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4513155 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4512131 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_80;
 L_bb_80:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71CCU);
-    call4526156 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71CCU));
+    call4525132 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71CCU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2285,32 +2264,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_84;
     }
 L_bb_82:
-    ld4578158 = frame0.var_m8;
-    EAX_109_0160 = ld4578158;
+    ld4577134 = frame0.var_m8;
+    EAX_109_0136 = ld4577134;
     goto L_bb_85;
 L_bb_84:
-    add4611159 = frame0.var_m8 + 1;
+    add4610135 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_109_0160 = add4611159;
+    EAX_109_0136 = add4610135;
     goto L_bb_85;
 L_bb_85:
-    if (((unsigned)EAX_109_0160 == 2)) {
+    if (((unsigned)EAX_109_0136 == 2)) {
         goto L_bb_87;
     } else {
         goto L_bb_86;
     }
 L_bb_86:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_109_0160;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_109_0136;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4631161 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4630137 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_88;
 L_bb_87:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4644162 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4643138 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_88;
 L_bb_88:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71DCU);
-    call4657163 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71DCU));
+    call4656139 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71DCU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2337,32 +2316,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_92;
     }
 L_bb_90:
-    ld4702165 = frame0.var_m8;
-    EAX_123_0167 = ld4702165;
+    ld4701141 = frame0.var_m8;
+    EAX_123_0143 = ld4701141;
     goto L_bb_93;
 L_bb_92:
-    sub4735166 = frame0.var_m8 - 1;
+    sub4734142 = frame0.var_m8 - 1;
     frame0.var_m8 -= 1;
-    EAX_123_0167 = sub4735166;
+    EAX_123_0143 = sub4734142;
     goto L_bb_93;
 L_bb_93:
-    if (((unsigned)EAX_123_0167 == 0x62)) {
+    if (((unsigned)EAX_123_0143 == 0x62)) {
         goto L_bb_95;
     } else {
         goto L_bb_94;
     }
 L_bb_94:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_123_0167;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_123_0143;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4755168 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4754144 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_96;
 L_bb_95:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4768169 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4767145 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_96;
 L_bb_96:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ECU);
-    call4781170 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ECU));
+    call4780146 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71ECU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2390,32 +2369,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_100;
     }
 L_bb_98:
-    ld4834172 = frame0.var_m8;
-    EAX_137_0174 = ld4834172;
+    ld4833148 = frame0.var_m8;
+    EAX_137_0150 = ld4833148;
     goto L_bb_101;
 L_bb_100:
-    sub4867173 = frame0.var_m8 - 1;
+    sub4866149 = frame0.var_m8 - 1;
     frame0.var_m8 -= 1;
-    EAX_137_0174 = sub4867173;
+    EAX_137_0150 = sub4866149;
     goto L_bb_101;
 L_bb_101:
-    if (((unsigned)EAX_137_0174 == 0x62)) {
+    if (((unsigned)EAX_137_0150 == 0x62)) {
         goto L_bb_103;
     } else {
         goto L_bb_102;
     }
 L_bb_102:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_137_0174;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_137_0150;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call4887175 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call4886151 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_104;
 L_bb_103:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call4900176 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call4899152 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_104;
 L_bb_104:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71FCU);
-    call4913177 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71FCU));
+    call4912153 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71FCU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2441,8 +2420,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_108;
     }
 L_bb_106:
-    ld4947179 = frame0.var_m8;
-    EAX_161_0187 = ld4947179;
+    ld4946155 = frame0.var_m8;
+    EAX_161_0163 = ld4946155;
     goto L_bb_117;
 L_bb_108:
     frame0.var_m8 += 1;
@@ -2470,51 +2449,51 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_112;
     }
 L_bb_110:
-    ld5008181 = frame0.var_m8;
-    EAX_160_0186 = ld5008181;
+    ld5007157 = frame0.var_m8;
+    EAX_160_0162 = ld5007157;
     goto L_bb_116;
 L_bb_112:
-    ld5042182 = frame0.var_m8;
-    if (((unsigned)ld5042182 == 1)) {
+    ld5041158 = frame0.var_m8;
+    if (((unsigned)ld5041158 == 1)) {
         goto L_bb_114;
     } else {
         goto L_bb_113;
     }
 L_bb_113:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5042182;
+    *(uint32_t *)((char*)&frame0 + 36) = ld5041158;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5056183 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5055159 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_115;
 L_bb_114:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU);
-    call5069184 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU));
+    call5068160 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU));
     goto L_bb_115;
 L_bb_115:
-    add5085185 = frame0.var_m8 + 1;
+    add5084161 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_160_0186 = add5085185;
+    EAX_160_0162 = add5084161;
     goto L_bb_116;
 L_bb_116:
-    EAX_161_0187 = EAX_160_0186;
+    EAX_161_0163 = EAX_160_0162;
     goto L_bb_117;
 L_bb_117:
-    if (((unsigned)EAX_161_0187 == 2)) {
+    if (((unsigned)EAX_161_0163 == 2)) {
         goto L_bb_119;
     } else {
         goto L_bb_118;
     }
 L_bb_118:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_161_0187;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_161_0163;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5105188 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5104164 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_120;
 L_bb_119:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5118189 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call5117165 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_120;
 L_bb_120:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x721CU);
-    call5131190 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x721CU));
+    call5130166 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x721CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2542,8 +2521,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_124;
     }
 L_bb_122:
-    ld5179192 = frame0.var_m8;
-    EAX_186_0200 = ld5179192;
+    ld5178168 = frame0.var_m8;
+    EAX_186_0176 = ld5178168;
     goto L_bb_133;
 L_bb_124:
     frame0.var_m8 += 1;
@@ -2571,51 +2550,51 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_128;
     }
 L_bb_126:
-    ld5240194 = frame0.var_m8;
-    EAX_185_0199 = ld5240194;
+    ld5239170 = frame0.var_m8;
+    EAX_185_0175 = ld5239170;
     goto L_bb_132;
 L_bb_128:
-    ld5275195 = frame0.var_m8;
-    if (((unsigned)ld5275195 == 1)) {
+    ld5274171 = frame0.var_m8;
+    if (((unsigned)ld5274171 == 1)) {
         goto L_bb_130;
     } else {
         goto L_bb_129;
     }
 L_bb_129:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5275195;
+    *(uint32_t *)((char*)&frame0 + 36) = ld5274171;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5289196 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5288172 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_131;
 L_bb_130:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU);
-    call5302197 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU));
+    call5301173 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x720CU));
     goto L_bb_131;
 L_bb_131:
-    add5318198 = frame0.var_m8 + 1;
+    add5317174 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_185_0199 = add5318198;
+    EAX_185_0175 = add5317174;
     goto L_bb_132;
 L_bb_132:
-    EAX_186_0200 = EAX_185_0199;
+    EAX_186_0176 = EAX_185_0175;
     goto L_bb_133;
 L_bb_133:
-    if (((unsigned)EAX_186_0200 == 2)) {
+    if (((unsigned)EAX_186_0176 == 2)) {
         goto L_bb_135;
     } else {
         goto L_bb_134;
     }
 L_bb_134:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_186_0200;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_186_0176;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5338201 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5337177 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_136;
 L_bb_135:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5351202 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call5350178 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_136;
 L_bb_136:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x722CU);
-    call5364203 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x722CU));
+    call5363179 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x722CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2669,25 +2648,25 @@ L_bb_146_normal:
     frame0.var_m8 += 1;
     goto L_bb_140_finally_after;
 L_bb_140_finally_after:
-    ld5407205 = frame0.var_m8;
-    EAX_194_0206 = ld5407205;
+    ld5406181 = frame0.var_m8;
+    EAX_194_0182 = ld5406181;
     goto L_bb_141;
 L_bb_141:
-    if (((unsigned)EAX_194_0206 == 2)) {
+    if (((unsigned)EAX_194_0182 == 2)) {
         goto L_bb_147;
     } else {
         goto L_bb_142;
     }
 L_bb_142:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_194_0206;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_194_0182;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5422207 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5421183 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_148;
 L_bb_144:
     neverd_seh_normal = 0;
     __try {
-        ld5464208 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5464208 + 1);
+        ld5463184 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld5463184 + 1);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -2705,16 +2684,16 @@ L_bb_146_local_unwind:
     frame0.var_m8 += 1;
     goto L_bb_145;
 L_bb_145:
-    ld5489209 = frame0.var_m8;
-    EAX_194_0206 = ld5489209;
+    ld5488185 = frame0.var_m8;
+    EAX_194_0182 = ld5488185;
     goto L_bb_141;
 L_bb_147:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5506210 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call5505186 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_148;
 L_bb_148:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x723CU);
-    call5519211 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x723CU));
+    call5518187 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x723CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2753,14 +2732,14 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_152_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup948:
-                goto seh_cleanup949;
-seh_cleanup949:
-                ld5553847 = frame0.var_m8;
-                goto seh_cleanup950;
-seh_cleanup950:
-                frame0.var_m8 = (ld5553847 + 1);
-                EBP_51_0213 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup925:
+                goto seh_cleanup926;
+seh_cleanup926:
+                ld5552824 = frame0.var_m8;
+                goto seh_cleanup927;
+seh_cleanup927:
+                frame0.var_m8 = (ld5552824 + 1);
+                EBP_51_0189 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
                 #if defined(__clang__) && defined(_MSC_VER)
                 __neverd_seh_restore(__neverd_seh_state, 1);
                 #else
@@ -2773,11 +2752,11 @@ seh_cleanup950:
         #endif
 L_bb_152_normal:
         neverd_seh_normal = 0;
-        ld5553_normal212 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld5552_normal188 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_153_normal;
 L_bb_153_normal:
-        frame0.var_m8 = (ld5553_normal212 + 1);
-        EBP_51_0213 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+        frame0.var_m8 = (ld5552_normal188 + 1);
+        EBP_51_0189 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
         goto L_bb_154;
 L_bb_154:
         
@@ -2797,27 +2776,27 @@ L_bb_157_local_unwind:
     frame0.var_m8 += 1;
     goto L_bb_155;
 L_bb_155:
-    add5575214 = ((((EBP_51_0213 + -116) - 4) - 4) - 4) + 0xC;
-    ld5581215 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0213 + 0x6C))));
-    if (((unsigned)ld5581215 == 3)) {
+    add5574190 = ((((EBP_51_0189 + -116) - 4) - 4) - 4) + 0xC;
+    ld5580191 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0189 + 0x6C))));
+    if (((unsigned)ld5580191 == 3)) {
         goto L_bb_158;
     } else {
         goto L_bb_156;
     }
 L_bb_156:
-    sub5588216 = add5575214 - 4;
-    *(uint32_t *)((void*)sub5588216) = ld5581215;
-    *(uint32_t *)((void*)(sub5588216 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5595217 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    sub5587192 = add5574190 - 4;
+    *(uint32_t *)((void*)sub5587192) = ld5580191;
+    *(uint32_t *)((void*)(sub5587192 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
+    call5594193 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_159;
 L_bb_158:
-    *(uint32_t *)((void*)(add5575214 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5621218 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    *(uint32_t *)((void*)(add5574190 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
+    call5620194 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_159;
 L_bb_159:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x724CU);
-    call5634219 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x724CU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0213 + 0x6C)))) = 0;
+    call5633195 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x724CU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0189 + 0x6C)))) = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -2846,7 +2825,7 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_162;
 L_bb_162:
             __try {
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_51_0213 + 0x6C))) = 1;
+                *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_51_0189 + 0x6C))) = 1;
                 *(uint32_t*)((char*)&frame0 + 36) = -1073741675;
                 sub_401440(-1073741675);
                 goto L_bb_162_seh_cont;
@@ -2878,8 +2857,8 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_171_normal:
         neverd_seh_normal = 0;
-        ld5754_normal221 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5754_normal221 + 1);
+        ld5753_normal197 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld5753_normal197 + 1);
         neverd_seh_normal = 1;
         goto L_bb_165;
     } __finally {
@@ -2907,23 +2886,23 @@ L_bb_172_normal:
     frame0.var_m8 += 1;
     goto L_bb_166_finally_after;
 L_bb_166_finally_after:
-    ld5693222 = frame0.var_m8;
-    if (((unsigned)ld5693222 == 4)) {
+    ld5692198 = frame0.var_m8;
+    if (((unsigned)ld5692198 == 4)) {
         goto L_bb_173;
     } else {
         goto L_bb_167;
     }
 L_bb_167:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5693222;
+    *(uint32_t *)((char*)&frame0 + 36) = ld5692198;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5706223 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5705199 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_174;
 L_bb_169:
     neverd_seh_normal = 0;
     __try {
         __try {
-            ld5723224 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld5723224 + 1);
+            ld5722200 = *((uint32_t volatile*)(&frame0.var_m8));
+            frame0.var_m8 = (ld5722200 + 1);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -2939,11 +2918,11 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_171_local_unwind:
         neverd_seh_normal = 0;
-        ld5754_local_unwind225 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5754_local_unwind225 + 1);
+        ld5753_local_unwind201 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld5753_local_unwind201 + 1);
         goto L_bb_170;
 L_bb_170:
-        ld5748226 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld5747202 = *((uint32_t volatile*)(&frame0.var_m8));
         neverd_seh_normal = 1;
         goto L_bb_165;
     } __finally {
@@ -2953,11 +2932,11 @@ L_bb_170:
     }
 L_bb_173:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5778227 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call5777203 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_174;
 L_bb_174:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x725CU);
-    call5791228 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x725CU));
+    call5790204 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x725CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -2996,14 +2975,14 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_178_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup955:
-                goto seh_cleanup956;
-seh_cleanup956:
-                ld5826848 = frame0.var_m8;
-                goto seh_cleanup957;
-seh_cleanup957:
-                frame0.var_m8 = (ld5826848 + 1);
-                EBP_57_0230 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup932:
+                goto seh_cleanup933;
+seh_cleanup933:
+                ld5825825 = frame0.var_m8;
+                goto seh_cleanup934;
+seh_cleanup934:
+                frame0.var_m8 = (ld5825825 + 1);
+                EBP_57_0206 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
                 #if defined(__clang__) && defined(_MSC_VER)
                 __neverd_seh_restore(__neverd_seh_state, 1);
                 #else
@@ -3016,14 +2995,14 @@ seh_cleanup957:
         #endif
 L_bb_178_normal:
         neverd_seh_normal = 0;
-        ld5826_normal229 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld5825_normal205 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_179_normal;
 L_bb_179_normal:
-        frame0.var_m8 = (ld5826_normal229 + 1);
-        EBP_57_0230 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+        frame0.var_m8 = (ld5825_normal205 + 1);
+        EBP_57_0206 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
         goto L_bb_180;
 L_bb_180:
-        add5834231 = EBP_57_0230 + -116;
+        add5833207 = EBP_57_0206 + -116;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3049,28 +3028,28 @@ L_bb_185_normal:
     frame0.var_m8 += 1;
     goto L_bb_182_finally_after;
 L_bb_182_finally_after:
-    ld5849232 = *(uint32_t *)((void*)(EBP_57_0230 + 0x6C));
+    ld5848208 = *(uint32_t *)((void*)(EBP_57_0206 + 0x6C));
     goto L_bb_183;
 L_bb_183:
-    if (((unsigned)ld5849232 == 3)) {
+    if (((unsigned)ld5848208 == 3)) {
         goto L_bb_186;
     } else {
         goto L_bb_184;
     }
 L_bb_184:
-    sub5856233 = add5834231 - 4;
-    *(uint32_t *)((void*)sub5856233) = ld5849232;
-    *(uint32_t *)((void*)(sub5856233 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5863234 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    sub5855209 = add5833207 - 4;
+    *(uint32_t *)((void*)sub5855209) = ld5848208;
+    *(uint32_t *)((void*)(sub5855209 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
+    call5862210 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_187;
 L_bb_186:
-    *(uint32_t *)((void*)(add5834231 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call5889235 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    *(uint32_t *)((void*)(add5833207 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
+    call5888211 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_187;
 L_bb_187:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x726CU);
-    call5902236 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x726CU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
+    call5901212 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x726CU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3081,11 +3060,11 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_188:
     neverd_seh_normal = 0;
     __try {
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))) = 1;
-        add5923237 = EBP_57_0230 + 0x6C;
-        *(uint32_t*)((char*)&frame0 + 36) = add5923237;
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))) = 1;
+        add5922213 = EBP_57_0206 + 0x6C;
+        *(uint32_t*)((char*)&frame0 + 36) = add5922213;
         *(uint32_t*)((char*)&frame0 + 32) = -1073741819;
-        sub_401270(-1073741819, add5923237);
+        sub_401270(-1073741819, add5922213);
         goto L_bb_188_seh_cont;
 L_bb_188_seh_cont:
         
@@ -3105,27 +3084,27 @@ L_bb_192_normal:
     frame0.var_m8 += 1;
     goto L_bb_189_finally_after;
 L_bb_189_finally_after:
-    ld5961239 = *(uint32_t *)((void*)(EBP_57_0230 + 0x6C));
+    ld5960215 = *(uint32_t *)((void*)(EBP_57_0206 + 0x6C));
     goto L_bb_190;
 L_bb_190:
-    if (((unsigned)ld5961239 == 4)) {
+    if (((unsigned)ld5960215 == 4)) {
         goto L_bb_193;
     } else {
         goto L_bb_191;
     }
 L_bb_191:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5961239;
+    *(uint32_t *)((char*)&frame0 + 36) = ld5960215;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call5974240 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call5973216 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_194;
 L_bb_193:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6000241 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call5999217 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_194;
 L_bb_194:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x727CU);
-    call6013242 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x727CU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
+    call6012218 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x727CU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3136,10 +3115,10 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_195:
     neverd_seh_normal = 0;
     __try {
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))) = 1;
-        add6034243 = EBP_57_0230 + 0x6C;
-        *(uint32_t*)((char*)&frame0 + 36) = add6034243;
-        sub_4014A0(add6034243);
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))) = 1;
+        add6033219 = EBP_57_0206 + 0x6C;
+        *(uint32_t*)((char*)&frame0 + 36) = add6033219;
+        sub_4014A0(add6033219);
         goto L_bb_195_seh_cont;
 L_bb_195_seh_cont:
         
@@ -3159,95 +3138,95 @@ L_bb_197_normal:
     frame0.var_m8 += 1;
     goto L_bb_195_finally_after;
 L_bb_195_finally_after:
-    ld6069245 = *(uint32_t *)((void*)(EBP_57_0230 + 0x6C));
-    if (((unsigned)ld6069245 == 5)) {
+    ld6068221 = *(uint32_t *)((void*)(EBP_57_0206 + 0x6C));
+    if (((unsigned)ld6068221 == 5)) {
         goto L_bb_198;
     } else {
         goto L_bb_196;
     }
 L_bb_196:
-    *(uint32_t *)((char*)&frame0 + 36) = ld6069245;
+    *(uint32_t *)((char*)&frame0 + 36) = ld6068221;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6082246 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6081222 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_199;
 L_bb_198:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6114247 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6113223 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_199;
 L_bb_199:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x728CU);
-    call6127248 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x728CU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
-    add6142249 = EBP_57_0230 + -100;
+    call6126224 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x728CU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
+    add6141225 = EBP_57_0206 + -100;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
-    frame0.var_m100 = add6142249;
-    call6163250 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6142249), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    frame0.var_m100 = add6141225;
+    call6162226 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6141225), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_200;
 L_bb_200:
-    if (((unsigned)call6163250 == 0)) {
+    if (((unsigned)call6162226 == 0)) {
         goto L_bb_796;
     } else {
         goto L_bb_201;
     }
 L_bb_201:
-    add6187251 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = add6187251;
-    if (((unsigned)add6187251 == 2)) {
+    add6186227 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))))) + 1;
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = add6186227;
+    if (((unsigned)add6186227 == 2)) {
         goto L_bb_203;
     } else {
         goto L_bb_202;
     }
 L_bb_202:
-    *(uint32_t *)((char*)&frame0 + 36) = add6187251;
+    *(uint32_t *)((char*)&frame0 + 36) = add6186227;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6206252 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6205228 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_204;
 L_bb_203:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6219253 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6218229 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_204;
 L_bb_204:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x729CU);
-    call6232254 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x729CU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
-    add6247255 = EBP_57_0230 + -100;
+    call6231230 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x729CU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
+    add6246231 = EBP_57_0206 + -100;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
-    frame0.var_m100 = add6247255;
-    call6268256 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6247255), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    frame0.var_m100 = add6246231;
+    call6267232 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6246231), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_205;
 L_bb_205:
-    if (((unsigned)call6268256 == 0)) {
+    if (((unsigned)call6267232 == 0)) {
         goto L_bb_797;
     } else {
         goto L_bb_206;
     }
 L_bb_206:
-    add6292257 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = add6292257;
-    if (((unsigned)add6292257 == 3)) {
+    add6291233 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))))) + 1;
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = add6291233;
+    if (((unsigned)add6291233 == 3)) {
         goto L_bb_208;
     } else {
         goto L_bb_207;
     }
 L_bb_207:
-    *(uint32_t *)((char*)&frame0 + 36) = add6292257;
+    *(uint32_t *)((char*)&frame0 + 36) = add6291233;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6311258 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6310234 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_209;
 L_bb_208:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6324259 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6323235 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_209;
 L_bb_209:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ACU);
-    call6337260 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ACU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
+    call6336236 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ACU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3258,17 +3237,17 @@ __asm__ volatile("fwait" ::: "memory");
 L_seh_after_wait:
     neverd_seh_normal = 0;
     __try {
-        add6354261 = EBP_57_0230 + -100;
+        add6353237 = EBP_57_0206 + -100;
         *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
         *(uint32_t*)((char*)&frame0 + 32) = 0x1D;
         frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind4;
         frame0.var_mF8 = 3;
-        frame0.var_mFC = add6354261;
-        __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6354261), 3, (uint32_t)(void*)_seh_longjmp_unwind4, 0x1D, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+        frame0.var_mFC = add6353237;
+        __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6353237), 3, (uint32_t)(void*)_seh_longjmp_unwind4, 0x1D, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
         goto L_bb_210;
 L_bb_210:
-        ld6391263 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))) = (ld6391263 + 1);
+        ld6390239 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))));
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))) = (ld6390239 + 1);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3279,31 +3258,31 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_212_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup962:
-            goto seh_cleanup963;
-seh_cleanup963:
-            add6448822 = frame0.var_m8 + 1;
+seh_cleanup939:
+            goto seh_cleanup940;
+seh_cleanup940:
+            add6447799 = frame0.var_m8 + 1;
             frame0.var_m8 += 1;
-            if (((unsigned)add6448822 == 2)) {
-                goto seh_cleanup964;
+            if (((unsigned)add6447799 == 2)) {
+                goto seh_cleanup941;
             } else {
-                goto seh_cleanup965;
+                goto seh_cleanup942;
             }
-seh_cleanup964:
+seh_cleanup941:
             frame0.var_m8 = 3;
             *(uint32_t *)((char*)&frame0 + 36) = 1;
             *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
             _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
             __builtin_unreachable();
-seh_cleanup965:
-            goto seh_cleanup_done966;
-seh_cleanup_done966:;
+seh_cleanup942:
+            goto seh_cleanup_done943;
+seh_cleanup_done943:;
         }
     }
 L_bb_212_normal:
-    add6448_normal264 = frame0.var_m8 + 1;
+    add6447_normal240 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    if (((unsigned)add6448_normal264 == 2)) {
+    if (((unsigned)add6447_normal240 == 2)) {
         goto L_bb_802_normal;
     } else {
         goto L_bb_210_finally_after;
@@ -3315,77 +3294,77 @@ L_bb_802_normal:
     _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
     __builtin_unreachable();
 L_bb_210_finally_after:
-    ld6412265 = *(uint32_t *)((void*)(EBP_57_0230 + 0x6C));
-    if (((unsigned)ld6412265 == 5)) {
+    ld6411241 = *(uint32_t *)((void*)(EBP_57_0206 + 0x6C));
+    if (((unsigned)ld6411241 == 5)) {
         goto L_bb_214;
     } else {
         goto L_bb_211;
     }
 L_bb_211:
-    *(uint32_t *)((char*)&frame0 + 36) = ld6412265;
+    *(uint32_t *)((char*)&frame0 + 36) = ld6411241;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6425266 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6424242 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_215;
 L_bb_214:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6464267 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6463243 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_215;
 L_bb_215:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72BCU);
-    call6477268 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72BCU));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = 0;
-    add6492269 = EBP_57_0230 + -100;
+    call6476244 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72BCU));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = 0;
+    add6491245 = EBP_57_0206 + -100;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
-    frame0.var_m100 = add6492269;
-    call6513270 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6492269), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    frame0.var_m100 = add6491245;
+    call6512246 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)((void*)add6491245), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_216;
 L_bb_216:
-    if (((unsigned)call6513270 == 0)) {
+    if (((unsigned)call6512246 == 0)) {
         goto L_bb_803;
     } else {
         goto L_bb_219;
     }
 L_bb_218:
-    add6537271 = frame0.var_m8 + 1;
+    add6536247 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_314_0273 = add6537271;
+    EAX_314_0249 = add6536247;
     goto L_bb_220;
 L_bb_219:
-    add6549272 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = add6549272;
-    EAX_314_0273 = add6549272;
+    add6548248 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))))) + 1;
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = add6548248;
+    EAX_314_0249 = add6548248;
     goto L_bb_220;
 L_bb_220:
-    if (((unsigned)EAX_314_0273 == 3)) {
+    if (((unsigned)EAX_314_0249 == 3)) {
         goto L_bb_222;
     } else {
         goto L_bb_221;
     }
 L_bb_221:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_314_0273;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_314_0249;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6569274 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6568250 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_223;
 L_bb_222:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6582275 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6581251 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_223;
 L_bb_223:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72CCU);
-    call6595276 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72CCU));
+    call6594252 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72CCU));
     frame0.var_m8 = 0;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
     frame0.var_m100 = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
-    call6630277 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    call6629253 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_224;
 L_bb_224:
-    if (((unsigned)call6630277 != 0)) {
+    if (((unsigned)call6629253 != 0)) {
         goto L_bb_237;
     } else {
         goto L_bb_225;
@@ -3428,18 +3407,18 @@ __asm__ volatile("fwait" ::: "memory");
                 goto L_bb_229;
 L_bb_229:
                 __try {
-                    ld6649278 = *((uint32_t volatile*)(&frame0.var_m8));
-                    frame0.var_m8 = (ld6649278 + 1);
-                    *(uint32_t*)((char*)&frame0 + 36) = call6630277;
-                    *(uint32_t*)((char*)&frame0 + 32) = call6630277;
-                    frame0.var_mF4 = call6630277;
+                    ld6648254 = *((uint32_t volatile*)(&frame0.var_m8));
+                    frame0.var_m8 = (ld6648254 + 1);
+                    *(uint32_t*)((char*)&frame0 + 36) = call6629253;
+                    *(uint32_t*)((char*)&frame0 + 32) = call6629253;
+                    frame0.var_mF4 = call6629253;
                     frame0.var_mF8 = -1073741675;
-                    ld6677279 = *((uint32_t volatile*)(&frame0.var_mF4));
-                    memptr6681280 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
-                    ld6682281 = *((uint32_t volatile*)(memptr6681280));
-                    memptr6686282 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 36));
-                    ld6687283 = *((uint32_t volatile*)(memptr6686282));
-                    RaiseException(-1073741675, ld6677279, ld6682281, (const uintptr_t *)(uintptr_t)(ld6687283));
+                    ld6676255 = *((uint32_t volatile*)(&frame0.var_mF4));
+                    memptr6680256 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
+                    ld6681257 = *((uint32_t volatile*)(memptr6680256));
+                    memptr6685258 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 36));
+                    ld6686259 = *((uint32_t volatile*)(memptr6685258));
+                    RaiseException(-1073741675, ld6676255, ld6681257, (const uintptr_t *)(uintptr_t)(ld6686259));
                     goto L_bb_229_seh_cont;
 L_bb_229_seh_cont:
                     
@@ -3457,8 +3436,8 @@ __asm__ volatile("fwait" ::: "memory");
                 }
 L_bb_233_normal:
                 neverd_seh_normal = 0;
-                ld6732_normal285 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld6732_normal285 + 1);
+                ld6731_normal261 = *((uint32_t volatile*)(&frame0.var_m8));
+                frame0.var_m8 = (ld6731_normal261 + 1);
                 goto L_bb_231;
 L_bb_231:
                 
@@ -3471,8 +3450,8 @@ __asm__ volatile("fwait" ::: "memory");
                 goto L_bb_808_normal;
             } __finally {
                 if (!neverd_seh_normal) {
-                    ld12992877 = frame0.var_m8;
-                    frame0.var_m8 = (ld12992877 + 1);
+                    ld12994854 = frame0.var_m8;
+                    frame0.var_m8 = (ld12994854 + 1);
                     *(uint32_t *)((char*)&frame0 + 36) = 1;
                     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
                     _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -3481,10 +3460,10 @@ __asm__ volatile("fwait" ::: "memory");
             }
 L_bb_808_normal:
             neverd_seh_normal = 0;
-            ld12992_normal286 = *((uint32_t volatile*)(&frame0.var_m8));
+            ld12994_normal262 = *((uint32_t volatile*)(&frame0.var_m8));
             goto L_bb_809_normal;
 L_bb_809_normal:
-            frame0.var_m8 = (ld12992_normal286 + 1);
+            frame0.var_m8 = (ld12994_normal262 + 1);
             *(uint32_t*)((char*)&frame0 + 36) = 1;
             *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
             _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -3501,117 +3480,117 @@ L_bb_809_normal_seh_cont:
         goto L_bb_236;
     }
 L_bb_236:
-    add6759287 = frame0.var_m8 + 1;
+    add6758263 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_333_0289 = add6759287;
+    EAX_333_0265 = add6758263;
     goto L_bb_238;
 L_bb_237:
-    add6771288 = frame0.var_m8 + 1;
+    add6770264 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_333_0289 = add6771288;
+    EAX_333_0265 = add6770264;
     goto L_bb_238;
 L_bb_238:
-    if (((unsigned)EAX_333_0289 == 5)) {
+    if (((unsigned)EAX_333_0265 == 5)) {
         goto L_bb_240;
     } else {
         goto L_bb_239;
     }
 L_bb_239:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_333_0289;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_333_0265;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6791290 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6790266 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_241;
 L_bb_240:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6804291 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6803267 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_241;
 L_bb_241:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72DCU);
-    call6817292 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72DCU));
+    call6816268 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72DCU));
     frame0.var_m8 = 0;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
     frame0.var_m100 = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
-    call6852293 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    call6851269 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_242;
 L_bb_242:
-    if (((unsigned)call6852293 == 0)) {
+    if (((unsigned)call6851269 == 0)) {
         goto L_bb_810;
     } else {
         goto L_bb_247;
     }
 L_bb_246:
-    add6902294 = frame0.var_m8 + 1;
+    add6901270 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_352_0296 = add6902294;
+    EAX_352_0272 = add6901270;
     goto L_bb_248;
 L_bb_247:
-    add6914295 = frame0.var_m8 + 1;
+    add6913271 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_352_0296 = add6914295;
+    EAX_352_0272 = add6913271;
     goto L_bb_248;
 L_bb_248:
-    if (((unsigned)EAX_352_0296 == 7)) {
+    if (((unsigned)EAX_352_0272 == 7)) {
         goto L_bb_250;
     } else {
         goto L_bb_249;
     }
 L_bb_249:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_352_0296;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_352_0272;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call6934297 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call6933273 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_251;
 L_bb_250:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call6947298 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call6946274 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_251;
 L_bb_251:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ECU);
-    call6960299 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ECU));
+    call6959275 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72ECU));
     frame0.var_m8 = 0;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U);
     frame0.var_mF4 = -2;
     frame0.var_mF8 = (uint32_t)(void*)_seh_longjmp_unwind4;
     frame0.var_mFC = 3;
     frame0.var_m100 = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
-    call6995300 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
+    call6994276 = __neverd_eh4_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 3, (uint32_t)(void*)_seh_longjmp_unwind4, -2, (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x9000U));
     goto L_bb_252;
 L_bb_252:
-    if (((unsigned)call6995300 == 0)) {
+    if (((unsigned)call6994276 == 0)) {
         goto L_bb_814;
     } else {
         goto L_bb_257;
     }
 L_bb_256:
-    add7045301 = frame0.var_m8 + 1;
+    add7044277 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_368_0303 = add7045301;
+    EAX_368_0279 = add7044277;
     goto L_bb_258;
 L_bb_257:
-    add7057302 = frame0.var_m8 + 1;
+    add7056278 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_368_0303 = add7057302;
+    EAX_368_0279 = add7056278;
     goto L_bb_258;
 L_bb_258:
-    if (((unsigned)EAX_368_0303 == 8)) {
+    if (((unsigned)EAX_368_0279 == 8)) {
         goto L_bb_260;
     } else {
         goto L_bb_259;
     }
 L_bb_259:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_368_0303;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_368_0279;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7077304 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7076280 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_261;
 L_bb_260:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7090305 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7089281 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_261;
 L_bb_261:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72FCU);
-    call7103306 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72FCU));
+    call7102282 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72FCU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -3631,8 +3610,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_263;
 L_bb_263:
         __try {
-            ld7123307 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld7123307 + 1);
+            ld7122283 = *((uint32_t volatile*)(&frame0.var_m8));
+            frame0.var_m8 = (ld7122283 + 1);
             *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
             sub_401330((uint32_t)(uintptr_t)(&frame0.var_m8));
             goto L_bb_263_seh_cont;
@@ -3648,8 +3627,8 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_265;
         }
 L_bb_265:
-        ld7189309 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7189309 + 2);
+        ld7188285 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld7188285 + 2);
         goto L_bb_267;
 L_bb_267:
         
@@ -3663,32 +3642,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_270;
     }
 L_bb_268:
-    ld7202310 = frame0.var_m8;
-    EAX_386_0312 = ld7202310;
+    ld7201286 = frame0.var_m8;
+    EAX_386_0288 = ld7201286;
     goto L_bb_271;
 L_bb_270:
-    add7209311 = frame0.var_m8 + 3;
+    add7208287 = frame0.var_m8 + 3;
     frame0.var_m8 += 3;
-    EAX_386_0312 = add7209311;
+    EAX_386_0288 = add7208287;
     goto L_bb_271;
 L_bb_271:
-    if (((unsigned)EAX_386_0312 == 0x37)) {
+    if (((unsigned)EAX_386_0288 == 0x37)) {
         goto L_bb_273;
     } else {
         goto L_bb_272;
     }
 L_bb_272:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_386_0312;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_386_0288;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7229313 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7228289 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_274;
 L_bb_273:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7242314 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7241290 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_274;
 L_bb_274:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x730CU);
-    call7255315 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x730CU));
+    call7254291 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x730CU));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -3717,45 +3696,45 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_278;
     }
 L_bb_276:
-    ld7307317 = frame0.var_m8;
-    EAX_400_0319 = ld7307317;
+    ld7306293 = frame0.var_m8;
+    EAX_400_0295 = ld7306293;
     goto L_bb_279;
 L_bb_278:
-    add7340318 = frame0.var_m8 + 1;
+    add7339294 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_400_0319 = add7340318;
+    EAX_400_0295 = add7339294;
     goto L_bb_279;
 L_bb_279:
-    if (((unsigned)EAX_400_0319 == 2)) {
+    if (((unsigned)EAX_400_0295 == 2)) {
         goto L_bb_281;
     } else {
         goto L_bb_280;
     }
 L_bb_280:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_400_0319;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_400_0295;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7360320 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7359296 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_282;
 L_bb_281:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7373321 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7372297 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_282;
 L_bb_282:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x731CU);
-    call7386322 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x731CU));
+    call7385298 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x731CU));
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU);
-    call7399323 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
+    call7398299 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
     frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7338U);
-    call7412324 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7338U));
+    call7411300 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7338U));
     frame0.var_m8 = 0;
-    DL_194_0_low325 = 0;
-    EDX_194_0326 = 0;
-    ECX_205_0327 = 0;
-    EAX_408_0328 = 0;
+    DL_194_0_low301 = 0;
+    EDX_194_0302 = 0;
+    ECX_205_0303 = 0;
+    EAX_408_0304 = 0;
     goto L_bb_283;
 L_bb_283:
-    frame0.var_mC = ECX_205_0327;
-    if ((10 <= (unsigned)EDX_194_0326)) {
+    frame0.var_mC = ECX_205_0303;
+    if ((10 <= (unsigned)EDX_194_0302)) {
         goto L_bb_294;
     } else {
         goto L_bb_284;
@@ -3770,7 +3749,7 @@ __asm__ volatile("fwait" ::: "memory");
     goto L_bb_285;
 L_bb_285:
     __try {
-        if (DL_194_0_low325) {
+        if (DL_194_0_low301) {
             goto L_bb_288;
         } else {
             goto L_bb_286;
@@ -3787,14 +3766,14 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_290;
     }
 L_bb_287:
-    ld7440329 = frame0.var_m8;
-    ECX_223_0336 = ECX_205_0327;
-    EAX_435_0337 = ld7440329;
+    ld7439305 = frame0.var_m8;
+    ECX_223_0312 = ECX_205_0303;
+    EAX_435_0313 = ld7439305;
     goto L_bb_293;
 L_bb_288:
     __try {
-        add7441330 = EAX_408_0328 + 1;
-        frame0.var_m8 = add7441330;
+        add7440306 = EAX_408_0304 + 1;
+        frame0.var_m8 = add7440306;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3806,61 +3785,61 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_290;
     }
 L_bb_290:
-    ld7452331 = frame0.var_m8;
+    ld7451307 = frame0.var_m8;
     goto L_bb_291;
 L_bb_291:
-    ld7459332 = frame0.var_mC;
-    ECX_222_0333 = ld7459332;
-    EAX_433_0334 = (ld7452331 + 0x28);
+    ld7458308 = frame0.var_mC;
+    ECX_222_0309 = ld7458308;
+    EAX_433_0310 = (ld7451307 + 0x28);
     goto L_bb_292;
 L_seh_try_end_46_2:
     __try {
-        ECX_222_0333 = ECX_205_0327;
-        EAX_433_0334 = add7441330;
+        ECX_222_0309 = ECX_205_0303;
+        EAX_433_0310 = add7440306;
         goto L_bb_292;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_290;
     }
 L_bb_292:
-    add7462335 = EAX_433_0334 + 2;
-    frame0.var_m8 = add7462335;
-    ECX_223_0336 = ECX_222_0333;
-    EAX_435_0337 = add7462335;
+    add7461311 = EAX_433_0310 + 2;
+    frame0.var_m8 = add7461311;
+    ECX_223_0312 = ECX_222_0309;
+    EAX_435_0313 = add7461311;
     goto L_bb_293;
 L_bb_293:
-    add7467338 = ECX_223_0336 + 1;
-    DL_194_0_low325 = ((uint8_t)(add7467338) & 0x1);
-    EDX_194_0326 = add7467338;
-    ECX_205_0327 = add7467338;
-    EAX_408_0328 = EAX_435_0337;
+    add7466314 = ECX_223_0312 + 1;
+    DL_194_0_low301 = ((uint8_t)(add7466314) & 0x1);
+    EDX_194_0302 = add7466314;
+    ECX_205_0303 = add7466314;
+    EAX_408_0304 = EAX_435_0313;
     goto L_bb_283;
 L_bb_294:
-    if (((unsigned)EAX_408_0328 == 0xF)) {
+    if (((unsigned)EAX_408_0304 == 0xF)) {
         goto L_bb_296;
     } else {
         goto L_bb_295;
     }
 L_bb_295:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_408_0328;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_408_0304;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7483339 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7482315 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_297;
 L_bb_296:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7496340 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7495316 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_297;
 L_bb_297:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7348U);
-    call7509341 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7348U));
+    call7508317 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7348U));
     frame0.var_m8 = 0;
-    CL_201_0_low342 = 0;
-    ESI_17_0343 = 0;
-    ECX_211_0344 = 0;
-    EAX_416_0345 = 0;
+    CL_201_0_low318 = 0;
+    ESI_16_0319 = 0;
+    ECX_211_0320 = 0;
+    EAX_416_0321 = 0;
     goto L_bb_298;
 L_bb_298:
-    frame0.var_mC = ESI_17_0343;
-    if ((10 <= (unsigned)ECX_211_0344)) {
+    frame0.var_mC = ESI_16_0319;
+    if ((10 <= (unsigned)ECX_211_0320)) {
         goto L_bb_307;
     } else {
         goto L_bb_299;
@@ -3876,7 +3855,7 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_300:
     neverd_seh_normal = 0;
     __try {
-        if (CL_201_0_low342) {
+        if (CL_201_0_low318) {
             neverd_seh_normal = 1;
             goto L_bb_303;
         } else {
@@ -3900,13 +3879,13 @@ L_bb_306_local_unwind:
     frame0.var_m8 += 2;
     goto L_bb_302;
 L_bb_302:
-    ld7553346 = frame0.var_m8;
-    EAX_424_0348 = ld7553346;
+    ld7552322 = frame0.var_m8;
+    EAX_424_0324 = ld7552322;
     goto L_bb_305;
 L_bb_303:
     neverd_seh_normal = 0;
     __try {
-        frame0.var_m8 = (EAX_416_0345 + 1);
+        frame0.var_m8 = (EAX_416_0321 + 1);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -3924,44 +3903,44 @@ L_bb_306_normal:
     frame0.var_m8 += 2;
     goto L_bb_304_finally_after;
 L_bb_304_finally_after:
-    add7578347 = frame0.var_m8 + 3;
+    add7577323 = frame0.var_m8 + 3;
     frame0.var_m8 += 3;
-    EAX_424_0348 = add7578347;
+    EAX_424_0324 = add7577323;
     goto L_bb_305;
 L_bb_305:
-    add7585349 = ESI_17_0343 + 1;
-    CL_201_0_low342 = ((uint8_t)(add7585349) & 0x1);
-    ESI_17_0343 = add7585349;
-    ECX_211_0344 = add7585349;
-    EAX_416_0345 = EAX_424_0348;
+    add7584325 = ESI_16_0319 + 1;
+    CL_201_0_low318 = ((uint8_t)(add7584325) & 0x1);
+    ESI_16_0319 = add7584325;
+    ECX_211_0320 = add7584325;
+    EAX_416_0321 = EAX_424_0324;
     goto L_bb_298;
 L_bb_307:
-    if (((unsigned)EAX_416_0345 == 0x28)) {
+    if (((unsigned)EAX_416_0321 == 0x28)) {
         goto L_bb_309;
     } else {
         goto L_bb_308;
     }
 L_bb_308:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_416_0345;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_416_0321;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7620350 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7619326 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_310;
 L_bb_309:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7633351 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7632327 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_310;
 L_bb_310:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7358U);
-    call7646352 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7358U));
+    call7645328 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7358U));
     frame0.var_m8 = 0;
-    DL_211_0_low353 = 0;
-    EDX_211_0354 = 0;
-    ECX_225_0355 = 0;
-    EAX_438_0356 = 0;
+    DL_211_0_low329 = 0;
+    EDX_211_0330 = 0;
+    ECX_225_0331 = 0;
+    EAX_438_0332 = 0;
     goto L_bb_311;
 L_bb_311:
-    frame0.var_mC = ECX_225_0355;
-    if ((10 <= (unsigned)EDX_211_0354)) {
+    frame0.var_mC = ECX_225_0331;
+    if ((10 <= (unsigned)EDX_211_0330)) {
         goto L_bb_327;
     } else {
         goto L_bb_312;
@@ -3985,7 +3964,7 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_314;
 L_bb_314:
         __try {
-            if (DL_211_0_low353) {
+            if (DL_211_0_low329) {
                 goto L_bb_317;
             } else {
                 goto L_bb_315;
@@ -4005,15 +3984,15 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_323;
     }
 L_bb_316:
-    ld7676357 = frame0.var_m8;
-    ECX_246_0370 = ECX_225_0355;
-    EAX_473_0371 = ld7676357;
+    ld7675333 = frame0.var_m8;
+    ECX_246_0346 = ECX_225_0331;
+    EAX_473_0347 = ld7675333;
     goto L_bb_326;
 L_bb_317:
     __try {
         __try {
-            add7677358 = EAX_438_0356 + 1;
-            frame0.var_m8 = add7677358;
+            add7676334 = EAX_438_0332 + 1;
+            frame0.var_m8 = add7676334;
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4029,14 +4008,14 @@ __asm__ volatile("fwait" ::: "memory");
     }
 L_bb_319:
     __try {
-        ld7688359 = *((uint32_t volatile*)(&frame0.var_m8));
-        add7689360 = ld7688359 + 10;
-        frame0.var_m8 = add7689360;
+        ld7687335 = *((uint32_t volatile*)(&frame0.var_m8));
+        add7688336 = ld7687335 + 10;
+        frame0.var_m8 = add7688336;
         goto L_bb_320;
 L_bb_320:
-        ld7700361 = *((uint32_t volatile*)(&frame0.var_mC));
-        ECX_243_0362 = ld7700361;
-        EAX_466_0363 = add7689360;
+        ld7699337 = *((uint32_t volatile*)(&frame0.var_mC));
+        ECX_243_0338 = ld7699337;
+        EAX_466_0339 = add7688336;
         goto L_bb_321;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_323;
@@ -4044,8 +4023,8 @@ L_bb_320:
 L_seh_try_end_49_2:
     __try {
         __try {
-            ECX_243_0362 = ECX_225_0355;
-            EAX_466_0363 = add7677358;
+            ECX_243_0338 = ECX_225_0331;
+            EAX_466_0339 = add7676334;
             goto L_bb_321;
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             goto L_bb_319;
@@ -4055,8 +4034,8 @@ L_seh_try_end_49_2:
     }
 L_bb_321:
     __try {
-        add7704364 = EAX_466_0363 + 2;
-        frame0.var_m8 = add7704364;
+        add7703340 = EAX_466_0339 + 2;
+        frame0.var_m8 = add7703340;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4068,61 +4047,61 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_323;
     }
 L_bb_323:
-    ld7714365 = frame0.var_m8;
+    ld7713341 = frame0.var_m8;
     goto L_bb_324;
 L_bb_324:
-    ld7721366 = frame0.var_mC;
-    ECX_245_0367 = ld7721366;
-    EAX_471_0368 = (ld7714365 + 0x14);
+    ld7720342 = frame0.var_mC;
+    ECX_245_0343 = ld7720342;
+    EAX_471_0344 = (ld7713341 + 0x14);
     goto L_bb_325;
 L_seh_try_end_48_3:
     __try {
-        ECX_245_0367 = ECX_243_0362;
-        EAX_471_0368 = add7704364;
+        ECX_245_0343 = ECX_243_0338;
+        EAX_471_0344 = add7703340;
         goto L_bb_325;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_323;
     }
 L_bb_325:
-    add7724369 = EAX_471_0368 + 3;
-    frame0.var_m8 = add7724369;
-    ECX_246_0370 = ECX_245_0367;
-    EAX_473_0371 = add7724369;
+    add7723345 = EAX_471_0344 + 3;
+    frame0.var_m8 = add7723345;
+    ECX_246_0346 = ECX_245_0343;
+    EAX_473_0347 = add7723345;
     goto L_bb_326;
 L_bb_326:
-    add7729372 = ECX_246_0370 + 1;
-    DL_211_0_low353 = ((uint8_t)(add7729372) & 0x1);
-    EDX_211_0354 = add7729372;
-    ECX_225_0355 = add7729372;
-    EAX_438_0356 = EAX_473_0371;
+    add7728348 = ECX_246_0346 + 1;
+    DL_211_0_low329 = ((uint8_t)(add7728348) & 0x1);
+    EDX_211_0330 = add7728348;
+    ECX_225_0331 = add7728348;
+    EAX_438_0332 = EAX_473_0347;
     goto L_bb_311;
 L_bb_327:
-    if (((unsigned)EAX_438_0356 == 0x1E)) {
+    if (((unsigned)EAX_438_0332 == 0x1E)) {
         goto L_bb_329;
     } else {
         goto L_bb_328;
     }
 L_bb_328:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_438_0356;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_438_0332;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7745373 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7744349 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_330;
 L_bb_329:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7758374 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7757350 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_330;
 L_bb_330:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7368U);
-    call7771375 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7368U));
+    call7770351 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7368U));
     frame0.var_m8 = 0;
-    CL_221_0_low376 = 0;
-    ESI_24_0377 = 0;
-    ECX_231_0378 = 0;
-    EAX_446_0379 = 0;
+    CL_221_0_low352 = 0;
+    ESI_23_0353 = 0;
+    ECX_231_0354 = 0;
+    EAX_446_0355 = 0;
     goto L_bb_331;
 L_bb_331:
-    frame0.var_mC = ESI_24_0377;
-    if ((10 <= (unsigned)ECX_231_0378)) {
+    frame0.var_mC = ESI_23_0353;
+    if ((10 <= (unsigned)ECX_231_0354)) {
         goto L_bb_343;
     } else {
         goto L_bb_332;
@@ -4147,7 +4126,7 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_334;
 L_bb_334:
         __try {
-            if (CL_221_0_low376) {
+            if (CL_221_0_low352) {
                 neverd_seh_normal = 1;
                 goto L_bb_337;
             } else {
@@ -4169,9 +4148,9 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_341_local_unwind:
         neverd_seh_normal = 0;
-        ld7875_local_unwind380 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld7881_local_unwind381 = *((uint32_t volatile*)(&frame0.var_mC));
-        frame0.var_m8 = (ld7875_local_unwind380 + 2);
+        ld7874_local_unwind356 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld7880_local_unwind357 = *((uint32_t volatile*)(&frame0.var_mC));
+        frame0.var_m8 = (ld7874_local_unwind356 + 2);
         neverd_seh_normal = 1;
         goto L_bb_342_local_unwind;
     } __finally {
@@ -4183,14 +4162,14 @@ L_bb_342_local_unwind:
     frame0.var_m8 += 4;
     goto L_bb_336;
 L_bb_336:
-    ld7815382 = frame0.var_m8;
-    EAX_457_0387 = ld7815382;
+    ld7814358 = frame0.var_m8;
+    EAX_457_0363 = ld7814358;
     goto L_bb_340;
 L_bb_337:
     neverd_seh_normal = 0;
     __try {
         __try {
-            frame0.var_m8 = (EAX_446_0379 + 1);
+            frame0.var_m8 = (EAX_446_0355 + 1);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4206,13 +4185,13 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_341_normal:
         neverd_seh_normal = 0;
-        ld7875_normal383 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld7881_normal384 = *((uint32_t volatile*)(&frame0.var_mC));
-        frame0.var_m8 = (ld7875_normal383 + 2);
+        ld7874_normal359 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld7880_normal360 = *((uint32_t volatile*)(&frame0.var_mC));
+        frame0.var_m8 = (ld7874_normal359 + 2);
         goto L_bb_338_finally_after;
 L_bb_338_finally_after:
-        ld7839385 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7839385 + 3);
+        ld7838361 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld7838361 + 3);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4230,44 +4209,44 @@ L_bb_342_normal:
     frame0.var_m8 += 4;
     goto L_bb_339_finally_after;
 L_bb_339_finally_after:
-    add7861386 = frame0.var_m8 + 5;
+    add7860362 = frame0.var_m8 + 5;
     frame0.var_m8 += 5;
-    EAX_457_0387 = add7861386;
+    EAX_457_0363 = add7860362;
     goto L_bb_340;
 L_bb_340:
-    add7868388 = ESI_24_0377 + 1;
-    CL_221_0_low376 = ((uint8_t)(add7868388) & 0x1);
-    ESI_24_0377 = add7868388;
-    ECX_231_0378 = add7868388;
-    EAX_446_0379 = EAX_457_0387;
+    add7867364 = ESI_23_0353 + 1;
+    CL_221_0_low352 = ((uint8_t)(add7867364) & 0x1);
+    ESI_23_0353 = add7867364;
+    ECX_231_0354 = add7867364;
+    EAX_446_0355 = EAX_457_0363;
     goto L_bb_331;
 L_bb_343:
-    if (((unsigned)EAX_446_0379 == 0x69)) {
+    if (((unsigned)EAX_446_0355 == 0x69)) {
         goto L_bb_345;
     } else {
         goto L_bb_344;
     }
 L_bb_344:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_446_0379;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_446_0355;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call7922389 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call7921365 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_346;
 L_bb_345:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call7935390 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call7934366 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_346;
 L_bb_346:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7378U);
-    call7948391 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7378U));
-    DL_230_0_low392 = 0;
-    EDX_230_0393 = 0;
-    ECX_248_0394 = 0;
-    EAX_478_0395 = 0;
+    call7947367 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7378U));
+    DL_230_0_low368 = 0;
+    EDX_230_0369 = 0;
+    ECX_248_0370 = 0;
+    EAX_478_0371 = 0;
     goto L_bb_347;
 L_bb_347:
-    frame0.var_mC = ECX_248_0394;
-    frame0.var_m8 = EAX_478_0395;
-    if ((10 <= (unsigned)EDX_230_0393)) {
+    frame0.var_mC = ECX_248_0370;
+    frame0.var_m8 = EAX_478_0371;
+    if ((10 <= (unsigned)EDX_230_0369)) {
         goto L_bb_356;
     } else {
         goto L_bb_348;
@@ -4290,13 +4269,13 @@ L_bb_349:
         if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_355;
     #endif
     __try {
-        if (DL_230_0_low392) {
+        if (DL_230_0_low368) {
             goto L_bb_351;
         } else {
             goto L_bb_350;
         }
 L_bb_350:
-        frame0.var_m8 = (EAX_478_0395 + 1);
+        frame0.var_m8 = (EAX_478_0371 + 1);
         goto L_bb_351;
 L_bb_351:
         
@@ -4309,15 +4288,15 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_353_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup974:
-            goto seh_cleanup975;
-seh_cleanup975:
-            ld8002823 = frame0.var_m8;
-            ld8008824 = frame0.var_mC;
-            goto seh_cleanup976;
-seh_cleanup976:
-            EAX_488_0398 = (ld8002823 + 2);
-            t57_204_0399 = ld8008824;
+seh_cleanup951:
+            goto seh_cleanup952;
+seh_cleanup952:
+            ld8001800 = frame0.var_m8;
+            ld8007801 = frame0.var_mC;
+            goto seh_cleanup953;
+seh_cleanup953:
+            EAX_488_0374 = (ld8001800 + 2);
+            t57_204_0375 = ld8007801;
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -4329,47 +4308,47 @@ seh_cleanup976:
     }
     #endif
 L_bb_353_normal:
-    ld8002_normal396 = frame0.var_m8;
-    ld8008_normal397 = frame0.var_mC;
+    ld8001_normal372 = frame0.var_m8;
+    ld8007_normal373 = frame0.var_mC;
     goto L_bb_354_normal;
 L_bb_354_normal:
-    EAX_488_0398 = (ld8002_normal396 + 2);
-    t57_204_0399 = ld8008_normal397;
+    EAX_488_0374 = (ld8001_normal372 + 2);
+    t57_204_0375 = ld8007_normal373;
     goto L_bb_355;
 L_bb_355:
-    add8012400 = t57_204_0399 + 1;
-    DL_230_0_low392 = ((uint8_t)(add8012400) & 0x1);
-    EDX_230_0393 = add8012400;
-    ECX_248_0394 = add8012400;
-    EAX_478_0395 = EAX_488_0398;
+    add8011376 = t57_204_0375 + 1;
+    DL_230_0_low368 = ((uint8_t)(add8011376) & 0x1);
+    EDX_230_0369 = add8011376;
+    ECX_248_0370 = add8011376;
+    EAX_478_0371 = EAX_488_0374;
     goto L_bb_347;
 L_bb_356:
-    if (((unsigned)EAX_478_0395 == 0x19)) {
+    if (((unsigned)EAX_478_0371 == 0x19)) {
         goto L_bb_358;
     } else {
         goto L_bb_357;
     }
 L_bb_357:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_478_0395;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_478_0371;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8028401 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8027377 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_359;
 L_bb_358:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8041402 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8040378 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_359;
 L_bb_359:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7388U);
-    call8054403 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7388U));
+    call8053379 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7388U));
     frame0.var_m8 = 0;
-    CL_247_0_low404 = 0;
-    ESI_33_0405 = 0;
-    ECX_257_0406 = 0;
-    EAX_489_0407 = 0;
+    CL_247_0_low380 = 0;
+    ESI_32_0381 = 0;
+    ECX_257_0382 = 0;
+    EAX_489_0383 = 0;
     goto L_bb_360;
 L_bb_360:
-    frame0.var_mC = ESI_33_0405;
-    if ((10 <= (unsigned)ECX_257_0406)) {
+    frame0.var_mC = ESI_32_0381;
+    if ((10 <= (unsigned)ECX_257_0382)) {
         goto L_bb_373;
     } else {
         goto L_bb_361;
@@ -4401,13 +4380,13 @@ L_bb_363:
             if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_369;
         #endif
         __try {
-            if (CL_247_0_low404) {
+            if (CL_247_0_low380) {
                 goto L_bb_365;
             } else {
                 goto L_bb_364;
             }
 L_bb_364:
-            frame0.var_m8 = (EAX_489_0407 + 1);
+            frame0.var_m8 = (EAX_489_0383 + 1);
             goto L_bb_365;
 L_bb_365:
             
@@ -4420,16 +4399,16 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_367_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup978:
-                goto seh_cleanup979;
-seh_cleanup979:
-                ld8103849 = frame0.var_m8;
-                ld8109850 = frame0.var_mC;
-                goto seh_cleanup980;
-seh_cleanup980:
-                frame0.var_m8 = (ld8103849 + 2);
-                t57_207_0410 = ld8109850;
-                EBP_100_0411 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup955:
+                goto seh_cleanup956;
+seh_cleanup956:
+                ld8102826 = frame0.var_m8;
+                ld8108827 = frame0.var_mC;
+                goto seh_cleanup957;
+seh_cleanup957:
+                frame0.var_m8 = (ld8102826 + 2);
+                t57_207_0386 = ld8108827;
+                EBP_100_0387 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
                 #if defined(__clang__) && defined(_MSC_VER)
                 __neverd_seh_restore(__neverd_seh_state, 1);
                 #else
@@ -4442,13 +4421,13 @@ seh_cleanup980:
         #endif
 L_bb_367_normal:
         neverd_seh_normal = 0;
-        ld8103_normal408 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld8109_normal409 = *((uint32_t volatile*)(&frame0.var_mC));
+        ld8102_normal384 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld8108_normal385 = *((uint32_t volatile*)(&frame0.var_mC));
         goto L_bb_368_normal;
 L_bb_368_normal:
-        frame0.var_m8 = (ld8103_normal408 + 2);
-        t57_207_0410 = ld8109_normal409;
-        EBP_100_0411 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+        frame0.var_m8 = (ld8102_normal384 + 2);
+        t57_207_0386 = ld8108_normal385;
+        EBP_100_0387 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
         goto L_bb_369;
 L_bb_369:
         
@@ -4468,42 +4447,42 @@ L_bb_371_local_unwind:
     frame0.var_m8 += 5;
     goto L_bb_370;
 L_bb_370:
-    ld8136412 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_100_0411 + 0x6C))));
+    ld8135388 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_100_0387 + 0x6C))));
     goto L_bb_372;
 L_bb_372:
-    add8151413 = t57_207_0410 + 1;
-    CL_247_0_low404 = ((uint8_t)(add8151413) & 0x1);
-    ESI_33_0405 = add8151413;
-    ECX_257_0406 = add8151413;
-    EAX_489_0407 = ld8136412;
+    add8150389 = t57_207_0386 + 1;
+    CL_247_0_low380 = ((uint8_t)(add8150389) & 0x1);
+    ESI_32_0381 = add8150389;
+    ECX_257_0382 = add8150389;
+    EAX_489_0383 = ld8135388;
     goto L_bb_360;
 L_bb_373:
-    if (((unsigned)EAX_489_0407 == 0x4B)) {
+    if (((unsigned)EAX_489_0383 == 0x4B)) {
         goto L_bb_375;
     } else {
         goto L_bb_374;
     }
 L_bb_374:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_489_0407;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_489_0383;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8166414 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8165390 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_376;
 L_bb_375:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8179415 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8178391 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_376;
 L_bb_376:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7398U);
-    call8192416 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7398U));
-    DL_245_0_low417 = 0;
-    EDX_245_0418 = 0;
-    ECX_266_0419 = 0;
-    EAX_505_0420 = 0;
+    call8191392 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7398U));
+    DL_245_0_low393 = 0;
+    EDX_245_0394 = 0;
+    ECX_266_0395 = 0;
+    EAX_505_0396 = 0;
     goto L_bb_377;
 L_bb_377:
-    frame0.var_mC = ECX_266_0419;
-    frame0.var_m8 = EAX_505_0420;
-    if ((10 <= (unsigned)EDX_245_0418)) {
+    frame0.var_mC = ECX_266_0395;
+    frame0.var_m8 = EAX_505_0396;
+    if ((10 <= (unsigned)EDX_245_0394)) {
         goto L_bb_389;
     } else {
         goto L_bb_378;
@@ -4535,13 +4514,13 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_380;
 L_bb_380:
         __try {
-            if (DL_245_0_low417) {
+            if (DL_245_0_low393) {
                 goto L_bb_382;
             } else {
                 goto L_bb_381;
             }
 L_bb_381:
-            frame0.var_m8 = (EAX_505_0420 + 1);
+            frame0.var_m8 = (EAX_505_0396 + 1);
             goto L_bb_382;
 L_bb_382:
             
@@ -4559,13 +4538,13 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_385_normal:
         neverd_seh_normal = 0;
-        ld8267_normal421 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld8273_normal422 = *((uint32_t volatile*)(&frame0.var_mC));
-        frame0.var_m8 = (ld8267_normal421 + 2);
+        ld8266_normal397 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld8272_normal398 = *((uint32_t volatile*)(&frame0.var_mC));
+        frame0.var_m8 = (ld8266_normal397 + 2);
         goto L_bb_383_finally_after;
 L_bb_383_finally_after:
-        ld8245423 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8245423 + 4);
+        ld8244399 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld8244399 + 4);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4576,15 +4555,15 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_386_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup984:
-            goto seh_cleanup985;
-seh_cleanup985:
-            ld8286825 = frame0.var_m8;
-            ld8292826 = frame0.var_mC;
-            goto seh_cleanup986;
-seh_cleanup986:
-            EAX_520_0426 = (ld8286825 + 5);
-            t57_215_0427 = ld8292826;
+seh_cleanup961:
+            goto seh_cleanup962;
+seh_cleanup962:
+            ld8285802 = frame0.var_m8;
+            ld8291803 = frame0.var_mC;
+            goto seh_cleanup963;
+seh_cleanup963:
+            EAX_520_0402 = (ld8285802 + 5);
+            t57_215_0403 = ld8291803;
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -4596,48 +4575,48 @@ seh_cleanup986:
     }
     #endif
 L_bb_386_normal:
-    ld8286_normal424 = frame0.var_m8;
-    ld8292_normal425 = frame0.var_mC;
+    ld8285_normal400 = frame0.var_m8;
+    ld8291_normal401 = frame0.var_mC;
     goto L_bb_387_normal;
 L_bb_387_normal:
-    EAX_520_0426 = (ld8286_normal424 + 5);
-    t57_215_0427 = ld8292_normal425;
+    EAX_520_0402 = (ld8285_normal400 + 5);
+    t57_215_0403 = ld8291_normal401;
     goto L_bb_388;
 L_bb_388:
-    add8295428 = t57_215_0427 + 1;
-    DL_245_0_low417 = ((uint8_t)(add8295428) & 0x1);
-    EDX_245_0418 = add8295428;
-    ECX_266_0419 = add8295428;
-    EAX_505_0420 = EAX_520_0426;
+    add8294404 = t57_215_0403 + 1;
+    DL_245_0_low393 = ((uint8_t)(add8294404) & 0x1);
+    EDX_245_0394 = add8294404;
+    ECX_266_0395 = add8294404;
+    EAX_505_0396 = EAX_520_0402;
     goto L_bb_377;
 L_bb_389:
-    if (((unsigned)EAX_505_0420 == 0x73)) {
+    if (((unsigned)EAX_505_0396 == 0x73)) {
         goto L_bb_391;
     } else {
         goto L_bb_390;
     }
 L_bb_390:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_505_0420;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_505_0396;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8310429 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8309405 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_392;
 L_bb_391:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8323430 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8322406 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_392;
 L_bb_392:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73A8U);
-    call8336431 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73A8U));
-    DL_254_0_low432 = 0;
-    EDX_254_0433 = 0;
-    ESI_38_0434 = 0;
-    ECX_277_0435 = 0;
-    EAX_521_0436 = 0;
+    call8335407 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73A8U));
+    DL_254_0_low408 = 0;
+    EDX_254_0409 = 0;
+    ESI_37_0410 = 0;
+    ECX_277_0411 = 0;
+    EAX_521_0412 = 0;
     goto L_bb_393;
 L_bb_393:
-    frame0.var_mC = ECX_277_0435;
-    frame0.var_m8 = EAX_521_0436;
-    if ((10 <= (unsigned)EDX_254_0433)) {
+    frame0.var_mC = ECX_277_0411;
+    frame0.var_m8 = EAX_521_0412;
+    if ((10 <= (unsigned)EDX_254_0409)) {
         goto L_bb_393_phi_bb_398;
     } else {
         goto L_bb_394;
@@ -4652,7 +4631,7 @@ __asm__ volatile("fwait" ::: "memory");
     goto L_bb_395;
 L_bb_395:
     __try {
-        if (((uint8_t)((uint8_t)(((uint8_t)(DL_254_0_low432) & 0x1))) == (uint8_t)(0))) {
+        if (((uint8_t)((uint8_t)(((uint8_t)(DL_254_0_low408) & 0x1))) == (uint8_t)(0))) {
             goto L_bb_400;
         } else {
             goto L_bb_396;
@@ -4669,27 +4648,27 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_402;
     }
 L_bb_397:
-    ld8369437 = frame0.var_m8;
-    EAX_524_0438 = ld8369437;
+    ld8368413 = frame0.var_m8;
+    EAX_524_0414 = ld8368413;
     goto L_bb_398;
 L_bb_393_phi_bb_398:
-    EAX_524_0438 = EAX_521_0436;
+    EAX_524_0414 = EAX_521_0412;
     goto L_bb_398;
 L_bb_398:
-    if (((unsigned)EAX_524_0438 == 3)) {
+    if (((unsigned)EAX_524_0414 == 3)) {
         goto L_bb_405;
     } else {
         goto L_bb_399;
     }
 L_bb_399:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_524_0438;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_524_0414;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8382439 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8381415 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_406;
 L_bb_400:
     __try {
-        add8392440 = ESI_38_0434 + 1;
-        frame0.var_m8 = add8392440;
+        add8391416 = ESI_37_0410 + 1;
+        frame0.var_m8 = add8391416;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4701,47 +4680,47 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_402;
     }
 L_bb_402:
-    ld8405441 = frame0.var_m8;
+    ld8404417 = frame0.var_m8;
     goto L_bb_403;
 L_bb_403:
-    ld8412442 = frame0.var_mC;
-    ECX_295_0443 = ld8412442;
-    EAX_547_0444 = (ld8405441 + 0x28);
+    ld8411418 = frame0.var_mC;
+    ECX_295_0419 = ld8411418;
+    EAX_547_0420 = (ld8404417 + 0x28);
     goto L_bb_404;
 L_seh_try_end_57_2:
     __try {
-        ECX_295_0443 = ECX_277_0435;
-        EAX_547_0444 = add8392440;
+        ECX_295_0419 = ECX_277_0411;
+        EAX_547_0420 = add8391416;
         goto L_bb_404;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_402;
     }
 L_bb_404:
-    add8413445 = EAX_547_0444 + 2;
-    add8414446 = ECX_295_0443 + 1;
-    DL_254_0_low432 = ((uint8_t)(add8414446) & 0x1);
-    EDX_254_0433 = add8414446;
-    ESI_38_0434 = add8413445;
-    ECX_277_0435 = add8414446;
-    EAX_521_0436 = add8413445;
+    add8412421 = EAX_547_0420 + 2;
+    add8413422 = ECX_295_0419 + 1;
+    DL_254_0_low408 = ((uint8_t)(add8413422) & 0x1);
+    EDX_254_0409 = add8413422;
+    ESI_37_0410 = add8412421;
+    ECX_277_0411 = add8413422;
+    EAX_521_0412 = add8412421;
     goto L_bb_393;
 L_bb_405:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8419447 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8418423 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_406;
 L_bb_406:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73B8U);
-    call8432448 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73B8U));
-    DL_260_0_low449 = 0;
-    EDX_260_0450 = 0;
-    ESI_40_0451 = 0;
-    ECX_283_0452 = 0;
-    EAX_530_0453 = 0;
+    call8431424 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73B8U));
+    DL_260_0_low425 = 0;
+    EDX_260_0426 = 0;
+    ESI_39_0427 = 0;
+    ECX_283_0428 = 0;
+    EAX_530_0429 = 0;
     goto L_bb_407;
 L_bb_407:
-    frame0.var_mC = ECX_283_0452;
-    frame0.var_m8 = EAX_530_0453;
-    if ((10 <= (unsigned)EDX_260_0450)) {
+    frame0.var_mC = ECX_283_0428;
+    frame0.var_m8 = EAX_530_0429;
+    if ((10 <= (unsigned)EDX_260_0426)) {
         goto L_bb_407_phi_bb_412;
     } else {
         goto L_bb_408;
@@ -4757,7 +4736,7 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_409:
     neverd_seh_normal = 0;
     __try {
-        if (((uint8_t)((uint8_t)(((uint8_t)(DL_260_0_low449) & 0x1))) == (uint8_t)(0))) {
+        if (((uint8_t)((uint8_t)(((uint8_t)(DL_260_0_low425) & 0x1))) == (uint8_t)(0))) {
             neverd_seh_normal = 1;
             goto L_bb_414;
         } else {
@@ -4781,27 +4760,27 @@ L_bb_416_local_unwind:
     frame0.var_m8 += 2;
     goto L_bb_411;
 L_bb_411:
-    ld8481454 = frame0.var_m8;
-    EAX_538_0455 = ld8481454;
+    ld8480430 = frame0.var_m8;
+    EAX_538_0431 = ld8480430;
     goto L_bb_412;
 L_bb_407_phi_bb_412:
-    EAX_538_0455 = EAX_530_0453;
+    EAX_538_0431 = EAX_530_0429;
     goto L_bb_412;
 L_bb_412:
-    if (((unsigned)EAX_538_0455 == 8)) {
+    if (((unsigned)EAX_538_0431 == 8)) {
         goto L_bb_417;
     } else {
         goto L_bb_413;
     }
 L_bb_413:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_538_0455;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_538_0431;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8495456 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8494432 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_418;
 L_bb_414:
     neverd_seh_normal = 0;
     __try {
-        frame0.var_m8 = (ESI_40_0451 + 1);
+        frame0.var_m8 = (ESI_39_0427 + 1);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4819,30 +4798,30 @@ L_bb_416_normal:
     frame0.var_m8 += 2;
     goto L_bb_415_finally_after;
 L_bb_415_finally_after:
-    add8539457 = frame0.var_m8 + 3;
-    add8540458 = frame0.var_mC + 1;
-    DL_260_0_low449 = ((uint8_t)(add8540458) & 0x1);
-    EDX_260_0450 = add8540458;
-    ESI_40_0451 = add8539457;
-    ECX_283_0452 = add8540458;
-    EAX_530_0453 = add8539457;
+    add8538433 = frame0.var_m8 + 3;
+    add8539434 = frame0.var_mC + 1;
+    DL_260_0_low425 = ((uint8_t)(add8539434) & 0x1);
+    EDX_260_0426 = add8539434;
+    ESI_39_0427 = add8538433;
+    ECX_283_0428 = add8539434;
+    EAX_530_0429 = add8538433;
     goto L_bb_407;
 L_bb_417:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8564459 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8563435 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_418;
 L_bb_418:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73C8U);
-    call8577460 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73C8U));
-    DL_272_0_low461 = 0;
-    EDX_272_0462 = 0;
-    ECX_298_0463 = 0;
-    EAX_551_0464 = 0;
+    call8576436 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73C8U));
+    DL_272_0_low437 = 0;
+    EDX_272_0438 = 0;
+    ECX_298_0439 = 0;
+    EAX_551_0440 = 0;
     goto L_bb_419;
 L_bb_419:
-    frame0.var_mC = ECX_298_0463;
-    frame0.var_m8 = EAX_551_0464;
-    if ((10 <= (unsigned)EDX_272_0462)) {
+    frame0.var_mC = ECX_298_0439;
+    frame0.var_m8 = EAX_551_0440;
+    if ((10 <= (unsigned)EDX_272_0438)) {
         goto L_bb_419_phi_bb_425;
     } else {
         goto L_bb_420;
@@ -4866,7 +4845,7 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_422;
 L_bb_422:
         __try {
-            if (((uint8_t)((uint8_t)(((uint8_t)(DL_272_0_low461) & 0x1))) == (uint8_t)(0))) {
+            if (((uint8_t)((uint8_t)(((uint8_t)(DL_272_0_low437) & 0x1))) == (uint8_t)(0))) {
                 goto L_bb_427;
             } else {
                 goto L_bb_423;
@@ -4886,28 +4865,28 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_433;
     }
 L_bb_424:
-    ld8610465 = frame0.var_m8;
-    EAX_554_0466 = ld8610465;
+    ld8609441 = frame0.var_m8;
+    EAX_554_0442 = ld8609441;
     goto L_bb_425;
 L_bb_419_phi_bb_425:
-    EAX_554_0466 = EAX_551_0464;
+    EAX_554_0442 = EAX_551_0440;
     goto L_bb_425;
 L_bb_425:
-    if (((unsigned)EAX_554_0466 == 6)) {
+    if (((unsigned)EAX_554_0442 == 6)) {
         goto L_bb_436;
     } else {
         goto L_bb_426;
     }
 L_bb_426:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_554_0466;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_554_0442;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8623467 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8622443 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_437;
 L_bb_427:
     __try {
         __try {
-            add8634468 = EAX_551_0464 + 1;
-            frame0.var_m8 = add8634468;
+            add8633444 = EAX_551_0440 + 1;
+            frame0.var_m8 = add8633444;
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4923,14 +4902,14 @@ __asm__ volatile("fwait" ::: "memory");
     }
 L_bb_429:
     __try {
-        ld8645469 = *((uint32_t volatile*)(&frame0.var_m8));
-        add8646470 = ld8645469 + 10;
-        frame0.var_m8 = add8646470;
+        ld8644445 = *((uint32_t volatile*)(&frame0.var_m8));
+        add8645446 = ld8644445 + 10;
+        frame0.var_m8 = add8645446;
         goto L_bb_430;
 L_bb_430:
-        ld8657471 = *((uint32_t volatile*)(&frame0.var_mC));
-        ECX_317_0472 = ld8657471;
-        EAX_581_0473 = add8646470;
+        ld8656447 = *((uint32_t volatile*)(&frame0.var_mC));
+        ECX_317_0448 = ld8656447;
+        EAX_581_0449 = add8645446;
         goto L_bb_431;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_433;
@@ -4938,8 +4917,8 @@ L_bb_430:
 L_seh_try_end_60_2:
     __try {
         __try {
-            ECX_317_0472 = ECX_298_0463;
-            EAX_581_0473 = add8634468;
+            ECX_317_0448 = ECX_298_0439;
+            EAX_581_0449 = add8633444;
             goto L_bb_431;
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             goto L_bb_429;
@@ -4949,8 +4928,8 @@ L_seh_try_end_60_2:
     }
 L_bb_431:
     __try {
-        add8660474 = EAX_581_0473 + 2;
-        frame0.var_m8 = add8660474;
+        add8659450 = EAX_581_0449 + 2;
+        frame0.var_m8 = add8659450;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -4962,45 +4941,45 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_433;
     }
 L_bb_433:
-    ld8670475 = frame0.var_m8;
+    ld8669451 = frame0.var_m8;
     goto L_bb_434;
 L_bb_434:
-    ld8677476 = frame0.var_mC;
-    ECX_319_0477 = ld8677476;
-    EAX_586_0478 = (ld8670475 + 0x14);
+    ld8676452 = frame0.var_mC;
+    ECX_319_0453 = ld8676452;
+    EAX_586_0454 = (ld8669451 + 0x14);
     goto L_bb_435;
 L_seh_try_end_59_3:
     __try {
-        ECX_319_0477 = ECX_317_0472;
-        EAX_586_0478 = add8660474;
+        ECX_319_0453 = ECX_317_0448;
+        EAX_586_0454 = add8659450;
         goto L_bb_435;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_433;
     }
 L_bb_435:
-    add8679479 = ECX_319_0477 + 1;
-    DL_272_0_low461 = ((uint8_t)(add8679479) & 0x1);
-    EDX_272_0462 = add8679479;
-    ECX_298_0463 = add8679479;
-    EAX_551_0464 = (EAX_586_0478 + 3);
+    add8678455 = ECX_319_0453 + 1;
+    DL_272_0_low437 = ((uint8_t)(add8678455) & 0x1);
+    EDX_272_0438 = add8678455;
+    ECX_298_0439 = add8678455;
+    EAX_551_0440 = (EAX_586_0454 + 3);
     goto L_bb_419;
 L_bb_436:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8684480 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8683456 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_437;
 L_bb_437:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73D8U);
-    call8697481 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73D8U));
-    DL_278_0_low482 = 0;
-    EDX_278_0483 = 0;
-    ESI_46_0484 = 0;
-    ECX_304_0485 = 0;
-    EAX_560_0486 = 0;
+    call8696457 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73D8U));
+    DL_278_0_low458 = 0;
+    EDX_278_0459 = 0;
+    ESI_45_0460 = 0;
+    ECX_304_0461 = 0;
+    EAX_560_0462 = 0;
     goto L_bb_438;
 L_bb_438:
-    frame0.var_mC = ECX_304_0485;
-    frame0.var_m8 = EAX_560_0486;
-    if ((10 <= (unsigned)EDX_278_0483)) {
+    frame0.var_mC = ECX_304_0461;
+    frame0.var_m8 = EAX_560_0462;
+    if ((10 <= (unsigned)EDX_278_0459)) {
         goto L_bb_438_phi_bb_444;
     } else {
         goto L_bb_439;
@@ -5025,7 +5004,7 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_441;
 L_bb_441:
         __try {
-            if (((uint8_t)((uint8_t)(((uint8_t)(DL_278_0_low482) & 0x1))) == (uint8_t)(0))) {
+            if (((uint8_t)((uint8_t)(((uint8_t)(DL_278_0_low458) & 0x1))) == (uint8_t)(0))) {
                 neverd_seh_normal = 1;
                 goto L_bb_446;
             } else {
@@ -5047,9 +5026,9 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_449_local_unwind:
         neverd_seh_normal = 0;
-        ld8833_local_unwind487 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld8839_local_unwind488 = *((uint32_t volatile*)(&frame0.var_mC));
-        frame0.var_m8 = (ld8833_local_unwind487 + 2);
+        ld8832_local_unwind463 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld8838_local_unwind464 = *((uint32_t volatile*)(&frame0.var_mC));
+        frame0.var_m8 = (ld8832_local_unwind463 + 2);
         neverd_seh_normal = 1;
         goto L_bb_450_local_unwind;
     } __finally {
@@ -5061,28 +5040,28 @@ L_bb_450_local_unwind:
     frame0.var_m8 += 4;
     goto L_bb_443;
 L_bb_443:
-    ld8746489 = frame0.var_m8;
-    EAX_571_0490 = ld8746489;
+    ld8745465 = frame0.var_m8;
+    EAX_571_0466 = ld8745465;
     goto L_bb_444;
 L_bb_438_phi_bb_444:
-    EAX_571_0490 = EAX_560_0486;
+    EAX_571_0466 = EAX_560_0462;
     goto L_bb_444;
 L_bb_444:
-    if (((unsigned)EAX_571_0490 == 0x15)) {
+    if (((unsigned)EAX_571_0466 == 0x15)) {
         goto L_bb_451;
     } else {
         goto L_bb_445;
     }
 L_bb_445:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_571_0490;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_571_0466;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8760491 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call8759467 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_452;
 L_bb_446:
     neverd_seh_normal = 0;
     __try {
         __try {
-            frame0.var_m8 = (ESI_46_0484 + 1);
+            frame0.var_m8 = (ESI_45_0460 + 1);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -5098,13 +5077,13 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_449_normal:
         neverd_seh_normal = 0;
-        ld8833_normal492 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld8839_normal493 = *((uint32_t volatile*)(&frame0.var_mC));
-        frame0.var_m8 = (ld8833_normal492 + 2);
+        ld8832_normal468 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld8838_normal469 = *((uint32_t volatile*)(&frame0.var_mC));
+        frame0.var_m8 = (ld8832_normal468 + 2);
         goto L_bb_447_finally_after;
 L_bb_447_finally_after:
-        ld8798494 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8798494 + 3);
+        ld8797470 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld8797470 + 3);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -5122,21 +5101,21 @@ L_bb_450_normal:
     frame0.var_m8 += 4;
     goto L_bb_448_finally_after;
 L_bb_448_finally_after:
-    add8825495 = frame0.var_m8 + 5;
-    add8826496 = frame0.var_mC + 1;
-    DL_278_0_low482 = ((uint8_t)(add8826496) & 0x1);
-    EDX_278_0483 = add8826496;
-    ESI_46_0484 = add8825495;
-    ECX_304_0485 = add8826496;
-    EAX_560_0486 = add8825495;
+    add8824471 = frame0.var_m8 + 5;
+    add8825472 = frame0.var_mC + 1;
+    DL_278_0_low458 = ((uint8_t)(add8825472) & 0x1);
+    EDX_278_0459 = add8825472;
+    ESI_45_0460 = add8824471;
+    ECX_304_0461 = add8825472;
+    EAX_560_0462 = add8824471;
     goto L_bb_438;
 L_bb_451:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8869497 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call8868473 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_452;
 L_bb_452:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73E8U);
-    call8882498 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73E8U));
+    call8881474 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73E8U));
     frame0.var_m8 = 0;
     frame0.var_mC = 0;
     
@@ -5166,16 +5145,16 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_455_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup991:
-            goto seh_cleanup992;
-seh_cleanup992:
-            ld8917827 = frame0.var_m8;
-            goto seh_cleanup993;
-seh_cleanup993:
-            add8918828 = ld8917827 + 2;
-            frame0.var_m8 = add8918828;
-            EAX_593_0501 = add8918828;
-            EBP_116_0502 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup968:
+            goto seh_cleanup969;
+seh_cleanup969:
+            ld8916804 = frame0.var_m8;
+            goto seh_cleanup970;
+seh_cleanup970:
+            add8917805 = ld8916804 + 2;
+            frame0.var_m8 = add8917805;
+            EAX_593_0477 = add8917805;
+            EBP_116_0478 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -5187,35 +5166,35 @@ seh_cleanup993:
     }
     #endif
 L_bb_455_normal:
-    ld8917_normal499 = frame0.var_m8;
+    ld8916_normal475 = frame0.var_m8;
     goto L_bb_456_normal;
 L_bb_456_normal:
-    add8918_normal500 = ld8917_normal499 + 2;
-    frame0.var_m8 = add8918_normal500;
-    EAX_593_0501 = add8918_normal500;
-    EBP_116_0502 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+    add8917_normal476 = ld8916_normal475 + 2;
+    frame0.var_m8 = add8917_normal476;
+    EAX_593_0477 = add8917_normal476;
+    EBP_116_0478 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
     goto L_bb_457;
 L_bb_457:
-    add8925503 = EBP_116_0502 + -116;
-    if (((unsigned)EAX_593_0501 == 2)) {
+    add8924479 = EBP_116_0478 + -116;
+    if (((unsigned)EAX_593_0477 == 2)) {
         goto L_bb_459;
     } else {
         goto L_bb_458;
     }
 L_bb_458:
-    sub8932504 = add8925503 - 4;
-    *(uint32_t *)((void*)sub8932504) = EAX_593_0501;
-    *(uint32_t *)((void*)(sub8932504 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call8939505 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    sub8931480 = add8924479 - 4;
+    *(uint32_t *)((void*)sub8931480) = EAX_593_0477;
+    *(uint32_t *)((void*)(sub8931480 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
+    call8938481 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_460;
 L_bb_459:
-    *(uint32_t *)((void*)(add8925503 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call8952506 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    *(uint32_t *)((void*)(add8924479 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
+    call8951482 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_460;
 L_bb_460:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73F8U);
-    call8965507 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73F8U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_116_0502 + 0x6C)))) = 0;
+    call8964483 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73F8U));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_116_0478 + 0x6C)))) = 0;
     goto L_bb_461;
 L_bb_461:
     
@@ -5254,14 +5233,14 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_467_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup995:
-                goto seh_cleanup996;
-seh_cleanup996:
-                ld9000851 = frame0.var_m8;
-                goto seh_cleanup997;
-seh_cleanup997:
-                frame0.var_m8 = (ld9000851 + 2);
-                EBP_117_0509 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup972:
+                goto seh_cleanup973;
+seh_cleanup973:
+                ld8999828 = frame0.var_m8;
+                goto seh_cleanup974;
+seh_cleanup974:
+                frame0.var_m8 = (ld8999828 + 2);
+                EBP_117_0485 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
                 #if defined(__clang__) && defined(_MSC_VER)
                 __neverd_seh_restore(__neverd_seh_state, 1);
                 #else
@@ -5274,11 +5253,11 @@ seh_cleanup997:
         #endif
 L_bb_467_normal:
         neverd_seh_normal = 0;
-        ld9000_normal508 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld8999_normal484 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_468_normal;
 L_bb_468_normal:
-        frame0.var_m8 = (ld9000_normal508 + 2);
-        EBP_117_0509 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+        frame0.var_m8 = (ld8999_normal484 + 2);
+        EBP_117_0485 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
         goto L_bb_469;
 L_bb_469:
         
@@ -5298,26 +5277,26 @@ L_bb_473_local_unwind:
     frame0.var_m8 += 5;
     goto L_bb_470;
 L_bb_470:
-    ld9027510 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_117_0509 + 0x6C))));
+    ld9026486 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_117_0485 + 0x6C))));
     goto L_bb_471;
 L_bb_471:
-    if (((unsigned)ld9027510 == 7)) {
+    if (((unsigned)ld9026486 == 7)) {
         goto L_bb_474;
     } else {
         goto L_bb_472;
     }
 L_bb_472:
-    *(uint32_t *)((char*)&frame0 + 36) = ld9027510;
+    *(uint32_t *)((char*)&frame0 + 36) = ld9026486;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9042511 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9041487 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_475;
 L_bb_474:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9068512 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9067488 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_475;
 L_bb_475:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7408U);
-    call9081513 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7408U));
+    call9080489 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7408U));
     frame0.var_m8 = 0;
     frame0.var_mC = 0;
     
@@ -5361,12 +5340,12 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_480_normal:
         neverd_seh_normal = 0;
-        ld9136_normal514 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9136_normal514 + 2);
+        ld9135_normal490 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld9135_normal490 + 2);
         goto L_bb_478_finally_after;
 L_bb_478_finally_after:
-        ld9114515 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9114515 + 4);
+        ld9113491 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld9113491 + 4);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -5377,16 +5356,16 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_481_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1001:
-            goto seh_cleanup1002;
-seh_cleanup1002:
-            ld9149829 = frame0.var_m8;
-            goto seh_cleanup1003;
-seh_cleanup1003:
-            add9150830 = ld9149829 + 5;
-            frame0.var_m8 = add9150830;
-            EAX_622_0518 = add9150830;
-            EBP_121_0519 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup978:
+            goto seh_cleanup979;
+seh_cleanup979:
+            ld9148806 = frame0.var_m8;
+            goto seh_cleanup980;
+seh_cleanup980:
+            add9149807 = ld9148806 + 5;
+            frame0.var_m8 = add9149807;
+            EAX_622_0494 = add9149807;
+            EBP_121_0495 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -5398,44 +5377,44 @@ seh_cleanup1003:
     }
     #endif
 L_bb_481_normal:
-    ld9149_normal516 = frame0.var_m8;
+    ld9148_normal492 = frame0.var_m8;
     goto L_bb_482_normal;
 L_bb_482_normal:
-    add9150_normal517 = ld9149_normal516 + 5;
-    frame0.var_m8 = add9150_normal517;
-    EAX_622_0518 = add9150_normal517;
-    EBP_121_0519 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+    add9149_normal493 = ld9148_normal492 + 5;
+    frame0.var_m8 = add9149_normal493;
+    EAX_622_0494 = add9149_normal493;
+    EBP_121_0495 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
     goto L_bb_483;
 L_bb_483:
-    add9157520 = EBP_121_0519 + -116;
-    if (((unsigned)EAX_622_0518 == 0xB)) {
+    add9156496 = EBP_121_0495 + -116;
+    if (((unsigned)EAX_622_0494 == 0xB)) {
         goto L_bb_485;
     } else {
         goto L_bb_484;
     }
 L_bb_484:
-    sub9164521 = add9157520 - 4;
-    *(uint32_t *)((void*)sub9164521) = EAX_622_0518;
-    *(uint32_t *)((void*)(sub9164521 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9171522 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    sub9163497 = add9156496 - 4;
+    *(uint32_t *)((void*)sub9163497) = EAX_622_0494;
+    *(uint32_t *)((void*)(sub9163497 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
+    call9170498 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_486;
 L_bb_485:
-    *(uint32_t *)((void*)(add9157520 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9184523 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    *(uint32_t *)((void*)(add9156496 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
+    call9183499 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_486;
 L_bb_486:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7418U);
-    call9197524 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7418U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0519 + 0x6C)))) = 0;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0519 + 0x68)))) = 1;
-    ld9222525 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0519 + 100))));
-    if (((unsigned)ld9222525 == 0)) {
+    call9196500 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7418U));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0495 + 0x6C)))) = 0;
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0495 + 0x68)))) = 1;
+    ld9221501 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0495 + 100))));
+    if (((unsigned)ld9221501 == 0)) {
         goto L_bb_496;
     } else {
         goto L_bb_487;
     }
 L_bb_487:
-    if (((unsigned)ld9222525 != 1)) {
+    if (((unsigned)ld9221501 != 1)) {
         goto L_bb_487_phi_bb_494;
     } else {
         goto L_bb_488;
@@ -5461,54 +5440,54 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_492;
     }
 L_bb_490:
-    ld9239526 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0519 + 0x6C))));
-    EAX_633_0529 = ld9239526;
+    ld9238502 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0495 + 0x6C))));
+    EAX_633_0505 = ld9238502;
     goto L_bb_494;
 L_bb_492:
-    ld9245527 = frame0.var_m8;
+    ld9244503 = frame0.var_m8;
     goto L_bb_493;
 L_bb_493:
-    add9246528 = ld9245527 + 0x2A;
-    frame0.var_m8 = add9246528;
-    EAX_633_0529 = add9246528;
+    add9245504 = ld9244503 + 0x2A;
+    frame0.var_m8 = add9245504;
+    EAX_633_0505 = add9245504;
     goto L_bb_494;
 L_bb_487_phi_bb_494:
-    EAX_633_0529 = 0;
+    EAX_633_0505 = 0;
     goto L_bb_494;
 L_bb_494:
-    if (((unsigned)EAX_633_0529 != 0)) {
+    if (((unsigned)EAX_633_0505 != 0)) {
         goto L_bb_494_phi_bb_497;
     } else {
         goto L_bb_495;
     }
 L_bb_495:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9257530 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9256506 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_498;
 L_bb_496:
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0519 + 0x6C)))) = 100;
-    EAX_635_0531 = 100;
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0495 + 0x6C)))) = 100;
+    EAX_635_0507 = 100;
     goto L_bb_497;
 L_bb_494_phi_bb_497:
-    EAX_635_0531 = EAX_633_0529;
+    EAX_635_0507 = EAX_633_0505;
     goto L_bb_497;
 L_bb_497:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_635_0531;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_635_0507;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9278532 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9277508 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_498;
 L_bb_498:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7428U);
-    call9292533 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7428U));
+    call9291509 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7428U));
     frame0.var_m8 = 0;
-    ld9312534 = frame0.var_m10;
-    if (((unsigned)ld9312534 == 0)) {
+    ld9311510 = frame0.var_m10;
+    if (((unsigned)ld9311510 == 0)) {
         goto L_bb_506;
     } else {
         goto L_bb_499;
     }
 L_bb_499:
-    if (((unsigned)ld9312534 != 1)) {
+    if (((unsigned)ld9311510 != 1)) {
         goto L_bb_499_phi_bb_504;
     } else {
         goto L_bb_500;
@@ -5541,46 +5520,46 @@ L_bb_503_local_unwind:
     frame0.var_m8 += 2;
     goto L_bb_502;
 L_bb_502:
-    ld9342535 = frame0.var_m8;
-    EAX_643_0536 = ld9342535;
+    ld9341511 = frame0.var_m8;
+    EAX_643_0512 = ld9341511;
     goto L_bb_504;
 L_bb_499_phi_bb_504:
-    EAX_643_0536 = 0;
+    EAX_643_0512 = 0;
     goto L_bb_504;
 L_bb_504:
-    if (((unsigned)EAX_643_0536 != 2)) {
+    if (((unsigned)EAX_643_0512 != 2)) {
         goto L_bb_504_phi_bb_507;
     } else {
         goto L_bb_505;
     }
 L_bb_505:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9361537 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9360513 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_508;
 L_bb_506:
     frame0.var_m8 = 100;
-    EAX_646_0538 = 100;
+    EAX_646_0514 = 100;
     goto L_bb_507;
 L_bb_504_phi_bb_507:
-    EAX_646_0538 = EAX_643_0536;
+    EAX_646_0514 = EAX_643_0512;
     goto L_bb_507;
 L_bb_507:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_646_0538;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_646_0514;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9382539 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9381515 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_508;
 L_bb_508:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7438U);
-    call9395540 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7438U));
+    call9394516 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7438U));
     frame0.var_m8 = 0;
-    ld9416541 = frame0.var_m10;
-    if (((unsigned)ld9416541 == 0)) {
+    ld9415517 = frame0.var_m10;
+    if (((unsigned)ld9415517 == 0)) {
         goto L_bb_523;
     } else {
         goto L_bb_509;
     }
 L_bb_509:
-    if (((unsigned)ld9416541 != 1)) {
+    if (((unsigned)ld9415517 != 1)) {
         goto L_bb_509_phi_bb_521;
     } else {
         goto L_bb_510;
@@ -5618,18 +5597,18 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_518;
     }
 L_bb_513:
-    ld9432542 = frame0.var_m8;
-    EAX_664_0549 = ld9432542;
+    ld9431518 = frame0.var_m8;
+    EAX_664_0525 = ld9431518;
     goto L_bb_521;
 L_bb_515:
     __try {
-        ld9440543 = *((uint32_t volatile*)(&frame0.var_m8));
-        add9441544 = ld9440543 + 10;
-        frame0.var_m8 = add9441544;
+        ld9439519 = *((uint32_t volatile*)(&frame0.var_m8));
+        add9440520 = ld9439519 + 10;
+        frame0.var_m8 = add9440520;
         goto L_bb_516;
 L_bb_516:
-        add9448545 = add9441544 + 2;
-        frame0.var_m8 = add9448545;
+        add9447521 = add9440520 + 2;
+        frame0.var_m8 = add9447521;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -5641,58 +5620,58 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_518;
     }
 L_bb_518:
-    ld9459546 = frame0.var_m8;
-    EAX_662_0547 = (ld9459546 + 0x14);
+    ld9458522 = frame0.var_m8;
+    EAX_662_0523 = (ld9458522 + 0x14);
     goto L_bb_520;
 L_seh_try_end_70_3:
     __try {
-        EAX_662_0547 = add9448545;
+        EAX_662_0523 = add9447521;
         goto L_bb_520;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_518;
     }
 L_bb_520:
-    add9462548 = EAX_662_0547 + 3;
-    frame0.var_m8 = add9462548;
-    EAX_664_0549 = add9462548;
+    add9461524 = EAX_662_0523 + 3;
+    frame0.var_m8 = add9461524;
+    EAX_664_0525 = add9461524;
     goto L_bb_521;
 L_bb_509_phi_bb_521:
-    EAX_664_0549 = 0;
+    EAX_664_0525 = 0;
     goto L_bb_521;
 L_bb_521:
-    if (((unsigned)EAX_664_0549 != 0)) {
+    if (((unsigned)EAX_664_0525 != 0)) {
         goto L_bb_521_phi_bb_524;
     } else {
         goto L_bb_522;
     }
 L_bb_522:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9472550 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9471526 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_525;
 L_bb_523:
     frame0.var_m8 = 100;
-    EAX_666_0551 = 100;
+    EAX_666_0527 = 100;
     goto L_bb_524;
 L_bb_521_phi_bb_524:
-    EAX_666_0551 = EAX_664_0549;
+    EAX_666_0527 = EAX_664_0525;
     goto L_bb_524;
 L_bb_524:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_666_0551;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_666_0527;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9493552 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9492528 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_525;
 L_bb_525:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7448U);
-    call9507553 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7448U));
+    call9506529 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7448U));
     frame0.var_m8 = 0;
-    ld9527554 = frame0.var_m10;
-    if (((unsigned)ld9527554 == 0)) {
+    ld9526530 = frame0.var_m10;
+    if (((unsigned)ld9526530 == 0)) {
         goto L_bb_535;
     } else {
         goto L_bb_526;
     }
 L_bb_526:
-    if (((unsigned)ld9527554 != 1)) {
+    if (((unsigned)ld9526530 != 1)) {
         goto L_bb_526_phi_bb_532;
     } else {
         goto L_bb_527;
@@ -5732,8 +5711,8 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_531_local_unwind:
         neverd_seh_normal = 0;
-        ld9562_local_unwind555 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9562_local_unwind555 + 2);
+        ld9561_local_unwind531 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld9561_local_unwind531 + 2);
         neverd_seh_normal = 1;
         goto L_bb_534_local_unwind;
     } __finally {
@@ -5745,46 +5724,46 @@ L_bb_534_local_unwind:
     frame0.var_m8 += 4;
     goto L_bb_530;
 L_bb_530:
-    ld9556556 = frame0.var_m8;
-    EAX_674_0557 = ld9556556;
+    ld9555532 = frame0.var_m8;
+    EAX_674_0533 = ld9555532;
     goto L_bb_532;
 L_bb_526_phi_bb_532:
-    EAX_674_0557 = 0;
+    EAX_674_0533 = 0;
     goto L_bb_532;
 L_bb_532:
-    if (((unsigned)EAX_674_0557 != 6)) {
+    if (((unsigned)EAX_674_0533 != 6)) {
         goto L_bb_532_phi_bb_536;
     } else {
         goto L_bb_533;
     }
 L_bb_533:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9575558 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9574534 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_537;
 L_bb_535:
     frame0.var_m8 = 100;
-    EAX_677_0559 = 100;
+    EAX_677_0535 = 100;
     goto L_bb_536;
 L_bb_532_phi_bb_536:
-    EAX_677_0559 = EAX_674_0557;
+    EAX_677_0535 = EAX_674_0533;
     goto L_bb_536;
 L_bb_536:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_677_0559;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_677_0535;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9609560 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9608536 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_537;
 L_bb_537:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7458U);
-    call9622561 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7458U));
+    call9621537 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7458U));
     frame0.var_m8 = 0;
-    ld9643562 = frame0.var_m10;
-    if (((unsigned)ld9643562 == 0)) {
+    ld9642538 = frame0.var_m10;
+    if (((unsigned)ld9642538 == 0)) {
         goto L_bb_547;
     } else {
         goto L_bb_538;
     }
 L_bb_538:
-    if (((unsigned)ld9643562 != 1)) {
+    if (((unsigned)ld9642538 != 1)) {
         goto L_bb_538_phi_bb_545;
     } else {
         goto L_bb_539;
@@ -5818,15 +5797,15 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_542_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1008:
-            goto seh_cleanup1009;
-seh_cleanup1009:
-            ld9676831 = frame0.var_m8;
-            goto seh_cleanup1010;
-seh_cleanup1010:
-            add9677832 = ld9676831 + 2;
-            frame0.var_m8 = add9677832;
-            EAX_690_0565 = add9677832;
+seh_cleanup985:
+            goto seh_cleanup986;
+seh_cleanup986:
+            ld9675808 = frame0.var_m8;
+            goto seh_cleanup987;
+seh_cleanup987:
+            add9676809 = ld9675808 + 2;
+            frame0.var_m8 = add9676809;
+            EAX_690_0541 = add9676809;
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -5838,53 +5817,53 @@ seh_cleanup1010:
     }
     #endif
 L_bb_542_normal:
-    ld9676_normal563 = frame0.var_m8;
+    ld9675_normal539 = frame0.var_m8;
     goto L_bb_543_normal;
 L_bb_543_normal:
-    add9677_normal564 = ld9676_normal563 + 2;
-    frame0.var_m8 = add9677_normal564;
-    EAX_690_0565 = add9677_normal564;
+    add9676_normal540 = ld9675_normal539 + 2;
+    frame0.var_m8 = add9676_normal540;
+    EAX_690_0541 = add9676_normal540;
     goto L_bb_544;
 L_bb_544:
-    EAX_691_0566 = EAX_690_0565;
+    EAX_691_0542 = EAX_690_0541;
     goto L_bb_545;
 L_bb_538_phi_bb_545:
-    EAX_691_0566 = 0;
+    EAX_691_0542 = 0;
     goto L_bb_545;
 L_bb_545:
-    if (((unsigned)EAX_691_0566 != 3)) {
+    if (((unsigned)EAX_691_0542 != 3)) {
         goto L_bb_545_phi_bb_548;
     } else {
         goto L_bb_546;
     }
 L_bb_546:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9688567 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9687543 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_549;
 L_bb_547:
     frame0.var_m8 = 100;
-    EAX_693_0568 = 100;
+    EAX_693_0544 = 100;
     goto L_bb_548;
 L_bb_545_phi_bb_548:
-    EAX_693_0568 = EAX_691_0566;
+    EAX_693_0544 = EAX_691_0542;
     goto L_bb_548;
 L_bb_548:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_693_0568;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_693_0544;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9709569 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9708545 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_549;
 L_bb_549:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7468U);
-    call9723570 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7468U));
+    call9722546 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7468U));
     frame0.var_m8 = 0;
-    ld9743571 = frame0.var_m10;
-    if (((unsigned)ld9743571 == 0)) {
+    ld9742547 = frame0.var_m10;
+    if (((unsigned)ld9742547 == 0)) {
         goto L_bb_562;
     } else {
         goto L_bb_550;
     }
 L_bb_550:
-    if (((unsigned)ld9743571 != 1)) {
+    if (((unsigned)ld9742547 != 1)) {
         goto L_bb_550_phi_bb_560;
     } else {
         goto L_bb_551;
@@ -5927,14 +5906,14 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_555_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1012:
-                goto seh_cleanup1013;
-seh_cleanup1013:
-                ld9776852 = frame0.var_m8;
-                goto seh_cleanup1014;
-seh_cleanup1014:
-                frame0.var_m8 = (ld9776852 + 2);
-                EBP_139_0573 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+seh_cleanup989:
+                goto seh_cleanup990;
+seh_cleanup990:
+                ld9775829 = frame0.var_m8;
+                goto seh_cleanup991;
+seh_cleanup991:
+                frame0.var_m8 = (ld9775829 + 2);
+                EBP_139_0549 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
                 #if defined(__clang__) && defined(_MSC_VER)
                 __neverd_seh_restore(__neverd_seh_state, 1);
                 #else
@@ -5947,11 +5926,11 @@ seh_cleanup1014:
         #endif
 L_bb_555_normal:
         neverd_seh_normal = 0;
-        ld9776_normal572 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld9775_normal548 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_556_normal;
 L_bb_556_normal:
-        frame0.var_m8 = (ld9776_normal572 + 2);
-        EBP_139_0573 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+        frame0.var_m8 = (ld9775_normal548 + 2);
+        EBP_139_0549 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
         goto L_bb_557;
 L_bb_557:
         
@@ -5971,46 +5950,46 @@ L_bb_559_local_unwind:
     frame0.var_m8 += 5;
     goto L_bb_558;
 L_bb_558:
-    ld9803574 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_139_0573 + 0x6C))));
-    EAX_708_0575 = ld9803574;
+    ld9802550 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_139_0549 + 0x6C))));
+    EAX_708_0551 = ld9802550;
     goto L_bb_560;
 L_bb_550_phi_bb_560:
-    EAX_708_0575 = 0;
+    EAX_708_0551 = 0;
     goto L_bb_560;
 L_bb_560:
-    if (((unsigned)EAX_708_0575 != 8)) {
+    if (((unsigned)EAX_708_0551 != 8)) {
         goto L_bb_560_phi_bb_563;
     } else {
         goto L_bb_561;
     }
 L_bb_561:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9822576 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9821552 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_564;
 L_bb_562:
     frame0.var_m8 = 100;
-    EAX_710_0577 = 100;
+    EAX_710_0553 = 100;
     goto L_bb_563;
 L_bb_560_phi_bb_563:
-    EAX_710_0577 = EAX_708_0575;
+    EAX_710_0553 = EAX_708_0551;
     goto L_bb_563;
 L_bb_563:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_710_0577;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_710_0553;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9843578 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9842554 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_564;
 L_bb_564:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7478U);
-    call9857579 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7478U));
+    call9856555 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7478U));
     frame0.var_m8 = 0;
-    ld9877580 = frame0.var_m10;
-    if (((unsigned)ld9877580 == 0)) {
+    ld9876556 = frame0.var_m10;
+    if (((unsigned)ld9876556 == 0)) {
         goto L_bb_577;
     } else {
         goto L_bb_565;
     }
 L_bb_565:
-    if (((unsigned)ld9877580 != 1)) {
+    if (((unsigned)ld9876556 != 1)) {
         goto L_bb_565_phi_bb_575;
     } else {
         goto L_bb_566;
@@ -6058,12 +6037,12 @@ __asm__ volatile("fwait" ::: "memory");
         }
 L_bb_571_normal:
         neverd_seh_normal = 0;
-        ld9930_normal581 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9930_normal581 + 2);
+        ld9929_normal557 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld9929_normal557 + 2);
         goto L_bb_569_finally_after;
 L_bb_569_finally_after:
-        ld9908582 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9908582 + 4);
+        ld9907558 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld9907558 + 4);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6074,15 +6053,15 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_572_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1018:
-            goto seh_cleanup1019;
-seh_cleanup1019:
-            ld9943833 = frame0.var_m8;
-            goto seh_cleanup1020;
-seh_cleanup1020:
-            add9944834 = ld9943833 + 5;
-            frame0.var_m8 = add9944834;
-            EAX_724_0585 = add9944834;
+seh_cleanup995:
+            goto seh_cleanup996;
+seh_cleanup996:
+            ld9942810 = frame0.var_m8;
+            goto seh_cleanup997;
+seh_cleanup997:
+            add9943811 = ld9942810 + 5;
+            frame0.var_m8 = add9943811;
+            EAX_724_0561 = add9943811;
             #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
             #else
@@ -6094,44 +6073,44 @@ seh_cleanup1020:
     }
     #endif
 L_bb_572_normal:
-    ld9943_normal583 = frame0.var_m8;
+    ld9942_normal559 = frame0.var_m8;
     goto L_bb_573_normal;
 L_bb_573_normal:
-    add9944_normal584 = ld9943_normal583 + 5;
-    frame0.var_m8 = add9944_normal584;
-    EAX_724_0585 = add9944_normal584;
+    add9943_normal560 = ld9942_normal559 + 5;
+    frame0.var_m8 = add9943_normal560;
+    EAX_724_0561 = add9943_normal560;
     goto L_bb_574;
 L_bb_574:
-    EAX_725_0586 = EAX_724_0585;
+    EAX_725_0562 = EAX_724_0561;
     goto L_bb_575;
 L_bb_565_phi_bb_575:
-    EAX_725_0586 = 0;
+    EAX_725_0562 = 0;
     goto L_bb_575;
 L_bb_575:
-    if (((unsigned)EAX_725_0586 != 0xC)) {
+    if (((unsigned)EAX_725_0562 != 0xC)) {
         goto L_bb_575_phi_bb_578;
     } else {
         goto L_bb_576;
     }
 L_bb_576:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call9955587 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call9954563 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_579;
 L_bb_577:
     frame0.var_m8 = 100;
-    EAX_727_0588 = 100;
+    EAX_727_0564 = 100;
     goto L_bb_578;
 L_bb_575_phi_bb_578:
-    EAX_727_0588 = EAX_725_0586;
+    EAX_727_0564 = EAX_725_0562;
     goto L_bb_578;
 L_bb_578:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_727_0588;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_727_0564;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call9976589 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call9975565 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_579;
 L_bb_579:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7488U);
-    call9990590 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7488U));
+    call9989566 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7488U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6145,10 +6124,10 @@ L_bb_580:
     __try {
         frame0.var_m2C = 1;
         *(uint32_t*)((char*)&frame0 + 36) = 0;
-        call1001113746591 = sub_401000(0);
+        call1001013750567 = sub_401000(0);
         goto L_bb_580_seh_cont;
 L_bb_580_seh_cont:
-        frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1001113746591 != 0)) & 0x1))))) & 0x61) + 3);
+        frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1001013750567 != 0)) & 0x1))))) & 0x61) + 3);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6162,56 +6141,56 @@ L_bb_581:
         goto L_bb_584_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1022:
-            goto seh_cleanup1023;
-seh_cleanup1023:
-            ld10076835 = frame0.var_m8;
+seh_cleanup999:
+            goto seh_cleanup1000;
+seh_cleanup1000:
+            ld10075812 = frame0.var_m8;
             if (((unsigned)frame0.var_m2C != 0)) {
-                goto seh_cleanup1024;
+                goto seh_cleanup1001;
             } else {
-                goto seh_cleanup1026;
+                goto seh_cleanup1003;
             }
-seh_cleanup1024:
-            goto seh_cleanup1025;
-seh_cleanup1025:
-            goto seh_cleanup_done1027;
-seh_cleanup1026:
-            frame0.var_m8 = (ld10076835 + 5);
-            goto seh_cleanup1025;
-seh_cleanup_done1027:;
+seh_cleanup1001:
+            goto seh_cleanup1002;
+seh_cleanup1002:
+            goto seh_cleanup_done1004;
+seh_cleanup1003:
+            frame0.var_m8 = (ld10075812 + 5);
+            goto seh_cleanup1002;
+seh_cleanup_done1004:;
         }
     }
 L_bb_584_normal:
-    ld10076_normal592 = frame0.var_m8;
+    ld10075_normal568 = frame0.var_m8;
     if (((unsigned)frame0.var_m2C != 0)) {
         goto L_bb_581_finally_after;
     } else {
         goto L_bb_585_normal;
     }
 L_bb_585_normal:
-    frame0.var_m8 = (ld10076_normal592 + 5);
+    frame0.var_m8 = (ld10075_normal568 + 5);
     goto L_bb_581_finally_after;
 L_bb_581_finally_after:
-    ld10048593 = frame0.var_m8;
+    ld10047569 = frame0.var_m8;
     goto L_bb_582;
 L_bb_582:
-    if (((unsigned)ld10048593 == 8)) {
+    if (((unsigned)ld10047569 == 8)) {
         goto L_bb_587;
     } else {
         goto L_bb_583;
     }
 L_bb_583:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10048593;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10047569;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10061594 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10060570 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_588;
 L_bb_587:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10095595 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10094571 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_588;
 L_bb_588:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7498U);
-    call10108596 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7498U));
+    call10107572 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7498U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6225,52 +6204,52 @@ L_bb_589:
     __try {
         frame0.var_m30 = 1;
         frame0.var_mC = 0;
-        EDI_1_0597 = 0;
-        ESI_51_0598 = 0;
+        EDI_1_0573 = 0;
+        ESI_50_0574 = 0;
         neverd_seh_normal = 1;
         goto L_bb_590;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1029:
-            goto seh_cleanup1030;
-seh_cleanup1030:
-            ld10220836 = frame0.var_m8;
+seh_cleanup1006:
+            goto seh_cleanup1007;
+seh_cleanup1007:
+            ld10219813 = frame0.var_m8;
             if (((unsigned)frame0.var_m30 != 0)) {
-                goto seh_cleanup1031;
+                goto seh_cleanup1008;
             } else {
-                goto seh_cleanup1033;
+                goto seh_cleanup1010;
             }
-seh_cleanup1031:
-            goto seh_cleanup1032;
-seh_cleanup1032:
-            goto seh_cleanup_done1034;
-seh_cleanup1033:
-            frame0.var_m8 = (ld10220836 + 5);
-            goto seh_cleanup1032;
-seh_cleanup_done1034:;
+seh_cleanup1008:
+            goto seh_cleanup1009;
+seh_cleanup1009:
+            goto seh_cleanup_done1011;
+seh_cleanup1010:
+            frame0.var_m8 = (ld10219813 + 5);
+            goto seh_cleanup1009;
+seh_cleanup_done1011:;
         }
     }
 L_bb_590:
     neverd_seh_normal = 0;
     __try {
-        if ((10 <= (unsigned)ESI_51_0598)) {
+        if ((10 <= (unsigned)ESI_50_0574)) {
             goto L_bb_593;
         } else {
             goto L_bb_591;
         }
 L_bb_591:
-        *(uint32_t*)((char*)&frame0 + 36) = ESI_51_0598;
-        call1014213747599 = sub_401000(ESI_51_0598);
+        *(uint32_t*)((char*)&frame0 + 36) = ESI_50_0574;
+        call1014113751575 = sub_401000(ESI_50_0574);
         goto L_bb_591_seh_cont;
 L_bb_591_seh_cont:
-        if (((unsigned)call1014213747599 != (unsigned)ESI_51_0598)) {
+        if (((unsigned)call1014113751575 != (unsigned)ESI_50_0574)) {
             neverd_seh_normal = 1;
             goto L_bb_597;
         } else {
             goto L_bb_592;
         }
 L_bb_592:
-        frame0.var_m8 = (EDI_1_0597 + 3);
+        frame0.var_m8 = (EDI_1_0573 + 3);
         goto L_bb_593;
 L_bb_593:
         
@@ -6286,88 +6265,88 @@ L_bb_594:
         goto L_bb_598_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1036:
-            goto seh_cleanup1037;
-seh_cleanup1037:
-            ld10220836 = frame0.var_m8;
+seh_cleanup1013:
+            goto seh_cleanup1014;
+seh_cleanup1014:
+            ld10219813 = frame0.var_m8;
             if (((unsigned)frame0.var_m30 != 0)) {
-                goto seh_cleanup1038;
+                goto seh_cleanup1015;
             } else {
-                goto seh_cleanup1040;
+                goto seh_cleanup1017;
             }
-seh_cleanup1038:
-            goto seh_cleanup1039;
-seh_cleanup1039:
-            goto seh_cleanup_done1041;
-seh_cleanup1040:
-            frame0.var_m8 = (ld10220836 + 5);
-            goto seh_cleanup1039;
-seh_cleanup_done1041:;
+seh_cleanup1015:
+            goto seh_cleanup1016;
+seh_cleanup1016:
+            goto seh_cleanup_done1018;
+seh_cleanup1017:
+            frame0.var_m8 = (ld10219813 + 5);
+            goto seh_cleanup1016;
+seh_cleanup_done1018:;
         }
     }
 L_bb_598_normal:
-    ld10220_normal600 = frame0.var_m8;
+    ld10219_normal576 = frame0.var_m8;
     if (((unsigned)frame0.var_m30 != 0)) {
         goto L_bb_594_finally_after;
     } else {
         goto L_bb_599_normal;
     }
 L_bb_599_normal:
-    frame0.var_m8 = (ld10220_normal600 + 5);
+    frame0.var_m8 = (ld10219_normal576 + 5);
     goto L_bb_594_finally_after;
 L_bb_594_finally_after:
-    ld10178601 = frame0.var_m8;
+    ld10177577 = frame0.var_m8;
     goto L_bb_595;
 L_bb_595:
-    if (((unsigned)ld10178601 == 8)) {
+    if (((unsigned)ld10177577 == 8)) {
         goto L_bb_601;
     } else {
         goto L_bb_596;
     }
 L_bb_596:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10178601;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10177577;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10191602 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10190578 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_602;
 L_bb_597:
     neverd_seh_normal = 0;
     __try {
-        add10202603 = EDI_1_0597 + 100;
-        frame0.var_m8 = add10202603;
-        add10209604 = ESI_51_0598 + 1;
-        frame0.var_mC = add10209604;
-        EDI_1_0597 = add10202603;
-        ESI_51_0598 = add10209604;
+        add10201579 = EDI_1_0573 + 100;
+        frame0.var_m8 = add10201579;
+        add10208580 = ESI_50_0574 + 1;
+        frame0.var_mC = add10208580;
+        EDI_1_0573 = add10201579;
+        ESI_50_0574 = add10208580;
         neverd_seh_normal = 1;
         goto L_bb_590;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1042:
-            goto seh_cleanup1043;
-seh_cleanup1043:
-            ld10220836 = frame0.var_m8;
+seh_cleanup1019:
+            goto seh_cleanup1020;
+seh_cleanup1020:
+            ld10219813 = frame0.var_m8;
             if (((unsigned)frame0.var_m30 != 0)) {
-                goto seh_cleanup1044;
+                goto seh_cleanup1021;
             } else {
-                goto seh_cleanup1046;
+                goto seh_cleanup1023;
             }
-seh_cleanup1044:
-            goto seh_cleanup1045;
-seh_cleanup1045:
-            goto seh_cleanup_done1047;
-seh_cleanup1046:
-            frame0.var_m8 = (ld10220836 + 5);
-            goto seh_cleanup1045;
-seh_cleanup_done1047:;
+seh_cleanup1021:
+            goto seh_cleanup1022;
+seh_cleanup1022:
+            goto seh_cleanup_done1024;
+seh_cleanup1023:
+            frame0.var_m8 = (ld10219813 + 5);
+            goto seh_cleanup1022;
+seh_cleanup_done1024:;
         }
     }
 L_bb_601:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10239605 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10238581 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_602;
 L_bb_602:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74A8U);
-    call10252606 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74A8U));
+    call10251582 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74A8U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6380,9 +6359,9 @@ L_bb_603:
     neverd_seh_normal = 0;
     __try {
         frame0.var_m34 = 1;
-        ld10277607 = *((uint32_t volatile*)(&frame0.var_m10));
+        ld10276583 = *((uint32_t volatile*)(&frame0.var_m10));
         frame0.var_m8 = 100;
-        if (((unsigned)ld10277607 != 1)) {
+        if (((unsigned)ld10276583 != 1)) {
             goto L_bb_605;
         } else {
             goto L_bb_604;
@@ -6404,56 +6383,56 @@ L_bb_606:
         goto L_bb_609_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1048:
-            goto seh_cleanup1049;
-seh_cleanup1049:
-            ld10336837 = frame0.var_m8;
+seh_cleanup1025:
+            goto seh_cleanup1026;
+seh_cleanup1026:
+            ld10335814 = frame0.var_m8;
             if (((unsigned)frame0.var_m34 != 0)) {
-                goto seh_cleanup1050;
+                goto seh_cleanup1027;
             } else {
-                goto seh_cleanup1052;
+                goto seh_cleanup1029;
             }
-seh_cleanup1050:
-            goto seh_cleanup1051;
-seh_cleanup1051:
-            goto seh_cleanup_done1053;
-seh_cleanup1052:
-            frame0.var_m8 = (ld10336837 + 5);
-            goto seh_cleanup1051;
-seh_cleanup_done1053:;
+seh_cleanup1027:
+            goto seh_cleanup1028;
+seh_cleanup1028:
+            goto seh_cleanup_done1030;
+seh_cleanup1029:
+            frame0.var_m8 = (ld10335814 + 5);
+            goto seh_cleanup1028;
+seh_cleanup_done1030:;
         }
     }
 L_bb_609_normal:
-    ld10336_normal608 = frame0.var_m8;
+    ld10335_normal584 = frame0.var_m8;
     if (((unsigned)frame0.var_m34 != 0)) {
         goto L_bb_606_finally_after;
     } else {
         goto L_bb_610_normal;
     }
 L_bb_610_normal:
-    frame0.var_m8 = (ld10336_normal608 + 5);
+    frame0.var_m8 = (ld10335_normal584 + 5);
     goto L_bb_606_finally_after;
 L_bb_606_finally_after:
-    ld10308609 = frame0.var_m8;
+    ld10307585 = frame0.var_m8;
     goto L_bb_607;
 L_bb_607:
-    if (((unsigned)ld10308609 == 8)) {
+    if (((unsigned)ld10307585 == 8)) {
         goto L_bb_612;
     } else {
         goto L_bb_608;
     }
 L_bb_608:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10308609;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10307585;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10321610 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10320586 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_613;
 L_bb_612:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10355611 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10354587 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_613;
 L_bb_613:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74B8U);
-    call10368612 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74B8U));
+    call10367588 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74B8U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6477,10 +6456,10 @@ L_bb_615:
         __try {
             frame0.var_m38 = 1;
             *(uint32_t*)((char*)&frame0 + 36) = 0;
-            call1039413748613 = sub_401000(0);
+            call1039313752589 = sub_401000(0);
             goto L_bb_615_seh_cont;
 L_bb_615_seh_cont:
-            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1039413748613 != 0)) & 0x1))))) & 0x61) + 3);
+            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1039313752589 != 0)) & 0x1))))) & 0x61) + 3);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6494,58 +6473,58 @@ L_bb_616:
             goto L_bb_619_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1055:
-                goto seh_cleanup1056;
-seh_cleanup1056:
-                ld10457853 = frame0.var_m8;
+seh_cleanup1032:
+                goto seh_cleanup1033;
+seh_cleanup1033:
+                ld10456830 = frame0.var_m8;
                 if (((unsigned)frame0.var_m38 != 0)) {
-                    goto seh_cleanup1057;
+                    goto seh_cleanup1034;
                 } else {
-                    goto seh_cleanup1059;
+                    goto seh_cleanup1036;
                 }
-seh_cleanup1057:
-                goto seh_cleanup1058;
-seh_cleanup1058:
-                goto seh_cleanup_done1060;
-seh_cleanup1059:
-                frame0.var_m8 = (ld10457853 + 5);
-                goto seh_cleanup1058;
-seh_cleanup_done1060:;
+seh_cleanup1034:
+                goto seh_cleanup1035;
+seh_cleanup1035:
+                goto seh_cleanup_done1037;
+seh_cleanup1036:
+                frame0.var_m8 = (ld10456830 + 5);
+                goto seh_cleanup1035;
+seh_cleanup_done1037:;
             }
         }
 L_bb_619_normal:
         neverd_seh_normal = 0;
-        ld10457_normal614 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld10463_normal615 = *((uint32_t volatile*)(&frame0.var_m38));
-        if (((unsigned)ld10463_normal615 != 0)) {
+        ld10456_normal590 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld10462_normal591 = *((uint32_t volatile*)(&frame0.var_m38));
+        if (((unsigned)ld10462_normal591 != 0)) {
             goto L_bb_616_finally_after;
         } else {
             goto L_bb_620_normal;
         }
 L_bb_620_normal:
-        frame0.var_m8 = (ld10457_normal614 + 5);
+        frame0.var_m8 = (ld10456_normal590 + 5);
         goto L_bb_616_finally_after;
 L_bb_616_finally_after:
-        ld10431616 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld10430592 = *((uint32_t volatile*)(&frame0.var_m8));
         goto L_bb_617;
 L_bb_617:
-        *(uint32_t*)((char*)&frame0 + 36) = ld10431616;
-        call1043813749617 = sub_401000(ld10431616);
+        *(uint32_t*)((char*)&frame0 + 36) = ld10430592;
+        call1043713753593 = sub_401000(ld10430592);
         goto L_bb_617_seh_cont;
 L_bb_617_seh_cont:
-        if (((unsigned)call1043813749617 != (unsigned)ld10431616)) {
+        if (((unsigned)call1043713753593 != (unsigned)ld10430592)) {
             goto L_bb_622;
         } else {
             goto L_bb_618;
         }
 L_bb_618:
-        ESI_56_0618 = (ld10431616 + 3);
+        ESI_55_0594 = (ld10430592 + 3);
         goto L_bb_623;
 L_bb_622:
-        ESI_56_0618 = (ld10431616 + 100);
+        ESI_55_0594 = (ld10430592 + 100);
         goto L_bb_623;
 L_bb_623:
-        frame0.var_m8 = ESI_56_0618;
+        frame0.var_m8 = ESI_55_0594;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6559,56 +6538,56 @@ L_bb_624:
         goto L_bb_627_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1062:
-            goto seh_cleanup1063;
-seh_cleanup1063:
-            ld10526838 = frame0.var_m8;
+seh_cleanup1039:
+            goto seh_cleanup1040;
+seh_cleanup1040:
+            ld10525815 = frame0.var_m8;
             if (((unsigned)frame0.var_m3C != 0)) {
-                goto seh_cleanup1064;
+                goto seh_cleanup1041;
             } else {
-                goto seh_cleanup1066;
+                goto seh_cleanup1043;
             }
-seh_cleanup1064:
-            goto seh_cleanup1065;
-seh_cleanup1065:
-            goto seh_cleanup_done1067;
-seh_cleanup1066:
-            frame0.var_m8 = (ld10526838 + 5);
-            goto seh_cleanup1065;
-seh_cleanup_done1067:;
+seh_cleanup1041:
+            goto seh_cleanup1042;
+seh_cleanup1042:
+            goto seh_cleanup_done1044;
+seh_cleanup1043:
+            frame0.var_m8 = (ld10525815 + 5);
+            goto seh_cleanup1042;
+seh_cleanup_done1044:;
         }
     }
 L_bb_627_normal:
-    ld10526_normal619 = frame0.var_m8;
+    ld10525_normal595 = frame0.var_m8;
     if (((unsigned)frame0.var_m3C != 0)) {
         goto L_bb_624_finally_after;
     } else {
         goto L_bb_628_normal;
     }
 L_bb_628_normal:
-    frame0.var_m8 = (ld10526_normal619 + 5);
+    frame0.var_m8 = (ld10525_normal595 + 5);
     goto L_bb_624_finally_after;
 L_bb_624_finally_after:
-    ld10498620 = frame0.var_m8;
+    ld10497596 = frame0.var_m8;
     goto L_bb_625;
 L_bb_625:
-    if (((unsigned)ld10498620 == 0x10)) {
+    if (((unsigned)ld10497596 == 0x10)) {
         goto L_bb_630;
     } else {
         goto L_bb_626;
     }
 L_bb_626:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10498620;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10497596;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10511621 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10510597 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_631;
 L_bb_630:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10545622 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10544598 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_631;
 L_bb_631:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74C8U);
-    call10558623 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74C8U));
+    call10557599 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74C8U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6639,10 +6618,10 @@ L_bb_633:
         __try {
             frame0.var_m40 = 1;
             *(uint32_t*)((char*)&frame0 + 36) = 0;
-            call1058413750624 = sub_401000(0);
+            call1058313754600 = sub_401000(0);
             goto L_bb_633_seh_cont;
 L_bb_633_seh_cont:
-            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1058413750624 != 0)) & 0x1))))) & 0x61) + 3);
+            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1058313754600 != 0)) & 0x1))))) & 0x61) + 3);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6656,17 +6635,17 @@ L_bb_634:
             goto L_bb_640_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1069:
-                goto seh_cleanup1070;
-seh_cleanup1070:
+seh_cleanup1046:
+                goto seh_cleanup1047;
+seh_cleanup1047:
                 if (((unsigned)frame0.var_m40 != 0)) {
-                    goto seh_cleanup1071;
+                    goto seh_cleanup1048;
                 } else {
-                    goto seh_cleanup1072;
+                    goto seh_cleanup1049;
                 }
-seh_cleanup1071:
-                goto seh_cleanup_done1073;
-seh_cleanup1072:
+seh_cleanup1048:
+                goto seh_cleanup_done1050;
+seh_cleanup1049:
                 frame0.var_m8 += 5;
                 neverd_seh_normal = 1;
                 #if defined(__clang__) && defined(_MSC_VER)
@@ -6674,7 +6653,7 @@ seh_cleanup1072:
                 #else
                 goto L_bb_642;
                 #endif
-seh_cleanup_done1073:;
+seh_cleanup_done1050:;
             }
         }
         #if defined(__clang__) && defined(_MSC_VER)
@@ -6682,41 +6661,41 @@ seh_cleanup_done1073:;
         #endif
 L_bb_640_normal:
         neverd_seh_normal = 0;
-        ld10681_normal625 = *((uint32_t volatile*)(&frame0.var_m40));
-        if (((unsigned)ld10681_normal625 != 0)) {
+        ld10680_normal601 = *((uint32_t volatile*)(&frame0.var_m40));
+        if (((unsigned)ld10680_normal601 != 0)) {
             goto L_bb_635;
         } else {
             goto L_bb_641_normal;
         }
 L_bb_641_normal:
-        ld10689_normal626 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10689_normal626 + 5);
+        ld10688_normal602 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld10688_normal602 + 5);
         neverd_seh_normal = 1;
         goto L_bb_642;
 L_bb_635:
-        ld10622627 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10622627 + 100);
+        ld10621603 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld10621603 + 100);
         neverd_seh_normal = 1;
         goto L_bb_636;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1076:
-            goto seh_cleanup1077;
-seh_cleanup1077:
-            ld10703839 = frame0.var_m8;
+seh_cleanup1053:
+            goto seh_cleanup1054;
+seh_cleanup1054:
+            ld10702816 = frame0.var_m8;
             if (((unsigned)frame0.var_m44 != 0)) {
-                goto seh_cleanup1078;
+                goto seh_cleanup1055;
             } else {
-                goto seh_cleanup1080;
+                goto seh_cleanup1057;
             }
-seh_cleanup1078:
-            goto seh_cleanup1079;
-seh_cleanup1079:
-            goto seh_cleanup_done1081;
-seh_cleanup1080:
-            frame0.var_m8 = (ld10703839 + 5);
-            goto seh_cleanup1079;
-seh_cleanup_done1081:;
+seh_cleanup1055:
+            goto seh_cleanup1056;
+seh_cleanup1056:
+            goto seh_cleanup_done1058;
+seh_cleanup1057:
+            frame0.var_m8 = (ld10702816 + 5);
+            goto seh_cleanup1056;
+seh_cleanup_done1058:;
         }
     }
 L_bb_636:
@@ -6735,48 +6714,48 @@ L_bb_637:
         goto L_bb_644_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1083:
-            goto seh_cleanup1084;
-seh_cleanup1084:
-            ld10703839 = frame0.var_m8;
+seh_cleanup1060:
+            goto seh_cleanup1061;
+seh_cleanup1061:
+            ld10702816 = frame0.var_m8;
             if (((unsigned)frame0.var_m44 != 0)) {
-                goto seh_cleanup1085;
+                goto seh_cleanup1062;
             } else {
-                goto seh_cleanup1087;
+                goto seh_cleanup1064;
             }
-seh_cleanup1085:
-            goto seh_cleanup1086;
-seh_cleanup1086:
-            goto seh_cleanup_done1088;
-seh_cleanup1087:
-            frame0.var_m8 = (ld10703839 + 5);
-            goto seh_cleanup1086;
-seh_cleanup_done1088:;
+seh_cleanup1062:
+            goto seh_cleanup1063;
+seh_cleanup1063:
+            goto seh_cleanup_done1065;
+seh_cleanup1064:
+            frame0.var_m8 = (ld10702816 + 5);
+            goto seh_cleanup1063;
+seh_cleanup_done1065:;
         }
     }
 L_bb_644_normal:
-    ld10703_normal628 = frame0.var_m8;
+    ld10702_normal604 = frame0.var_m8;
     if (((unsigned)frame0.var_m44 != 0)) {
         goto L_bb_637_finally_after;
     } else {
         goto L_bb_645_normal;
     }
 L_bb_645_normal:
-    frame0.var_m8 = (ld10703_normal628 + 5);
+    frame0.var_m8 = (ld10702_normal604 + 5);
     goto L_bb_637_finally_after;
 L_bb_637_finally_after:
-    ld10652629 = frame0.var_m8;
+    ld10651605 = frame0.var_m8;
     goto L_bb_638;
 L_bb_638:
-    if (((unsigned)ld10652629 == 0xD)) {
+    if (((unsigned)ld10651605 == 0xD)) {
         goto L_bb_647;
     } else {
         goto L_bb_639;
     }
 L_bb_639:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10652629;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10651605;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10665630 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10664606 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_648;
 L_bb_642:
     neverd_seh_normal = 0;
@@ -6791,32 +6770,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_636;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1089:
-            goto seh_cleanup1090;
-seh_cleanup1090:
-            ld10703839 = frame0.var_m8;
+seh_cleanup1066:
+            goto seh_cleanup1067;
+seh_cleanup1067:
+            ld10702816 = frame0.var_m8;
             if (((unsigned)frame0.var_m44 != 0)) {
-                goto seh_cleanup1091;
+                goto seh_cleanup1068;
             } else {
-                goto seh_cleanup1093;
+                goto seh_cleanup1070;
             }
-seh_cleanup1091:
-            goto seh_cleanup1092;
-seh_cleanup1092:
-            goto seh_cleanup_done1094;
-seh_cleanup1093:
-            frame0.var_m8 = (ld10703839 + 5);
-            goto seh_cleanup1092;
-seh_cleanup_done1094:;
+seh_cleanup1068:
+            goto seh_cleanup1069;
+seh_cleanup1069:
+            goto seh_cleanup_done1071;
+seh_cleanup1070:
+            frame0.var_m8 = (ld10702816 + 5);
+            goto seh_cleanup1069;
+seh_cleanup_done1071:;
         }
     }
 L_bb_647:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10722631 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10721607 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_648;
 L_bb_648:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74D8U);
-    call10735632 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74D8U));
+    call10734608 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74D8U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6832,10 +6811,10 @@ L_bb_649:
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld10770633 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld10775634 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld10780635 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld10770633, ld10775634, (const uintptr_t *)(uintptr_t)(ld10780635));
+        ld10769609 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld10774610 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld10779611 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld10769609, ld10774610, (const uintptr_t *)(uintptr_t)(ld10779611));
         goto L_bb_649_seh_cont;
 L_bb_649_seh_cont:
         
@@ -6849,8 +6828,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_652;
     }
 L_bb_650:
-    ld10805637 = frame0.var_m8;
-    EAX_808_0641 = ld10805637;
+    ld10804613 = frame0.var_m8;
+    EAX_808_0617 = ld10804613;
     goto L_bb_656;
 L_bb_652:
     
@@ -6864,8 +6843,8 @@ L_bb_653:
     neverd_seh_normal = 0;
     __try {
         frame0.var_m48 = 1;
-        ld10824638 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10824638 + 3);
+        ld10823614 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld10823614 + 3);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -6879,59 +6858,59 @@ L_bb_654:
         goto L_bb_658_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1095:
-            goto seh_cleanup1096;
-seh_cleanup1096:
-            ld10879840 = frame0.var_m8;
+seh_cleanup1072:
+            goto seh_cleanup1073;
+seh_cleanup1073:
+            ld10878817 = frame0.var_m8;
             if (((unsigned)frame0.var_m48 != 0)) {
-                goto seh_cleanup1097;
+                goto seh_cleanup1074;
             } else {
-                goto seh_cleanup1099;
+                goto seh_cleanup1076;
             }
-seh_cleanup1097:
-            goto seh_cleanup1098;
-seh_cleanup1098:
-            goto seh_cleanup_done1100;
-seh_cleanup1099:
-            frame0.var_m8 = (ld10879840 + 5);
-            goto seh_cleanup1098;
-seh_cleanup_done1100:;
+seh_cleanup1074:
+            goto seh_cleanup1075;
+seh_cleanup1075:
+            goto seh_cleanup_done1077;
+seh_cleanup1076:
+            frame0.var_m8 = (ld10878817 + 5);
+            goto seh_cleanup1075;
+seh_cleanup_done1077:;
         }
     }
 L_bb_658_normal:
-    ld10879_normal639 = frame0.var_m8;
+    ld10878_normal615 = frame0.var_m8;
     if (((unsigned)frame0.var_m48 != 0)) {
         goto L_bb_654_finally_after;
     } else {
         goto L_bb_659_normal;
     }
 L_bb_659_normal:
-    frame0.var_m8 = (ld10879_normal639 + 5);
+    frame0.var_m8 = (ld10878_normal615 + 5);
     goto L_bb_654_finally_after;
 L_bb_654_finally_after:
-    ld10849640 = frame0.var_m8;
+    ld10848616 = frame0.var_m8;
     goto L_bb_655;
 L_bb_655:
-    EAX_808_0641 = ld10849640;
+    EAX_808_0617 = ld10848616;
     goto L_bb_656;
 L_bb_656:
-    if (((unsigned)EAX_808_0641 == 9)) {
+    if (((unsigned)EAX_808_0617 == 9)) {
         goto L_bb_661;
     } else {
         goto L_bb_657;
     }
 L_bb_657:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_808_0641;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_808_0617;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10864642 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10863618 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_662;
 L_bb_661:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call10898643 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call10897619 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_662;
 L_bb_662:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74E8U);
-    call10911644 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74E8U));
+    call10910620 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74E8U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -6958,79 +6937,79 @@ L_bb_664:
         goto L_bb_667_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1102:
-            goto seh_cleanup1103;
-seh_cleanup1103:
+seh_cleanup1079:
+            goto seh_cleanup1080;
+seh_cleanup1080:
             if (((unsigned)frame0.var_m4C != 0)) {
-                goto seh_cleanup1104;
+                goto seh_cleanup1081;
             } else {
-                goto seh_cleanup1106;
+                goto seh_cleanup1083;
             }
-seh_cleanup1104:
-            goto seh_cleanup1105;
-seh_cleanup1105:
-            goto seh_cleanup_done1113;
-seh_cleanup1106:
+seh_cleanup1081:
+            goto seh_cleanup1082;
+seh_cleanup1082:
+            goto seh_cleanup_done1090;
+seh_cleanup1083:
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-            seh_inner_normal879 = 0;
+            seh_inner_normal856 = 0;
             __try {
                 frame0.var_m50 = 1;
-                ld10993842 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld10993842 + 3);
+                ld10992819 = *((uint32_t volatile*)(&frame0.var_m8));
+                frame0.var_m8 = (ld10992819 + 3);
                 
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-                seh_inner_normal879 = 1;
+                seh_inner_normal856 = 1;
             } __finally {
-                if (!seh_inner_normal879) {
-seh_cleanup1115:
-                    goto seh_cleanup1116;
-seh_cleanup1116:
-                    ld11024_nested841 = frame0.var_m8;
+                if (!seh_inner_normal856) {
+seh_cleanup1092:
+                    goto seh_cleanup1093;
+seh_cleanup1093:
+                    ld11023_nested818 = frame0.var_m8;
                     if (((unsigned)frame0.var_m50 != 0)) {
-                        goto seh_cleanup1117;
+                        goto seh_cleanup1094;
                     } else {
-                        goto seh_cleanup1119;
+                        goto seh_cleanup1096;
                     }
-seh_cleanup1117:
-                    goto seh_cleanup1118;
-seh_cleanup1118:
-                    goto seh_cleanup_done1120;
-seh_cleanup1119:
-                    frame0.var_m8 = (ld11024_nested841 + 5);
-                    goto seh_cleanup1118;
-seh_cleanup_done1120:;
+seh_cleanup1094:
+                    goto seh_cleanup1095;
+seh_cleanup1095:
+                    goto seh_cleanup_done1097;
+seh_cleanup1096:
+                    frame0.var_m8 = (ld11023_nested818 + 5);
+                    goto seh_cleanup1095;
+seh_cleanup_done1097:;
                 }
             }
-            goto seh_cleanup1107;
-seh_cleanup1107:
+            goto seh_cleanup1084;
+seh_cleanup1084:
             frame0.var_m50 = 0;
-            goto seh_cleanup1108;
-seh_cleanup1108:
-            ld11024_normal843 = frame0.var_m8;
+            goto seh_cleanup1085;
+seh_cleanup1085:
+            ld11023_normal820 = frame0.var_m8;
             if (((unsigned)frame0.var_m50 != 0)) {
-                goto seh_cleanup1109;
+                goto seh_cleanup1086;
             } else {
-                goto seh_cleanup1112;
+                goto seh_cleanup1089;
             }
-seh_cleanup1109:
-            goto seh_cleanup1110;
-seh_cleanup1110:
-            goto seh_cleanup1111;
-seh_cleanup1111:
-            goto seh_cleanup1105;
-seh_cleanup1112:
-            frame0.var_m8 = (ld11024_normal843 + 5);
-            goto seh_cleanup1110;
-seh_cleanup_done1113:;
+seh_cleanup1086:
+            goto seh_cleanup1087;
+seh_cleanup1087:
+            goto seh_cleanup1088;
+seh_cleanup1088:
+            goto seh_cleanup1082;
+seh_cleanup1089:
+            frame0.var_m8 = (ld11023_normal820 + 5);
+            goto seh_cleanup1087;
+seh_cleanup_done1090:;
         }
     }
 L_bb_667_normal:
@@ -7051,8 +7030,8 @@ L_bb_669_normal:
     neverd_seh_normal = 0;
     __try {
         frame0.var_m50 = 1;
-        ld10993_normal645 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10993_normal645 + 3);
+        ld10992_normal621 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld10992_normal621 + 3);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7063,63 +7042,63 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_670_normal;
     } __finally {
         if (!neverd_seh_normal) {
-seh_cleanup1123:
-            goto seh_cleanup1124;
-seh_cleanup1124:
-            ld11024844 = frame0.var_m8;
+seh_cleanup1100:
+            goto seh_cleanup1101;
+seh_cleanup1101:
+            ld11023821 = frame0.var_m8;
             if (((unsigned)frame0.var_m50 != 0)) {
-                goto seh_cleanup1125;
+                goto seh_cleanup1102;
             } else {
-                goto seh_cleanup1127;
+                goto seh_cleanup1104;
             }
-seh_cleanup1125:
-            goto seh_cleanup1126;
-seh_cleanup1126:
-            goto seh_cleanup_done1128;
-seh_cleanup1127:
-            frame0.var_m8 = (ld11024844 + 5);
-            goto seh_cleanup1126;
-seh_cleanup_done1128:;
+seh_cleanup1102:
+            goto seh_cleanup1103;
+seh_cleanup1103:
+            goto seh_cleanup_done1105;
+seh_cleanup1104:
+            frame0.var_m8 = (ld11023821 + 5);
+            goto seh_cleanup1103;
+seh_cleanup_done1105:;
         }
     }
 L_bb_670_normal:
     frame0.var_m50 = 0;
     goto L_bb_671_normal_normal;
 L_bb_671_normal_normal:
-    ld11024_normal_normal646 = frame0.var_m8;
+    ld11023_normal_normal622 = frame0.var_m8;
     if (((unsigned)frame0.var_m50 != 0)) {
         goto L_bb_664_finally_after;
     } else {
         goto L_bb_672_normal_normal;
     }
 L_bb_672_normal_normal:
-    frame0.var_m8 = (ld11024_normal_normal646 + 5);
+    frame0.var_m8 = (ld11023_normal_normal622 + 5);
     goto L_bb_664_finally_after;
 L_bb_664_finally_after:
-    ld10952647 = frame0.var_m8;
+    ld10951623 = frame0.var_m8;
     goto L_bb_665;
 L_bb_665:
-    if (((unsigned)ld10952647 == 9)) {
+    if (((unsigned)ld10951623 == 9)) {
         goto L_bb_676;
     } else {
         goto L_bb_666;
     }
 L_bb_666:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10952647;
+    *(uint32_t *)((char*)&frame0 + 36) = ld10951623;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call10965648 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call10964624 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_677;
 L_bb_676:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call11049649 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call11048625 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_677;
 L_bb_677:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74F8U);
-    call11062650 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74F8U));
+    call11061626 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74F8U));
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU);
-    call11075651 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
+    call11074627 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
     frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7508U);
-    call11088652 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7508U));
+    call11087628 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7508U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7135,10 +7114,10 @@ L_bb_678:
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld11123653 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11128654 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11133655 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11123653, ld11128654, (const uintptr_t *)(uintptr_t)(ld11133655));
+        ld11122629 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld11127630 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld11132631 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld11122629, ld11127630, (const uintptr_t *)(uintptr_t)(ld11132631));
         goto L_bb_678_seh_cont;
 L_bb_678_seh_cont:
         
@@ -7152,8 +7131,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_681;
     }
 L_bb_679:
-    ld11158657 = frame0.var_m8;
-    EAX_841_0666 = ld11158657;
+    ld11157633 = frame0.var_m8;
+    EAX_841_0642 = ld11157633;
     goto L_bb_687;
 L_bb_681:
     
@@ -7165,16 +7144,16 @@ __asm__ volatile("fwait" ::: "memory");
     goto L_bb_682;
 L_bb_682:
     __try {
-        ld11173658 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11173658 + 3);
+        ld11172634 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld11172634 + 3);
         *(uint32_t*)((char*)&frame0 + 36) = 0;
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld11196659 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11201660 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11206661 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11196659, ld11201660, (const uintptr_t *)(uintptr_t)(ld11206661));
+        ld11195635 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld11200636 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld11205637 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld11195635, ld11200636, (const uintptr_t *)(uintptr_t)(ld11205637));
         goto L_bb_682_seh_cont;
 L_bb_682_seh_cont:
         
@@ -7188,35 +7167,35 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_685;
     }
 L_bb_683:
-    ld11231663 = frame0.var_m8;
-    EAX_840_0665 = ld11231663;
+    ld11230639 = frame0.var_m8;
+    EAX_840_0641 = ld11230639;
     goto L_bb_686;
 L_bb_685:
-    add11245664 = frame0.var_m8 + 5;
+    add11244640 = frame0.var_m8 + 5;
     frame0.var_m8 += 5;
-    EAX_840_0665 = add11245664;
+    EAX_840_0641 = add11244640;
     goto L_bb_686;
 L_bb_686:
-    EAX_841_0666 = EAX_840_0665;
+    EAX_841_0642 = EAX_840_0641;
     goto L_bb_687;
 L_bb_687:
-    if (((unsigned)EAX_841_0666 == 9)) {
+    if (((unsigned)EAX_841_0642 == 9)) {
         goto L_bb_689;
     } else {
         goto L_bb_688;
     }
 L_bb_688:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_841_0666;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_841_0642;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call11265667 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call11264643 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_690;
 L_bb_689:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call11278668 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call11277644 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_690;
 L_bb_690:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7518U);
-    call11291669 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7518U));
+    call11290645 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7518U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7247,18 +7226,18 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_694;
         }
 L_bb_694:
-        ld11311670 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11311670 + 1);
+        ld11310646 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld11310646 + 1);
         goto L_bb_696;
 L_bb_696:
         *(uint32_t*)((char*)&frame0 + 36) = 0;
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld11335671 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11340672 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11345673 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11335671, ld11340672, (const uintptr_t *)(uintptr_t)(ld11345673));
+        ld11334647 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld11339648 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld11344649 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld11334647, ld11339648, (const uintptr_t *)(uintptr_t)(ld11344649));
         goto L_bb_696_seh_cont;
 L_bb_696_seh_cont:
         
@@ -7272,48 +7251,48 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_699;
     }
 L_bb_697:
-    ld11369675 = frame0.var_m8;
-    EAX_853_0677 = ld11369675;
+    ld11368651 = frame0.var_m8;
+    EAX_853_0653 = ld11368651;
     goto L_bb_700;
 L_bb_699:
-    add11376676 = frame0.var_m8 + 3;
+    add11375652 = frame0.var_m8 + 3;
     frame0.var_m8 += 3;
-    EAX_853_0677 = add11376676;
+    EAX_853_0653 = add11375652;
     goto L_bb_700;
 L_bb_700:
-    if (((unsigned)EAX_853_0677 == 3)) {
+    if (((unsigned)EAX_853_0653 == 3)) {
         goto L_bb_702;
     } else {
         goto L_bb_701;
     }
 L_bb_701:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_853_0677;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_853_0653;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call11396678 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call11395654 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_703;
 L_bb_702:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call11409679 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call11408655 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_703;
 L_bb_703:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7528U);
-    call11422680 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7528U));
+    call11421656 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7528U));
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU);
-    call11435681 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
+    call11434657 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x732CU));
     frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7538U);
-    call11448682 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7538U));
+    call11447658 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7538U));
     frame0.var_mF8 = 0;
     frame0.var_mFC = 0;
     frame0.var_m100 = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    ld11470683 = 0;
-    for (unsigned image_byte917 = 0; image_byte917 < 4; ++image_byte917)
-        ((uint8_t*)&ld11470683)[image_byte917] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte917];
-    call11475684 = _controlfp_s(((char*)&frame0 + 244), 0, 0);
+    ld11469659 = 0;
+    for (unsigned image_byte894 = 0; image_byte894 < 4; ++image_byte894)
+        ((uint8_t*)&ld11469659)[image_byte894] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte894];
+    call11474660 = _controlfp_s(((char*)&frame0 + 244), 0, 0);
     frame0.var_m104 = 0x8001F;
-    and11494685 = (*(uint32_t *)((char*)&frame0 + 244)) & -5;
-    frame0.var_m108 = and11494685;
+    and11493661 = (*(uint32_t *)((char*)&frame0 + 244)) & -5;
+    frame0.var_m108 = and11493661;
     frame0.var_m10C = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    call11513686 = _controlfp_s(((char*)&frame0 + 244), and11494685, 0x8001F);
+    call11512662 = _controlfp_s(((char*)&frame0 + 244), and11493661, 0x8001F);
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7324,17 +7303,17 @@ __asm__ volatile("fwait" ::: "memory");
     goto L_bb_704;
 L_bb_704:
     __try {
-        memptr11532687 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
-        *(uint64_t*)memptr11532687 = 0x7E444ECD0D33972B;
-        call1154213755688 = sub_401010(0xD33972B, 0x7E444ECD);
+        memptr11531663 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
+        *(uint64_t*)memptr11531663 = 0x7E444ECD0D33972B;
+        call1154113759664 = sub_401010(0xD33972B, 0x7E444ECD);
         goto L_bb_704_seh_cont;
 L_bb_704_seh_cont:
-        x87_narrow689 = neverd_x87_narrow64((long double)call1154213755688);
-        v690 = 0;
-        { double bitcast_source918 = x87_narrow689;
-            __builtin_memcpy(&v690, &bitcast_source918, 8);
+        x87_narrow665 = neverd_x87_narrow64((long double)call1154113759664);
+        v666 = 0;
+        { double bitcast_source895 = x87_narrow665;
+            __builtin_memcpy(&v666, &bitcast_source895, 8);
         }
-        *(uint64_t*)((char*)&frame0 + 120) = v690;
+        *(uint64_t*)((char*)&frame0 + 120) = v666;
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7344,17 +7323,17 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_705;
 L_bb_705:
         __try {
-            memptr11564691 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
-            *(uint64_t*)memptr11564691 = 0x3FF0000000000000;
-            call1157413756692 = sub_401010(0, 0x3FF00000);
+            memptr11563667 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
+            *(uint64_t*)memptr11563667 = 0x3FF0000000000000;
+            call1157313760668 = sub_401010(0, 0x3FF00000);
             goto L_bb_705_seh_cont;
 L_bb_705_seh_cont:
-            x87_narrow11587693 = neverd_x87_narrow64((long double)call1157413756692);
-            v694 = 0;
-            { double bitcast_source919 = x87_narrow11587693;
-                __builtin_memcpy(&v694, &bitcast_source919, 8);
+            x87_narrow11586669 = neverd_x87_narrow64((long double)call1157313760668);
+            v670 = 0;
+            { double bitcast_source896 = x87_narrow11586669;
+                __builtin_memcpy(&v670, &bitcast_source896, 8);
             }
-            *(uint64_t*)((char*)&frame0 + 120) = v694;
+            *(uint64_t*)((char*)&frame0 + 120) = v670;
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7366,21 +7345,21 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_707;
         }
 L_bb_707:
-        ld11598695 = *((uint32_t volatile*)(&frame0.var_m8));
-        add11600696 = ld11598695 + 3;
-        frame0.var_m8 = add11600696;
+        ld11597671 = *((uint32_t volatile*)(&frame0.var_m8));
+        add11599672 = ld11597671 + 3;
+        frame0.var_m8 = add11599672;
         goto L_bb_708;
 L_bb_708:
-        ld11606697 = 0;
-        for (unsigned image_byte920 = 0; image_byte920 < 4; ++image_byte920)
-            ((uint8_t*)&ld11606697)[image_byte920] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte920];
-        EDI_10_0698 = ld11606697;
-        ESI_68_0699 = add11600696;
+        ld11605673 = 0;
+        for (unsigned image_byte897 = 0; image_byte897 < 4; ++image_byte897)
+            ((uint8_t*)&ld11605673)[image_byte897] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte897];
+        EDI_10_0674 = ld11605673;
+        ESI_67_0675 = add11599672;
         goto L_bb_709;
 L_seh_try_end_95_1:
         __try {
-            EDI_10_0698 = ld11470683;
-            ESI_68_0699 = 0;
+            EDI_10_0674 = ld11469659;
+            ESI_67_0675 = 0;
             goto L_bb_709;
         } __except (EXCEPTION_EXECUTE_HANDLER) {
             goto L_bb_707;
@@ -7397,47 +7376,47 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_711;
     }
 L_bb_711:
-    add11615700 = frame0.var_m8 + 1;
+    add11614676 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
     goto L_bb_712;
 L_bb_712:
-    ld11621701 = 0;
-    for (unsigned image_byte921 = 0; image_byte921 < 4; ++image_byte921)
-        ((uint8_t*)&ld11621701)[image_byte921] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte921];
-    EDI_12_0702 = ld11621701;
-    ESI_71_0703 = add11615700;
+    ld11620677 = 0;
+    for (unsigned image_byte898 = 0; image_byte898 < 4; ++image_byte898)
+        ((uint8_t*)&ld11620677)[image_byte898] = ((volatile uint8_t*)(unk_400000 + 28856))[image_byte898];
+    EDI_12_0678 = ld11620677;
+    ESI_70_0679 = add11614676;
     goto L_bb_713;
 L_seh_try_end_94_2:
     __try {
-        EDI_12_0702 = EDI_10_0698;
-        ESI_71_0703 = ESI_68_0699;
+        EDI_12_0678 = EDI_10_0674;
+        ESI_70_0679 = ESI_67_0675;
         goto L_bb_713;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_711;
     }
 L_bb_713:
-    if (((unsigned)ESI_71_0703 == 1)) {
+    if (((unsigned)ESI_70_0679 == 1)) {
         goto L_bb_715;
     } else {
         goto L_bb_714;
     }
 L_bb_714:
-    *(uint32_t *)((char*)&frame0 + 36) = ESI_71_0703;
+    *(uint32_t *)((char*)&frame0 + 36) = ESI_70_0679;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call11636704 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call11635680 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_716;
 L_bb_715:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call11649705 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call11648681 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_716;
 L_bb_716:
     *(uint32_t *)((char*)&frame0 + 36) = 0x8001F;
-    ld11666706 = *(uint32_t *)((char*)&frame0 + 244);
-    *(uint32_t *)((char*)&frame0 + 32) = ld11666706;
+    ld11665682 = *(uint32_t *)((char*)&frame0 + 244);
+    *(uint32_t *)((char*)&frame0 + 32) = ld11665682;
     frame0.var_mF4 = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    call11684707 = ((uint32_t (*)(uint32_t, uint32_t, uint32_t))(EDI_12_0702))((uint32_t)(uintptr_t)(((char*)&frame0 + 244)), ld11666706, 0x8001F);
+    call11683683 = ((uint32_t (*)(uint32_t, uint32_t, uint32_t))(EDI_12_0678))((uint32_t)(uintptr_t)(((char*)&frame0 + 244)), ld11665682, 0x8001F);
     frame0.var_mF8 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7548U);
-    call11697708 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7548U));
+    call11696684 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7548U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7474,22 +7453,22 @@ __asm__ volatile("fwait" ::: "memory");
                 *(uint32_t *)((char*)&frame0 + 32) = 0;
                 frame0.var_mF4 = 0;
                 frame0.var_mF8 = -1073741675;
-                ld11766854 = *(uint32_t *)((char*)&frame0 + 32);
-                ld11771855 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld11766854, (const uintptr_t *)(uintptr_t)(ld11771855));
+                ld11765831 = *(uint32_t *)((char*)&frame0 + 32);
+                ld11770832 = *(uint32_t *)((char*)&frame0 + 36);
+                RaiseException(-1073741675, frame0.var_mF4, ld11765831, (const uintptr_t *)(uintptr_t)(ld11770832));
             }
         }
 L_bb_721_normal:
-        ld11739_normal709 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11739_normal709 + 3);
+        ld11738_normal685 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld11738_normal685 + 3);
         *(uint32_t*)((char*)&frame0 + 36) = 0;
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld11761_normal710 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11766_normal711 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11771_normal712 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11761_normal710, ld11766_normal711, (const uintptr_t *)(uintptr_t)(ld11771_normal712));
+        ld11760_normal686 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld11765_normal687 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld11770_normal688 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld11760_normal686, ld11765_normal687, (const uintptr_t *)(uintptr_t)(ld11770_normal688));
         goto L_bb_719_finally_after;
 L_bb_719_finally_after:
         
@@ -7503,36 +7482,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_723;
     }
 L_bb_720:
-    ld11732714 = frame0.var_m8;
-    ESI_73_062 = ESI_71_0703;
-    ESI_73_062_known63 = 1;
-    EAX_887_0717 = ld11732714;
+    ld11731690 = frame0.var_m8;
+    EAX_887_0692 = ld11731690;
     goto L_bb_724;
 L_bb_723:
-    add11798716 = frame0.var_m8 + 6;
+    add11796691 = frame0.var_m8 + 6;
     frame0.var_m8 += 6;
-    ESI_73_062 = 0;
-    ESI_73_062_known63 = 0;
-    EAX_887_0717 = add11798716;
+    EAX_887_0692 = add11796691;
     goto L_bb_724;
 L_bb_724:
-    if (((unsigned)EAX_887_0717 == 10)) {
+    if (((unsigned)EAX_887_0692 == 10)) {
         goto L_bb_726;
     } else {
         goto L_bb_725;
     }
 L_bb_725:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_887_0717;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_887_0692;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call11818718 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call11816693 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_727;
 L_bb_726:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call11831719 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call11829694 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_727;
 L_bb_727:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7558U);
-    call11844720 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7558U));
+    call11842695 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7558U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7558,10 +7533,10 @@ L_bb_729:
             *(uint32_t*)((char*)&frame0 + 32) = 0;
             frame0.var_mF4 = 0;
             frame0.var_mF8 = -1073741675;
-            ld11878721 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld11883722 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld11888723 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld11878721, ld11883722, (const uintptr_t *)(uintptr_t)(ld11888723));
+            ld11876696 = *((uint32_t volatile*)(&frame0.var_mF4));
+            ld11881697 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+            ld11886698 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+            RaiseException(-1073741675, ld11876696, ld11881697, (const uintptr_t *)(uintptr_t)(ld11886698));
             goto L_bb_729_seh_cont;
 L_bb_729_seh_cont:
             
@@ -7579,22 +7554,22 @@ __asm__ volatile("fwait" ::: "memory");
                 *(uint32_t *)((char*)&frame0 + 32) = 0;
                 frame0.var_mF4 = 0;
                 frame0.var_mF8 = -1073741675;
-                ld11957857 = *(uint32_t *)((char*)&frame0 + 32);
-                ld11962858 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld11957857, (const uintptr_t *)(uintptr_t)(ld11962858));
+                ld11955834 = *(uint32_t *)((char*)&frame0 + 32);
+                ld11960835 = *(uint32_t *)((char*)&frame0 + 36);
+                RaiseException(-1073741675, frame0.var_mF4, ld11955834, (const uintptr_t *)(uintptr_t)(ld11960835));
             }
         }
 L_bb_733_normal:
-        ld11930_normal725 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11930_normal725 + 3);
+        ld11928_normal700 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld11928_normal700 + 3);
         *(uint32_t*)((char*)&frame0 + 36) = 0;
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld11952_normal726 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11957_normal727 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11962_normal728 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11952_normal726, ld11957_normal727, (const uintptr_t *)(uintptr_t)(ld11962_normal728));
+        ld11950_normal701 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld11955_normal702 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld11960_normal703 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld11950_normal701, ld11955_normal702, (const uintptr_t *)(uintptr_t)(ld11960_normal703));
         goto L_bb_731;
 L_bb_731:
         
@@ -7608,36 +7583,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_735;
     }
 L_bb_732:
-    ld11923730 = frame0.var_m8;
-    ESI_75_064 = ESI_73_062_known63 ? (ESI_73_062) : 0;
-    ESI_75_064_known65 = ESI_73_062_known63;
-    EAX_899_0733 = ld11923730;
+    ld11921705 = frame0.var_m8;
+    EAX_899_0707 = ld11921705;
     goto L_bb_736;
 L_bb_735:
-    add11989732 = frame0.var_m8 + 6;
+    add11986706 = frame0.var_m8 + 6;
     frame0.var_m8 += 6;
-    ESI_75_064 = 0;
-    ESI_75_064_known65 = 0;
-    EAX_899_0733 = add11989732;
+    EAX_899_0707 = add11986706;
     goto L_bb_736;
 L_bb_736:
-    if (((unsigned)EAX_899_0733 == 10)) {
+    if (((unsigned)EAX_899_0707 == 10)) {
         goto L_bb_738;
     } else {
         goto L_bb_737;
     }
 L_bb_737:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_899_0733;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_899_0707;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call12009734 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call12006708 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_739;
 L_bb_738:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call12022735 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call12019709 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_739;
 L_bb_739:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7568U);
-    call12035736 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7568U));
+    call12032710 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7568U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7666,29 +7637,36 @@ __builtin_ia32_fwait();
 __asm__ volatile("fwait" ::: "memory");
 #endif
             neverd_seh_normal = 1;
-            goto L_bb_743_normal;
+            goto L_bb_742;
         } __finally {
             if (!neverd_seh_normal) {
                 frame0.var_m8 += 3;
-                ld12090860 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12101861 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18))) = (ld12101861 + ld12090860);
+                ld12092837 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
+                ld12103838 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18)));
+                *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18))) = (ld12103838 + ld12092837);
                 frame0.var_m8 += 13;
             }
         }
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        goto L_bb_745;
+    }
+L_bb_742:
+    ld12055711 = frame0.var_m18;
+    goto L_bb_743_normal;
 L_bb_743_normal:
-        ld12074_normal737 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12074_normal737 + 3);
-        ld12086_normal738 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12090_normal739 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12086_normal738))));
-        ld12096_normal740 = *((uint32_t volatile*)(&frame0.var_m18));
-        ld12101_normal741 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12096_normal740))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld12096_normal740)) = (ld12101_normal741 + ld12090_normal739);
-        ld12112_normal742 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12112_normal742 + 0xD);
+    __try {
+        ld12076_normal712 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12076_normal712 + 3);
+        ld12088_normal713 = *((uint32_t volatile*)(&frame0.var_m14));
+        ld12092_normal714 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12088_normal713))));
+        ld12098_normal715 = *((uint32_t volatile*)(&frame0.var_m18));
+        ld12103_normal716 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12098_normal715))));
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld12098_normal715)) = (ld12103_normal716 + ld12092_normal714);
+        ld12114_normal717 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12114_normal717 + 0xD);
         goto L_bb_742_finally_after;
 L_bb_742_finally_after:
-        ld12068743 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld12070718 = *((uint32_t volatile*)(&frame0.var_m8));
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7700,42 +7678,40 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_745;
     }
 L_bb_745:
-    add12126744 = frame0.var_m8 + 6;
+    add12128719 = frame0.var_m8 + 6;
     frame0.var_m8 += 6;
     goto L_bb_746;
 L_bb_746:
-    ld12137745 = frame0.var_m18;
-    ESI_78_066 = ld12137745;
-    ESI_78_066_known67 = 1;
-    EAX_916_0746 = add12126744;
+    ld12139720 = frame0.var_m18;
+    ESI_76_0721 = ld12139720;
+    EAX_916_0722 = add12128719;
     goto L_bb_747;
 L_seh_try_end_100_3:
     __try {
-        ESI_78_066 = ESI_75_064_known65 ? (ESI_75_064) : 0;
-        ESI_78_066_known67 = ESI_75_064_known65;
-        EAX_916_0746 = ld12068743;
+        ESI_76_0721 = ld12055711;
+        EAX_916_0722 = ld12070718;
         goto L_bb_747;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_745;
     }
 L_bb_747:
-    if (((unsigned)EAX_916_0746 == 10)) {
+    if (((unsigned)EAX_916_0722 == 10)) {
         goto L_bb_749;
     } else {
         goto L_bb_748;
     }
 L_bb_748:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_916_0746;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_916_0722;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call12152747 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call12154723 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_750;
 L_bb_749:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call12165748 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call12167724 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_750;
 L_bb_750:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7578U);
-    call12178749 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7578U));
+    call12180725 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7578U));
     frame0.var_m8 = 0;
     
 #if __has_builtin(__builtin_ia32_fwait)
@@ -7757,16 +7733,12 @@ L_bb_752:
         neverd_seh_normal = 0;
         __try {
             frame0.var_m8 = 1;
-            ld12202750 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld12206751 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12202750))));
-            zext1220768 = ESI_78_066_known67 ? ((uint64_t)((uint32_t)(ESI_78_066))) : 0;
-            zext1220768_known69 = ESI_78_066_known67;
-            ld12210752 = *((uint32_t volatile*)((void*)zext1220768));
-            zext1221370 = ESI_78_066_known67 ? ((uint64_t)((uint32_t)(ESI_78_066))) : 0;
-            zext1221370_known71 = ESI_78_066_known67;
-            *(uint32_t*)(void*)zext1221370 = (ld12210752 + ld12206751);
-            ld12221753 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld12221753 + 0xD);
+            ld12204726 = *((uint32_t volatile*)(&frame0.var_m14));
+            ld12208727 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12204726))));
+            ld12212728 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_76_0721))));
+            *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_76_0721)) = (ld12212728 + ld12208727);
+            ld12223729 = *((uint32_t volatile*)(&frame0.var_m8));
+            frame0.var_m8 = (ld12223729 + 0xD);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7777,30 +7749,26 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_754_normal;
         } __finally {
             if (!neverd_seh_normal) {
-                ld12248862 = frame0.var_m18;
+                ld12250839 = frame0.var_m18;
                 frame0.var_m8 += 3;
-                ld12270863 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12275864 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12248862)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12248862))) = (ld12275864 + ld12270863);
+                ld12272840 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
+                ld12277841 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12250839)));
+                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12250839))) = (ld12277841 + ld12272840);
                 frame0.var_m8 += 13;
             }
         }
 L_bb_754_normal:
-        ld12254_normal754 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12254_normal754 + 3);
-        ld12266_normal755 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12270_normal756 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12266_normal755))));
-        zext12272_normal72 = ESI_78_066_known67 ? ((uint64_t)((uint32_t)(ESI_78_066))) : 0;
-        zext12272_normal72_known73 = ESI_78_066_known67;
-        ld12275_normal757 = *((uint32_t volatile*)((void*)zext12272_normal72));
-        zext12278_normal74 = ESI_78_066_known67 ? ((uint64_t)((uint32_t)(ESI_78_066))) : 0;
-        zext12278_normal74_known75 = ESI_78_066_known67;
-        *(uint32_t*)(void*)zext12278_normal74 = (ld12275_normal757 + ld12270_normal756);
-        ld12286_normal758 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12286_normal758 + 0xD);
+        ld12256_normal730 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12256_normal730 + 3);
+        ld12268_normal731 = *((uint32_t volatile*)(&frame0.var_m14));
+        ld12272_normal732 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12268_normal731))));
+        ld12277_normal733 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_76_0721))));
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_76_0721)) = (ld12277_normal733 + ld12272_normal732);
+        ld12288_normal734 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12288_normal734 + 0xD);
         goto L_bb_753_finally_after;
 L_bb_753_finally_after:
-        ld12242759 = *((uint32_t volatile*)(&frame0.var_m8));
+        ld12244735 = *((uint32_t volatile*)(&frame0.var_m8));
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7812,42 +7780,40 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_756;
     }
 L_bb_756:
-    add12300760 = frame0.var_m8 + 6;
+    add12302736 = frame0.var_m8 + 6;
     frame0.var_m8 += 6;
     goto L_bb_757;
 L_bb_757:
-    ld12311761 = frame0.var_m18;
-    ESI_81_076 = ld12311761;
-    ESI_81_076_known77 = 1;
-    EAX_936_0762 = add12300760;
+    ld12313737 = frame0.var_m18;
+    ESI_79_0738 = ld12313737;
+    EAX_936_0739 = add12302736;
     goto L_bb_758;
 L_seh_try_end_102_3:
     __try {
-        ESI_81_076 = ESI_78_066_known67 ? (ESI_78_066) : 0;
-        ESI_81_076_known77 = ESI_78_066_known67;
-        EAX_936_0762 = ld12242759;
+        ESI_79_0738 = ESI_76_0721;
+        EAX_936_0739 = ld12244735;
         goto L_bb_758;
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         goto L_bb_756;
     }
 L_bb_758:
-    if (((unsigned)EAX_936_0762 == 10)) {
+    if (((unsigned)EAX_936_0739 == 10)) {
         goto L_bb_760;
     } else {
         goto L_bb_759;
     }
 L_bb_759:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_936_0762;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_936_0739;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call12326763 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call12328740 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_761;
 L_bb_760:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call12339764 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call12341741 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_761;
 L_bb_761:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7588U);
-    call12352765 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7588U));
+    call12354742 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7588U));
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7867,14 +7833,10 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_763:
         neverd_seh_normal = 0;
         __try {
-            ld12368766 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld12372767 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12368766))));
-            zext1237378 = ESI_81_076_known77 ? ((uint64_t)((uint32_t)(ESI_81_076))) : 0;
-            zext1237378_known79 = ESI_81_076_known77;
-            ld12376768 = *((uint32_t volatile*)((void*)zext1237378));
-            zext1238080 = ESI_81_076_known77 ? ((uint64_t)((uint32_t)(ESI_81_076))) : 0;
-            zext1238080_known81 = ESI_81_076_known77;
-            *(uint32_t*)(void*)zext1238080 = (ld12376768 + ld12372767);
+            ld12370743 = *((uint32_t volatile*)(&frame0.var_m14));
+            ld12374744 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12370743))));
+            ld12378745 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_79_0738))));
+            *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_79_0738)) = (ld12378745 + ld12374744);
             
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -7885,17 +7847,17 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_766_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1141:
-                goto seh_cleanup1142;
-seh_cleanup1142:
-                ld12405866 = frame0.var_m18;
+seh_cleanup1118:
+                goto seh_cleanup1119;
+seh_cleanup1119:
+                ld12407843 = frame0.var_m18;
                 
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-                seh_inner_normal880 = 0;
+                seh_inner_normal857 = 0;
                 __try {
                     frame0.var_m8 = 0;
                     
@@ -7904,52 +7866,52 @@ __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-                    seh_inner_normal880 = 1;
+                    seh_inner_normal857 = 1;
                 } __finally {
-                    if (!seh_inner_normal880) {
-seh_cleanup1150:
-                        goto seh_cleanup1151;
-seh_cleanup1151:
-                        ld12464_nested865 = frame0.var_m8;
-                        if (((unsigned)ld12464_nested865 == 0)) {
-                            goto seh_cleanup1152;
+                    if (!seh_inner_normal857) {
+seh_cleanup1127:
+                        goto seh_cleanup1128;
+seh_cleanup1128:
+                        ld12466_nested842 = frame0.var_m8;
+                        if (((unsigned)ld12466_nested842 == 0)) {
+                            goto seh_cleanup1129;
                         } else {
-                            goto seh_cleanup1154;
+                            goto seh_cleanup1131;
                         }
-seh_cleanup1152:
-                        goto seh_cleanup1153;
-seh_cleanup1153:
-                        goto seh_cleanup_done1155;
-seh_cleanup1154:
-                        frame0.var_m8 = (ld12464_nested865 + 1);
-                        goto seh_cleanup1153;
-seh_cleanup_done1155:;
+seh_cleanup1129:
+                        goto seh_cleanup1130;
+seh_cleanup1130:
+                        goto seh_cleanup_done1132;
+seh_cleanup1131:
+                        frame0.var_m8 = (ld12466_nested842 + 1);
+                        goto seh_cleanup1130;
+seh_cleanup_done1132:;
                     }
                 }
-                goto seh_cleanup1143;
-seh_cleanup1143:
-                goto seh_cleanup1144;
-seh_cleanup1144:
-                ld12464_normal869 = frame0.var_m8;
-                if (((unsigned)ld12464_normal869 == 0)) {
-                    goto seh_cleanup1145;
+                goto seh_cleanup1120;
+seh_cleanup1120:
+                goto seh_cleanup1121;
+seh_cleanup1121:
+                ld12466_normal846 = frame0.var_m8;
+                if (((unsigned)ld12466_normal846 == 0)) {
+                    goto seh_cleanup1122;
                 } else {
-                    goto seh_cleanup1148;
+                    goto seh_cleanup1125;
                 }
-seh_cleanup1145:
-                goto seh_cleanup1146;
-seh_cleanup1146:
-                goto seh_cleanup1147;
-seh_cleanup1147:
+seh_cleanup1122:
+                goto seh_cleanup1123;
+seh_cleanup1123:
+                goto seh_cleanup1124;
+seh_cleanup1124:
                 frame0.var_m8 += 1;
-                ld12440867 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12445868 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12405866)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12405866))) = (ld12445868 + ld12440867);
-                goto seh_cleanup_done1149;
-seh_cleanup1148:
-                frame0.var_m8 = (ld12464_normal869 + 1);
-                goto seh_cleanup1146;
-seh_cleanup_done1149:;
+                ld12442844 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
+                ld12447845 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12407843)));
+                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12407843))) = (ld12447845 + ld12442844);
+                goto seh_cleanup_done1126;
+seh_cleanup1125:
+                frame0.var_m8 = (ld12466_normal846 + 1);
+                goto seh_cleanup1123;
+seh_cleanup_done1126:;
             }
         }
 L_bb_766_normal:
@@ -7974,47 +7936,43 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_769_normal_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1158:
-                goto seh_cleanup1159;
-seh_cleanup1159:
-                ld12464870 = frame0.var_m8;
-                if (((unsigned)ld12464870 == 0)) {
-                    goto seh_cleanup1160;
+seh_cleanup1135:
+                goto seh_cleanup1136;
+seh_cleanup1136:
+                ld12466847 = frame0.var_m8;
+                if (((unsigned)ld12466847 == 0)) {
+                    goto seh_cleanup1137;
                 } else {
-                    goto seh_cleanup1162;
+                    goto seh_cleanup1139;
                 }
-seh_cleanup1160:
-                goto seh_cleanup1161;
-seh_cleanup1161:
-                goto seh_cleanup_done1163;
-seh_cleanup1162:
-                frame0.var_m8 = (ld12464870 + 1);
-                goto seh_cleanup1161;
-seh_cleanup_done1163:;
+seh_cleanup1137:
+                goto seh_cleanup1138;
+seh_cleanup1138:
+                goto seh_cleanup_done1140;
+seh_cleanup1139:
+                frame0.var_m8 = (ld12466847 + 1);
+                goto seh_cleanup1138;
+seh_cleanup_done1140:;
             }
         }
 L_bb_768_finally_after_normal:
-        ld12424_normal769 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12424_normal769 + 1);
-        ld12436_normal770 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12440_normal771 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12436_normal770))));
-        zext12442_normal82 = ESI_81_076_known77 ? ((uint64_t)((uint32_t)(ESI_81_076))) : 0;
-        zext12442_normal82_known83 = ESI_81_076_known77;
-        ld12445_normal772 = *((uint32_t volatile*)((void*)zext12442_normal82));
-        zext12449_normal84 = ESI_81_076_known77 ? ((uint64_t)((uint32_t)(ESI_81_076))) : 0;
-        zext12449_normal84_known85 = ESI_81_076_known77;
-        *(uint32_t*)(void*)zext12449_normal84 = (ld12445_normal772 + ld12440_normal771);
+        ld12426_normal746 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12426_normal746 + 1);
+        ld12438_normal747 = *((uint32_t volatile*)(&frame0.var_m14));
+        ld12442_normal748 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12438_normal747))));
+        ld12447_normal749 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_79_0738))));
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_79_0738)) = (ld12447_normal749 + ld12442_normal748);
         goto L_bb_764_finally_after;
 L_bb_769_normal_normal:
-        ld12458_normal_normal773 = *((uint32_t volatile*)(&frame0.var_m18));
-        ld12464_normal_normal774 = *((uint32_t volatile*)(&frame0.var_m8));
-        if (((unsigned)ld12464_normal_normal774 == 0)) {
+        ld12460_normal_normal750 = *((uint32_t volatile*)(&frame0.var_m18));
+        ld12466_normal_normal751 = *((uint32_t volatile*)(&frame0.var_m8));
+        if (((unsigned)ld12466_normal_normal751 == 0)) {
             goto L_bb_768_finally_after_normal;
         } else {
             goto L_bb_770_normal_normal;
         }
 L_bb_770_normal_normal:
-        frame0.var_m8 = (ld12464_normal_normal774 + 1);
+        frame0.var_m8 = (ld12466_normal_normal751 + 1);
         goto L_bb_768_finally_after_normal;
 L_bb_764_finally_after:
         
@@ -8028,32 +7986,32 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_773;
     }
 L_bb_765:
-    ld12398775 = frame0.var_m8;
-    EAX_957_0777 = ld12398775;
+    ld12400752 = frame0.var_m8;
+    EAX_957_0754 = ld12400752;
     goto L_bb_774;
 L_bb_773:
-    add12485776 = frame0.var_m8 + 1;
+    add12487753 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_957_0777 = add12485776;
+    EAX_957_0754 = add12487753;
     goto L_bb_774;
 L_bb_774:
-    if (((unsigned)EAX_957_0777 == 2)) {
+    if (((unsigned)EAX_957_0754 == 2)) {
         goto L_bb_776;
     } else {
         goto L_bb_775;
     }
 L_bb_775:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_957_0777;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_957_0754;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call12505778 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call12507755 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_777;
 L_bb_776:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call12518779 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call12520756 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_777;
 L_bb_777:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7598U);
-    call12531780 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7598U));
+    call12533757 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7598U));
     
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -8077,10 +8035,10 @@ L_bb_779:
             *(uint32_t*)((char*)&frame0 + 32) = 0;
             frame0.var_mF4 = 0;
             frame0.var_mF8 = -1073741675;
-            ld12558781 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld12563782 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld12568783 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld12558781, ld12563782, (const uintptr_t *)(uintptr_t)(ld12568783));
+            ld12560758 = *((uint32_t volatile*)(&frame0.var_mF4));
+            ld12565759 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+            ld12570760 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+            RaiseException(-1073741675, ld12560758, ld12565759, (const uintptr_t *)(uintptr_t)(ld12570760));
             goto L_bb_779_seh_cont;
 L_bb_779_seh_cont:
             
@@ -8093,16 +8051,16 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_783_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1164:
-                goto seh_cleanup1165;
-seh_cleanup1165:
+seh_cleanup1141:
+                goto seh_cleanup1142;
+seh_cleanup1142:
                 
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-                seh_inner_normal881 = 0;
+                seh_inner_normal858 = 0;
                 __try {
                     frame0.var_m8 = 0;
                     
@@ -8111,58 +8069,58 @@ __builtin_ia32_fwait();
 #else
 __asm__ volatile("fwait" ::: "memory");
 #endif
-                    seh_inner_normal881 = 1;
+                    seh_inner_normal858 = 1;
                 } __finally {
-                    if (!seh_inner_normal881) {
-seh_cleanup1174:
-                        goto seh_cleanup1175;
-seh_cleanup1175:
-                        ld12679_nested871 = frame0.var_m8;
-                        if (((unsigned)ld12679_nested871 == 0)) {
-                            goto seh_cleanup1176;
+                    if (!seh_inner_normal858) {
+seh_cleanup1151:
+                        goto seh_cleanup1152;
+seh_cleanup1152:
+                        ld12681_nested848 = frame0.var_m8;
+                        if (((unsigned)ld12681_nested848 == 0)) {
+                            goto seh_cleanup1153;
                         } else {
-                            goto seh_cleanup1178;
+                            goto seh_cleanup1155;
                         }
-seh_cleanup1176:
-                        goto seh_cleanup1177;
-seh_cleanup1177:
-                        goto seh_cleanup_done1179;
-seh_cleanup1178:
-                        frame0.var_m8 = (ld12679_nested871 + 1);
-                        goto seh_cleanup1177;
-seh_cleanup_done1179:;
+seh_cleanup1153:
+                        goto seh_cleanup1154;
+seh_cleanup1154:
+                        goto seh_cleanup_done1156;
+seh_cleanup1155:
+                        frame0.var_m8 = (ld12681_nested848 + 1);
+                        goto seh_cleanup1154;
+seh_cleanup_done1156:;
                     }
                 }
-                goto seh_cleanup1166;
-seh_cleanup1166:
-                goto seh_cleanup1167;
-seh_cleanup1167:
-                ld12679_normal875 = frame0.var_m8;
-                if (((unsigned)ld12679_normal875 == 0)) {
-                    goto seh_cleanup1168;
+                goto seh_cleanup1143;
+seh_cleanup1143:
+                goto seh_cleanup1144;
+seh_cleanup1144:
+                ld12681_normal852 = frame0.var_m8;
+                if (((unsigned)ld12681_normal852 == 0)) {
+                    goto seh_cleanup1145;
                 } else {
-                    goto seh_cleanup1172;
+                    goto seh_cleanup1149;
                 }
-seh_cleanup1168:
-                goto seh_cleanup1169;
-seh_cleanup1169:
-                goto seh_cleanup1170;
-seh_cleanup1170:
+seh_cleanup1145:
+                goto seh_cleanup1146;
+seh_cleanup1146:
+                goto seh_cleanup1147;
+seh_cleanup1147:
                 frame0.var_m8 += 1;
                 *(uint32_t *)((char*)&frame0 + 36) = 0;
                 *(uint32_t *)((char*)&frame0 + 32) = 0;
                 frame0.var_mF4 = 0;
                 frame0.var_mF8 = -1073741675;
-                ld12649872 = *(uint32_t *)((char*)&frame0 + 32);
-                ld12654873 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld12649872, (const uintptr_t *)(uintptr_t)(ld12654873));
-                goto seh_cleanup1171;
-seh_cleanup1171:
-                goto seh_cleanup_done1173;
-seh_cleanup1172:
-                frame0.var_m8 = (ld12679_normal875 + 1);
-                goto seh_cleanup1169;
-seh_cleanup_done1173:;
+                ld12651849 = *(uint32_t *)((char*)&frame0 + 32);
+                ld12656850 = *(uint32_t *)((char*)&frame0 + 36);
+                RaiseException(-1073741675, frame0.var_mF4, ld12651849, (const uintptr_t *)(uintptr_t)(ld12656850));
+                goto seh_cleanup1148;
+seh_cleanup1148:
+                goto seh_cleanup_done1150;
+seh_cleanup1149:
+                frame0.var_m8 = (ld12681_normal852 + 1);
+                goto seh_cleanup1146;
+seh_cleanup_done1150:;
             }
         }
 L_bb_783_normal:
@@ -8187,46 +8145,46 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_786_normal_normal;
         } __finally {
             if (!neverd_seh_normal) {
-seh_cleanup1182:
-                goto seh_cleanup1183;
-seh_cleanup1183:
-                ld12679876 = frame0.var_m8;
-                if (((unsigned)ld12679876 == 0)) {
-                    goto seh_cleanup1184;
+seh_cleanup1159:
+                goto seh_cleanup1160;
+seh_cleanup1160:
+                ld12681853 = frame0.var_m8;
+                if (((unsigned)ld12681853 == 0)) {
+                    goto seh_cleanup1161;
                 } else {
-                    goto seh_cleanup1186;
+                    goto seh_cleanup1163;
                 }
-seh_cleanup1184:
-                goto seh_cleanup1185;
-seh_cleanup1185:
-                goto seh_cleanup_done1187;
-seh_cleanup1186:
-                frame0.var_m8 = (ld12679876 + 1);
-                goto seh_cleanup1185;
-seh_cleanup_done1187:;
+seh_cleanup1161:
+                goto seh_cleanup1162;
+seh_cleanup1162:
+                goto seh_cleanup_done1164;
+seh_cleanup1163:
+                frame0.var_m8 = (ld12681853 + 1);
+                goto seh_cleanup1162;
+seh_cleanup_done1164:;
             }
         }
 L_bb_785_finally_after_normal:
-        ld12622_normal785 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12622_normal785 + 1);
+        ld12624_normal762 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12624_normal762 + 1);
         *(uint32_t*)((char*)&frame0 + 36) = 0;
         *(uint32_t*)((char*)&frame0 + 32) = 0;
         frame0.var_mF4 = 0;
         frame0.var_mF8 = -1073741675;
-        ld12644_normal786 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld12649_normal787 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld12654_normal788 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld12644_normal786, ld12649_normal787, (const uintptr_t *)(uintptr_t)(ld12654_normal788));
+        ld12646_normal763 = *((uint32_t volatile*)(&frame0.var_mF4));
+        ld12651_normal764 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
+        ld12656_normal765 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
+        RaiseException(-1073741675, ld12646_normal763, ld12651_normal764, (const uintptr_t *)(uintptr_t)(ld12656_normal765));
         goto L_bb_781;
 L_bb_786_normal_normal:
-        ld12679_normal_normal790 = *((uint32_t volatile*)(&frame0.var_m8));
-        if (((unsigned)ld12679_normal_normal790 == 0)) {
+        ld12681_normal_normal767 = *((uint32_t volatile*)(&frame0.var_m8));
+        if (((unsigned)ld12681_normal_normal767 == 0)) {
             goto L_bb_785_finally_after_normal;
         } else {
             goto L_bb_787_normal_normal;
         }
 L_bb_787_normal_normal:
-        frame0.var_m8 = (ld12679_normal_normal790 + 1);
+        frame0.var_m8 = (ld12681_normal_normal767 + 1);
         goto L_bb_785_finally_after_normal;
 L_bb_781:
         
@@ -8240,44 +8198,44 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_790;
     }
 L_bb_782:
-    ld12602791 = frame0.var_m8;
-    EAX_976_0793 = ld12602791;
+    ld12604768 = frame0.var_m8;
+    EAX_976_0770 = ld12604768;
     goto L_bb_791;
 L_bb_790:
-    add12700792 = frame0.var_m8 + 1;
+    add12702769 = frame0.var_m8 + 1;
     frame0.var_m8 += 1;
-    EAX_976_0793 = add12700792;
+    EAX_976_0770 = add12702769;
     goto L_bb_791;
 L_bb_791:
-    if (((unsigned)EAX_976_0793 == 2)) {
+    if (((unsigned)EAX_976_0770 == 2)) {
         goto L_bb_793;
     } else {
         goto L_bb_792;
     }
 L_bb_792:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_976_0793;
+    *(uint32_t *)((char*)&frame0 + 36) = EAX_976_0770;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU);
-    call12720794 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
+    call12722771 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x713CU));
     goto L_bb_794;
 L_bb_793:
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U);
-    call12733795 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
+    call12735772 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7150U));
     goto L_bb_794;
 L_bb_794:
-    call12744796 = sub_404820();
-    call12754797 = sub_404CC0();
+    call12746773 = sub_404820();
+    call12756774 = sub_404CC0();
     *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75A8U);
-    call12766798 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75A8U));
+    call12768775 = sub_403D80((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75A8U));
     goto L_bb_795;
 L_bb_795:
     return 0;
 L_bb_796:
-    ld12807799 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))) = (ld12807799 + 1);
+    ld12809776 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))));
+    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))) = (ld12809776 + 1);
     *(uint32_t *)((char*)&frame0 + 36) = 1;
-    add12818800 = EBP_57_0230 + -100;
-    *(uint32_t *)((char*)&frame0 + 32) = add12818800;
-    _longjmpex((int32_t *)(uintptr_t)(add12818800), 1);
+    add12820777 = EBP_57_0206 + -100;
+    *(uint32_t *)((char*)&frame0 + 32) = add12820777;
+    _longjmpex((int32_t *)(uintptr_t)(add12820777), 1);
     __builtin_unreachable();
 L_bb_797:
     
@@ -8290,8 +8248,8 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_798:
     neverd_seh_normal = 0;
     __try {
-        ld12833801 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))) = (ld12833801 + 1);
+        ld12835778 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))));
+        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))) = (ld12835778 + 1);
         
 #if __has_builtin(__builtin_ia32_fwait)
 __builtin_ia32_fwait();
@@ -8302,8 +8260,8 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_800_normal;
     } __finally {
         if (!neverd_seh_normal) {
-            ld12856821 = frame0.var_m8;
-            frame0.var_m8 = (ld12856821 + 1);
+            ld12858798 = frame0.var_m8;
+            frame0.var_m8 = (ld12858798 + 1);
             *(uint32_t *)((char*)&frame0 + 36) = 1;
             *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
             _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -8311,10 +8269,10 @@ __asm__ volatile("fwait" ::: "memory");
         }
     }
 L_bb_800_normal:
-    ld12856_normal802 = frame0.var_m8;
+    ld12858_normal779 = frame0.var_m8;
     goto L_bb_801_normal;
 L_bb_801_normal:
-    frame0.var_m8 = (ld12856_normal802 + 1);
+    frame0.var_m8 = (ld12858_normal779 + 1);
     *(uint32_t *)((char*)&frame0 + 36) = 1;
     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
     _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -8339,18 +8297,18 @@ __asm__ volatile("fwait" ::: "memory");
 L_bb_805:
         neverd_seh_normal = 0;
         __try {
-            ld12898803 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C)))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0230 + 0x6C))) = (ld12898803 + 1);
+            ld12900780 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C)))));
+            *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0206 + 0x6C))) = (ld12900780 + 1);
             *(uint32_t*)((char*)&frame0 + 36) = 0;
             *(uint32_t*)((char*)&frame0 + 32) = 0;
             frame0.var_mF4 = 0;
             frame0.var_mF8 = -1073741675;
-            ld12920804 = *((uint32_t volatile*)(&frame0.var_mF4));
-            memptr12924805 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
-            ld12925806 = *((uint32_t volatile*)(memptr12924805));
-            memptr12929807 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 36));
-            ld12930808 = *((uint32_t volatile*)(memptr12929807));
-            RaiseException(-1073741675, ld12920804, ld12925806, (const uintptr_t *)(uintptr_t)(ld12930808));
+            ld12922781 = *((uint32_t volatile*)(&frame0.var_mF4));
+            memptr12926782 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 32));
+            ld12927783 = *((uint32_t volatile*)(memptr12926782));
+            memptr12931784 = (void*)(uint32_t)(uintptr_t)(((char*)&frame0 + 36));
+            ld12932785 = *((uint32_t volatile*)(memptr12931784));
+            RaiseException(-1073741675, ld12922781, ld12927783, (const uintptr_t *)(uintptr_t)(ld12932785));
             goto L_bb_805_seh_cont;
 L_bb_805_seh_cont:
             
@@ -8371,8 +8329,8 @@ __asm__ volatile("fwait" ::: "memory");
             }
         }
 L_bb_807_normal:
-        ld12966_normal810 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12966_normal810 + 1);
+        ld12968_normal787 = *((uint32_t volatile*)(&frame0.var_m8));
+        frame0.var_m8 = (ld12968_normal787 + 1);
         *(uint32_t*)((char*)&frame0 + 36) = 1;
         *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
         _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -8411,8 +8369,8 @@ __asm__ volatile("fwait" ::: "memory");
             goto L_bb_813;
 L_bb_813:
             __try {
-                ld13017811 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld13017811 + 1);
+                ld13019788 = *((uint32_t volatile*)(&frame0.var_m8));
+                frame0.var_m8 = (ld13019788 + 1);
                 *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
                 *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
                 sub_4011D0((uint32_t)(uintptr_t)(((char*)&frame0 + 56)), (uint32_t)(uintptr_t)(&frame0.var_m8));
@@ -8466,12 +8424,12 @@ __asm__ volatile("fwait" ::: "memory");
         goto L_bb_246;
     }
 L_seh_try_begin_39_0:
-    EBP_201_0813 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    ESP_933_0814 = (uint32_t)(uintptr_t)(((char*)&frame0 + 32));
+    EBP_201_0790 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+    ESP_933_0791 = (uint32_t)(uintptr_t)(((char*)&frame0 + 32));
     goto L_bb_815;
 L_seh_try_begin_39_1:
-    EBP_201_0813 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    ESP_933_0814 = (uint32_t)(uintptr_t)(((char*)&frame0 + 40));
+    EBP_201_0790 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
+    ESP_933_0791 = (uint32_t)(uintptr_t)(((char*)&frame0 + 40));
     goto L_bb_815;
 L_bb_815:
     __try {
@@ -8503,14 +8461,14 @@ __asm__ volatile("fwait" ::: "memory");
                 goto L_bb_818;
 L_bb_818:
                 __try {
-                    ld13059815 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_201_0813 + 0x6C)))));
-                    *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_201_0813 + 0x6C))) = (ld13059815 + 1);
-                    add13067816 = EBP_201_0813 + 0x6C;
-                    sub13069817 = ESP_933_0814 - 4;
-                    *(uint32_t*)(void*)sub13069817 = add13067816;
-                    add13073818 = EBP_201_0813 + -100;
-                    *(uint32_t*)(void*)(sub13069817 - 4) = add13073818;
-                    call1308613765819 = sub_4011D0(add13073818, add13067816);
+                    ld13061792 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_201_0790 + 0x6C)))));
+                    *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_201_0790 + 0x6C))) = (ld13061792 + 1);
+                    add13069793 = EBP_201_0790 + 0x6C;
+                    sub13071794 = ESP_933_0791 - 4;
+                    *(uint32_t*)(void*)sub13071794 = add13069793;
+                    add13075795 = EBP_201_0790 + -100;
+                    *(uint32_t*)(void*)(sub13071794 - 4) = add13075795;
+                    call1308813769796 = sub_4011D0(add13075795, add13069793);
                     goto L_bb_818_seh_cont;
 L_bb_818_seh_cont:
                     
@@ -8528,8 +8486,8 @@ __asm__ volatile("fwait" ::: "memory");
                 }
             } __finally {
                 if (!neverd_seh_normal) {
-                    ld13112878 = frame0.var_m8;
-                    frame0.var_m8 = (ld13112878 + 1);
+                    ld13114855 = frame0.var_m8;
+                    frame0.var_m8 = (ld13114855 + 1);
                     *(uint32_t *)((char*)&frame0 + 36) = 1;
                     *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
                     _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -8538,7 +8496,7 @@ __asm__ volatile("fwait" ::: "memory");
             }
 L_bb_821_normal:
             neverd_seh_normal = 0;
-            frame0.var_m8 = (call1308613765819 + 1);
+            frame0.var_m8 = (call1308813769796 + 1);
             *(uint32_t*)((char*)&frame0 + 36) = 1;
             *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 56));
             _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 56)), 1);
@@ -12350,280 +12308,280 @@ static uint32_t sub_401330_seh_filter_4199299(void* exception_pointers, void* ar
 
 /* sub_401530.seh_filter.4199963 */
 static uint32_t sub_401530_seh_filter_4199963(void* exception_pointers, void* frame) {
-    uint32_t ld3693_filter0;
+    uint32_t ld3692_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld3693_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3693_filter0;
+    ld3692_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld3692_filter0;
 }
 
 /* sub_401530.seh_filter.4200083 */
 static uint32_t sub_401530_seh_filter_4200083(void* exception_pointers, void* frame) {
-    uint32_t ld3820_filter0;
+    uint32_t ld3819_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld3820_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3820_filter0;
+    ld3819_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld3819_filter0;
 }
 
 /* sub_401530.seh_filter.4200203 */
 static uint32_t sub_401530_seh_filter_4200203(void* exception_pointers, void* frame) {
-    uint32_t ld3949_filter0;
+    uint32_t ld3948_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld3949_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3949_filter0;
+    ld3948_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld3948_filter0;
 }
 
 /* sub_401530.seh_filter.4200305 */
 static uint32_t sub_401530_seh_filter_4200305(void* exception_pointers, void* frame) {
-    uint32_t ld4043_filter0;
+    uint32_t ld4042_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld4043_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4043_filter0;
+    ld4042_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld4042_filter0;
 }
 
 /* sub_401530.seh_filter.4200464 */
 static uint32_t sub_401530_seh_filter_4200464(void* exception_pointers, void* frame) {
-    uint32_t ld4213_filter0;
+    uint32_t ld4212_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld4213_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4213_filter0;
+    ld4212_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld4212_filter0;
 }
 
 /* sub_401530.seh_filter.4200624 */
 static uint32_t sub_401530_seh_filter_4200624(void* exception_pointers, void* frame) {
-    uint32_t ld4355_filter0;
+    uint32_t ld4354_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld4355_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4355_filter0;
+    ld4354_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld4354_filter0;
 }
 
 /* sub_401530.seh_filter.4200749 */
 static uint32_t sub_401530_seh_filter_4200749(void* exception_pointers, void* frame) {
-    uint32_t ld4454_filter0;
-    uint32_t ld4458_filter1;
-    uint32_t ld4462_filter2;
+    uint32_t ld4453_filter0;
+    uint32_t ld4457_filter1;
+    uint32_t ld4461_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld4454_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4458_filter1 = *(uint32_t *)((void*)ld4454_filter0);
-    ld4462_filter2 = *(uint32_t *)((void*)ld4458_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -84)) = ld4462_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4462_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld4453_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld4457_filter1 = *(uint32_t *)((void*)ld4453_filter0);
+    ld4461_filter2 = *(uint32_t *)((void*)ld4457_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -84)) = ld4461_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld4461_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4200886 */
 static uint32_t sub_401530_seh_filter_4200886(void* exception_pointers, void* frame) {
-    uint32_t ld4584_filter0;
-    uint32_t ld4588_filter1;
-    uint32_t ld4592_filter2;
+    uint32_t ld4583_filter0;
+    uint32_t ld4587_filter1;
+    uint32_t ld4591_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld4584_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4588_filter1 = *(uint32_t *)((void*)ld4584_filter0);
-    ld4592_filter2 = *(uint32_t *)((void*)ld4588_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -88)) = ld4592_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4592_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld4583_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld4587_filter1 = *(uint32_t *)((void*)ld4583_filter0);
+    ld4591_filter2 = *(uint32_t *)((void*)ld4587_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -88)) = ld4591_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld4591_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201017 */
 static uint32_t sub_401530_seh_filter_4201017(void* exception_pointers, void* frame) {
-    uint32_t ld4708_filter0;
-    uint32_t ld4712_filter1;
-    uint32_t ld4716_filter2;
+    uint32_t ld4707_filter0;
+    uint32_t ld4711_filter1;
+    uint32_t ld4715_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld4708_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4712_filter1 = *(uint32_t *)((void*)ld4708_filter0);
-    ld4716_filter2 = *(uint32_t *)((void*)ld4712_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -92)) = ld4716_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4716_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld4707_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld4711_filter1 = *(uint32_t *)((void*)ld4707_filter0);
+    ld4715_filter2 = *(uint32_t *)((void*)ld4711_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -92)) = ld4715_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld4715_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201146 */
 static uint32_t sub_401530_seh_filter_4201146(void* exception_pointers, void* frame) {
-    uint32_t ld4840_filter0;
-    uint32_t ld4844_filter1;
-    uint32_t ld4848_filter2;
+    uint32_t ld4839_filter0;
+    uint32_t ld4843_filter1;
+    uint32_t ld4847_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld4840_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4844_filter1 = *(uint32_t *)((void*)ld4840_filter0);
-    ld4848_filter2 = *(uint32_t *)((void*)ld4844_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -96)) = ld4848_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4848_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld4839_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld4843_filter1 = *(uint32_t *)((void*)ld4839_filter0);
+    ld4847_filter2 = *(uint32_t *)((void*)ld4843_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -96)) = ld4847_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld4847_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201276 */
 static uint32_t sub_401530_seh_filter_4201276(void* exception_pointers, void* frame) {
-    uint32_t ld4953_filter0;
-    uint32_t ld4957_filter1;
-    uint32_t ld4961_filter2;
+    uint32_t ld4952_filter0;
+    uint32_t ld4956_filter1;
+    uint32_t ld4960_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld4953_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4957_filter1 = *(uint32_t *)((void*)ld4953_filter0);
-    ld4961_filter2 = *(uint32_t *)((void*)ld4957_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -100)) = ld4961_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4961_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld4952_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld4956_filter1 = *(uint32_t *)((void*)ld4952_filter0);
+    ld4960_filter2 = *(uint32_t *)((void*)ld4956_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -100)) = ld4960_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld4960_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201335 */
 static uint32_t sub_401530_seh_filter_4201335(void* exception_pointers, void* frame) {
-    uint32_t ld5014_filter0;
-    uint32_t ld5018_filter1;
-    uint32_t ld5022_filter2;
+    uint32_t ld5013_filter0;
+    uint32_t ld5017_filter1;
+    uint32_t ld5021_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld5014_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5018_filter1 = *(uint32_t *)((void*)ld5014_filter0);
-    ld5022_filter2 = *(uint32_t *)((void*)ld5018_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -104)) = ld5022_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5022_filter2 == 0)) & 0x1));
+    ld5013_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld5017_filter1 = *(uint32_t *)((void*)ld5013_filter0);
+    ld5021_filter2 = *(uint32_t *)((void*)ld5017_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -104)) = ld5021_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld5021_filter2 == 0)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201508 */
 static uint32_t sub_401530_seh_filter_4201508(void* exception_pointers, void* frame) {
-    uint32_t ld5185_filter0;
-    uint32_t ld5189_filter1;
-    uint32_t ld5193_filter2;
+    uint32_t ld5184_filter0;
+    uint32_t ld5188_filter1;
+    uint32_t ld5192_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld5185_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5189_filter1 = *(uint32_t *)((void*)ld5185_filter0);
-    ld5193_filter2 = *(uint32_t *)((void*)ld5189_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -108)) = ld5193_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5193_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld5184_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld5188_filter1 = *(uint32_t *)((void*)ld5184_filter0);
+    ld5192_filter2 = *(uint32_t *)((void*)ld5188_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -108)) = ld5192_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld5192_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201567 */
 static uint32_t sub_401530_seh_filter_4201567(void* exception_pointers, void* frame) {
-    uint32_t ld5246_filter0;
-    uint32_t ld5250_filter1;
-    uint32_t ld5254_filter2;
+    uint32_t ld5245_filter0;
+    uint32_t ld5249_filter1;
+    uint32_t ld5253_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld5246_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5250_filter1 = *(uint32_t *)((void*)ld5246_filter0);
-    ld5254_filter2 = *(uint32_t *)((void*)ld5250_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -112)) = ld5254_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5254_filter2 == 0)) & 0x1));
+    ld5245_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld5249_filter1 = *(uint32_t *)((void*)ld5245_filter0);
+    ld5253_filter2 = *(uint32_t *)((void*)ld5249_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -112)) = ld5253_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld5253_filter2 == 0)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4201771 */
 static uint32_t sub_401530_seh_filter_4201771(void* exception_pointers, void* frame) {
-    uint32_t ld5437_filter0;
-    uint32_t ld5441_filter1;
-    uint32_t ld5445_filter2;
+    uint32_t ld5436_filter0;
+    uint32_t ld5440_filter1;
+    uint32_t ld5444_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld5437_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5441_filter1 = *(uint32_t *)((void*)ld5437_filter0);
-    ld5445_filter2 = *(uint32_t *)((void*)ld5441_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -116)) = ld5445_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5445_filter2 == (unsigned)-1073741819)) & 0x1));
+    ld5436_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld5440_filter1 = *(uint32_t *)((void*)ld5436_filter0);
+    ld5444_filter2 = *(uint32_t *)((void*)ld5440_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -116)) = ld5444_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld5444_filter2 == (unsigned)-1073741819)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4203547 */
 static uint32_t sub_401530_seh_filter_4203547(void* exception_pointers, void* frame) {
     uint32_t v0;
-    uint32_t add7154_filter1;
-    uint32_t ld7165_filter2;
-    uint32_t call7176_filter3;
+    uint32_t add7153_filter1;
+    uint32_t ld7164_filter2;
+    uint32_t call7175_filter3;
 
     { void* memory_value4 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value4, 4);
     }
     v0 = (uint32_t)(void*)((uint8_t*)(frame) + 0x110U);
-    add7154_filter1 = v0 + -8;
-    *(uint32_t *)((void*)(v0 + -236)) = add7154_filter1;
-    ld7165_filter2 = *(uint32_t *)((void*)(v0 + -136));
-    *(uint32_t *)((void*)(v0 + -240)) = ld7165_filter2;
-    call7176_filter3 = sub_4013C0(ld7165_filter2, add7154_filter1);
-    return call7176_filter3;
+    add7153_filter1 = v0 + -8;
+    *(uint32_t *)((void*)(v0 + -236)) = add7153_filter1;
+    ld7164_filter2 = *(uint32_t *)((void*)(v0 + -136));
+    *(uint32_t *)((void*)(v0 + -240)) = ld7164_filter2;
+    call7175_filter3 = sub_4013C0(ld7164_filter2, add7153_filter1);
+    return call7175_filter3;
 }
 
 /* sub_401530.seh_filter.4203724 */
 static uint32_t sub_401530_seh_filter_4203724(void* exception_pointers, void* frame) {
-    uint32_t ld7313_filter0;
-    uint32_t ld7317_filter1;
-    uint32_t ld7321_filter2;
+    uint32_t ld7312_filter0;
+    uint32_t ld7316_filter1;
+    uint32_t ld7320_filter2;
 
     { void* memory_value3 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
     }
-    ld7313_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld7317_filter1 = *(uint32_t *)((void*)ld7313_filter0);
-    ld7321_filter2 = *(uint32_t *)((void*)ld7317_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -144)) = ld7321_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld7321_filter2 == (unsigned)-1073741675)) & 0x1));
+    ld7312_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
+    ld7316_filter1 = *(uint32_t *)((void*)ld7312_filter0);
+    ld7320_filter2 = *(uint32_t *)((void*)ld7316_filter1);
+    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -144)) = ld7320_filter2;
+    return (uint32_t)(((uint8_t)(((unsigned)ld7320_filter2 == (unsigned)-1073741675)) & 0x1));
 }
 
 /* sub_401530.seh_filter.4207819 */
 static uint32_t sub_401530_seh_filter_4207819(void* exception_pointers, void* frame) {
-    uint32_t ld10811_filter0;
+    uint32_t ld10810_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld10811_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld10811_filter0;
+    ld10810_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld10810_filter0;
 }
 
 /* sub_401530.seh_filter.4208170 */
 static uint32_t sub_401530_seh_filter_4208170(void* exception_pointers, void* frame) {
-    uint32_t ld11164_filter0;
+    uint32_t ld11163_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld11164_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld11164_filter0;
+    ld11163_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return ld11163_filter0;
 }
 
 /* sub_401530.seh_filter.4208219 */
 static uint32_t sub_401530_seh_filter_4208219(void* exception_pointers, void* frame) {
-    uint32_t ld11237_filter0;
+    uint32_t ld11236_filter0;
 
     { void* memory_value1 = exception_pointers;
         __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
     }
-    ld11237_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return (ld11237_filter0 + -3);
+    ld11236_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
+    return (ld11236_filter0 + -3);
 }
 
 /* sub_403DC0.seh_filter.4210235 */
