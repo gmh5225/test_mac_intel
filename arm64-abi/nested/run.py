@@ -16,19 +16,20 @@ flags='clang-cl --target=aarch64-pc-windows-msvc /nologo /MD /EHa /W0 /clang:-fn
 c=flags+'/TC /std:c11 '
 r='code/resources/c-support/neverd_eh_msvc'
 lines=['@echo off',f'call "{setup}" arm64 || exit /b 1','set "PATH=C:\\Program Files\\LLVM\\bin;%PATH%"','clang-cl --version',flags+f'/O2 /c {d}/outer.cpp /Fo:outer.obj || exit /b 1',c+f'/O2 /c {r}.c /Fo:runtime.obj || exit /b 1',f'clang --target=aarch64-pc-windows-msvc -c {r}_aarch64.S -o dispatch.obj || exit /b 1']
-for n in (54,66):
- defs='' if n==54 else '/Dsub_140001348=sub_14000131C /Dsub_140001350=sub_140001324 /Dsub_140001368=sub_14000133C'
- lines+=[c+f'/O2 /c {d}/check.c {defs} /Fo:check{n}.obj || exit /b 1']
 jobs=[]
 for name,row in cases.items():
  f=d/name
- n=name.split('-')[1]
+ n=int(name.split('-')[1])
+ defs='' if n==54 else '/Dsub_140001348=sub_14000131C /Dsub_140001350=sub_140001324 /Dsub_140001368=sub_14000133C'
+ helper=d/row['body']
+ assert hashlib.sha256(helper.read_text(encoding='utf-8').encode()).hexdigest()==row['constructor']
  assert hashlib.sha256(f.read_text(encoding='utf-8').encode()).hexdigest()==row['sha']
  stub=Path(f.stem+'-unused.c')
  stub.write_text(''.join('void '+s+'(void){__builtin_trap();}\n' for s in row['unused']))
  for opt in ('Od','O2'):
   key=f.stem+'-'+opt
-  lines+=[c+f'/{opt} /D_CxxThrowException=observe /Fe:{key}.exe {f} {stub} check{n}.obj outer.obj runtime.obj dispatch.obj || exit /b 1']
+  lines+=[c+f'/{opt} /c /FI{helper} {d}/check.c {defs} /Fo:{key}-check.obj || exit /b 1']
+  lines+=[c+f'/{opt} /D_CxxThrowException=observe /Fe:{key}.exe {f} {stub} {key}-check.obj outer.obj runtime.obj dispatch.obj || exit /b 1']
   jobs.append((key,row))
 Path('build.cmd').write_text('\n'.join(lines)+'\n')
 sp.run(['cmd','/c','build.cmd'],check=True)

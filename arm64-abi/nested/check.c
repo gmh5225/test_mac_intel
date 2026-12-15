@@ -11,31 +11,27 @@ static Word frame;
 _Alignas(4096) uint8_t unk_140001000[131072];
 #define CHECK(x) do { if(!(x)){printf("check failed at %d mode=%d input=%d\n",__LINE__,mode,input);++failures;} } while(0)
 Word sub_140001348(Word p, Word v){
-  printf("ctor %d %d\n",mode,(int)v);
   if(v==1)frame=p+4;
   if(v==31)v=(uint32_t)input;
-  *(uint32_t*)p=(uint32_t)v;
+  INIT((void*)p,(uint32_t)v); CHECK(*(uint32_t*)p==(uint32_t)v);
   return p;
 }
 Word sub_140001350(Word p,...) {
   int value=*(int*)p;
-  printf("cleanup %d\n",value);
   CHECK((!cleaned && value==10 && p==frame-8)||(cleaned==10 && value==1 && p==frame-4));
-  cleaned+=value;return 0;
+  DESTROY((void*)p);cleaned+=value;CHECK(TOTAL==cleaned);return 0;
 }
 Word sub_140001368(Word p){
   CHECK(p==frame-40 && seen==1 && cleaned==10 && !instantiated);
   ++instantiated;
-  puts("ctor nested");
   if(mode==1)outside();
-  *(Word*)p=(Word)(unk_140001000+0x2008);
-  *(int*)(p+8)=11;
+  CONSTRUCT((void*)p);
+  CHECK(*(Word*)p==VTABLE && *(int*)(p+8)==11);
   return 0;
 }
 static void *image(int rva){return &__ImageBase+rva;}
 void observe(Word p,Word info){
-  printf("throw %d\n",seen);
-  int *t=(int*)info;
+  int *t=(int*)info; CHECK(!!t[1]==!!seen);
   int *types=image(t[3]);
   CHECK(types[0]==(seen?2:1));
   for(int i=0;i<types[0];++i){
@@ -52,7 +48,7 @@ int main(void){
  setvbuf(stdout,0,_IONBF,0);
  const int values[]={30,31,32,-1,0,31};
  for(int trial=0;trial<8;++trial)for(int i=0;i<6;++i){
-  seen=instantiated=cleaned=0;input=values[i];mode=i==5;
+  TOTAL=0;seen=instantiated=cleaned=0;input=values[i];mode=i==5;
   int result=sub_1400010A8();
   CHECK(result==(mode?-300:input==31?42:-200));
   CHECK(instantiated==(input==31) && seen==(mode?1:input==31?2:1) && cleaned==11);
