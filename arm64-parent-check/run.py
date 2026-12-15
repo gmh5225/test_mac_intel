@@ -132,3 +132,24 @@ for src,exe in checks:
         failed.append(str(exe))
 assert not failed, failed
 print('ARM64 PASS',len(checks),'empty builds')
+
+# Compare X0 at a bare epilogue after _local_unwind from each origin.
+sources=sorted((root/'resume').glob('*.c'))
+lines=lines[:3]
+checks=[]
+for src in sources:
+    for level in ['Od','O2']:
+        exe=Path('resume-'+src.stem+'-'+level+'.exe')
+        lines.append(f'clang-cl --target=aarch64-pc-windows-msvc /TC /std:c11 /MD /{level} /W1 /clang:-fno-strict-aliasing /Fe:{exe} "{src}"')
+        lines.append('if errorlevel 1 exit /b 1')
+        checks.append((src,exe))
+Path('resume.cmd').write_text('\n'.join(lines)+'\n')
+sp.run(['cmd','/c','resume.cmd'],check=True,timeout=240)
+failed=[]
+for src,exe in checks:
+    res=sp.run([str(exe.resolve())],timeout=15,capture_output=True,text=True)
+    print('RESUME',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
+    if res.returncode!=0 or 'RESUME OK ' not in res.stdout:
+        failed.append(str(exe))
+assert not failed, failed
+print('ARM64 PASS',len(checks),'resume builds')
