@@ -1,0 +1,28 @@
+name: Verify public Win32 C++ EH samples
+on:
+  push:
+    branches: [codex/neverd-win32-onexit-1215]
+    paths: [cxx-check/**, .github/workflows/neverd-win32-cxx.yml]
+permissions:
+  contents: read
+jobs:
+  samples:
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: cxx-check
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/testbins
+          ref: 071a867fc0ab620d6f01b1a4251807044f4d6cbd
+          path: inputs
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /corpus/windows-eh/msvc/**/x86/native/*/**/abi-probe/cxx_eh_probe-*.exe
+            /corpus/windows-eh/clang-cl/x86/native/*/**/abi-probe/cxx_eh_probe-*.exe
+      - name: Run original programs
+        run: python cxx-check/run.py
