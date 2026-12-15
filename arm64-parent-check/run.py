@@ -20,11 +20,13 @@ def check(path):
 original = next(Path("inputs").rglob("xcpt4-msvc-aarch64-native-gs-o2.exe"))
 assert check(original) == "394638325d8c4bdfc7468a8c0c8d8c38af3ea0ea2919bb9c4f8239498b42c43e"
 result = sp.run([str(original.resolve())], capture_output=True, timeout=45)
-rows = [s for s in result.stdout.decode('ascii', errors='replace').splitlines() if re.match(r'test[0-9]+\.', s)]
+rows = [s.strip() for s in result.stdout.decode('ascii', errors='replace').splitlines() if re.match(r'test[0-9]+\.', s.strip())]
 print("ORIGINAL", check(original), result.returncode, len(rows), flush=True)
 for row in rows:
     print(row)
-assert result.returncode == 0 and len(rows) == 90
+assert result.returncode == 0 and not result.stderr
+assert [int(row.split('.')[0][4:]) for row in rows] == list(range(1, 91))
+assert all(row.endswith(('succeeded','passed','skipped')) for row in rows)
 vswhere = r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
 vs = sp.check_output([vswhere, '-latest', '-products', '*', '-requires',
                        'Microsoft.VisualStudio.Component.VC.Tools.ARM64', '-property',
