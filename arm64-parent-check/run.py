@@ -109,3 +109,26 @@ for src,exe in checks:
     print('TERMINAL',exe,','.join(results),flush=True)
     assert results==['C0000409']*16
 print('ARM64 PASS',len(checks)*16,'terminal children')
+
+# Empty-table calls with controlled imports. Check both branches and
+# record the actual cleanup sequence on a first-chance exception.
+sources=sorted((root/'empty').glob('*.c'))
+assert len(sources)==8
+lines=lines[:3]
+checks=[]
+for src in sources:
+    for level in ['Od','O2']:
+        exe=Path(src.stem+'-'+level+'.exe')
+        lines.append(f'clang-cl --target=aarch64-pc-windows-msvc /TC /std:c11 /{level} /W1 /clang:-fno-strict-aliasing /Fe:{exe} "{src}"')
+        lines.append('if errorlevel 1 exit /b 1')
+        checks.append((src,exe))
+Path('empty.cmd').write_text('\n'.join(lines)+'\n')
+sp.run(['cmd','/c','empty.cmd'],check=True,timeout=240)
+failed=[]
+for src,exe in checks:
+    res=sp.run([str(exe.resolve())],timeout=15,capture_output=True,text=True)
+    print('EMPTY',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
+    if res.returncode!=0 or 'EMPTY OK 256 checks' not in res.stdout:
+        failed.append(str(exe))
+assert not failed, failed
+print('ARM64 PASS',len(checks),'empty builds')

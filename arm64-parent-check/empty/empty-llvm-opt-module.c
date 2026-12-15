@@ -1,0 +1,2658 @@
+/* Extracted NeverD output on the MIT NeverSight/testbins corpus.
+ * Run the caller and the empty table function. Observe external calls
+ * and inject a synchronous exception from the preceding cleanup. */
+#ifndef LOCAL
+#include <windows.h>
+#include <excpt.h>
+#include <stdio.h>
+#else
+#define AbnormalTermination() __abnormal_termination()
+#define EXCEPTION_EXECUTE_HANDLER 1
+__declspec(dllimport) void RaiseException(unsigned long, unsigned long, unsigned long, void *);
+int printf(const char*,...);
+#endif
+#include <stdint.h>
+_Alignas(16) static unsigned char buffer[0x20000];
+#define CELL(x) (*(uint32_t*)(buffer+(x)))
+static volatile uint64_t trace,key,post,arg4,arg5,arg6;
+static volatile unsigned fault;
+__declspec(noinline) static uint64_t sim(unsigned code,uint64_t x) {
+    trace = 10*trace + code;
+    if (code==1) return key;
+    if (code==3 && fault) RaiseException(0xE0001223,0,0,0);
+    if (code==4) arg4=x;
+    if (code==5) arg5=x;
+    if (code==6) { arg6=x; return post; }
+    return 0x4277;
+}
+
+uint64_t helper_52(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003B88 entry_52
+#define sub_1800042A0(...) sim(1,0)
+#define sub_180004588(...) sim(2,0)
+#define sub_1800040B8(...) sim(3,0)
+#define sub_180004938(x,...) (sim(4,(uint64_t)(x)),helper_52(x))
+#define sub_180004300(x,...) sim(5,(uint64_t)(x))
+#define sub_1800043A0(x,...) sim(6,(uint64_t)(x))
+#define sub_1800045C8(...) sim(7,0)
+#define sub_180004D78(...) sim(8,0)
+#define sub_180004DA0(...) sim(9,0)
+#define sub_180004830(...) sim(10,0)
+#define unk_180007000 (buffer+0x7000)
+__declspec(noinline) uint64_t sub_180003B88(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180007000 + 168))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180007000 + 168))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_1800042A0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180007000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180004588();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_1800040B8();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180004938(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180007000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004D78(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180004300((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_1800043A0((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004DA0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_1800045C8();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180004830();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004D78(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004DA0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003B88
+#undef sub_1800042A0
+#undef sub_180004588
+#undef sub_1800040B8
+#undef sub_180004938
+#undef sub_180004300
+#undef sub_1800043A0
+#undef sub_1800045C8
+#undef sub_180004D78
+#undef sub_180004DA0
+#undef sub_180004830
+#undef unk_180007000
+
+static int run_52(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x70a8)=trial<2?0:3; CELL(0x70d0)=2;
+    CELL(0x70a8-4)=CELL(0x70a8+4)=CELL(0x70d0-4)=CELL(0x70d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_52((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x70a8-4)!=0x55aa5500||CELL(0x70a8+4)!=0x55aa5500||
+       CELL(0x70d0-4)!=0x55aa5500||CELL(0x70d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x70a8)||CELL(0x70d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a8)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 52 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a8)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 52 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x70a8),CELL(0x70d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_58(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014B8 entry_58
+#define sub_180001A48(...) sim(1,0)
+#define sub_180001D30(...) sim(2,0)
+#define sub_180001900(...) sim(3,0)
+#define sub_180001E80(x,...) (sim(4,(uint64_t)(x)),helper_58(x))
+#define sub_180001AA8(x,...) sim(5,(uint64_t)(x))
+#define sub_180001B48(x,...) sim(6,(uint64_t)(x))
+#define sub_180001D70(...) sim(7,0)
+#define sub_180001F3C(...) sim(8,0)
+#define sub_180001F64(...) sim(9,0)
+#define sub_180001E10(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_1800014B8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 168))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 168))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_180001A48();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001D30();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001900();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001E80(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F3C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001AA8((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_180001B48((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F64(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_180001D70();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001E10();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F3C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F64(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014B8
+#undef sub_180001A48
+#undef sub_180001D30
+#undef sub_180001900
+#undef sub_180001E80
+#undef sub_180001AA8
+#undef sub_180001B48
+#undef sub_180001D70
+#undef sub_180001F3C
+#undef sub_180001F64
+#undef sub_180001E10
+#undef unk_180004000
+
+static int run_58(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a8)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a8-4)=CELL(0x40a8+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_58((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a8-4)!=0x55aa5500||CELL(0x40a8+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a8)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a8)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 58 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a8)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 58 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a8),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_64(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003B88 entry_64
+#define sub_1800042A0(...) sim(1,0)
+#define sub_180004588(...) sim(2,0)
+#define sub_1800040B8(...) sim(3,0)
+#define sub_180004938(x,...) (sim(4,(uint64_t)(x)),helper_64(x))
+#define sub_180004300(x,...) sim(5,(uint64_t)(x))
+#define sub_1800043A0(x,...) sim(6,(uint64_t)(x))
+#define sub_1800045C8(...) sim(7,0)
+#define sub_180004D78(...) sim(8,0)
+#define sub_180004DA0(...) sim(9,0)
+#define sub_180004830(...) sim(10,0)
+#define unk_180007000 (buffer+0x7000)
+__declspec(noinline) uint64_t sub_180003B88(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180007000 + 168))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180007000 + 168))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_1800042A0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180007000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180004588();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_1800040B8();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180004938(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180007000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004D78(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180004300((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_1800043A0((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004DA0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_1800045C8();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180004830();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004D78(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004DA0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003B88
+#undef sub_1800042A0
+#undef sub_180004588
+#undef sub_1800040B8
+#undef sub_180004938
+#undef sub_180004300
+#undef sub_1800043A0
+#undef sub_1800045C8
+#undef sub_180004D78
+#undef sub_180004DA0
+#undef sub_180004830
+#undef unk_180007000
+
+static int run_64(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x70a8)=trial<2?0:3; CELL(0x70d0)=2;
+    CELL(0x70a8-4)=CELL(0x70a8+4)=CELL(0x70d0-4)=CELL(0x70d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_64((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x70a8-4)!=0x55aa5500||CELL(0x70a8+4)!=0x55aa5500||
+       CELL(0x70d0-4)!=0x55aa5500||CELL(0x70d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x70a8)||CELL(0x70d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a8)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 64 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a8)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 64 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x70a8),CELL(0x70d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_70(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014B8 entry_70
+#define sub_180001A48(...) sim(1,0)
+#define sub_180001D30(...) sim(2,0)
+#define sub_180001900(...) sim(3,0)
+#define sub_180001E80(x,...) (sim(4,(uint64_t)(x)),helper_70(x))
+#define sub_180001AA8(x,...) sim(5,(uint64_t)(x))
+#define sub_180001B48(x,...) sim(6,(uint64_t)(x))
+#define sub_180001D70(...) sim(7,0)
+#define sub_180001F3C(...) sim(8,0)
+#define sub_180001F64(...) sim(9,0)
+#define sub_180001E10(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_1800014B8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 168))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 168))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_180001A48();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001D30();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001900();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001E80(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F3C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001AA8((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_180001B48((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F64(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_180001D70();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001E10();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F3C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F64(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014B8
+#undef sub_180001A48
+#undef sub_180001D30
+#undef sub_180001900
+#undef sub_180001E80
+#undef sub_180001AA8
+#undef sub_180001B48
+#undef sub_180001D70
+#undef sub_180001F3C
+#undef sub_180001F64
+#undef sub_180001E10
+#undef unk_180004000
+
+static int run_70(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a8)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a8-4)=CELL(0x40a8+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_70((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a8-4)!=0x55aa5500||CELL(0x40a8+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a8)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a8)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 70 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a8)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 70 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a8),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_100(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003A90 entry_100
+#define sub_1800040A0(...) sim(1,0)
+#define sub_180004260(...) sim(2,0)
+#define sub_180003F58(...) sim(3,0)
+#define sub_1800047D8(x,...) (sim(4,(uint64_t)(x)),helper_100(x))
+#define sub_1800044A0(x,...) sim(5,(uint64_t)(x))
+#define sub_1800044E8(x,...) sim(6,(uint64_t)(x))
+#define sub_1800042A0(...) sim(7,0)
+#define sub_180004EB0(...) sim(8,0)
+#define sub_180004ED8(...) sim(9,0)
+#define sub_1800045D8(...) sim(10,0)
+#define unk_180007000 (buffer+0x7000)
+__declspec(noinline) uint64_t sub_180003A90(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180007000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180007000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_1800040A0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180007000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180004260();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180003F58();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_1800047D8(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180007000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004EB0(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_1800044A0((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_1800044E8((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004ED8(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_1800042A0();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_1800045D8();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004EB0(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004ED8(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003A90
+#undef sub_1800040A0
+#undef sub_180004260
+#undef sub_180003F58
+#undef sub_1800047D8
+#undef sub_1800044A0
+#undef sub_1800044E8
+#undef sub_1800042A0
+#undef sub_180004EB0
+#undef sub_180004ED8
+#undef sub_1800045D8
+#undef unk_180007000
+
+static int run_100(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x70a0)=trial<2?0:3; CELL(0x70d0)=2;
+    CELL(0x70a0-4)=CELL(0x70a0+4)=CELL(0x70d0-4)=CELL(0x70d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_100((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x70a0-4)!=0x55aa5500||CELL(0x70a0+4)!=0x55aa5500||
+       CELL(0x70d0-4)!=0x55aa5500||CELL(0x70d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x70a0)||CELL(0x70d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 100 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 100 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x70a0),CELL(0x70d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_106(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014E8 entry_106
+#define sub_180001938(...) sim(1,0)
+#define sub_180001AF8(...) sim(2,0)
+#define sub_1800018C8(...) sim(3,0)
+#define sub_180001E48(x,...) (sim(4,(uint64_t)(x)),helper_106(x))
+#define sub_180001D38(x,...) sim(5,(uint64_t)(x))
+#define sub_180001D80(x,...) sim(6,(uint64_t)(x))
+#define sub_180001B38(...) sim(7,0)
+#define sub_1800020B8(...) sim(8,0)
+#define sub_1800020E0(...) sim(9,0)
+#define sub_180001DD8(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_1800014E8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_180001938();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001AF8();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_1800018C8();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001E48(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_1800020B8(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001D38((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_180001D80((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800020E0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_180001B38();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001DD8();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_1800020B8(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800020E0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014E8
+#undef sub_180001938
+#undef sub_180001AF8
+#undef sub_1800018C8
+#undef sub_180001E48
+#undef sub_180001D38
+#undef sub_180001D80
+#undef sub_180001B38
+#undef sub_1800020B8
+#undef sub_1800020E0
+#undef sub_180001DD8
+#undef unk_180004000
+
+static int run_106(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a0-4)=CELL(0x40a0+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_106((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a0-4)!=0x55aa5500||CELL(0x40a0+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 106 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 106 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a0),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_112(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003A90 entry_112
+#define sub_1800040A0(...) sim(1,0)
+#define sub_180004260(...) sim(2,0)
+#define sub_180003F58(...) sim(3,0)
+#define sub_1800047D8(x,...) (sim(4,(uint64_t)(x)),helper_112(x))
+#define sub_1800044A0(x,...) sim(5,(uint64_t)(x))
+#define sub_1800044E8(x,...) sim(6,(uint64_t)(x))
+#define sub_1800042A0(...) sim(7,0)
+#define sub_180004EB0(...) sim(8,0)
+#define sub_180004ED8(...) sim(9,0)
+#define sub_1800045D8(...) sim(10,0)
+#define unk_180007000 (buffer+0x7000)
+__declspec(noinline) uint64_t sub_180003A90(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180007000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180007000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_1800040A0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180007000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180004260();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180003F58();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_1800047D8(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180007000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004EB0(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_1800044A0((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_1800044E8((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004ED8(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_1800042A0();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_1800045D8();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180004EB0(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180004ED8(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003A90
+#undef sub_1800040A0
+#undef sub_180004260
+#undef sub_180003F58
+#undef sub_1800047D8
+#undef sub_1800044A0
+#undef sub_1800044E8
+#undef sub_1800042A0
+#undef sub_180004EB0
+#undef sub_180004ED8
+#undef sub_1800045D8
+#undef unk_180007000
+
+static int run_112(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x70a0)=trial<2?0:3; CELL(0x70d0)=2;
+    CELL(0x70a0-4)=CELL(0x70a0+4)=CELL(0x70d0-4)=CELL(0x70d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_112((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x70a0-4)!=0x55aa5500||CELL(0x70a0+4)!=0x55aa5500||
+       CELL(0x70d0-4)!=0x55aa5500||CELL(0x70d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x70a0)||CELL(0x70d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 112 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 112 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x70a0),CELL(0x70d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_118(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014E8 entry_118
+#define sub_180001938(...) sim(1,0)
+#define sub_180001AF8(...) sim(2,0)
+#define sub_1800018C8(...) sim(3,0)
+#define sub_180001E48(x,...) (sim(4,(uint64_t)(x)),helper_118(x))
+#define sub_180001D38(x,...) sim(5,(uint64_t)(x))
+#define sub_180001D80(x,...) sim(6,(uint64_t)(x))
+#define sub_180001B38(...) sim(7,0)
+#define sub_1800020B8(...) sim(8,0)
+#define sub_1800020E0(...) sim(9,0)
+#define sub_180001DD8(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_1800014E8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t X0_1_01;
+    uint64_t call1712;
+    uint32_t ld953;
+    uint64_t call1391768;
+    uint64_t call1489;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_01 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_01;
+L_bb_3:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1712 = sub_180001938();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1712);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld953 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld953)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld953 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001AF8();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_1800018C8();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001E48(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_1800020B8(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001D38((uint32_t)(call1712));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1391768 = sub_180001D80((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800020E0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call1489 = sub_180001B38();
+    X0_1_01 = (uint64_t)((uint8_t)(call1391768));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001DD8();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_1800020B8(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800020E0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014E8
+#undef sub_180001938
+#undef sub_180001AF8
+#undef sub_1800018C8
+#undef sub_180001E48
+#undef sub_180001D38
+#undef sub_180001D80
+#undef sub_180001B38
+#undef sub_1800020B8
+#undef sub_1800020E0
+#undef sub_180001DD8
+#undef unk_180004000
+
+static int run_118(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a0-4)=CELL(0x40a0+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_118((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a0-4)!=0x55aa5500||CELL(0x40a0+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 118 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 118 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a0),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_124(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014C8 entry_124
+#define sub_180001A70(...) sim(1,0)
+#define sub_180001C28(...) sim(2,0)
+#define sub_180001938(...) sim(3,0)
+#define sub_180002168(x,...) (sim(4,(uint64_t)(x)),helper_124(x))
+#define sub_180001E50(x,...) sim(5,(uint64_t)(x))
+#define sub_180001E88(x,...) sim(6,(uint64_t)(x))
+#define sub_180001C60(...) sim(7,0)
+#define sub_18000274C(...) sim(8,0)
+#define sub_18000276C(...) sim(9,0)
+#define sub_180001F68(...) sim(10,0)
+#define unk_180004030 CELL(0x4030)
+#define unk_180004060 CELL(0x4060)
+__declspec(noinline) uint64_t sub_1800014C8(uint64_t arg0) {
+    void* v0;
+    uint32_t ld1;
+    uint64_t X0_1_02;
+    uint64_t call1713;
+    uint32_t ld964;
+    uint64_t call1371769;
+    uint64_t call15010;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    v0 = __builtin_return_address(0);
+    *(uint64_t *)((char*)&frame0 + 8) = (uint64_t)v0;
+    ld1 = *((uint32_t volatile*)(&unk_180004030));
+    if (((int32_t)(ld1) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_02 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_02;
+L_bb_3:
+    unk_180004030 = (ld1 + -1);
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1713 = sub_180001A70();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1713);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld964 = *((uint32_t volatile*)(&unk_180004060));
+            if (((unsigned)ld964 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001C28();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001938();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180002168(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            unk_180004060 = 0;
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000274C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001E50((uint32_t)((uint8_t)((uint32_t)(call1713))));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1371769 = sub_180001E88((uint64_t)((uint8_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_18000276C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call15010 = sub_180001C60();
+    X0_1_02 = (uint64_t)(((uint8_t)(((uint64_t)(((uint64_t)((uint8_t)(call1371769)))) != 0)) & 0x1));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001F68();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000274C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_18000276C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014C8
+#undef sub_180001A70
+#undef sub_180001C28
+#undef sub_180001938
+#undef sub_180002168
+#undef sub_180001E50
+#undef sub_180001E88
+#undef sub_180001C60
+#undef sub_18000274C
+#undef sub_18000276C
+#undef sub_180001F68
+#undef unk_180004030
+#undef unk_180004060
+
+static int run_124(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x4030)=trial<2?0:3; CELL(0x4060)=2;
+    CELL(0x4030-4)=CELL(0x4030+4)=CELL(0x4060-4)=CELL(0x4060+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_124((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x4030-4)!=0x55aa5500||CELL(0x4030+4)!=0x55aa5500||
+       CELL(0x4060-4)!=0x55aa5500||CELL(0x4060+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x4030)||CELL(0x4060)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x4060)!=2||CELL(0x4030)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 124 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x4060)||CELL(0x4030)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 124 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x4030),CELL(0x4060));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_130(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800013B8 entry_130
+#define sub_1800017E0(...) sim(1,0)
+#define sub_180001998(...) sim(2,0)
+#define sub_180001778(...) sim(3,0)
+#define sub_180001CC0(x,...) (sim(4,(uint64_t)(x)),helper_130(x))
+#define sub_180001BC0(x,...) sim(5,(uint64_t)(x))
+#define sub_180001BF8(x,...) sim(6,(uint64_t)(x))
+#define sub_1800019D0(...) sim(7,0)
+#define sub_180001F1C(...) sim(8,0)
+#define sub_180001F3C(...) sim(9,0)
+#define sub_180001C50(...) sim(10,0)
+#define unk_180003030 CELL(0x3030)
+#define unk_180003060 CELL(0x3060)
+__declspec(noinline) uint64_t sub_1800013B8(uint64_t arg0) {
+    void* v0;
+    uint32_t ld1;
+    uint64_t X0_1_02;
+    uint64_t call1713;
+    uint32_t ld964;
+    uint64_t call1371769;
+    uint64_t call15010;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    v0 = __builtin_return_address(0);
+    *(uint64_t *)((char*)&frame0 + 8) = (uint64_t)v0;
+    ld1 = *((uint32_t volatile*)(&unk_180003030));
+    if (((int32_t)(ld1) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_02 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_02;
+L_bb_3:
+    unk_180003030 = (ld1 + -1);
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1713 = sub_1800017E0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1713);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld964 = *((uint32_t volatile*)(&unk_180003060));
+            if (((unsigned)ld964 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001998();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001778();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001CC0(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            unk_180003060 = 0;
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F1C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001BC0((uint32_t)((uint8_t)((uint32_t)(call1713))));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1371769 = sub_180001BF8((uint64_t)((uint8_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F3C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call15010 = sub_1800019D0();
+    X0_1_02 = (uint64_t)(((uint8_t)(((uint64_t)(((uint64_t)((uint8_t)(call1371769)))) != 0)) & 0x1));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001C50();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F1C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F3C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800013B8
+#undef sub_1800017E0
+#undef sub_180001998
+#undef sub_180001778
+#undef sub_180001CC0
+#undef sub_180001BC0
+#undef sub_180001BF8
+#undef sub_1800019D0
+#undef sub_180001F1C
+#undef sub_180001F3C
+#undef sub_180001C50
+#undef unk_180003030
+#undef unk_180003060
+
+static int run_130(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x3030)=trial<2?0:3; CELL(0x3060)=2;
+    CELL(0x3030-4)=CELL(0x3030+4)=CELL(0x3060-4)=CELL(0x3060+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_130((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x3030-4)!=0x55aa5500||CELL(0x3030+4)!=0x55aa5500||
+       CELL(0x3060-4)!=0x55aa5500||CELL(0x3060+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x3030)||CELL(0x3060)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x3060)!=2||CELL(0x3030)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 130 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x3060)||CELL(0x3030)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 130 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x3030),CELL(0x3060));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_136(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800014C8 entry_136
+#define sub_180001A70(...) sim(1,0)
+#define sub_180001C28(...) sim(2,0)
+#define sub_180001938(...) sim(3,0)
+#define sub_180002168(x,...) (sim(4,(uint64_t)(x)),helper_136(x))
+#define sub_180001E50(x,...) sim(5,(uint64_t)(x))
+#define sub_180001E88(x,...) sim(6,(uint64_t)(x))
+#define sub_180001C60(...) sim(7,0)
+#define sub_18000274C(...) sim(8,0)
+#define sub_18000276C(...) sim(9,0)
+#define sub_180001F68(...) sim(10,0)
+#define unk_180004030 CELL(0x4030)
+#define unk_180004060 CELL(0x4060)
+__declspec(noinline) uint64_t sub_1800014C8(uint64_t arg0) {
+    void* v0;
+    uint32_t ld1;
+    uint64_t X0_1_02;
+    uint64_t call1713;
+    uint32_t ld964;
+    uint64_t call1371769;
+    uint64_t call15010;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    v0 = __builtin_return_address(0);
+    *(uint64_t *)((char*)&frame0 + 8) = (uint64_t)v0;
+    ld1 = *((uint32_t volatile*)(&unk_180004030));
+    if (((int32_t)(ld1) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_02 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_02;
+L_bb_3:
+    unk_180004030 = (ld1 + -1);
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1713 = sub_180001A70();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1713);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld964 = *((uint32_t volatile*)(&unk_180004060));
+            if (((unsigned)ld964 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001C28();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001938();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180002168(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            unk_180004060 = 0;
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000274C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001E50((uint32_t)((uint8_t)((uint32_t)(call1713))));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1371769 = sub_180001E88((uint64_t)((uint8_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_18000276C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call15010 = sub_180001C60();
+    X0_1_02 = (uint64_t)(((uint8_t)(((uint64_t)(((uint64_t)((uint8_t)(call1371769)))) != 0)) & 0x1));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001F68();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000274C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_18000276C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800014C8
+#undef sub_180001A70
+#undef sub_180001C28
+#undef sub_180001938
+#undef sub_180002168
+#undef sub_180001E50
+#undef sub_180001E88
+#undef sub_180001C60
+#undef sub_18000274C
+#undef sub_18000276C
+#undef sub_180001F68
+#undef unk_180004030
+#undef unk_180004060
+
+static int run_136(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x4030)=trial<2?0:3; CELL(0x4060)=2;
+    CELL(0x4030-4)=CELL(0x4030+4)=CELL(0x4060-4)=CELL(0x4060+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_136((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x4030-4)!=0x55aa5500||CELL(0x4030+4)!=0x55aa5500||
+       CELL(0x4060-4)!=0x55aa5500||CELL(0x4060+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x4030)||CELL(0x4060)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x4060)!=2||CELL(0x4030)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 136 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x4060)||CELL(0x4030)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 136 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x4030),CELL(0x4060));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_142(uint64_t arg0) {
+    return arg0;
+}
+#define sub_1800013B8 entry_142
+#define sub_1800017E0(...) sim(1,0)
+#define sub_180001998(...) sim(2,0)
+#define sub_180001778(...) sim(3,0)
+#define sub_180001CC0(x,...) (sim(4,(uint64_t)(x)),helper_142(x))
+#define sub_180001BC0(x,...) sim(5,(uint64_t)(x))
+#define sub_180001BF8(x,...) sim(6,(uint64_t)(x))
+#define sub_1800019D0(...) sim(7,0)
+#define sub_180001F1C(...) sim(8,0)
+#define sub_180001F3C(...) sim(9,0)
+#define sub_180001C50(...) sim(10,0)
+#define unk_180003030 CELL(0x3030)
+#define unk_180003060 CELL(0x3060)
+__declspec(noinline) uint64_t sub_1800013B8(uint64_t arg0) {
+    void* v0;
+    uint32_t ld1;
+    uint64_t X0_1_02;
+    uint64_t call1713;
+    uint32_t ld964;
+    uint64_t call1371769;
+    uint64_t call15010;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[127];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    v0 = __builtin_return_address(0);
+    *(uint64_t *)((char*)&frame0 + 8) = (uint64_t)v0;
+    ld1 = *((uint32_t volatile*)(&unk_180003030));
+    if (((int32_t)(ld1) > (int32_t)(0))) {
+        goto L_bb_3;
+    } else {
+        goto L_bb_1;
+    }
+L_bb_1:
+    X0_1_02 = 0;
+    goto L_bb_2;
+L_bb_2:
+    return X0_1_02;
+L_bb_3:
+    unk_180003030 = (ld1 + -1);
+    goto L_bb_4;
+L_bb_4:
+    neverd_seh_normal = 0;
+    __try {
+        call1713 = sub_1800017E0();
+        goto L_bb_4_seh_cont;
+L_bb_4_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1713);
+        goto L_bb_5;
+L_bb_5:
+        __try {
+            ld964 = *((uint32_t volatile*)(&unk_180003060));
+            if (((unsigned)ld964 == 2)) {
+                goto L_bb_6;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_9;
+            }
+L_bb_6:
+            sub_180001998();
+            goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+            sub_180001778();
+            goto L_bb_6_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont:
+            sub_180001CC0(0);
+            goto L_bb_6_seh_cont_seh_cont_seh_cont;
+L_bb_6_seh_cont_seh_cont_seh_cont:
+            unk_180003060 = 0;
+            neverd_seh_normal = 1;
+            goto L_bb_7;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F1C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_7:
+        neverd_seh_normal = 0;
+        sub_180001BC0((uint32_t)((uint8_t)((uint32_t)(call1713))));
+        goto L_bb_7_seh_cont;
+L_bb_7_seh_cont:
+        call1371769 = sub_180001BF8((uint64_t)((uint8_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_8;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F3C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_8:
+    call15010 = sub_1800019D0();
+    X0_1_02 = (uint64_t)(((uint8_t)(((uint64_t)(((uint64_t)((uint8_t)(call1371769)))) != 0)) & 0x1));
+    goto L_bb_2;
+L_bb_9:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001C50();
+            __builtin_unreachable();
+L_bb_9_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180001F1C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180001F3C(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_1800013B8
+#undef sub_1800017E0
+#undef sub_180001998
+#undef sub_180001778
+#undef sub_180001CC0
+#undef sub_180001BC0
+#undef sub_180001BF8
+#undef sub_1800019D0
+#undef sub_180001F1C
+#undef sub_180001F3C
+#undef sub_180001C50
+#undef unk_180003030
+#undef unk_180003060
+
+static int run_142(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x3030)=trial<2?0:3; CELL(0x3060)=2;
+    CELL(0x3030-4)=CELL(0x3030+4)=CELL(0x3060-4)=CELL(0x3060+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_142((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x3030-4)!=0x55aa5500||CELL(0x3030+4)!=0x55aa5500||
+       CELL(0x3060-4)!=0x55aa5500||CELL(0x3060+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x3030)||CELL(0x3060)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x3060)!=2||CELL(0x3030)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 142 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x3060)||CELL(0x3030)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 142 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x3030),CELL(0x3060));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_220(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003AD8 entry_220
+#define sub_180004198(...) sim(1,0)
+#define sub_180004400(...) sim(2,0)
+#define sub_180004058(...) sim(3,0)
+#define sub_1800049C0(x,...) (sim(4,(uint64_t)(x)),helper_220(x))
+#define sub_180004650(x,...) sim(5,(uint64_t)(x))
+#define sub_180004698(x,...) sim(6,(uint64_t)(x))
+#define sub_180004448(...) sim(7,0)
+#define sub_180005188(...) sim(8,0)
+#define sub_1800051B0(...) sim(9,0)
+#define sub_1800047B8(...) sim(10,0)
+#define unk_180008000 (buffer+0x8000)
+__declspec(noinline) uint64_t sub_180003AD8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t common_ret_op1;
+    uint64_t call1462;
+    uint32_t ld783;
+    uint64_t call1221518;
+    uint64_t call1299;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[191];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180008000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_2;
+    } else {
+        common_ret_op1 = 0;
+        goto L_common_ret;
+    }
+L_common_ret:
+    return common_ret_op1;
+L_bb_2:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180008000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_3;
+L_bb_3:
+    neverd_seh_normal = 0;
+    __try {
+        call1462 = sub_180004198();
+        goto L_bb_3_seh_cont;
+L_bb_3_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1462);
+        goto L_bb_4;
+L_bb_4:
+        __try {
+            ld783 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld783)[image_byte17] = ((volatile uint8_t*)(unk_180008000 + 208))[image_byte17];
+            if (((unsigned)ld783 == 2)) {
+                goto L_bb_5;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_8;
+            }
+L_bb_5:
+            sub_180004400();
+            goto L_bb_5_seh_cont;
+L_bb_5_seh_cont:
+            sub_180004058();
+            goto L_bb_5_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont:
+            sub_1800049C0(0);
+            goto L_bb_5_seh_cont_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180008000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_6;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180005188(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_6:
+        neverd_seh_normal = 0;
+        sub_180004650((uint32_t)(call1462));
+        goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+        call1221518 = sub_180004698((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_7;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800051B0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_7:
+    call1299 = sub_180004448();
+    common_ret_op1 = (uint64_t)((uint8_t)(call1221518));
+    goto L_common_ret;
+L_bb_8:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_1800047B8();
+            __builtin_unreachable();
+L_bb_8_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180005188(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800051B0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003AD8
+#undef sub_180004198
+#undef sub_180004400
+#undef sub_180004058
+#undef sub_1800049C0
+#undef sub_180004650
+#undef sub_180004698
+#undef sub_180004448
+#undef sub_180005188
+#undef sub_1800051B0
+#undef sub_1800047B8
+#undef unk_180008000
+
+static int run_220(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x80a0)=trial<2?0:3; CELL(0x80d0)=2;
+    CELL(0x80a0-4)=CELL(0x80a0+4)=CELL(0x80d0-4)=CELL(0x80d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_220((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x80a0-4)!=0x55aa5500||CELL(0x80a0+4)!=0x55aa5500||
+       CELL(0x80d0-4)!=0x55aa5500||CELL(0x80d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x80a0)||CELL(0x80d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x80d0)!=2||CELL(0x80a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 220 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x80d0)||CELL(0x80a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 220 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x80a0),CELL(0x80d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_226(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180001540 entry_226
+#define sub_1800019B8(...) sim(1,0)
+#define sub_180001C20(...) sim(2,0)
+#define sub_180001948(...) sim(3,0)
+#define sub_180001EC8(x,...) (sim(4,(uint64_t)(x)),helper_226(x))
+#define sub_180001DB8(x,...) sim(5,(uint64_t)(x))
+#define sub_180001E00(x,...) sim(6,(uint64_t)(x))
+#define sub_180001C68(...) sim(7,0)
+#define sub_18000220C(...) sim(8,0)
+#define sub_180002234(...) sim(9,0)
+#define sub_180001E58(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_180001540(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t common_ret_op1;
+    uint64_t call1462;
+    uint32_t ld783;
+    uint64_t call1221518;
+    uint64_t call1299;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[191];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_2;
+    } else {
+        common_ret_op1 = 0;
+        goto L_common_ret;
+    }
+L_common_ret:
+    return common_ret_op1;
+L_bb_2:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_3;
+L_bb_3:
+    neverd_seh_normal = 0;
+    __try {
+        call1462 = sub_1800019B8();
+        goto L_bb_3_seh_cont;
+L_bb_3_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1462);
+        goto L_bb_4;
+L_bb_4:
+        __try {
+            ld783 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld783)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld783 == 2)) {
+                goto L_bb_5;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_8;
+            }
+L_bb_5:
+            sub_180001C20();
+            goto L_bb_5_seh_cont;
+L_bb_5_seh_cont:
+            sub_180001948();
+            goto L_bb_5_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont:
+            sub_180001EC8(0);
+            goto L_bb_5_seh_cont_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_6;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000220C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_6:
+        neverd_seh_normal = 0;
+        sub_180001DB8((uint32_t)(call1462));
+        goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+        call1221518 = sub_180001E00((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_7;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180002234(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_7:
+    call1299 = sub_180001C68();
+    common_ret_op1 = (uint64_t)((uint8_t)(call1221518));
+    goto L_common_ret;
+L_bb_8:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001E58();
+            __builtin_unreachable();
+L_bb_8_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000220C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180002234(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180001540
+#undef sub_1800019B8
+#undef sub_180001C20
+#undef sub_180001948
+#undef sub_180001EC8
+#undef sub_180001DB8
+#undef sub_180001E00
+#undef sub_180001C68
+#undef sub_18000220C
+#undef sub_180002234
+#undef sub_180001E58
+#undef unk_180004000
+
+static int run_226(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a0-4)=CELL(0x40a0+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_226((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a0-4)!=0x55aa5500||CELL(0x40a0+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 226 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 226 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a0),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_232(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180003AD8 entry_232
+#define sub_180004198(...) sim(1,0)
+#define sub_180004400(...) sim(2,0)
+#define sub_180004058(...) sim(3,0)
+#define sub_1800049C0(x,...) (sim(4,(uint64_t)(x)),helper_232(x))
+#define sub_180004650(x,...) sim(5,(uint64_t)(x))
+#define sub_180004698(x,...) sim(6,(uint64_t)(x))
+#define sub_180004448(...) sim(7,0)
+#define sub_180005188(...) sim(8,0)
+#define sub_1800051B0(...) sim(9,0)
+#define sub_1800047B8(...) sim(10,0)
+#define unk_180008000 (buffer+0x8000)
+__declspec(noinline) uint64_t sub_180003AD8(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t common_ret_op1;
+    uint64_t call1462;
+    uint32_t ld783;
+    uint64_t call1221518;
+    uint64_t call1299;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[191];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180008000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_2;
+    } else {
+        common_ret_op1 = 0;
+        goto L_common_ret;
+    }
+L_common_ret:
+    return common_ret_op1;
+L_bb_2:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180008000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_3;
+L_bb_3:
+    neverd_seh_normal = 0;
+    __try {
+        call1462 = sub_180004198();
+        goto L_bb_3_seh_cont;
+L_bb_3_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1462);
+        goto L_bb_4;
+L_bb_4:
+        __try {
+            ld783 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld783)[image_byte17] = ((volatile uint8_t*)(unk_180008000 + 208))[image_byte17];
+            if (((unsigned)ld783 == 2)) {
+                goto L_bb_5;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_8;
+            }
+L_bb_5:
+            sub_180004400();
+            goto L_bb_5_seh_cont;
+L_bb_5_seh_cont:
+            sub_180004058();
+            goto L_bb_5_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont:
+            sub_1800049C0(0);
+            goto L_bb_5_seh_cont_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180008000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_6;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180005188(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_6:
+        neverd_seh_normal = 0;
+        sub_180004650((uint32_t)(call1462));
+        goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+        call1221518 = sub_180004698((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_7;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800051B0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_7:
+    call1299 = sub_180004448();
+    common_ret_op1 = (uint64_t)((uint8_t)(call1221518));
+    goto L_common_ret;
+L_bb_8:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_1800047B8();
+            __builtin_unreachable();
+L_bb_8_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_180005188(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_1800051B0(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180003AD8
+#undef sub_180004198
+#undef sub_180004400
+#undef sub_180004058
+#undef sub_1800049C0
+#undef sub_180004650
+#undef sub_180004698
+#undef sub_180004448
+#undef sub_180005188
+#undef sub_1800051B0
+#undef sub_1800047B8
+#undef unk_180008000
+
+static int run_232(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x80a0)=trial<2?0:3; CELL(0x80d0)=2;
+    CELL(0x80a0-4)=CELL(0x80a0+4)=CELL(0x80d0-4)=CELL(0x80d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_232((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x80a0-4)!=0x55aa5500||CELL(0x80a0+4)!=0x55aa5500||
+       CELL(0x80d0-4)!=0x55aa5500||CELL(0x80d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x80a0)||CELL(0x80d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x80d0)!=2||CELL(0x80a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 232 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x80d0)||CELL(0x80a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 232 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x80a0),CELL(0x80d0));return 4;
+    }
+  }
+  return 0;
+}
+uint64_t helper_238(uint64_t arg0) {
+    return arg0;
+}
+#define sub_180001540 entry_238
+#define sub_1800019B8(...) sim(1,0)
+#define sub_180001C20(...) sim(2,0)
+#define sub_180001948(...) sim(3,0)
+#define sub_180001EC8(x,...) (sim(4,(uint64_t)(x)),helper_238(x))
+#define sub_180001DB8(x,...) sim(5,(uint64_t)(x))
+#define sub_180001E00(x,...) sim(6,(uint64_t)(x))
+#define sub_180001C68(...) sim(7,0)
+#define sub_18000220C(...) sim(8,0)
+#define sub_180002234(...) sim(9,0)
+#define sub_180001E58(...) sim(10,0)
+#define unk_180004000 (buffer+0x4000)
+__declspec(noinline) uint64_t sub_180001540(uint64_t arg0) {
+    uint32_t ld0;
+    uint64_t common_ret_op1;
+    uint64_t call1462;
+    uint32_t ld783;
+    uint64_t call1221518;
+    uint64_t call1299;
+    _Alignas(16) struct {
+        uint8_t gap0[16];
+        uint8_t var_m30;
+        uint8_t gap11[191];
+    } frame0;
+
+    volatile unsigned char neverd_seh_normal;
+L_frame_setup:
+    ld0 = 0;
+    for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
+        ((uint8_t*)&ld0)[image_byte14] = ((volatile uint8_t*)(unk_180004000 + 160))[image_byte14];
+    if (((int32_t)(ld0) > (int32_t)(0))) {
+        goto L_bb_2;
+    } else {
+        common_ret_op1 = 0;
+        goto L_common_ret;
+    }
+L_common_ret:
+    return common_ret_op1;
+L_bb_2:
+    { uint32_t image_bits15 = (ld0 + -1);
+        for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
+            ((volatile uint8_t*)(unk_180004000 + 160))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
+    }
+    goto L_bb_3;
+L_bb_3:
+    neverd_seh_normal = 0;
+    __try {
+        call1462 = sub_1800019B8();
+        goto L_bb_3_seh_cont;
+L_bb_3_seh_cont:
+        *(volatile uint8_t*)(&frame0.var_m30) = (uint8_t)(call1462);
+        goto L_bb_4;
+L_bb_4:
+        __try {
+            ld783 = 0;
+            for (unsigned image_byte17 = 0; image_byte17 < 4; ++image_byte17)
+                ((uint8_t*)&ld783)[image_byte17] = ((volatile uint8_t*)(unk_180004000 + 208))[image_byte17];
+            if (((unsigned)ld783 == 2)) {
+                goto L_bb_5;
+            } else {
+                neverd_seh_normal = 1;
+                goto L_bb_8;
+            }
+L_bb_5:
+            sub_180001C20();
+            goto L_bb_5_seh_cont;
+L_bb_5_seh_cont:
+            sub_180001948();
+            goto L_bb_5_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont:
+            sub_180001EC8(0);
+            goto L_bb_5_seh_cont_seh_cont_seh_cont;
+L_bb_5_seh_cont_seh_cont_seh_cont:
+            { uint32_t image_bits18 = 0;
+                for (unsigned image_byte19 = 0; image_byte19 < 4; ++image_byte19)
+                    ((volatile uint8_t*)(unk_180004000 + 208))[image_byte19] = ((const uint8_t*)&image_bits18)[image_byte19];
+            }
+            neverd_seh_normal = 1;
+            goto L_bb_6;
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000220C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+L_bb_6:
+        neverd_seh_normal = 0;
+        sub_180001DB8((uint32_t)(call1462));
+        goto L_bb_6_seh_cont;
+L_bb_6_seh_cont:
+        call1221518 = sub_180001E00((uint64_t)((uint32_t)(arg0)), 0);
+        neverd_seh_normal = 1;
+        goto L_bb_7;
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180002234(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+L_bb_7:
+    call1299 = sub_180001C68();
+    common_ret_op1 = (uint64_t)((uint8_t)(call1221518));
+    goto L_common_ret;
+L_bb_8:
+    neverd_seh_normal = 0;
+    __try {
+        __try {
+            sub_180001E58();
+            __builtin_unreachable();
+L_bb_8_seh_cont:
+            neverd_seh_normal = 0;
+            __builtin_unreachable();
+        } __finally {
+            if (!neverd_seh_normal) {
+                sub_18000220C(1, (void*)(uintptr_t)(&frame0));
+            }
+        }
+    } __finally {
+        if (!neverd_seh_normal) {
+            sub_180002234(1, (uint64_t)(uintptr_t)(&frame0));
+        }
+    }
+}
+#undef sub_180001540
+#undef sub_1800019B8
+#undef sub_180001C20
+#undef sub_180001948
+#undef sub_180001EC8
+#undef sub_180001DB8
+#undef sub_180001E00
+#undef sub_180001C68
+#undef sub_18000220C
+#undef sub_180002234
+#undef sub_180001E58
+#undef unk_180004000
+
+static int run_238(void) {
+  for (unsigned trial=0;trial<16;++trial) {
+    fault=trial>=12;
+    trace=0; arg4=arg5=arg6=~0ULL;
+    key=(trial*83)&255;post=trial&1?0x765401:0x543200;
+    CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
+    CELL(0x40a0-4)=CELL(0x40a0+4)=CELL(0x40d0-4)=CELL(0x40d0+4)=0x55aa5500;
+    volatile uint64_t ret=0xfe;volatile unsigned caught=0;
+    __try {ret=entry_238((trial*73)&255);}
+    __except(EXCEPTION_EXECUTE_HANDLER) {caught=1;}
+    if (CELL(0x40a0-4)!=0x55aa5500||CELL(0x40a0+4)!=0x55aa5500||
+       CELL(0x40d0-4)!=0x55aa5500||CELL(0x40d0+4)!=0x55aa5500) return 1;
+    if (trial<2) {
+      if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
+    } else if (fault) {
+      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
+          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+        printf("fault 238 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
+      }
+    } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
+               arg4!=0||arg5!=key||arg6!=((trial*73)&255)) {
+        printf("normal 238 trial %u trace %llu key %llu arg4/5/6 %llu %llu %llu ret %llu count %u state %u\n",trial,trace,key,arg4,arg5,arg6,ret,CELL(0x40a0),CELL(0x40d0));return 4;
+    }
+  }
+  return 0;
+}
+int main(void){int rc;
+if((rc=run_52())){printf("sample 52 rc %d\n",rc);return rc;}
+if((rc=run_58())){printf("sample 58 rc %d\n",rc);return rc;}
+if((rc=run_64())){printf("sample 64 rc %d\n",rc);return rc;}
+if((rc=run_70())){printf("sample 70 rc %d\n",rc);return rc;}
+if((rc=run_100())){printf("sample 100 rc %d\n",rc);return rc;}
+if((rc=run_106())){printf("sample 106 rc %d\n",rc);return rc;}
+if((rc=run_112())){printf("sample 112 rc %d\n",rc);return rc;}
+if((rc=run_118())){printf("sample 118 rc %d\n",rc);return rc;}
+if((rc=run_124())){printf("sample 124 rc %d\n",rc);return rc;}
+if((rc=run_130())){printf("sample 130 rc %d\n",rc);return rc;}
+if((rc=run_136())){printf("sample 136 rc %d\n",rc);return rc;}
+if((rc=run_142())){printf("sample 142 rc %d\n",rc);return rc;}
+if((rc=run_220())){printf("sample 220 rc %d\n",rc);return rc;}
+if((rc=run_226())){printf("sample 226 rc %d\n",rc);return rc;}
+if((rc=run_232())){printf("sample 232 rc %d\n",rc);return rc;}
+if((rc=run_238())){printf("sample 238 rc %d\n",rc);return rc;}
+printf("EMPTY OK 256 checks\n");return 0;}
