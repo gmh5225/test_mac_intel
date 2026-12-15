@@ -128,7 +128,7 @@ failed=[]
 for src,exe in checks:
     res=sp.run([str(exe.resolve())],timeout=15,capture_output=True,text=True)
     print('EMPTY',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
-    if res.returncode!=0 or 'EMPTY OK 256 checks' not in res.stdout:
+    if res.returncode!=0 or 'EMPTY OK 512 checks' not in res.stdout:
         failed.append(str(exe))
 assert not failed, failed
 print('ARM64 PASS',len(checks),'empty builds')

@@ -1,6 +1,6 @@
 /* Extracted NeverD output on the MIT NeverSight/testbins corpus.
  * Run the caller and the empty table function. Observe external calls
- * and inject a synchronous exception from the preceding cleanup. */
+ * and inject a synchronous exception at each protected call boundary. */
 #ifndef LOCAL
 #include <windows.h>
 #include <excpt.h>
@@ -19,7 +19,7 @@ static volatile unsigned fault;
 __declspec(noinline) static uint64_t sim(unsigned code,uint64_t x) {
     trace = 10*trace + code;
     if (code==1) return key;
-    if (code==3 && fault) RaiseException(0xE0001223,0,0,0);
+    if (fault && code==fault) RaiseException(0xE0001223,0,0,0);
     if (code==4) arg4=x;
     if (code==5) arg5=x;
     if (code==6) { arg6=x; return post; }
@@ -169,8 +169,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_52(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x70a8)=trial<2?0:3; CELL(0x70d0)=2;
@@ -183,8 +185,8 @@ static int run_52(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x70a8)||CELL(0x70d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a8)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x70d0)!=(fault<5?2:0)||CELL(0x70a8)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 52 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a8)!=2||
@@ -337,8 +339,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_58(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a8)=trial<2?0:3; CELL(0x40d0)=2;
@@ -351,8 +355,8 @@ static int run_58(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a8)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a8)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a8)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 58 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a8)!=2||
@@ -505,8 +509,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_64(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x70a8)=trial<2?0:3; CELL(0x70d0)=2;
@@ -519,8 +525,8 @@ static int run_64(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x70a8)||CELL(0x70d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a8)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x70d0)!=(fault<5?2:0)||CELL(0x70a8)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 64 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a8)!=2||
@@ -673,8 +679,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_70(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a8)=trial<2?0:3; CELL(0x40d0)=2;
@@ -687,8 +695,8 @@ static int run_70(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a8)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a8)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a8)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 70 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a8)!=2||
@@ -841,8 +849,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_100(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x70a0)=trial<2?0:3; CELL(0x70d0)=2;
@@ -855,8 +865,8 @@ static int run_100(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x70a0)||CELL(0x70d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x70d0)!=(fault<5?2:0)||CELL(0x70a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 100 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a0)!=2||
@@ -1009,8 +1019,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_106(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
@@ -1023,8 +1035,8 @@ static int run_106(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 106 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
@@ -1177,8 +1189,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_112(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x70a0)=trial<2?0:3; CELL(0x70d0)=2;
@@ -1191,8 +1205,8 @@ static int run_112(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x70a0)||CELL(0x70d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x70d0)!=2||CELL(0x70a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x70d0)!=(fault<5?2:0)||CELL(0x70a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 112 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x70d0)||CELL(0x70a0)!=2||
@@ -1345,8 +1359,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_118(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
@@ -1359,8 +1375,8 @@ static int run_118(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 118 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
@@ -1516,8 +1532,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_124(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x4030)=trial<2?0:3; CELL(0x4060)=2;
@@ -1530,8 +1548,8 @@ static int run_124(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x4030)||CELL(0x4060)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x4060)!=2||CELL(0x4030)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x4060)!=(fault<5?2:0)||CELL(0x4030)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 124 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x4060)||CELL(0x4030)!=2||
@@ -1687,8 +1705,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_130(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x3030)=trial<2?0:3; CELL(0x3060)=2;
@@ -1701,8 +1721,8 @@ static int run_130(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x3030)||CELL(0x3060)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x3060)!=2||CELL(0x3030)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x3060)!=(fault<5?2:0)||CELL(0x3030)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 130 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x3060)||CELL(0x3030)!=2||
@@ -1858,8 +1878,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_136(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x4030)=trial<2?0:3; CELL(0x4060)=2;
@@ -1872,8 +1894,8 @@ static int run_136(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x4030)||CELL(0x4060)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x4060)!=2||CELL(0x4030)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x4060)!=(fault<5?2:0)||CELL(0x4030)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 136 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x4060)||CELL(0x4030)!=2||
@@ -2029,8 +2051,10 @@ L_bb_9_seh_cont:
 #undef unk_180001000
 
 static int run_142(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x3030)=trial<2?0:3; CELL(0x3060)=2;
@@ -2043,8 +2067,8 @@ static int run_142(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x3030)||CELL(0x3060)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x3060)!=2||CELL(0x3030)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x3060)!=(fault<5?2:0)||CELL(0x3030)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 142 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x3060)||CELL(0x3030)!=2||
@@ -2195,8 +2219,10 @@ L_bb_8_seh_cont:
 #undef unk_180001000
 
 static int run_220(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x80a0)=trial<2?0:3; CELL(0x80d0)=2;
@@ -2209,8 +2235,8 @@ static int run_220(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x80a0)||CELL(0x80d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x80d0)!=2||CELL(0x80a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x80d0)!=(fault<5?2:0)||CELL(0x80a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 220 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x80d0)||CELL(0x80a0)!=2||
@@ -2361,8 +2387,10 @@ L_bb_8_seh_cont:
 #undef unk_180001000
 
 static int run_226(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
@@ -2375,8 +2403,8 @@ static int run_226(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 226 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
@@ -2527,8 +2555,10 @@ L_bb_8_seh_cont:
 #undef unk_180001000
 
 static int run_232(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x80a0)=trial<2?0:3; CELL(0x80d0)=2;
@@ -2541,8 +2571,8 @@ static int run_232(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x80a0)||CELL(0x80d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x80d0)!=2||CELL(0x80a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x80d0)!=(fault<5?2:0)||CELL(0x80a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 232 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x80d0)||CELL(0x80a0)!=2||
@@ -2693,8 +2723,10 @@ L_bb_8_seh_cont:
 #undef unk_180001000
 
 static int run_238(void) {
-  for (unsigned trial=0;trial<16;++trial) {
-    fault=trial>=12;
+  for (unsigned trial=0;trial<32;++trial) {
+    const unsigned points[]={1,2,3,5,6};
+    const uint64_t traces[]={19,1289,12389,123459,1234569};
+    fault=trial>=12?points[(trial-12)/4]:0;
     trace=0; arg4=arg5=arg6=~0ULL;
     key=(trial*83)&255;post=trial&1?0x765401:0x543200;
     CELL(0x40a0)=trial<2?0:3; CELL(0x40d0)=2;
@@ -2707,8 +2739,8 @@ static int run_238(void) {
     if (trial<2) {
       if (trace||ret||caught||CELL(0x40a0)||CELL(0x40d0)!=2) return 2;
     } else if (fault) {
-      if (!caught||ret!=0xfe||trace!=12389||CELL(0x40d0)!=2||CELL(0x40a0)!=2||
-          arg4!=~0ULL||arg6!=~0ULL||(12389==12357&&arg5!=key)) {
+      if (!caught||ret!=0xfe||trace!=traces[(trial-12)/4]||CELL(0x40d0)!=(fault<5?2:0)||CELL(0x40a0)!=2||
+          arg4!=(fault<5?~0ULL:0)||arg6!=~0ULL||(fault>1&&fault<5&&12389==12357&&arg5!=key)) {
         printf("fault 238 trial %u trace %llu key %llu arg5 %llu caught %u\n", trial,trace,key,arg5,caught);return 3;
       }
     } else if(caught||ret!=(post&255)||trace!=1234567||CELL(0x40d0)||CELL(0x40a0)!=2||
@@ -2735,4 +2767,4 @@ if((rc=run_220())){printf("sample 220 rc %d\n",rc);return rc;}
 if((rc=run_226())){printf("sample 226 rc %d\n",rc);return rc;}
 if((rc=run_232())){printf("sample 232 rc %d\n",rc);return rc;}
 if((rc=run_238())){printf("sample 238 rc %d\n",rc);return rc;}
-printf("EMPTY OK 256 checks\n");return 0;}
+printf("EMPTY OK 512 checks\n");return 0;}
