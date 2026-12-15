@@ -49,7 +49,7 @@ def build(src, name, opt):
           '-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding',
           '-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions',
           '-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin',
-          '-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
+          *flags,'-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',
           *aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     raw=(out/(name+'.exe')).read_bytes()
@@ -57,6 +57,7 @@ def build(src, name, opt):
     assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
     assert struct.unpack_from('<I',raw,header+24+96+80)[0]
     execute(out/(name+'.exe'))
+flags=[]
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
 for n,r in json.loads((root/'inputs.json').read_text()).items():
@@ -78,22 +79,15 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
-    if n not in ['159','165','333']:
-        continue
     def mark(t):
         a=src.index('0x%XU'%(bytes(img).index(('test%d...'%t).encode())-4))
         return src.rindex('\n',0,a)+1
     a,b=mark(25),mark(27)
     isolated=src[:a]+'    goto probe_next;\n'+src[a:b]+'probe_next:\n'+src[b:]
-    ids=re.findall(r'volatile unsigned char (seh_inner_normal\d+) = 0;',isolated)
-    assert len(ids)==3
-    place=isolated.rindex('volatile unsigned char neverd_seh_normal;',0,a)
-    parent=isolated[:place]+''.join('volatile unsigned char '+x+';\n    ' for x in ids)+isolated[place:]
-    parent=re.sub(r'volatile unsigned char (seh_inner_normal\d+) = 0;',r'\1 = 0;',parent)
-    intrinsic=re.sub(r'if \(!seh_inner_normal\d+\)', 'if (AbnormalTermination())',isolated)
-    for name,code in [('parent',parent),('intrinsic',intrinsic)]:
-        for o in (0,2):
-            stem=name+n+'o'+str(o)
-            build(code,stem,o)
-            for j in range(2):
-                execute(out/(stem+'.exe'))
+    flags=[]
+    for o in (0,2):
+        build(src,'full'+n+'o'+str(o),o)
+        build(isolated,'separate'+n+'o'+str(o),o)
+    if n in ['159','165']:
+        for variant,flags in [('frame',['-fno-omit-frame-pointer']),('align',['-mstackrealign','-fno-omit-frame-pointer']),('minimum',['-mstack-alignment=4','-fno-inline'])]:
+            build(src,variant+n,2)
