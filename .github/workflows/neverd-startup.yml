@@ -1,0 +1,28 @@
+name: Verify public CRT startup samples
+on:
+  push:
+    branches: [codex/neverd-win32-onexit-1215]
+    paths: [startup-check/**, .github/workflows/neverd-startup.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-2025
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, amd64]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: startup-check
+      - name: Run Win32 and Win64 startup exception paths
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }} || exit /b 1
+          set "PATH=C:\Program Files\LLVM\bin;%PATH%"
+          clang-cl --version
+          python startup-check\generate.py ${{ matrix.arch }}
