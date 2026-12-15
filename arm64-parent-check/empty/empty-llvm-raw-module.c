@@ -18,8 +18,8 @@ static volatile uint64_t trace,key,post,arg4,arg5,arg6;
 static volatile unsigned fault;
 __declspec(noinline) static uint64_t sim(unsigned code,uint64_t x) {
     trace = 10*trace + code;
-    if (code==1) return key;
     if (fault && code==fault) RaiseException(0xE0001223,0,0,0);
+    if (code==1) return key;
     if (code==4) arg4=x;
     if (code==5) arg5=x;
     if (code==6) { arg6=x; return post; }
