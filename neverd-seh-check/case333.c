@@ -12257,7 +12257,11 @@ uint32_t sub_405D40();
 
 uint32_t sub_405D46();
 
-uint32_t sub_405D4C(uint32_t arg0);
+extern uint8_t unk_400000[];
+#if !defined(__i386__) || !defined(_WIN32)
+
+#endif
+__attribute__((naked)) uint32_t sub_405D4C(uint32_t arg0);
 
 uint32_t sub_405E61();
 

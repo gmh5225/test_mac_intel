@@ -12320,7 +12320,11 @@ uint32_t sub_40612A();
 
 uint32_t sub_406130();
 
-uint32_t sub_406136(uint32_t arg0);
+extern uint8_t unk_400000[];
+#if !defined(__i386__) || !defined(_WIN32)
+
+#endif
+__attribute__((naked)) uint32_t sub_406136(uint32_t arg0);
 
 uint32_t sub_406251();
 

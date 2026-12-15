@@ -11680,7 +11680,11 @@ uint32_t sub_4072E5();
 
 uint32_t sub_4072EB();
 
-uint32_t sub_4072F1(uint32_t arg0);
+extern uint8_t unk_400000[];
+#if !defined(__i386__) || !defined(_WIN32)
+
+#endif
+__attribute__((naked)) uint32_t sub_4072F1(uint32_t arg0);
 
 uint32_t sub_40740C();
 
