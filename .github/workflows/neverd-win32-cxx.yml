@@ -56,7 +56,11 @@ jobs:
           python -c "import hashlib,pathlib; print('I386 SHA',hashlib.sha256(pathlib.Path('cxx-check/finally.c').read_text().encode()).hexdigest())"
           for %%c in (cl clang-cl) do (
             for %%o in (Od O2) do (
-              %%c /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
+              if "%%c"=="clang-cl" (
+                clang-cl --target=i686-pc-windows-msvc /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
+              ) else (
+                cl /nologo /std:c11 /TC /%%o /Fe:finally-%%c-%%o.exe cxx-check\finally.c || exit /b 1
+              )
               finally-%%c-%%o.exe || exit /b 1
             )
           )
