@@ -71,7 +71,7 @@ def build(src, name, opt):
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
 for n,r in json.loads((root/'inputs.json').read_text()).items():
-    if n not in ['153','159','147','165']:continue
+    if n not in ['153']:continue
     binary = Path('inputs', r['path']) if windows else Path('corpus',r['path'].split('windows-eh/')[1])
     raw = binary.read_bytes()
     assert sha(raw) == r['sha']
@@ -97,19 +97,21 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
     pattern=r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$'
     guarded=re.sub(pattern,protect,src,flags=re.M|re.S)
     assert guarded != src
-    for o in (0,2):build(guarded,'saved'+n+'o'+str(o),o)
-    if n=='153':
-        code=guarded.replace('void mainCRTStartup(void) {',r"""
-int __stdcall observe(void *ep) {
-    unsigned *context = (unsigned *)((void **)ep)[1];
-    unsigned *exception = (unsigned *)((void **)ep)[0];
-    printf("observed code=%x ip=%x delta=%x fault=%x kind=%d\n",exception[0],context[46],context[46]-(unsigned)&sub_405390,exception[6],exception[5]);fflush(0);
-    return 0;
-}
-void mainCRTStartup(void) { SetUnhandledExceptionFilter(observe);""")
-        build(code,'details'+n+'o2',2)
-        standalone=re.sub(r'unsigned val=sub_401530\(\);',r'uint32_t val=0;sub_405390((uint32_t)&val);',code)
-        assert standalone!=code
-        build(standalone,'only'+n+'o2',2)
-        build(code.replace('uint32_t sub_404D00() {','__attribute__((optnone)) uint32_t sub_404D00() {'),'caller'+n+'o2',2)
-        build(code.replace('uint32_t sub_405390(uint32_t arg0) {','__attribute__((noinline)) uint32_t sub_405390(uint32_t arg0) {'),'callee'+n+'o2',2)
+    fn=re.search(r'uint32_t sub_405390\(uint32_t arg0\) \{\n.*?^}',guarded,flags=re.M|re.S)[0]
+    def case(style,alt):
+        src=guarded.replace(fn,alt)
+        assert src!=guarded or style=='base'
+        build(src,style+n+'o2',2)
+    case('base',fn)
+    if windows:
+        call([clang,'--target=i686-pc-windows-msvc','-msse2','-mlong-double-80','-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding','-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11','-O2','-S','base153o2.c','-o','base.s'])
+        asm=(out/'base.s').read_text()
+        print(asm[asm.index('\n_sub_405390:'):asm.index('\n_sub_405520:')],flush=True)
+    helper=r'__attribute__((noinline)) static void preserve(void){__asm__ volatile ("" ::: "memory");}'+ '\n'
+    case('before',helper+fn.replace('__try {','__try { preserve();'))
+    case('barrier',fn.replace('__try {','__try { __asm__ volatile ("" ::: "memory");'))
+    case('after',helper+fn.replace('} __except (EXCEPTION_EXECUTE_HANDLER) {','} __except (EXCEPTION_EXECUTE_HANDLER) { preserve();'))
+    case('call',helper+re.sub(r'^( +)(\w+ = \*\(\(uint32_t volatile\*\))',r'\1preserve();\n\1\2',fn,flags=re.M))
+    case('volatiles',fn.replace('    uint32_t ', '    volatile uint32_t ').replace('    void* ','    void* volatile '))
+    case('filter',fn.replace('EXCEPTION_EXECUTE_HANDLER','(GetExceptionInformation(), 1)'))
+    case('mem',fn.replace(' = *((uint32_t volatile*)',' = __asm__BAD').replace(' = __asm__BAD',' = *((uint32_t volatile*)').replace('*(uint32_t*)','*(volatile uint32_t*)'))
