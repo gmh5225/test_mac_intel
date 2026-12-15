@@ -112,10 +112,17 @@ static void __stdcall neverd_parent_unwind(void *context) {
     capture, count = re.subn(calls, r'\1, 2, (uint32_t)(void*)neverd_parent_unwind, neverd_current_level());',src)
     assert count==7
     def protect(m):
-        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in m[0] or '_Alignas' in m[0]:
-            return m[0]
-        return m[0].replace('L_frame_setup:', 'L_frame_setup:\n    __asm__ volatile ("" ::: "esi", "edi", "ebx");',1)
+        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in m[0]: return m[0]
+        code='__attribute__((optnone,noinline)) '+m[0]
+        if '_Alignas' in code: return code
+        return code.replace('L_frame_setup:', 'L_frame_setup:\n    __asm__ volatile ("" ::: "esi", "edi", "ebx");',1)
     guarded=re.sub(r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$',protect,capture,flags=re.M|re.S)
     assert guarded != capture
     for o in (0,2):
-        build(bridge+guarded,'saved'+n+'o'+str(o),o)
+        if n=='153':
+            guarded=guarded.replace('ld64740 = *(uint32_t *)&frame0.var_m20;',r'ld64740 = *(uint32_t *)&frame0.var_m20; printf("observed %d ",ld64740);fflush(0);')
+        build(bridge+guarded,'limited'+n+'o'+str(o),o)
+        if n=='153':
+            standalone=re.sub(r'unsigned val=sub_401530\(\);',r'uint32_t val=0;sub_405650((uint32_t)&val);',guarded)
+            assert standalone!=guarded
+            build(bridge+standalone,'only'+n+'o'+str(o),o)
