@@ -26,3 +26,10 @@ jobs:
             /corpus/windows-eh/clang-cl/x86/native/*/**/abi-probe/cxx_eh_probe-*.exe
       - name: Run original programs
         run: python cxx-check/run.py
+      - name: Compile and check the structured i386 C++ functions
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
+          set "PATH=C:\Program Files\LLVM\bin;%PATH%"
+          python cxx-check\bodies.py
