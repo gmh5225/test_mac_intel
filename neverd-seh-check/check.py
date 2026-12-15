@@ -60,7 +60,7 @@ def build(src, name, opt):
           '-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding',
           '-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions',
           '-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin',
-          '-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
+          *extra,'-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',
           *aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     raw=(out/(name+'.exe')).read_bytes()
@@ -68,10 +68,11 @@ def build(src, name, opt):
     assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
     assert struct.unpack_from('<I',raw,header+24+96+80)[0]
     execute(out/(name+'.exe'))
+extra=[]
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
 for n,r in json.loads((root/'inputs.json').read_text()).items():
-    if n not in ['153']:continue
+    if n not in ['153','159']:continue
     binary = Path('inputs', r['path']) if windows else Path('corpus',r['path'].split('windows-eh/')[1])
     raw = binary.read_bytes()
     assert sha(raw) == r['sha']
@@ -97,21 +98,18 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
     pattern=r'^[^ \n;][^\n;]*? \w+\([^\n;]*\) \{\n.*?^\}$'
     guarded=re.sub(pattern,protect,src,flags=re.M|re.S)
     assert guarded != src
-    fn=re.search(r'uint32_t sub_405390\(uint32_t arg0\) \{\n.*?^}',guarded,flags=re.M|re.S)[0]
-    def case(style,alt):
-        src=guarded.replace(fn,alt)
-        assert src!=guarded or style=='base'
-        build(src,style+n+'o2',2)
-    case('base',fn)
-    if windows:
-        call([clang,'--target=i686-pc-windows-msvc','-msse2','-mlong-double-80','-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding','-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11','-O2','-S','base153o2.c','-o','base.s'])
-        asm=(out/'base.s').read_text()
-        print(asm[asm.index('\n_sub_405390:'):asm.index('\n_sub_405520:')],flush=True)
-    helper=r'__attribute__((noinline)) static void preserve(void){__asm__ volatile ("" ::: "memory");}'+ '\n'
-    case('before',helper+fn.replace('__try {','__try { preserve();'))
-    case('barrier',fn.replace('__try {','__try { __asm__ volatile ("" ::: "memory");'))
-    case('after',helper+fn.replace('} __except (EXCEPTION_EXECUTE_HANDLER) {','} __except (EXCEPTION_EXECUTE_HANDLER) { preserve();'))
-    case('call',helper+re.sub(r'^( +)(\w+ = \*\(\(uint32_t volatile\*\))',r'\1preserve();\n\1\2',fn,flags=re.M))
-    case('volatiles',fn.replace('    uint32_t ', '    volatile uint32_t ').replace('    void* ','    void* volatile '))
-    case('filter',fn.replace('EXCEPTION_EXECUTE_HANDLER','(GetExceptionInformation(), 1)'))
-    case('mem',fn.replace(' = *((uint32_t volatile*)',' = __asm__BAD').replace(' = __asm__BAD',' = *((uint32_t volatile*)').replace('*(uint32_t*)','*(volatile uint32_t*)'))
+    target = re.search(r'^[^ \n;][^\n;]*? (\w+)\([^\n;]*\) \{\n(?:(?!^}).)*?^}',guarded,flags=re.M|re.S)
+    def adapt(m):
+        code=m[0]
+        if '__except (EXCEPTION_EXECUTE_HANDLER)' not in code or '__finally' not in code: return code
+        if style=='read':
+            return re.sub(r'\*\(\(uint32_t volatile\*\)\((\w+)\)\)',r'seh_load32((volatile uint32_t*)\1)',code)
+        if style=='state':
+            return re.sub(r'^( +)(\w+ = \*\(\(uint32_t volatile\*\))',r'\1update_state();\n\1\2',code,flags=re.M)
+        if style=='labels':
+            return re.sub(r'^(L_\w+:)$',r'\1 update_state();',code,flags=re.M)
+        return code
+    h=r'__attribute__((noinline)) static void update_state(void){__asm__ volatile ("" ::: "memory");}'+ '\n'+r'__attribute__((noinline)) static unsigned seh_load32(volatile unsigned *p){return *p;}'+'\n'
+    for style in ('read','state','labels','tail','simplify','fold'):
+        extra={'tail':['-mllvm','-enable-tail-merge=0'],'simplify':['-mllvm','-disable-branch-fold'],'fold':['-mllvm','-disable-block-placement']}.get(style,[])
+        build(h+re.sub(pattern,adapt,guarded,flags=re.M|re.S),style+n+'o2',2)
