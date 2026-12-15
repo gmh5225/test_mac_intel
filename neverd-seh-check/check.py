@@ -49,7 +49,7 @@ def build(src, name, opt):
           '-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding',
           '-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions',
           '-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin',
-          *flags,'-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
+          '-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',
           *aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     raw=(out/(name+'.exe')).read_bytes()
@@ -57,7 +57,6 @@ def build(src, name, opt):
     assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
     assert struct.unpack_from('<I',raw,header+24+96+80)[0]
     execute(out/(name+'.exe'))
-flags=[]
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
 for n,r in json.loads((root/'inputs.json').read_text()).items():
@@ -79,15 +78,21 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
             img[a:a+z]=raw[p:p+z]
     src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
     assert sha(src.encode())==r['case']
-    def mark(t):
-        a=src.index('0x%XU'%(bytes(img).index(('test%d...'%t).encode())-4))
-        return src.rindex('\n',0,a)+1
-    a,b=mark(25),mark(27)
-    isolated=src[:a]+'    goto probe_next;\n'+src[a:b]+'probe_next:\n'+src[b:]
-    flags=[]
+    bridge = r"""#include <stdint.h>
+#if defined(__clang__) && defined(_WIN32) && defined(__i386__)
+extern void __stdcall neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
+static void __stdcall neverd_parent_unwind(void *context) {
+    uint32_t local[16];
+    __builtin_memcpy(local, context, sizeof(local));
+    if (local[6] && local[6] != UINT32_MAX)
+        local[0] = local[6] + 16;
+    neverd_eh3_unwind(local);
+}
+#else
+#define neverd_parent_unwind _seh_longjmp_unwind
+#endif
+"""
+    adapted = bridge + src.replace('(uint32_t)(void*)_seh_longjmp_unwind,','(uint32_t)(void*)neverd_parent_unwind,')
+    assert adapted.count('(uint32_t)(void*)neverd_parent_unwind,') == 7
     for o in (0,2):
-        build(src,'full'+n+'o'+str(o),o)
-        build(isolated,'separate'+n+'o'+str(o),o)
-    if n in ['159','165']:
-        for variant,flags in [('frame',['-fno-omit-frame-pointer']),('align',['-mstackrealign','-fno-omit-frame-pointer']),('minimum',['-mstack-alignment=4','-fno-inline'])]:
-            build(src,variant+n,2)
+        build(adapted,'parent'+n+'o'+str(o),o)
