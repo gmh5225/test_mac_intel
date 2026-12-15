@@ -1,87 +1,132 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 26b656887ea53a5dd66f93c250d08cc54cfa6e59..623e61ce9373905d805e68f57d0bfdf6e57cb77a 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1447,6 +1447,8 @@ if(CAPSTONE_BUILD_STATIC_LIBS)
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_BARE_EVEX_NORMALIZATION_GUARD>")
-             set_property(SOURCE arch/Mips/MipsInstPrinter.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:MIPS_MIXED_CLOSED_DETAIL>")
-+            set_property(SOURCE arch/AArch64/AArch64InstPrinter.c APPEND PROPERTY
-+                COMPILE_DEFINITIONS "$<$<CONFIG:Release>:AARCH64_MIXED_CLOSED_DETAIL>")
-             set_property(SOURCE AliasPatternLookup.c APPEND PROPERTY
-                 COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_ALIAS_PRESERVE_CODE_EXTENT>")
-             set_property(SOURCE arch/X86/X86Mapping.c APPEND PROPERTY
-diff --git a/arch/AArch64/AArch64InstPrinter.c b/arch/AArch64/AArch64InstPrinter.c
-index 3cf6bbb9cf6386511a0cd63995de02a6e2f018c2..f938e3a0f6b34ad1fe247353d539ae9c81028bff 100644
---- a/arch/AArch64/AArch64InstPrinter.c
-+++ b/arch/AArch64/AArch64InstPrinter.c
-@@ -124,6 +124,18 @@ const char *getRegName(unsigned Reg)
- 	return getRegisterName(Reg, AArch64_NoRegAltName);
- }
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index ae9aef94a11ab46b585c7e6c2e8ac91f3e1e45d6..e3629be6fbe7f6a0e8e024836036959ef9f417eb 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -23,7 +23,7 @@ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn
+ #define X86_VEX32_DISPLACEMENT X86_writePaddedDisplacement
+ CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
+ #define X86_VEX32_ABSOLUTE X86_writeVex32Absolute
+-#define X86_VEX32_MEMORY_WRITE writeVex32IndexedMemory
++#define X86_VEX32_MEMORY_WRITE X86_writeVex32IndexedMemory
+ #include "X86Vex32MemoryOutput.h"
+ #undef X86_VEX32_MEMORY_WRITE
+ #undef X86_VEX32_ABSOLUTE
+@@ -280,7 +280,7 @@ bool __wrap_X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+ 		break;
+ 	case X86_INTEL32_VECTOR_VEX2:
+ 		if (size >= 4 && (code[1] & 0xc0) == 0xc0 && code[3] < 0xc0 &&
+-		    writeVex32IndexedMemory(code, size, insn, length))
++		    X86_writeVex32IndexedMemory(code, size, insn, length))
+ 			return true;
+ 		break;
+ 	case X86_INTEL32_VECTOR_VEX3:
+diff --git a/arch/X86/X86OutputOptions.h b/arch/X86/X86OutputOptions.h
+index 3c8cbfd7886558c0458f3f6bc6638a56e88c2e8a..aeb64827613f47a231663038f072a5a69391ccae 100644
+--- a/arch/X86/X86OutputOptions.h
++++ b/arch/X86/X86OutputOptions.h
+@@ -24,6 +24,10 @@ CAPSTONE_INTERNAL void X86_writeRegisterImmediate32(
+ 	unsigned width, uint16_t *insn_size);
+ #endif
  
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+/* Decide with the stream open. The existing caller keeps its frame while
-+ * invoking the canonical printer and any user hooks. */
-+static __attribute__((noinline, nouwtable, section(".cs_aarch64_closed_alias_text")))
-+bool needsClosedRealOperands(MCInst *MI, SStream *O)
-+{
-+	return O->is_closed || map_fill_detail_ops(MI) ||
-+	       cs_vsnprintf != cs_default_vsnprintf ||
-+	       cs_mem_calloc != calloc || cs_mem_free != free;
-+}
-+#endif
++/* Intel VEX2 memory operand, with the header and ModR/M already checked. */
++CAPSTONE_INTERNAL bool X86_writeVex32IndexedMemory(
++	const uint8_t *code, size_t size, cs_insn *insn, uint16_t *insn_size);
 +
- void printInst(MCInst *MI, uint64_t Address, const char *Annot, SStream *O)
- {
- 	bool isAlias = false;
-@@ -637,11 +649,23 @@ add_real_detail:
- 
- 	if (!isAlias || !useAliasDetails) {
- 		map_set_fill_detail_ops(MI, !(isAlias && useAliasDetails));
-+#ifdef AARCH64_MIXED_CLOSED_DETAIL
-+		if (isAlias) {
-+			if (!needsClosedRealOperands(MI, O))
-+				return;
-+			O->is_closed = true;
-+		}
-+		/* Preserve alignment of the canonical printer and later backends. */
-+		__asm__ volatile (".p2align 4");
-+		printInstruction(MI, Address, O);
-+		O->is_closed = false;
+ /* Called after the static i386 memory writer declines the encoding. */
+ CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
+ X86_decodeRegisterFallback32(cs_struct *handle, const uint8_t *code,
+diff --git a/arch/X86/X86Vex32MemoryOutput.h b/arch/X86/X86Vex32MemoryOutput.h
+index dd7fc87336ca805af7abf31bc5c7e24587e9c74e..6809dc1aa5c64598668c3d51cb535c6e903cb30b 100644
+--- a/arch/X86/X86Vex32MemoryOutput.h
++++ b/arch/X86/X86Vex32MemoryOutput.h
+@@ -4,8 +4,11 @@
+ /* The caller validated VEX2, consumed ModR/M and selected memory output. */
+ #ifdef X86_VEX32_INDEXED_OUTPUT
+ __attribute__((noinline, section(".cs_x86_intel32_vector_text")))
++CAPSTONE_INTERNAL
 +#else
- 		if (isAlias)
- 			SStream_Close(O);
- 		printInstruction(MI, Address, O);
- 		if (isAlias)
- 			SStream_Open(O);
++static
+ #endif
+-static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *insn,
++bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *insn,
+ 				   uint16_t *insn_size)
+ {
+ 	const unsigned flags = code[1], modrm = code[3];
+@@ -30,8 +33,13 @@ static bool X86_VEX32_MEMORY_WRITE(const uint8_t *code, size_t size, cs_insn *in
+ 	if (sib && ((!mod && base_n == 5) || (index_n == 4 && address != 0x24)))
+ 		return false;
+ #else
+-	if (rm == 4 || (!mod && rm == 5))
++	if (rm == 4 || (!mod && rm == 5)) {
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++		return X86_writeVex32IndexedMemory(code, size, insn, insn_size);
++#else
+ 		return false;
 +#endif
- 	}
++	}
+ #endif
+ 	const unsigned plan = vex32_memory_plans[flags & 7][code[2]];
+ 	if (!plan)
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index fb796ba9b42cf54a965689f050d4950b5df97351..320958ecc2d87dc2cd91dcaf930f4114ce630fe0 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -6,13 +6,6 @@
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section text=".cs_x86_i386_text" rodata=".cs_x86_i386_rodata"
+ #endif
+-#ifdef X86_I386_PACKED_RELATIVE
+-/* Preserve the following mixed-backend text addresses. */
+-__asm__(".pushsection .cs_x86_i386_text,\"ax\",@progbits\n"
+-    ".subsection 1\n"
+-    ".fill 16, 1, 0x90\n"
+-    ".popsection");
+-#endif
+ #include "../../cs_priv.h"
+ #include "X86ScanAdapter.h"
+ #if !defined(CAPSTONE_DIET) && !defined(CAPSTONE_X86_REDUCE) && \
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index 8c748afd2cfca5a458cb36fc5fcc6331efb8b13c..76a50436011b589bd4b188bb1951aa93a05d0845 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -958,6 +958,30 @@ static bool check_vex_sib_transfers(csh handles[2])
+ 	return true;
  }
  
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index 206c71bb039d30e54a569f9051b38acf8e9d8a02..76e533e80d294769f0e3658544aa9e14503d5b9f 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -367,5 +367,9 @@ SECTIONS
-     *(.cs_thumb_mixed_scan_text)
-     *(.cs_thumb_mixed_scan_rodata)
-   }
-+  .cs_aarch64_closed_alias :
-+  {
-+    *(.cs_aarch64_closed_alias_text)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-index edb8894997144a96a571ebfc12d6cd9b10709db7..e4ba17aa220fedf1defcfe0a2635a5875cc3c1d1 100644
---- a/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-+++ b/suite/auto-sync/src/autosync/cpptranslator/saved_patches.json
-@@ -394,7 +394,7 @@
-     },
-     "printInst": {
-       "apply_type": "OLD",
--      "old_hash": "e6b421e6356e2a51809f4b401db42e7e45a71d18d547e3981971613c559e6e02",
-+      "old_hash": "016741aa9f001f88525a328aa3f7567820aec5899437fa9d12389f389fe35e3e",
-       "new_hash": "",
-       "edit": ""
-     },
++/* Compare every truncated SIB/disp32 tail with the canonical Intel printer.
++ * The last two SIBs must still take the no-base and exposed EIZ fallbacks. */
++static bool check_vex2_indexed_memory(csh handles[2])
++{
++	static const struct {
++		uint8_t size;
++		uint8_t bytes[9];
++	} cases[] = {
++		{ 6, { 0xc5, 0xd9, 0xdb, 0x64, 0x24, 0x40 } },
++		{ 5, { 0xc5, 0xfd, 0x7f, 0x04, 0x08 } },
++		{ 6, { 0xc5, 0xfe, 0x7f, 0x54, 0x71, 0x80 } },
++		{ 8, { 0xc5, 0xd9, 0x75, 0x15, 0, 0, 0, 0x80 } },
++		{ 5, { 0xc5, 0xfa, 0x7e, 0x04, 0xca } },
++		{ 9, { 0xc5, 0xf9, 0x7e, 0x84, 0x95, 0xff, 0xff, 0xff, 0xff } },
++		{ 9, { 0xc5, 0xfd, 0x6f, 0x04, 0x55, 0x10, 0, 0, 0 } },
++		{ 5, { 0xc5, 0xfd, 0x6f, 0x04, 0x60 } },
++	};
++	for (unsigned i = 0; i < ARR_SIZE(cases); ++i)
++		for (size_t n = 1; n <= cases[i].size; ++n)
++			if (!compare(handles, cases[i].bytes, n, 0x5a))
++				return false;
++	return true;
++}
++
+ static bool check_vex2_base_memory(csh handles[2])
+ {
+ 	const uint32_t disps[] = { 0,	       1,	  9,	10,
+@@ -1891,7 +1915,8 @@ static bool check_mode(cs_mode mode)
+ 		    !check_alu_immediates(handles, mode) ||
+ 		    !check_legacy_vectors(handles, mode) ||
+ 		    (mode == CS_MODE_32 && private_iter != X86_disasmIter &&
+-		     !check_vex2_base_memory(handles)) ||
++		     (!check_vex2_base_memory(handles) ||
++		      !check_vex2_indexed_memory(handles))) ||
+ 		    (private_iter != X86_disasmIter &&
+ 		     !check_mov_memory_immediates(handles, mode)) ||
+ 		    !check_vex_register_forms(handles) ||
