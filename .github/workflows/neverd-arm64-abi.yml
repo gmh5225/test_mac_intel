@@ -1,0 +1,26 @@
+name: Check Windows ARM64 ABI fixtures
+on:
+  push:
+    branches: [codex/neverd-arm64-abi-1215]
+    paths: [arm64-abi-check/**, .github/workflows/neverd-arm64-abi.yml]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: arm64-abi-check
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/testbins
+          ref: 071a867fc0ab620d6f01b1a4251807044f4d6cbd
+          path: inputs
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /corpus/windows-eh/clang-cl/aarch64/native/*/o2/windows-seh-tests/xcpt4-clang-cl-aarch64-native-*-o2.exe
+      - name: Check native exception dispatch
+        run: python arm64-abi-check/run.py
