@@ -21,6 +21,10 @@ jobs:
           path: inputs
           persist-credentials: false
           sparse-checkout-cone-mode: false
-          sparse-checkout: /corpus/windows-eh/clang-cl/aarch64/native/*/o2/windows-seh-tests/xcpt4-clang-cl-aarch64-native-*-o2.exe
+          sparse-checkout: |
+            /corpus/windows-eh/clang-cl/aarch64/native/*/o2/windows-seh-tests/xcpt4-clang-cl-aarch64-native-*-o2.exe
+            /corpus/windows-eh/clang-cl/aarch64/native/*/o2/abi-probe/cxx_eh_probe-clang-cl-aarch64-native-*-o2.exe
+      - name: Check original nested C++ exception delivery
+        run: python arm64-abi/cxx.py
       - name: Check native exception dispatch
         run: python arm64-abi/run.py
