@@ -1,0 +1,26 @@
+name: Check Windows x86 public SEH fixture transcripts
+on:
+  push:
+    branches:
+      - codex/neverd-win32-seh-count-1214
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: neverd-seh-check
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/testbins
+          ref: 071a867fc0ab620d6f01b1a4251807044f4d6cbd
+          path: inputs
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /corpus/windows-eh/msvc/**/x86/native/no-gs/**/windows-seh-tests/xcpt4-*.exe
+      - name: Observe original PE32, isolated cleanup and recompiled Win32 functions
+        run: python neverd-seh-check/check.py
