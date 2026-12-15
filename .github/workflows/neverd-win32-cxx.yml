@@ -34,3 +34,16 @@ jobs:
           set "PATH=C:\Program Files\LLVM\bin;%PATH%"
           python cxx-check\bodies.py || exit /b 1
           python cxx-check\diagnostic.py
+      - name: Check x64 print calls on both paths of a local unwind
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
+          call "%VS%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          set "PATH=C:\Program Files\LLVM\bin;%PATH%"
+          python -c "import hashlib,pathlib; print('WIN64 SHA',hashlib.sha256(pathlib.Path('cxx-check/words.c').read_text().encode()).hexdigest())"
+          for %%c in (cl clang-cl) do (
+            for %%o in (Od O2) do (
+              %%c /nologo /std:c11 /TC /%%o /Fe:words-%%c-%%o.exe cxx-check\words.c || exit /b 1
+              words-%%c-%%o.exe || exit /b 1
+            )
+          )
