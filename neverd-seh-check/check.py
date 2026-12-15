@@ -14,11 +14,11 @@ sha = lambda s: hashlib.sha256(s).hexdigest()
 def call(cmd):
     subprocess.run(cmd, check=True, cwd=out)
 call([clang, '--version'])
-exports = dict(kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16',
+exports = dict(kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
                ntdll='_chkstk', ucrtbase='log exp _controlfp_s _libm_sse2_exp_precise _libm_sse2_log_precise',
                msvcrt='printf fflush longjmp memset memcpy memmove memcpy_s',
-               vcruntime140='_except_handler3 _setjmp3 _seh_longjmp_unwind@4 _longjmpex')
-aliases = ['/alternatename:__seh_longjmp_unwind@0=__seh_longjmp_unwind']
+               vcruntime140='_except_handler3 _setjmp3 _seh_longjmp_unwind@4 _seh_longjmp_unwind4@4 _longjmpex')
+aliases = ['/alternatename:__seh_longjmp_unwind4@0=__seh_longjmp_unwind4','/alternatename:__seh_longjmp_unwind@0=__seh_longjmp_unwind']
 for lib, symbols in exports.items():
     text = 'LIBRARY ' + lib + '.dll\nEXPORTS\n'
     for sym in symbols.split():
@@ -92,7 +92,10 @@ static void __stdcall neverd_parent_unwind(void *context) {
 #define neverd_parent_unwind _seh_longjmp_unwind
 #endif
 """
-    adapted = bridge + src.replace('(uint32_t)(void*)_seh_longjmp_unwind,','(uint32_t)(void*)neverd_parent_unwind,')
-    assert adapted.count('(uint32_t)(void*)neverd_parent_unwind,') == 7
+    # Clang emits an EH3 table for these i686 __try statements.
+    assert src.count(' = _setjmp3(') >= 6
+    calls = r'(\b_setjmp3\(.*?), [23], \(uint32_t\)\(void\*\)_seh_longjmp_unwind4?, [^;]+?\);'
+    auto, count = re.subn(calls, r'\1, 1, (uint32_t)(void*)neverd_parent_unwind);',src)
+    assert count == 7, count
     for o in (0,2):
-        build(adapted,'parent'+n+'o'+str(o),o)
+        build(bridge+auto,'auto'+n+'o'+str(o),o)
