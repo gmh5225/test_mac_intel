@@ -80,9 +80,26 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
     assert sha(src.encode())==r['case']
     if n not in ['159','165','333']:
         continue
+    src = 'static volatile int watch; static volatile unsigned home;\n'+src
+    for number in [25,26,62,67]:
+        at=bytes(img).index(('test%d...'%number).encode())-4
+        mark=src.index('0x%XU'%at)
+        mark=src.rindex('\n',0,mark)+1
+        src=src[:mark]+'    watch='+str(number)+'; home=(unsigned)&frame0;\n'+src[mark:]
+    off=src.index('0x%XU'%(bytes(img).index(b'test25...')-4))
+    start=src.rindex('} frame0;',0,off)
+    at=src.index('0x%XU'%(bytes(img).index(b'test27...')-4))
+    at=src.rindex('\n',0,at)+1
+    src=src[:at]+'    watch=0;\n'+src[at:]
+    main=src[start:]
+    key='var_m20' if n=='159' else 'var_m8'
+    def show(match):
+        return match[0]+(' if(watch==25||watch==26) {printf("observed at %d flag %u offset %d count %u\\n",watch,neverd_seh_normal,(unsigned)&frame0-home,frame0.'+key+');fflush(0);}')
+    main=re.sub(r'\} __finally \{',show,main)
+    main=re.sub(r'(_setjmp3\(.+?\);)',lambda m:m[0]+' if(watch==25||watch==26) {printf("observed returned %d value %u\\n",watch,frame0.'+key+');fflush(0);}',main)
+    main=main.replace('if (((unsigned)frame0.'+key+' == 7))','if (((unsigned)frame0.'+key+' == 7))')
+    main=main.replace('if (((unsigned)frame0.'+key+' == 8))','if (((unsigned)frame0.'+key+' == 8))')
+    probe=src[:start]+main
     for o in (0,2):
-        packed=src.replace('_Alignas(16) ', '')
-        build(packed, 'natural'+n+'o'+str(o), o)
-        build(src.replace('if (!neverd_seh_normal)', 'if (AbnormalTermination())'), 'abnormal'+n+'o'+str(o),o)
-        build(packed.replace('if (!neverd_seh_normal)', 'if (AbnormalTermination())'), 'both'+n+'o'+str(o),o)
-        build(src.replace('} frame0;', '} volatile frame0;'), 'vol'+n+'o'+str(o),o)
+        build(probe,'events'+n+'o'+str(o),o)
+        build(probe.replace('_Alignas(16) ',''),'aligned'+n+'o'+str(o),o)
