@@ -81,14 +81,8 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
     if n not in ['159','165','333']:
         continue
     for o in (0,2):
-        build((root/('count'+n+'.c')).read_text(),'count'+n+'o'+str(o),o)
-        def counted(match):
-            return 'printf("observed %u\\n", (unsigned)(' +match[1]+'));fflush(0);\n    '+match[0]
-        trace=re.sub(r'if \(\(\(unsigned\)([.\w]+) == (?:5|7|8)\)\)',counted,src)
-        build(trace,'trace'+n+'o'+str(o),o)
-        captured=re.sub(r'(_setjmp3\(\(int32_t \*\).*?), 2, \(uint32_t\)\(void\*\)_seh_longjmp_unwind, (?:-1|ld[0-9]+|0x\w+)\);',r'\1, 0);',src)
-        assert captured!=src
-        build(captured,'current'+n+'o'+str(o),o)
-        framed=src.replace('} frame0;', '} frame0;').replace('uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1) {','__attribute__((noinline,optnone)) uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1) {')
-        optless=framed.replace('uint32_t sub_401580() {','__attribute__((noinline,optnone)) uint32_t sub_401580() {').replace('uint32_t sub_4014B0() {','__attribute__((noinline,optnone)) uint32_t sub_4014B0() {').replace('uint32_t sub_4014C0() {','__attribute__((noinline,optnone)) uint32_t sub_4014C0() {')
-        if o:build(optless,'declared'+n+'o'+str(o),o)
+        packed=src.replace('_Alignas(16) ', '')
+        build(packed, 'natural'+n+'o'+str(o), o)
+        build(src.replace('if (!neverd_seh_normal)', 'if (AbnormalTermination())'), 'abnormal'+n+'o'+str(o),o)
+        build(packed.replace('if (!neverd_seh_normal)', 'if (AbnormalTermination())'), 'both'+n+'o'+str(o),o)
+        build(src.replace('} frame0;', '} volatile frame0;'), 'vol'+n+'o'+str(o),o)
