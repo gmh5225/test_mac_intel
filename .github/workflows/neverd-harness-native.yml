@@ -1,0 +1,117 @@
+name: NeverD native Harness checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-harness-native.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Harness native worker, MCP and disposable settings
+    timeout-minutes: 300
+    runs-on: ubuntu-24.04
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: af8f83eaa409312cc2a6f0609cfe0b14452af85f
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: 'v0.16.0'
+      - name: Prepare the pinned engine and the Qt desktop toolchain
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+          git submodule update --init --depth 1 third_party/capstone signatures
+          git submodule status >> results/source.txt
+          sudo apt-get update
+          sudo apt-get install -y clang-18 lld-18 cmake ninja-build zstd libgl1-mesa-dev \
+            libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 \
+            libxcb-keysyms1 libxcb-shape0 libsecret-1-dev gnome-keyring dbus-daemon
+          python -m pip install aqtinstall==3.3.0
+          python -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/gcc_64/bin" >> "$GITHUB_PATH"
+      - name: Build the model tests and engine helpers
+        id: build
+        run: |
+          cmake -S . -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/gcc_64" \
+            -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=ON -DNEVERD_BUILD_SHARED=ON \
+            -DNEVERD_BUILD_HARNESS=ON -DBUILD_TESTING=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-qt --config Release --parallel 4 --target \
+            neverd neverd_shared copy_sigs neverd-worker neverd-mcp NeverDHarnessModelTests
+      - name: Exercise the native worker and MCP with a local C fixture
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          clang-18 -x c -O0 -g -no-pie -fno-omit-frame-pointer -o "$RUNNER_TEMP/fixture" - <<'C'
+          int main(int argc, char **argv) {
+            (void)argv;
+            volatile int item = argc + 2;
+            return item - 3;
+          }
+          C
+          "$RUNNER_TEMP/fixture"
+          export NEVERD_HARNESS_TEST_BINARY="$RUNNER_TEMP/fixture"
+          export NEVERD_HARNESS_TEST_WORKER="$PWD/build-qt/bin/neverd-worker"
+          export NEVERD_HARNESS_TEST_MCP="$PWD/build-qt/bin/neverd-mcp"
+          test -x "$NEVERD_HARNESS_TEST_WORKER"
+          test -x "$NEVERD_HARNESS_TEST_MCP"
+          timeout 150s build-qt/bin/NeverDHarnessModelTests \
+            nativeWorkerReadsWithTheSameToolInBothModes builtinsUseTheNativeToolLoop \
+            searchKeepsPathsRelativeThroughALinkedParent -o results/native.xml,xml -o -,txt
+      - name: Test settings with synthetic entries in a disposable Linux keyring
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+          NEVERD_HARNESS_KEYRING_TESTS: '1'
+        run: |
+          sandbox="$(mktemp -d "$RUNNER_TEMP/harness.XXXXXXXX")"
+          trap 'rm -rf -- "$sandbox"' EXIT
+          export HOME="$sandbox/home" XDG_RUNTIME_DIR="$sandbox/run"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
+          export XDG_CACHE_HOME="$HOME/.cache" XDG_STATE_HOME="$HOME/.local/state"
+          mkdir -pm 700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME"
+          unset GNOME_KEYRING_CONTROL DBUS_SESSION_BUS_ADDRESS
+          timeout 90s dbus-run-session -- bash -euo pipefail <<'SESSION'
+          printf '%s' 'disposable-test-only' | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+          gnome-keyring-daemon --start --components=secrets >/dev/null
+          build-qt/bin/NeverDHarnessModelTests nativeCredentialsRoundTrip \
+            modelSettingsWaitForCredentialCommitAndReload -o results/settings.xml,xml -o -,txt
+          SESSION
+      - name: Require each data row and all test functions to pass
+        run: |
+          python - <<'PY'
+          from xml.etree import ElementTree as ET
+          for stem, expected in [
+              ("native", {"nativeWorkerReadsWithTheSameToolInBothModes": 3,
+                          "builtinsUseTheNativeToolLoop": 3,
+                          "searchKeepsPathsRelativeThroughALinkedParent": 1}),
+              ("settings", {"nativeCredentialsRoundTrip": 1, "modelSettingsWaitForCredentialCommitAndReload": 1}),
+          ]:
+              observed = {t.get("name"): [i.get("type") for i in t.findall("Incident")]
+                          for t in ET.parse(f"results/{stem}.xml").findall(".//TestFunction")}
+              expected.update(initTestCase=1, cleanupTestCase=1)
+              if observed != {k: ["pass"] * v for k, v in expected.items()}:
+                  raise SystemExit(f"Incomplete {stem} results: {observed}")
+          PY
+      - name: Retain only XML and revision information
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: harness-native-ubuntu-24.04
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
