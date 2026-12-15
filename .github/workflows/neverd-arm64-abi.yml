@@ -28,3 +28,5 @@ jobs:
         run: python arm64-abi/cxx.py
       - name: Check native exception dispatch
         run: python arm64-abi/run.py
+      - name: Check frame reloads on Windows ARM64
+        run: python arm64-abi/frames.py
