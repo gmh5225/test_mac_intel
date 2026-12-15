@@ -32,4 +32,5 @@ jobs:
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VS=%%i"
           call "%VS%\VC\Auxiliary\Build\vcvars32.bat" || exit /b 1
           set "PATH=C:\Program Files\LLVM\bin;%PATH%"
-          python cxx-check\bodies.py
+          python cxx-check\bodies.py || exit /b 1
+          python cxx-check\diagnostic.py
