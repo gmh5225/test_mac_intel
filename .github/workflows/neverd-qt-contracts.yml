@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 11dddd76c54aee648204a14ac55bd1c55f6e078e
+          ref: af8f83eaa409312cc2a6f0609cfe0b14452af85f
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -159,6 +159,41 @@ jobs:
           ctest --test-dir build-gui --show-only=json-v1 > results/inventory.json
           ctest --test-dir build-gui --no-tests=error --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/results/ctest.xml"
+      - name: Record each Harness model case and repeat the Windows suite
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          import time
+          from xml.etree import ElementTree as ET
+
+          out = Path("results").resolve()
+          inventory = json.loads((out / "inventory.json").read_bytes())["tests"]
+          test, = [t for t in inventory if t["name"] == "NeverDHarness.Models"]
+          props = {p["name"]: p["value"] for p in test["properties"]}
+          rows = []
+          for n in range(3 if sys.platform == "win32" else 1):
+              xml = out / f"models-{n}.xml"
+              cmd = [*test["command"], "-o", str(xml) + ",xml", "-o", "-", "txt"]
+              started = time.monotonic()
+              child = subprocess.run(cmd, cwd=props["WORKING_DIRECTORY"], timeout=props["TIMEOUT"])
+              elapsed = time.monotonic() - started
+              functions = ET.parse(xml).findall(".//TestFunction")
+              data = {f.get("name"): [i.get("type") for i in f.findall("Incident")] for f in functions}
+              ok = (child.returncode == 0 and data.get("cleanupTestCase") == ["pass"]
+                    and data.get("builtinsUseTheNativeToolLoop") == ["pass"] * 3
+                    and (sys.platform == "win32" or data.get("searchKeepsPathsRelativeThroughALinkedParent") == ["pass"]))
+              rows.append(dict(round=n + 1, seconds=elapsed, code=child.returncode, ok=ok))
+              (out / "models.json").write_text(json.dumps(rows, indent=2) + "\n")
+          if not all(r["ok"] for r in rows):
+              raise SystemExit("Incomplete Harness model results")
+          PY
       - name: Repeat cache reopen and window teardown on the affected hosts
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os != 'Linux' }}
         shell: bash
@@ -258,7 +293,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 11dddd76c54aee648204a14ac55bd1c55f6e078e
+          ref: af8f83eaa409312cc2a6f0609cfe0b14452af85f
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
