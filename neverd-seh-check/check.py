@@ -22,10 +22,10 @@ if windows:
     assert setup.is_file()
     native = Path('native')
     native.mkdir(exist_ok=True)
-    (native/'cxx.cmd').write_text(f'call "{setup}" && cl /nologo /MD /EHsc /O2 /LD "{source}" "{source.parent}/xcpt4pg.c" "{source.parent}/xcpt4ex.c" /link /export:PgTests /export:ExTests /out:fixture.dll\n')
+    (native/'cxx.cmd').write_text(f'call "{setup}" && cl /nologo /MD /EHsc /O2 /LD "{source}" /link /export:Test82 /export:Test90 /out:fixture.dll\n')
     subprocess.run(['cmd','/c','cxx.cmd'],check=True,cwd=native)
     shutil.copy2(native/'fixture.dll',out)
-exports = dict(fixture='PgTests ExTests',kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
+exports = dict(fixture='Test82 Test90',kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
                ntdll='_chkstk', ucrtbase='log exp _controlfp_s _libm_sse2_exp_precise _libm_sse2_log_precise',
                msvcrt='printf fflush longjmp memset memcpy memmove memcpy_s',
                vcruntime140='_except_handler3 _setjmp3 _seh_longjmp_unwind@4 _seh_longjmp_unwind4@4 _longjmpex')
@@ -53,6 +53,7 @@ def execute(path):
             if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
                 print(line.strip()[:120])
         print('END',path.name,flush=True)
+        return (r.returncode, [line.strip() for line in r.stdout.decode('ascii', errors='replace').splitlines() if re.match(r'^\s*test[0-9]+[.]',line)])
 def build(src, name, opt):
     file = out/(name+'.c')
     file.write_bytes(src.encode())
@@ -67,14 +68,15 @@ def build(src, name, opt):
     header=struct.unpack_from('<I',raw,60)[0]
     assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
     assert struct.unpack_from('<I',raw,header+24+96+80)[0]
-    execute(out/(name+'.exe'))
+    return execute(out/(name+'.exe'))
 for name in ['local0o0','local1o0','ref0o0','ref1o2']:
     build((root/(name+'.c')).read_text(), name, int(name[-1]))
+mismatches=[]
 for n,r in json.loads((root/'inputs.json').read_text()).items():
     binary = Path('inputs', r['path']) if windows else Path('corpus',r['path'].split('windows-eh/')[1])
     raw = binary.read_bytes()
     assert sha(raw) == r['sha']
-    execute(binary)
+    baseline=execute(binary)
     src = (root/('case'+n+'.c')).read_text()
     img = bytearray(int(re.search(r'uint8_t unk_400000\[(\d+)\]=',src)[1]))
     h = lambda a:struct.unpack_from('<H',raw,a)[0]
@@ -91,4 +93,9 @@ for n,r in json.loads((root/'inputs.json').read_text()).items():
     assert sha(src.encode())==r['case']
     assert len(re.findall(r'__neverd_eh[34]_setjmp\(\(',src))==7
     for o in (0,2):
-        build(src,'scope'+n+'o'+str(o),o)
+        result=build(src,'actual'+n+'o'+str(o),o)
+        if windows:
+            matched = result==baseline and baseline[0]==0 and len(baseline[1])==90
+            print('CHECK', n, o, matched, len(result[1]),flush=True)
+            if not matched: mismatches.append([n,o])
+assert not mismatches, mismatches
