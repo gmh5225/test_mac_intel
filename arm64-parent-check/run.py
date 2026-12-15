@@ -54,3 +54,25 @@ for src, exe in cases:
     if test.returncode or 'ARM64 OK' not in test.stdout:
         failed.append(str(exe))
 assert not failed, failed
+
+# Each leaf is a complete Clang ARM64 definition, including its epilogue.
+leaves=sorted((root/'leaves').glob('*.c'))
+assert len(leaves)==24 and os.environ['PROCESSOR_ARCHITECTURE'].upper()=='ARM64'
+driver=Path('leaves.cmd')
+lines=['@echo off',f'call "{setup}" arm64','if errorlevel 1 exit /b 1',
+       r'set "PATH=%ProgramFiles%\LLVM\bin;%VSINSTALLDIR%VC\Tools\Llvm\ARM64\bin;%VSINSTALLDIR%VC\Tools\Llvm\x64\bin;%PATH%"',
+       'where clang-cl','clang-cl --version']
+checks=[]
+for src in leaves:
+    for level in ['Od','O2']:
+        exe=Path(src.stem+'-'+level+'.exe')
+        lines.append(f'clang-cl --target=aarch64-pc-windows-msvc /TC /std:c11 /{level} /W1 /Fe:{exe} "{src}"')
+        lines.append('if errorlevel 1 exit /b 1')
+        checks.append((src,exe))
+driver.write_text('\n'.join(lines)+'\n')
+sp.run(['cmd','/c','leaves.cmd'],check=True,timeout=310)
+for src,exe in checks:
+    res=sp.run([str(exe.resolve())],timeout=10,capture_output=True,text=True)
+    print('LEAF',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
+    assert res.returncode==0 and 'ARM64 LEAF OK' in res.stdout
+print('ARM64 PASS',len(checks),'leaf builds')
