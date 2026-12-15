@@ -22,7 +22,7 @@ jobs=[]
 for name,row in cases.items():
  f=d/name
  n=name.split('-')[1]
- assert hashlib.sha256(f.read_bytes()).hexdigest()==row['sha']
+ assert hashlib.sha256(f.read_text(encoding='utf-8').encode()).hexdigest()==row['sha']
  stub=Path(f.stem+'-unused.c')
  stub.write_text(''.join('void '+s+'(void){__builtin_trap();}\n' for s in row['unused']))
  for opt in ('Od','O2'):
