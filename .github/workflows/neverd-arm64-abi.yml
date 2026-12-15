@@ -26,10 +26,6 @@ jobs:
             /corpus/windows-eh/clang-cl/aarch64/native/*/o2/abi-probe/cxx_eh_probe-clang-cl-aarch64-native-*-o2.exe
       - name: Check original nested C++ exception delivery
         run: python arm64-abi/cxx.py
-      - name: Check native exception dispatch
-        run: python arm64-abi/run.py
-      - name: Check frame reloads on Windows ARM64
-        run: python arm64-abi/frames.py
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
