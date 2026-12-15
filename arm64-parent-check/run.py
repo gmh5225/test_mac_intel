@@ -1,0 +1,54 @@
+"""Run the public MSVC ARM64 fixture and the extracted callback checks."""
+import ctypes
+import hashlib
+import os
+from pathlib import Path
+import re
+import struct
+import subprocess as sp
+
+ctypes.windll.kernel32.SetErrorMode(0x8003)
+root = Path(__file__).resolve().parent
+print('Host', os.environ.get('PROCESSOR_ARCHITECTURE'), flush=True)
+
+def check(path):
+    raw = path.read_bytes()
+    pe = struct.unpack_from('<I', raw, 60)[0]
+    assert raw[pe:pe+4] == b'PE\0\0' and struct.unpack_from('<H', raw, pe+4)[0] == 0xaa64
+    return hashlib.sha256(raw).hexdigest()
+
+original = next(Path("inputs").rglob("xcpt4-msvc-aarch64-native-gs-o2.exe"))
+assert check(original) == "394638325d8c4bdfc7468a8c0c8d8c38af3ea0ea2919bb9c4f8239498b42c43e"
+result = sp.run([str(original.resolve())], capture_output=True, timeout=45)
+rows = [s for s in result.stdout.decode('ascii', errors='replace').splitlines() if re.match(r'test[0-9]+\.', s)]
+print("ORIGINAL", check(original), result.returncode, len(rows), flush=True)
+for row in rows:
+    print(row)
+assert result.returncode == 0 and len(rows) == 90
+vswhere = r'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'
+vs = sp.check_output([vswhere, '-latest', '-products', '*', '-requires',
+                       'Microsoft.VisualStudio.Component.VC.Tools.ARM64', '-property',
+                       'installationPath'], text=True).strip()
+setup = Path(vs) / 'VC/Auxiliary/Build/vcvarsall.bat'
+assert setup.is_file(), setup
+driver = Path("check.cmd")
+lines = ['@echo off', f'call "{setup}" arm64', 'if errorlevel 1 exit /b 1']
+cases = []
+for src in sorted(root.glob('*.c')):
+    for level in ['Od', 'O2']:
+        exe = Path(src.stem + '-' + level + '.exe')
+        lines.append(f'cl /nologo /TC /std:c11 /{level} /W1 /Fe:{exe} "{src}"')
+        lines.append('if errorlevel 1 exit /b 1')
+        cases.append((src, exe))
+driver.write_text('\n'.join(lines) + '\n')
+sp.run(['cmd', '/c', 'check.cmd'], check=True, timeout=180)
+assert len(cases) == 8
+failed = []
+for src, exe in cases:
+    digest = hashlib.sha256(src.read_text().encode()).hexdigest()
+    print('INPUT', exe, digest, check(exe), flush=True)
+    test = sp.run([str(exe.resolve())], timeout=20, capture_output=True, text=True)
+    print('RESULT', exe, test.returncode, test.stdout.strip(), flush=True)
+    if test.returncode or 'ARM64 OK' not in test.stdout:
+        failed.append(str(exe))
+assert not failed, failed
