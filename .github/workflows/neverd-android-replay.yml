@@ -1,0 +1,77 @@
+name: NeverD Android offline replay
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-android-replay.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    name: Android ARM64 offline replay on Unicorn
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          fetch-depth: 32
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Verify source history and record the exact dependencies
+        run: |
+          python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/provenance.log"
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures
+          mkdir results
+          cp "$RUNNER_TEMP/provenance.log" results/
+          git rev-parse HEAD > results/source.txt
+          git submodule status >> results/source.txt
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+      - name: Install the fixture toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-18 lld-18 llvm-18 cmake ninja-build zstd
+          echo /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+      - name: Build the Android fixtures and the process test executable
+        run: |
+          cmake -S . -B build-ci -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_ENABLE_WEB_ANALYSIS=OFF \
+            -DNEVERD_ENABLE_CPU_EMULATION=ON -DNEVERD_EMULATION_BACKEND_UNICORN=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target NeverDAndroidFixtures neverd-process-probe
+      - name: Run the six offline replay combinations
+        run: |
+          python -B scripts/test_android_connect_replay.py --build build-ci --backend unicorn | tee results/replay.log
+          python - <<'PY'
+          from itertools import product
+          from pathlib import Path
+
+          lines = Path("results/replay.log").read_text().splitlines()
+          expected = [f"unicorn: network-{opt}-{packing}.so passed"
+                      for opt, packing in product(("O0", "O2"), ("none", "android", "relr"))]
+          if sorted(lines) != sorted(expected):
+              raise SystemExit("Incomplete offline Android replay results")
+          PY
+      - name: Retain the revision and offline results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: android-offline-replay
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
