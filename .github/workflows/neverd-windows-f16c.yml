@@ -114,20 +114,14 @@ jobs:
           import json
           from pathlib import Path
 
-          expected = {
-              "F16CFixture.DiscardedNumericalResultRetainsInvalid",
-              "F16CFixture.MemoryOperandsAllowUnalignedAccessWithExactStoreBounds",
-              "F16CFixture.RegisterSourcesCanAliasTheCompleteDestination",
-              "F16CFixture.DiscardedNarrowResultRetainsPrecisionAndInvalid",
-              "F16CFixture.UnmaskedExceptionsPreserveOutputsAndLanePriority",
-              "F16CFixture.CompleteReadFaultPrecedesInvalidEvenWithDiscardedResult",
-              "F16CFixture.StoreFaultsPreserveOutputsAndAccessBounds",
-              "F16CFixture.InexactCrossPageStoreRetainsFaultAtomicity",
-              "F16CFixture.GSStoresUsePrivateAllocatedTargetsAndPreserveSegments",
-          }
+          import hashlib
+
+          expected = "0b963a7373537ce32083b0ff49a28e0acdd5aeb457b84797ed4509bb3e27ee00"
           items = json.loads(Path("build-ci/results/inventory.json").read_bytes())["tests"]
           serial = set()
-          if {t["name"] for t in items} != expected or len(items) != len(expected):
+          names = sorted(t["name"] for t in items)
+          inventory = hashlib.sha256("\n".join(names).encode()).hexdigest()
+          if inventory != expected or len(names) != 64:
               raise SystemExit("Different F16C inventory")
           for t in items:
               props = {p["name"]: p["value"] for p in t["properties"]}
@@ -162,10 +156,25 @@ jobs:
               expected = names if i == 1 else {"F16CFixture.StoreFaultsPreserveOutputsAndAccessBounds"}
               if len(cases) != len(expected) or {c.get("name") for c in cases} != expected:
                   raise SystemExit("Incomplete repeat")
-              if any(c.get("status") != "run" or any(c.find(x) is not None
-                     for x in ("failure", "skipped", "error")) for c in cases):
-                  raise SystemExit("A selected case did not pass")
-              rows.append({c.get("name"): float(c.get("time")) for c in cases})
+              platform = {
+                  "F16CConcrete.DirectedNarrowingBitsAndStateMatchHardware",
+                  "F16CConcrete.EveryHalfEncodingMatchesHardwareIncludingNanPayloads",
+                  "F16CConcrete.RandomSingleBitsMatchNativeForEveryRoundingSelector",
+              }
+              passed = {}
+              skipped = []
+              for c in cases:
+                  name = c.get("name")
+                  if c.find("failure") is not None or c.find("error") is not None:
+                      raise SystemExit(f"Failed comparison: {name}")
+                  if c.get("status") == "run" and c.find("skipped") is None:
+                      passed[name] = float(c.get("time"))
+                  elif (c.get("status") == "notrun" and c.find("skipped") is not None
+                        and name in platform and "Native x64 GCC/Clang F16C oracle required" in "".join(c.itertext())):
+                      skipped.append(name)
+                  else:
+                      raise SystemExit(f"Unexpected outcome: {name}")
+              rows.append({"passed": passed, "skipped": skipped})
           (out / "summary.json").write_text(json.dumps(rows, indent=2) + "\n")
           PY
       - name: Retain the inventory and outcomes
