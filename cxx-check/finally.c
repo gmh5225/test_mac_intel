@@ -15,7 +15,47 @@ static volatile uint32_t zero;
 #endif
 
 ATTR static int site_0(uint32_t delta,int mode) {
-struct { uint32_t var_m5C, var_m58, var_m4C; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[12];
+        int32_t var_m114;
+        int32_t var_m110;
+        uint32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        int64_t var_mF8;
+        uint8_t var_mF0[16];
+        uint64_t var_mE0;
+        uint8_t gap48[40];
+        uint32_t var_mB0;
+        int32_t var_mAC;
+        int32_t var_mA8;
+        int32_t var_mA4;
+        int32_t var_mA0;
+        int32_t var_m9C;
+        int32_t var_m98;
+        int32_t var_m94;
+        int32_t var_m90;
+        uint8_t gap94[8];
+        int32_t var_m84;
+        uint8_t gapA0[8];
+        uint32_t var_m78;
+        int32_t var_m74;
+        int32_t var_m70;
+        int32_t var_m6C;
+        int32_t var_m68;
+        int32_t var_m64;
+        int32_t var_m60;
+        int32_t var_m5C;
+        int32_t var_m58;
+        int32_t var_m54;
+        uint32_t var_m50;
+        uint32_t var_m4C;
+        uint8_t var_m48[64];
+        int32_t var_m8;
+        uint8_t gap11C[20];
+    } stack_storage;
 int32_t t238;
 uint32_t t74_351;
 int32_t t74_352;
@@ -147,10 +187,50 @@ if(stack_storage.var_m4C!=(fault?10u:30u+2*delta))return 4;
 L_403B66:
                 ;
 
-if(stack_storage.var_m4C!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m4C!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m4C,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_1(uint32_t delta,int mode) {
-struct { uint32_t var_m5C, var_m58, var_m4C; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[12];
+        int32_t var_m114;
+        int32_t var_m110;
+        uint32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        int64_t var_mF8;
+        uint8_t var_mF0[16];
+        uint64_t var_mE0;
+        uint8_t gap48[40];
+        uint32_t var_mB0;
+        int32_t var_mAC;
+        int32_t var_mA8;
+        int32_t var_mA4;
+        int32_t var_mA0;
+        int32_t var_m9C;
+        int32_t var_m98;
+        int32_t var_m94;
+        int32_t var_m90;
+        uint8_t gap94[8];
+        int32_t var_m84;
+        uint8_t gapA0[8];
+        uint32_t var_m78;
+        int32_t var_m74;
+        int32_t var_m70;
+        int32_t var_m6C;
+        int32_t var_m68;
+        int32_t var_m64;
+        int32_t var_m60;
+        int32_t var_m5C;
+        int32_t var_m58;
+        int32_t var_m54;
+        uint32_t var_m50;
+        uint32_t var_m4C;
+        uint8_t var_m48[64];
+        int32_t var_m8;
+        uint8_t gap11C[20];
+    } stack_storage;
 int32_t t238;
 uint32_t t74_351;
 int32_t t74_352;
@@ -282,10 +362,50 @@ if(stack_storage.var_m4C!=(fault?10u:30u+2*delta))return 4;
 L_403B66:
                 ;
 
-if(stack_storage.var_m4C!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m4C!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m4C,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_2(uint32_t delta,int mode) {
-struct { uint32_t var_m5C, var_m58, var_m4C; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[12];
+        int32_t var_m114;
+        int32_t var_m110;
+        uint32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        int64_t var_mF8;
+        uint8_t var_mF0[16];
+        uint64_t var_mE0;
+        uint8_t gap48[40];
+        uint32_t var_mB0;
+        int32_t var_mAC;
+        int32_t var_mA8;
+        int32_t var_mA4;
+        int32_t var_mA0;
+        int32_t var_m9C;
+        int32_t var_m98;
+        int32_t var_m94;
+        int32_t var_m90;
+        uint8_t gap94[8];
+        int32_t var_m84;
+        uint8_t gapA0[8];
+        uint32_t var_m78;
+        int32_t var_m74;
+        int32_t var_m70;
+        int32_t var_m6C;
+        int32_t var_m68;
+        int32_t var_m64;
+        int32_t var_m60;
+        int32_t var_m5C;
+        int32_t var_m58;
+        int32_t var_m54;
+        uint32_t var_m50;
+        uint32_t var_m4C;
+        uint8_t var_m48[64];
+        int32_t var_m8;
+        uint8_t gap11C[20];
+    } stack_storage;
 int32_t t238;
 uint32_t t74_351;
 int32_t t74_352;
@@ -417,10 +537,50 @@ if(stack_storage.var_m4C!=(fault?10u:30u+2*delta))return 4;
 L_403B66:
                 ;
 
-if(stack_storage.var_m4C!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m4C!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m4C,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_3(uint32_t delta,int mode) {
-struct { uint32_t var_m5C, var_m58, var_m4C; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[12];
+        int32_t var_m114;
+        int32_t var_m110;
+        uint32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        int64_t var_mF8;
+        uint8_t var_mF0[16];
+        uint64_t var_mE0;
+        uint8_t gap48[40];
+        uint32_t var_mB0;
+        int32_t var_mAC;
+        int32_t var_mA8;
+        int32_t var_mA4;
+        int32_t var_mA0;
+        int32_t var_m9C;
+        int32_t var_m98;
+        int32_t var_m94;
+        int32_t var_m90;
+        uint8_t gap94[8];
+        int32_t var_m84;
+        uint8_t gapA0[8];
+        uint32_t var_m78;
+        int32_t var_m74;
+        int32_t var_m70;
+        int32_t var_m6C;
+        int32_t var_m68;
+        int32_t var_m64;
+        int32_t var_m60;
+        int32_t var_m5C;
+        int32_t var_m58;
+        int32_t var_m54;
+        uint32_t var_m50;
+        uint32_t var_m4C;
+        uint8_t var_m48[64];
+        int32_t var_m8;
+        uint8_t gap11C[20];
+    } stack_storage;
 int32_t t238;
 uint32_t t74_351;
 int32_t t74_352;
@@ -552,10 +712,49 @@ if(stack_storage.var_m4C!=(fault?10u:30u+2*delta))return 4;
 L_403B66:
                 ;
 
-if(stack_storage.var_m4C!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m4C!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m4C,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_4(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014B0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        uint32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_348;
 int32_t t57_349;
@@ -687,10 +886,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A66:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_5(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014B0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        uint32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_348;
 int32_t t57_349;
@@ -822,10 +1060,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A66:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_6(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014B0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        uint32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_348;
 int32_t t57_349;
@@ -957,10 +1234,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A66:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_7(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014B0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        uint32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_348;
 int32_t t57_349;
@@ -1092,10 +1408,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A66:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_8(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[16];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_351;
 int32_t t57_352;
@@ -1227,10 +1581,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B5A:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_9(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[16];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_351;
 int32_t t57_352;
@@ -1362,10 +1754,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B5A:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_10(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[16];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_351;
 int32_t t57_352;
@@ -1497,10 +1927,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B5A:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_11(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[16];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_351;
 int32_t t57_352;
@@ -1632,10 +2100,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B5A:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_12(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[8];
+        int32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        uint32_t var_mF8;
+        uint32_t var_mF4;
+        int32_t var_mF0;
+        uint8_t var_mEC[8];
+        uint8_t var_mE4[12];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t220;
 uint32_t t56_348;
 int32_t t56_349;
@@ -1767,10 +2273,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A73:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_13(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[8];
+        int32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        uint32_t var_mF8;
+        uint32_t var_mF4;
+        int32_t var_mF0;
+        uint8_t var_mEC[8];
+        uint8_t var_mE4[12];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t220;
 uint32_t t56_348;
 int32_t t56_349;
@@ -1902,10 +2446,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A73:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_14(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[8];
+        int32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        uint32_t var_mF8;
+        uint32_t var_mF4;
+        int32_t var_mF0;
+        uint8_t var_mEC[8];
+        uint8_t var_mE4[12];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t220;
 uint32_t t56_348;
 int32_t t56_349;
@@ -2037,10 +2619,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A73:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_15(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[8];
+        int32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        int32_t var_mFC;
+        uint32_t var_mF8;
+        uint32_t var_mF4;
+        int32_t var_mF0;
+        uint8_t var_mEC[8];
+        uint8_t var_mE4[12];
+        uint8_t var_mD8[64];
+        uint64_t var_m98;
+        uint8_t gap80[12];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[36];
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        int32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t220;
 uint32_t t56_348;
 int32_t t56_349;
@@ -2172,10 +2792,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A73:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_16(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        int32_t var_m110;
+        int32_t var_m10C;
+        uint32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        uint32_t var_mFC;
+        int32_t var_mF8;
+        uint8_t var_mF4[8];
+        uint8_t var_mEC[16];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t223;
 uint32_t t58_350;
 int32_t t58_351;
@@ -2307,10 +2965,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B8C:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_17(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        int32_t var_m110;
+        int32_t var_m10C;
+        uint32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        uint32_t var_mFC;
+        int32_t var_mF8;
+        uint8_t var_mF4[8];
+        uint8_t var_mEC[16];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t223;
 uint32_t t58_350;
 int32_t t58_351;
@@ -2442,10 +3138,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B8C:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_18(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        int32_t var_m110;
+        int32_t var_m10C;
+        uint32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        uint32_t var_mFC;
+        int32_t var_mF8;
+        uint8_t var_mF4[8];
+        uint8_t var_mEC[16];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t223;
 uint32_t t58_350;
 int32_t t58_351;
@@ -2577,10 +3311,48 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B8C:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_19(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_401530 {
+        int32_t var_m110;
+        int32_t var_m10C;
+        uint32_t var_m108;
+        int32_t var_m104;
+        uint32_t var_m100;
+        uint32_t var_mFC;
+        int32_t var_mF8;
+        uint8_t var_mF4[8];
+        uint8_t var_mEC[16];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t223;
 uint32_t t58_350;
 int32_t t58_351;
@@ -2712,10 +3484,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403B8C:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_20(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_347;
 int32_t t57_348;
@@ -2847,10 +3658,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A9D:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_21(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_347;
 int32_t t57_348;
@@ -2982,10 +3832,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A9D:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_22(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_347;
 int32_t t57_348;
@@ -3117,10 +4006,49 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A9D:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 ATTR static int site_23(uint32_t delta,int mode) {
-struct { uint32_t var_m18, var_m14, var_m8; } stack_storage;
+    _Alignas(16) struct frame_4014C0 {
+        uint8_t gap0[4];
+        int32_t var_m10C;
+        int32_t var_m108;
+        uint32_t var_m104;
+        int32_t var_m100;
+        uint32_t var_mFC;
+        uint32_t var_mF8;
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
+        uint32_t var_m78;
+        uint8_t gap9C[32];
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
+        uint32_t var_m20;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
+        uint32_t var_mC;
+        uint32_t var_m8;
+        uint8_t gap10C[20];
+    } stack_storage;
 int32_t t221;
 uint32_t t57_347;
 int32_t t57_348;
@@ -3252,7 +4180,7 @@ if(stack_storage.var_m8!=(fault?10u:30u+2*delta))return 4;
 L_403A9D:
                 ;
 
-if(stack_storage.var_m8!=(fault?2u:1u+delta)) return 5;
+if(stack_storage.var_m8!=(fault?2u:1u+delta)){printf("observed %u expected %u\n",(unsigned)stack_storage.var_m8,fault?2u:1u+delta);return 5;}
 return 0;}
 int main(void) { int rc; unsigned tests=0;
 for(unsigned j=0;j<16;j++)for(int mode=0;mode<3;mode++){
