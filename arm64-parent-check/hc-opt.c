@@ -58,7 +58,7 @@ int32_t sub_140005C84(int64_t arg0, void* parent_X25) {
     return *(uint32_t *)parent_X25 - 3;
 }
 
-typedef struct { uint32_t var_m1D0; uint32_t guard[95]; uint32_t fp; } Words;
+typedef struct { uint32_t var_m1E0; uint32_t guard[95]; uint32_t fp; } Words;
 #define TEST_EXCEPTION 0xe0437777u
 static __declspec(noinline) void dispatch(void) {
     RaiseException(TEST_EXCEPTION, 0, 0, NULL);
@@ -66,64 +66,64 @@ static __declspec(noinline) void dispatch(void) {
 
 static __declspec(noinline) int test_5C0C(uint32_t value) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (stack_storage.var_m1D0) {
+        } __except (stack_storage.var_m1E0) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (stack_storage.var_m1D0 != value || stack_storage.fp != 42) return -11;
+    if (stack_storage.var_m1E0 != value || stack_storage.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int test_5C70(uint32_t value) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (stack_storage.var_m1D0) {
+        } __except (stack_storage.var_m1E0) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (stack_storage.var_m1D0 != value || stack_storage.fp != 42) return -11;
+    if (stack_storage.var_m1E0 != value || stack_storage.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int test_5C84(uint32_t value) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (stack_storage.var_m1D0 - 3) {
+        } __except (stack_storage.var_m1E0 - 3) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (stack_storage.var_m1D0 != value || stack_storage.fp != 42) return -11;
+    if (stack_storage.var_m1E0 != value || stack_storage.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -132,7 +132,7 @@ static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_1400058C4(1, &stack_storage.var_m1D0);
+                sub_1400058C4(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
@@ -140,12 +140,12 @@ static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -154,7 +154,7 @@ static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_14000592C(1, &stack_storage.var_m1D0);
+                sub_14000592C(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
@@ -162,12 +162,12 @@ static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 2U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 2U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -177,13 +177,13 @@ static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005948(1, &stack_storage.var_m1D0);
+                sub_140005948(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005964(1, &stack_storage.var_m1D0);
+                sub_140005964(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 2;
             }
         }
@@ -191,12 +191,12 @@ static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 12 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 6U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 6U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -205,7 +205,7 @@ static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_1400059E0(1, &stack_storage.var_m1D0);
+                sub_1400059E0(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
@@ -213,12 +213,12 @@ static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -227,7 +227,7 @@ static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A48(1, &stack_storage.var_m1D0);
+                sub_140005A48(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
@@ -235,12 +235,12 @@ static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 2U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 2U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -250,13 +250,13 @@ static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A64(1, &stack_storage.var_m1D0);
+                sub_140005A64(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A80(1, &stack_storage.var_m1D0);
+                sub_140005A80(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 2;
             }
         }
@@ -264,12 +264,12 @@ static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 12 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 6U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 6U : 0) && stack_storage.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
     Words stack_storage = {0};
-    stack_storage.var_m1D0 = value;
+    stack_storage.var_m1E0 = value;
     stack_storage.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -278,7 +278,7 @@ static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005AFC(1, &stack_storage.var_m1D0);
+                sub_140005AFC(1, &stack_storage.var_m1E0);
                 trace = trace * 10 + 1;
             }
         }
@@ -286,7 +286,7 @@ static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        stack_storage.var_m1D0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
+        stack_storage.var_m1E0 == value + (abnormal ? 5U : 0) && stack_storage.fp == 42;
 }
 
 int main(void) {

@@ -230,7 +230,7 @@ uint64_t sub_140005C84(uint64_t arg0, uint64_t parent_X25) {
     return X0_v4;
 }
 
-typedef struct { uint32_t var_m1D0; uint32_t guard[95]; uint32_t fp; } Words;
+typedef struct { uint32_t var_m1E0; uint32_t guard[95]; uint32_t fp; } Words;
 #define TEST_EXCEPTION 0xe0437777u
 static __declspec(noinline) void dispatch(void) {
     RaiseException(TEST_EXCEPTION, 0, 0, NULL);
@@ -238,64 +238,64 @@ static __declspec(noinline) void dispatch(void) {
 
 static __declspec(noinline) int test_5C0C(uint32_t value) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (sub_140005C0C((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1D0 + 0))) {
+        } __except (sub_140005C0C((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1E0 + 0))) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (frame0.var_m1D0 != value || frame0.fp != 42) return -11;
+    if (frame0.var_m1E0 != value || frame0.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int test_5C70(uint32_t value) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (sub_140005C70((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1D0 + 0))) {
+        } __except (sub_140005C70((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1E0 + 0))) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (frame0.var_m1D0 != value || frame0.fp != 42) return -11;
+    if (frame0.var_m1E0 != value || frame0.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int test_5C84(uint32_t value) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile int observed = -10;
     __try {
         __try {
             dispatch();
             observed = -1;
-        } __except (sub_140005C84((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1D0 + 0))) {
+        } __except (sub_140005C84((uint64_t)GetExceptionInformation(), (uint64_t)(void *)((char *)&frame0.var_m1E0 + 0))) {
             observed = 1;
         }
     } __except (GetExceptionCode() == TEST_EXCEPTION ? 1 : 0) {
         observed = 0;
     }
-    if (frame0.var_m1D0 != value || frame0.fp != 42) return -11;
+    if (frame0.var_m1E0 != value || frame0.fp != 42) return -11;
     return observed;
 }
 
 static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -304,7 +304,7 @@ static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_1400058C4(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_1400058C4(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
@@ -312,12 +312,12 @@ static __declspec(noinline) int cleanup_0(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -326,7 +326,7 @@ static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_14000592C(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_14000592C(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
@@ -334,12 +334,12 @@ static __declspec(noinline) int cleanup_1(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 2U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 2U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -349,13 +349,13 @@ static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005948(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005948(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005964(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005964(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 2;
             }
         }
@@ -363,12 +363,12 @@ static __declspec(noinline) int cleanup_2(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 12 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 6U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 6U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -377,7 +377,7 @@ static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_1400059E0(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_1400059E0(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
@@ -385,12 +385,12 @@ static __declspec(noinline) int cleanup_3(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -399,7 +399,7 @@ static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A48(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005A48(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
@@ -407,12 +407,12 @@ static __declspec(noinline) int cleanup_4(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 2U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 2U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -422,13 +422,13 @@ static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A64(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005A64(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005A80(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005A80(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 2;
             }
         }
@@ -436,12 +436,12 @@ static __declspec(noinline) int cleanup_5(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 12 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 6U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 6U : 0) && frame0.fp == 42;
 }
 
 static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
     Words frame0 = {0};
-    frame0.var_m1D0 = value;
+    frame0.var_m1E0 = value;
     frame0.fp = 42;
     volatile unsigned trace = 0;
     volatile int caught = 0;
@@ -450,7 +450,7 @@ static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
             if (abnormal) dispatch();
         } __finally {
             if (AbnormalTermination()) {
-                sub_140005AFC(1, (uint64_t)(uintptr_t)(&frame0.var_m1D0));
+                sub_140005AFC(1, (uint64_t)(uintptr_t)(&frame0.var_m1E0));
                 trace = trace * 10 + 1;
             }
         }
@@ -458,7 +458,7 @@ static __declspec(noinline) int cleanup_6(uint32_t value, int abnormal) {
         caught = 1;
     }
     return caught == abnormal && trace == (abnormal ? 1 : 0) &&
-        frame0.var_m1D0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
+        frame0.var_m1E0 == value + (abnormal ? 5U : 0) && frame0.fp == 42;
 }
 
 int main(void) {

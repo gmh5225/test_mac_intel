@@ -76,3 +76,36 @@ for src,exe in checks:
     print('LEAF',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
     assert res.returncode==0 and 'ARM64 LEAF OK' in res.stdout
 print('ARM64 PASS',len(checks),'leaf builds')
+
+# Extracted save, reload, branch, compare and report. The driver records
+# the terminal call using a non-returning test double.
+sources=sorted((root/'paired').glob('*.c'))
+assert len(sources)==8
+driver=Path('pairs.cmd')
+lines=lines[:6]
+checks=[]
+for src in sources:
+    for level in ['Od','O2']:
+        exe=Path(src.stem+'-'+level+'.exe')
+        lines.append(f'clang-cl --target=aarch64-pc-windows-msvc /TC /std:c11 /{level} /W1 /clang:-fno-strict-aliasing /Fe:{exe} "{src}"')
+        lines.append('if errorlevel 1 exit /b 1')
+        checks.append((src,exe))
+driver.write_text('\n'.join(lines)+'\n')
+sp.run(['cmd','/c','pairs.cmd'],check=True,timeout=240)
+for src,exe in checks:
+    res=sp.run([str(exe.resolve())],timeout=15,capture_output=True,text=True)
+    print('PAIRED',exe,hashlib.sha256(src.read_text().encode()).hexdigest(),check(exe),res.returncode,res.stdout.strip(),flush=True)
+    assert res.returncode==0 and 'PAIR OK 6336 checks' in res.stdout
+print('ARM64 PASS',len(checks),'paired builds')
+
+# A child runs the unmodified terminal routine. Require the ARM64 status
+# and the adjacent W0 and BRK instructions in the linked image.
+for src,exe in checks:
+    assert bytes.fromhex('4000805260003ed4') in exe.read_bytes()
+    results=[]
+    for c in 'ABCDEFGHIJKLMNOP':
+        child=sp.run([str(exe.resolve()),c],timeout=12,capture_output=True)
+        results.append('%08X'%(child.returncode&0xffffffff))
+    print('TERMINAL',exe,','.join(results),flush=True)
+    assert results==['C0000409']*16
+print('ARM64 PASS',len(checks)*16,'terminal children')
