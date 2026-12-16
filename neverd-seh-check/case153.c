@@ -2234,7 +2234,6 @@ L_401F02:
         *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
         sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
     }
-    goto resume27;
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"    test19...";
     sub_403DA0((int32_t)(uintptr_t)("    test19..."));
     stack_storage->var_m4C = 0;
@@ -2528,7 +2527,6 @@ L_4023CB:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
                     sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-    resume27:;
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"    test27...";
                 sub_403DA0((int32_t)(uintptr_t)("    test27..."));
                 stack_storage->var_m4C = 0;
@@ -4361,7 +4359,7 @@ L_403C23:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
                     sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-                return 0;
+                sub_404860();
                 sub_404D00();
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"End of exception test\n";
                 sub_403DA0((int32_t)(uintptr_t)("End of exception test\n"));
@@ -5527,6 +5525,9 @@ void sub_405130(void* arg0) {
     int32_t t16_4;
     uint32_t t16_8;
 
+#if defined(__clang__) && defined(_MSC_VER)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     var_m20 = 0;
     __try {
         __try {
@@ -5897,6 +5898,9 @@ void sub_405650(void* arg0) {
     uint32_t t17_27;
     uint32_t t17_4;
 
+#if defined(__clang__) && defined(_MSC_VER)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     var_m20 = 0;
     __try {
         __try {
@@ -6337,4 +6341,10 @@ void sub_4066F8(void);
 int32_t sub_406705(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) { g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s; unsigned val=sub_401530();fflush(0);ExitProcess(val); }
+void mainCRTStartup(void) {
+#ifdef PAGING
+sub_404860();
+#else
+sub_404D00();
+#endif
+fflush(0); ExitProcess(0); }

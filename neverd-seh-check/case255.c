@@ -2253,7 +2253,6 @@ L_4020E7:
         sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[952] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[964];
-    goto resume27;
     sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[964] /* "    test19..." */, 0);
     stack_storage->var_m20 = 0;
     __asm { fwait };
@@ -2560,7 +2559,6 @@ L_4027D2:
         sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[1336] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[1348];
-    resume27:;
     sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[1348] /* "    test27..." */, 0);
     stack_storage->var_m20 = 0;
     __asm { fwait };
@@ -4197,7 +4195,7 @@ L_403C91:
         *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[3292];
         sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[3292] /* "succeeded\n" */, 0);
     }
-    return 0;
+    sub_4053F0();
     sub_4065D0();
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[3304];
     sub_404600((uint32_t)(uintptr_t)&g_40B000_bytes.b[3304] /* "End of exception test\n" */, 0);
@@ -5372,6 +5370,9 @@ void sub_405A80(void* arg0) {
     uint32_t var_m20;
     uint32_t t16_5;
 
+#if defined(__clang__) && defined(_MSC_VER)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     var_m20 = 0;
     __try {
         __try {
@@ -5785,6 +5786,9 @@ void sub_4062A0(void* arg0) {
     uint32_t t17_2;
     uint32_t t17_33;
 
+#if defined(__clang__) && defined(_MSC_VER)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     var_m20 = 0;
     __try {
         __try {
@@ -6466,4 +6470,10 @@ void sub_408138(void);
 int32_t sub_408145(int32_t arg0, int32_t arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {  unsigned val=sub_401580();fflush(0);ExitProcess(val); }
+void mainCRTStartup(void) {
+#ifdef PAGING
+sub_4053F0();
+#else
+sub_4065D0();
+#endif
+fflush(0); ExitProcess(0); }
