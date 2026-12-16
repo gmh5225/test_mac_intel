@@ -1,0 +1,79 @@
+name: NeverD Microsoft C++ termination comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-msvc-terminate.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  original:
+    name: Check the original throwing destructor in four MSVC configurations
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: aa29c21d381a0d544b422ddbed92ae6aa54428d5
+          persist-credentials: false
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - name: Compare the default runtime with an explicit terminate handler
+        shell: bash
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          import subprocess
+          import json
+
+          src = Path("unittests/lift/eh/MsvcSourceEHTests.cpp").read_text(encoding="utf-8")
+          snippet = src.split('ThrowingCleanupFixture = R"cpp(', 1)[1].split(')cpp";', 1)[0]
+          prefix = "~bad 0\nnormal 0\n~bad 1\n"
+          table = []
+          with TemporaryDirectory() as root:
+              for handler in (False, True):
+                  fixture = snippet
+                  if handler:
+                      fixture = "#include <exception>\n#include <cstdio>\n#include <cstdlib>\n" + fixture[fixture.index("struct Bad"):]
+                      fixture = fixture.replace('int main() {', '''int main() {
+              std::set_terminate([] {
+                  printf("terminate\\n");
+                  fflush(nullptr);
+                  std::_Exit(3);
+              });''')
+                  (Path(root) / "fixture.cpp").write_text(fixture, encoding="utf-8")
+                  for fh in ("FH3", "FH4"):
+                      for opt in ("Od", "O2"):
+                          args = ["cl", "/nologo", "/EHs", "/MD", "/Zi", "/Fdfixture.pdb",
+                                  "/DmainCRTStartup=neverd_wine_entry", "/" + opt]
+                          if fh == "FH3":
+                              args.append("/d2FH4-")
+                          subprocess.run([*args, "/c", "fixture.cpp", "/Foapp.obj"], cwd=root, check=True)
+                          subprocess.run(["cl", "/nologo", "/MD", "/Feapp.exe", "app.obj",
+                                          "legacy_stdio_definitions.lib", "msvcprt.lib",
+                                          "/link", "/DEBUG", "/INCREMENTAL:NO"], cwd=root, check=True)
+                          run = subprocess.run([Path(root) / "app.exe"], cwd=root, text=True, capture_output=True, timeout=60)
+                          table.append(dict(handler=handler, model=fh, opt=opt, status=run.returncode,
+                                            stdout=run.stdout, stderr=run.stderr))
+          print(table)
+          Path("results/status.json").write_text(json.dumps(table, indent=2) + "\n")
+          for item in table:
+              expected = prefix + ("terminate\n" if item["handler"] else "")
+              if item["stdout"] != expected or not item["status"] or (item["handler"] and item["status"] != 3):
+                  raise SystemExit(f"Unexpected original program outcome: {item}")
+          PY
+      - name: Retain text results only
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: msvc-terminate
+          path: results/
+          retention-days: 7
+          if-no-files-found: error
