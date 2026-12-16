@@ -2273,7 +2273,6 @@ L_4021B7:
         sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[952] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[964];
-    goto resume27;
     sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[964] /* "    test19..." */, 0);
     stack_storage->var_m64 = 0;
     __asm { fwait };
@@ -2580,7 +2579,6 @@ L_402898:
         sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[1336] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[1348];
-    resume27:;
     sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[1348] /* "    test27..." */, 0);
     stack_storage->var_m64 = 0;
     __asm { fwait };
@@ -4217,7 +4215,7 @@ L_403DDC:
         *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[3292];
         sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[3292] /* "succeeded\n" */, 0);
     }
-    return 0;
+    sub_4055D0();
     sub_406890();
     *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = (uint32_t)(uintptr_t)&g_40B000_bytes.b[3304];
     sub_404750((uint32_t)(uintptr_t)&g_40B000_bytes.b[3304] /* "End of exception test\n" */, 0);
@@ -4372,7 +4370,13 @@ L_404992:
  * registration.state_store[6]: store=0x404AF1, end=0x404AF8, level=-2, width=4
  */
 void sub_4049B0(void* arg0, void* arg1) {
+#ifdef OBSERVE
+    volatile
+#endif
     uint32_t var_m28;
+#ifdef OBSERVE
+    volatile
+#endif
     uint32_t var_m24;
     uint32_t t23_11;
     uint32_t t23_16;
@@ -4459,7 +4463,13 @@ L_404AF8:
  * registration.state_store[6]: store=0x404C56, end=0x404C5D, level=-2, width=4
  */
 void sub_404B10(void* arg0, void* arg1) {
+#ifdef OBSERVE
+    volatile
+#endif
     uint32_t var_m28;
+#ifdef OBSERVE
+    volatile
+#endif
     uint32_t var_m24;
     uint32_t t23_11;
     uint32_t t23_16;
@@ -6495,4 +6505,10 @@ void sub_408448(void);
 int32_t sub_408455(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {  unsigned val=sub_4015E0();fflush(0);ExitProcess(val); }
+void mainCRTStartup(void) {
+#ifdef PAGING
+sub_4055D0();
+#else
+sub_406890();
+#endif
+fflush(0); ExitProcess(0); }

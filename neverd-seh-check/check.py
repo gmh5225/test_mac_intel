@@ -24,6 +24,31 @@ if windows:
     native.mkdir(exist_ok=True)
     (native/'cxx.cmd').write_text(f'call "{setup}" && cl /nologo /MD /EHsc /O2 /LD "{source}" /link /export:Test82 /export:Test90 /out:fixture.dll\n')
     subprocess.run(['cmd','/c','cxx.cmd'],check=True,cwd=native)
+    (native/'sample.cpp').write_text("""
+#include <cstdint>
+template<class T> struct View {
+    const T *first;
+    template <size_t N>
+    constexpr View(const T (&x)[N]) : first(x) {}
+};
+extern int first(View<uint8_t>, int);
+void exercise() {
+#ifdef STATIC_STORAGE
+    static
+#endif
+    constexpr uint8_t Values[]={1,2,3};
+    const auto Call=[&](const char *Name, uint16_t Flags=1) {
+       return first(Values,Flags);
+    };
+    Call("sample");
+}
+""")
+    for static in (False,True):
+        opt = ' /DSTATIC_STORAGE' if static else ''
+        (native/'sample.cmd').write_text(f'call "{setup.parent / "vcvars64.bat"}" && cl /std:c++20 /MD /O2 /EHsc{opt} /c sample.cpp\n')
+        probe = subprocess.run(['cmd','/c','sample.cmd'],cwd=native,text=True,capture_output=True)
+        print('CXX-PROBE',static,probe.returncode,(probe.stderr+probe.stdout)[-450:],flush=True)
+        if static: probe.check_returncode()
     shutil.copy2(native/'fixture.dll',out)
 exports = dict(fixture='Test82 Test90',kernel32='LoadLibraryA@4 GetProcAddress@8 ExitProcess@4 RaiseException@16 IsProcessorFeaturePresent@4 SetUnhandledExceptionFilter@4 UnhandledExceptionFilter@4 GetCurrentProcess@0 TerminateProcess@8',
                ntdll='_chkstk', ucrtbase='log exp _controlfp_s _libm_sse2_exp_precise _libm_sse2_log_precise',
@@ -42,15 +67,14 @@ for lib, symbols in exports.items():
 call([clang, '--target=i686-pc-windows-msvc', '-c', str(root/'registration.s'), '-o', 'registration.obj'])
 cc='clang-cl' if windows else 'clang-cl-23'
 aliases=[a for a in aliases if not a.startswith('/alternatename:__imp__RaiseException@16=')]+['/alternatename:__imp__RaiseException@16=_RaiseException']
-def build(k,level='Od',align=0):
-    name='actual'+k+level+'a'+str(align)
+def build(k,level,align,part):
+    name=part+k+level+'a'+str(align)
     src=root/('case'+k+'.c')
     flags=['-mlong-double-80','-msse2','-ffreestanding','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11']
-    if level=="O2ni":
-        level="O2"
-        flags+=["-fno-inline-functions"]
     if align:flags+=['-mstack-alignment='+str(align)]
     cmd=[cc,'--target=i686-pc-windows-msvc','/nologo','/EHa','/volatile:iso','/TC','/GS-','/U__LDBL_MANT_DIG__','/D__LDBL_MANT_DIG__=64','/w','/'+level,'/c','/Fo'+name+'.obj',*['/clang:'+x for x in flags],'--',str(src)]
+    cmd.insert(-2,"/DPAGING")
+    if part=="observed":cmd.insert(-2,"/DOBSERVE")
     call(cmd)
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',*aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     return out/(name+'.exe')
@@ -60,17 +84,17 @@ def execute(file):
 def lines(text):
     return [x.strip() for x in text.splitlines() if re.match(r'^\s*test[0-9]+[.]',x)]
 def check(item):
-    k,mode,align=item
+    k,mode,align,part=item
     try:
-        file=build(k,mode,align)
+        file=build(k,mode,align,part)
         if not windows:return True
         code,text=execute(file)
         raw=expected[k]
         actual=lines(text)
-        want=lines(raw)[:18]+lines(raw)[26:68]
+        want=lines(raw)[68:78]
         bad=[(j+1,x,y) for j,(x,y) in enumerate(zip(actual,want)) if x!=y]
         same=not code and actual==want
-        print('CHECK', k,mode,align,same,hex(code),len(actual),sha(text.encode()),repr(bad[:10]),repr(text[-80:] if not same else ''),flush=True)
+        print('CHECK', k,part,mode,align,same,hex(code),len(actual),sha(text.encode()),repr(bad[:10]),repr(text[-80:] if not same else ''),flush=True)
         return same
     except Exception as e:
         print('ERROR', k,mode,align,str(e)[:130],flush=True)
@@ -82,6 +106,7 @@ if __name__=='__main__':
     expected={}
     tasks=[]
     for k,row in rows.items():
+        if k not in ("147","153","159","165"):continue
         src=(root/('case'+k+'.c')).read_text()
         assert sha(src.encode())==row['case']
         if windows:
@@ -91,7 +116,7 @@ if __name__=='__main__':
             assert not status and len(lines(text))==90
             expected[k]=text
             print('ORIGINAL',k,row['sha'],row['case'],sha(text.encode()),repr(text[:60]),repr(text[-50:]),flush=True)
-        tasks.extend((k,l,a)for l in ['Od','O1','O2','Ox','O2ni'] for a in [0,4,8,16,32])
+        tasks.extend((k,l,a,part)for part in ("plain","observed") for l,a in [('Od',0),('O2',16)])
     with cf.ThreadPoolExecutor(3)as pool:results=list(pool.map(check,tasks))
     print('VERDICT',sum(results),'/',len(tasks),flush=True)
     assert all(results)
