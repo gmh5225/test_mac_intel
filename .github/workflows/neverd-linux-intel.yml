@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -182,7 +182,7 @@ jobs:
           report = dict(counts=counts, inventory=inventory, required=sorted(required),
                         missing=sorted(required - passed))
           (root / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
-          if (inventory != "25e9812e1fc5484d6a3cd7952e2884225826f1ee19d8629b54254dd61264db79" or
+          if (inventory != "68d77b4634e2ec35f66ce081655d4b33a80b26db2b7098aa6ee45eeed2a104f8" or
                   len(passed) != counts["run"] or len(required) != 57 or required - passed):
               raise SystemExit(f"Incomplete Intel results {report['missing']}")
           PY

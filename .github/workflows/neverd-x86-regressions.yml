@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,7 +194,36 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
-              "X86LinuxKernelSource.AcpiTableStatusDoesNotConsumeScratchRegisters",
+              "X86LinuxKernelSource.CdeclFormatJoinRequiresEqualArity",
+              "X86LinuxKernelSource.ColdFrameReadsAnInheritedSubslot",
+              "X86LinuxKernelSource.ColdFrameRejectsCallsAndDifferentParentDepths",
+              "X86LinuxKernelSource.ColdFrameRequiresAnAgreedIncomingDepth",
+              "X86LinuxKernelSource.ConfigAccessKeepsThirdRegparmInputBeforeFrameSetup",
+              "X86LinuxKernelSource.FormatPointerTailKeepsTheStringNotItsIntegerBits",
+              "X86LinuxKernelSource.IntegerVaListNeedsEverySavedRegisterAndBothPointers",
+              "X86LinuxKernelSource.InvalidScanFormatNeverBindsAPartialList",
+              "X86LinuxKernelSource.KernelFormatSlotAndScanDestinations",
+              "X86LinuxKernelSource.KernelNullaryWordDoesNotConsumeScratchRegisters",
+              "X86LinuxKernelSource.LinkedBTFBindsOnlyTheLoadedCallbackMember",
+              "X86LinuxKernelSource.LoggerSpillsAreNotForwardedParameters",
+              "X86LinuxKernelSource.OrdinaryParavirtForwarderReadsBothEntryWords",
+              "X86LinuxKernelSource.OrdinaryParavirtSlotsKeepDistinctPrototypes",
+              "X86LinuxKernelSource.PageWordSlotPreservesRegistersButRemainsMutable",
+              "X86LinuxKernelSource.PollingDelayDoesNotCreateAMixedReturn",
+              "X86LinuxKernelSource.RetpolineForwardsAnUnreadOutputPointer",
+              "X86LinuxKernelSource.RetpolineFrameOutputUsesTheRegparmPrefix",
+              "X86LinuxKernelSource.StackCallbackCallersKeepVoidAndTheUnwindSlot",
+              "X86LinuxKernelSource.StackCallbackCannotConsumeAnInterveningStore",
+              "X86LinuxKernelSource.StackCallbackKeepsTheAlternateCallAndRestore",
+              "X86LinuxKernelSource.StackCallbackKeepsTheThreeIRQCallsOnRSP",
+              "X86LinuxKernelSource.StackCallbackPreboundInputsAreNotAResult",
+              "X86LinuxKernelSource.StackCallbackReadsThePhysicalInterruptedStack",
+              "X86LinuxKernelSource.TailVoidHelperDoesNotForwardTheScratchBank",
+              "X86LinuxKernelSource.VaListAddressMayBeSavedBeforeInitializationEnds",
+              "X86LinuxKernelSource.VaListDefinitionKeepsTheCallersFormatAddress",
+              "X86LinuxKernelSource.VaListKeepsInterleavedContextAccesses",
+              "X86LinuxKernelSource.VaListRequiresBoundedMessageSlot",
+              "X86LinuxKernelSource.ZeroBasedPerCpuOffsetsDoNotNameFlatFields",
               "X86LinuxKernelSource.Atomic64ResultsFollowTheAsmOutputs",
               "X86LinuxKernelSource.Atomic64SetHasNoAccumulatorInputOrResult",
               "X86LinuxKernelSource.BalancedPopsBeforeSplitPushesHaveACommonBase",
@@ -262,11 +291,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Require all 27 new kernel cases in addition to the 44 earlier regressions.
-          # The sorted name lists have 1,180 entries and 1,506 on Linux.
-          inventory = "fa2dc51c25d5fcab332e5613af8521720be134fd4562e5057ce0d06ee8e68028"
+          # Check 30 new kernel cases and the 70 retained regressions.
+          # The sorted name lists have 1,209 entries and 1,535 on Linux.
+          inventory = "5b251609a1028aba0d103353de624c4ef5893a7629985fb05e46ea2a11c9f838"
           if system == "Linux":
-              inventory = "702d50b31c3bc107b83aded9cc8b91b38789089df8b1e32857fe7cd59ca400bd"
+              inventory = "b265a91cae27fa7a2c23d9b415a2e7c2e1a508e270f2ae98ce55e1d24961c178"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
@@ -343,7 +372,7 @@ jobs:
             --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
 
-      - name: Check all 1885 registrations and require the corrected cases to execute
+      - name: Check all 1893 registrations and require the corrected cases to execute
         if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
@@ -359,11 +388,15 @@ jobs:
           # Full Release inventory, retaining both copies of every common test.
           # The changed test now checks the call and stored value at O0 and O2.
           inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-          expected = "c783b31c67471c822dd3c79f68ea18e83b3afee7aa308032534c4489a641b938"
+          expected = "45f069e87a302ec4411db0dd141c90a55141f396d47eaa19d7bea0bf5a20dbb5"
           guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
           required = Counter({
               guarded: 2,
               "LLVMCPointerAddresses.JoinPhiAtCallKeepsMissingStateGuarded": 2,
+              "HighCPointerAddresses.LaterLoadDoesNotProveAnEarlierIncrement": 2,
+              "HighCPointerAddresses.PDBClassPointerReturnIsThePointer": 2,
+              "LLVMCFrameAccess.CallKeepsMaterializedStackCursor": 2,
+              "LLVMCFrameAccess.RemainderReadsTheActualFrameMember": 2,
               "X87Capabilities.GeneratedDocumentationMatchesPublicReport": 1,
               "X87CapabilitiesPublic.CLIAndCUseIdenticalInventory": 1,
               "X87CapabilitiesPublic.UnloadedSessionHasNoExecutionPrerequisite": 1,
