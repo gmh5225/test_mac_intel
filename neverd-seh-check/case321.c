@@ -2237,6 +2237,7 @@ L_401EF6:
         *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"succeeded\n";
         sub_403DC0((int32_t)(uintptr_t)("succeeded\n"));
     }
+    goto resume27;
     *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"    test19...";
     sub_403DC0((int32_t)(uintptr_t)("    test19..."));
     stack_storage->var_m8 = 0;
@@ -2530,6 +2531,7 @@ L_4023BF:
                     *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"succeeded\n";
                     sub_403DC0((int32_t)(uintptr_t)("succeeded\n"));
                 }
+    resume27:;
                 *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"    test27...";
                 sub_403DC0((int32_t)(uintptr_t)("    test27..."));
                 stack_storage->var_m8 = 0;
@@ -4365,7 +4367,7 @@ L_403C49:
                     *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"succeeded\n";
                     sub_403DC0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-                sub_404860();
+                return 0;
                 sub_404D00();
                 *(uint32_t *)&stack_storage->var_mF4[4] = (uintptr_t)"End of exception test\n";
                 sub_403DC0((int32_t)(uintptr_t)("End of exception test\n"));

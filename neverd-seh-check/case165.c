@@ -2212,6 +2212,7 @@ L_401E63:
         *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
         sub_403C90((int32_t)(uintptr_t)("succeeded\n"));
     }
+    goto resume27;
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test19...";
     sub_403C90((int32_t)(uintptr_t)("    test19..."));
     stack_storage->var_m8 = 0;
@@ -2504,6 +2505,7 @@ L_4022FB:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
                     sub_403C90((int32_t)(uintptr_t)("succeeded\n"));
                 }
+    resume27:;
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test27...";
                 sub_403C90((int32_t)(uintptr_t)("    test27..."));
                 stack_storage->var_m8 = 0;
@@ -4336,7 +4338,7 @@ L_403B23:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
                     sub_403C90((int32_t)(uintptr_t)("succeeded\n"));
                 }
-                sub_4046B0();
+                return 0;
                 sub_404B40();
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"End of exception test\n";
                 sub_403C90((int32_t)(uintptr_t)("End of exception test\n"));

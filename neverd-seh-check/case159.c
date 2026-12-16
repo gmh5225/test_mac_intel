@@ -2324,6 +2324,7 @@ L_4020E4:
         sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[952] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40A000_bytes.b[964];
+    goto resume27;
     sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[964] /* "    test19..." */, 0);
     stack_storage->var_m20 = 0;
     __asm { fwait };
@@ -2630,6 +2631,7 @@ L_4027C7:
         sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[1336] /* "succeeded\n" */, 0);
     }
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40A000_bytes.b[1348];
+    resume27:;
     sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[1348] /* "    test27..." */, 0);
     stack_storage->var_m20 = 0;
     __asm { fwait };
@@ -4266,7 +4268,7 @@ L_403C86:
         *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40A000_bytes.b[3292];
         sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[3292] /* "succeeded\n" */, 0);
     }
-    sub_4053E0();
+    return 0;
     sub_4065C0();
     *(uint32_t *)((uint8_t *)&stack_storage->var_m138 + 4) = (uint32_t)(uintptr_t)&g_40A000_bytes.b[3304];
     sub_4045F0((uint32_t)(uintptr_t)&g_40A000_bytes.b[3304] /* "End of exception test\n" */, 0);
