@@ -1,0 +1,132 @@
+name: NeverD Linux CET comparisons
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-linux-cet.yml']
+
+permissions:
+  contents: read
+
+# Repeat the complete CET test group on an independent hosted Linux CPU.
+jobs:
+  verify:
+    name: Linux CET comparisons
+    timeout-minutes: 300
+    runs-on: ubuntu-24.04
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+      CTEST_OUTPUT_ON_FAILURE: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Record the hosted CPU for the comparison
+        run: |
+          lscpu | grep -E 'Vendor ID|Model name|Address sizes' | tee "$RUNNER_TEMP/host.txt"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 7f68c42bd49715be1d6ddee0164d5658419f26b0
+          persist-credentials: false
+          fetch-depth: 32
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - name: Check source and history before initializing dependencies
+        run: |
+          python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/x86-provenance.log"
+          git submodule update --init --depth 1 third_party/capstone signatures unittests/corpus
+          test "$(git rev-parse HEAD:unittests/corpus)" = "$(git -C unittests/corpus rev-parse HEAD)"
+          mkdir -p build-ci/results
+          cp "$RUNNER_TEMP/host.txt" build-ci/results/
+          cp "$RUNNER_TEMP/x86-provenance.log" build-ci/results/provenance.log
+          git rev-parse HEAD > build-ci/results/source.txt
+          git submodule status >> build-ci/results/source.txt
+      - name: Enable compiler cache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: 'v0.16.0'
+
+      - name: Install Linux dependencies
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross strace zstd
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
+      - name: Prepare current hosted account KVM access
+        shell: bash
+        run: python3 scripts/prepare_kvm_ci.py --output build-ci/results/device-access.json
+
+      - name: Build the paged execution tests in Release
+        env:
+          CC: clang-18
+          CXX: clang++-18
+          PARALLEL: 4
+        run: |
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
+            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
+          python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
+            --target neverd copy_sigs NeverDX64PagedExecutionTests
+      - name: Run all CET event tests and record any capability skips
+        id: run
+        run: |
+          ctest --test-dir build-ci/unittests -C Release --no-tests=error \
+            -L '^NeverDX64PagedExecutionTests$' -R '^X86ModeCETEventTest[.]' \
+            --parallel 4 --output-on-failure \
+            --output-junit "$GITHUB_WORKSPACE/build-ci/results/tests.xml"
+      - name: Require the two KVM comparisons absent on the Release host
+        if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
+        run: |
+          python - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          import json
+
+          root = Path("build-ci/results")
+          cases = ET.parse(root / "tests.xml").findall(".//testcase")
+          required = {
+              "X86ModeCETEventTest.OriginalSupervisorBusyTokensAndUserWritesMatchKvm",
+              "X86ModeCETEventTest.OriginalFarReturnsMatchKvmShadowTokens",
+          }
+          selected = {t.get("name") for t in cases}
+          passed = {t.get("name") for t in cases if t.get("status") == "run"
+                    and not any(t.find(k) is not None for k in ("skipped", "failure", "error"))}
+          skipped = {t.get("name") for t in cases if t.get("status") == "notrun" and t.find("skipped") is not None}
+          report = dict(selected=sorted(selected), passed=sorted(passed), skipped=sorted(skipped),
+                        required=sorted(required), missing=sorted(required - passed))
+          (root / "summary.json").write_text(json.dumps(report, indent=2) + "\n")
+          if len(cases) != 9 or len(selected) != len(cases) or selected != passed | skipped or required - passed:
+              raise SystemExit(f"Incomplete CET results {report['missing']}")
+          PYTHON
+      - name: Retain the test inventory and native comparison outcomes
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: x86-linux-cet
+          path: build-ci/results/
+          retention-days: 7
+          if-no-files-found: error
