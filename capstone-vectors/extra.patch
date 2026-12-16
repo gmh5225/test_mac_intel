@@ -1,0 +1,16 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 3509ae644f9162a2c273e41eb718aea5a4b3bba4..1519eca6703b516c1090299c8e2c180c62451950 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -601,8 +601,9 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			}
+ 			return true;
+ 		}
+-		/* Near Jcc shares the corresponding short branch record. */
+-		const unsigned n = escaped ? 2 : row->imm_size;
++		/* The only escaped branch here is a near Jcc. Its relative
++		 * offset occupies two bytes, one more than the short form. */
++		const unsigned n = row->imm_size + (sub != 0);
+ 		if (size < at + n)
+ 			return false;
+ 		legacy16Record(insn, code, at + n, row);
