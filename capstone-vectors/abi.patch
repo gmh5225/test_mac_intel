@@ -1,0 +1,110 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 6a87b915e28b03b044bdc0d2b173d7488b50b836..40885ad1535aae90a46395dedb2d50eaef95c1b7 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -162,6 +162,16 @@ static bool legacy16String(const uint8_t *code, cs_insn *insn,
+ 	return true;
+ }
+ 
++/* 16-bit mode has no REX. Keep the complete bounded clear in the
++ * shared writer and leave the generated operand rules in one place. */
++static void legacy16Detail(cs_detail *detail, const struct X86SimpleOutput *row,
++			   uint8_t opcode, uint8_t modrm, uint16_t first,
++			   uint16_t second)
++{
++	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	X86_fillSimpleDetail(detail, row, opcode, 0, modrm, first, second);
++}
++
+ /* A far pointer encodes the offset before the selector, but both printers
+  * place the selector first and report its encoding as the last immediate. */
+ static bool legacy16Far(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -189,7 +199,7 @@ static bool legacy16Far(const uint8_t *code, size_t size, cs_insn *insn,
+ 		*out++ = '$';
+ 	legacy16Unsigned(out, offset, att);
+ 	if (detail) {
+-		X86_writeSimpleDetail(detail, row, opcode, 0, 0, 0, 0);
++		legacy16Detail(detail, row, opcode, 0, 0, 0);
+ 		cs_x86 *x = &detail->x86;
+ 		if (op32)
+ 			x->prefix[2] = X86_PREFIX_OPSIZE;
+@@ -343,9 +353,8 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	if (detail) {
+ 		unsigned reg = other.reg ? other.reg->reg : 0;
+-		X86_writeSimpleDetail(detail, row, escaped ? 0x0f : opcode, 0,
+-				      mr, reg_first ? reg : 0,
+-				      reg_first ? 0 : reg);
++		legacy16Detail(detail, row, escaped ? 0x0f : opcode, mr,
++			       reg_first ? reg : 0, reg_first ? 0 : reg);
+ 		cs_x86 *x = &detail->x86;
+ 		if (escaped)
+ 			x->opcode[1] = opcode;
+@@ -436,9 +445,8 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 				legacy16Record(insn, code, offset, row);
+ 				legacy16Register(insn->op_str, reg, att);
+ 				if (detail) {
+-					X86_writeSimpleDetail(detail, row,
+-							      opcode, 0, mr,
+-							      reg->reg, 0);
++					legacy16Detail(detail, row, opcode, mr,
++						       reg->reg, 0);
+ 					if (op32)
+ 						detail->x86.prefix[2] =
+ 							X86_PREFIX_OPSIZE;
+@@ -498,8 +506,8 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 		legacy16Number(out + 2, value);
+ 	}
+ 	if (detail) {
+-		X86_writeSimpleDetail(detail, row, opcode, 0, mr,
+-				      att ? 0 : reg->reg, att ? reg->reg : 0);
++		legacy16Detail(detail, row, opcode, mr, att ? 0 : reg->reg,
++			       att ? reg->reg : 0);
+ 		cs_x86 *x = &detail->x86;
+ 		if (op32)
+ 			x->prefix[2] = X86_PREFIX_OPSIZE;
+@@ -591,8 +599,8 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			legacy16Record(insn, code, at, row);
+ 			legacy16Register(insn->op_str, reg, att);
+ 			if (detail) {
+-				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+-						      reg->reg, 0);
++				legacy16Detail(detail, row, opcode, 0, reg->reg,
++					       0);
+ 				if (op32)
+ 					detail->x86.prefix[2] =
+ 						X86_PREFIX_OPSIZE;
+@@ -604,8 +612,8 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			return false;
+ 		legacy16Record(insn, code, at + n, row);
+ 		if (detail)
+-			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+-					      row->ops[0].reg, row->ops[1].reg);
++			legacy16Detail(detail, row, opcode, 0, row->ops[0].reg,
++				       row->ops[1].reg);
+ 		if (!n)
+ 			memcpy(insn->op_str, row->operands,
+ 			       sizeof(row->operands));
+@@ -662,9 +670,9 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			escaped || segment_move || (opcode & 1) ? 1 + op32 : 0;
+ 		if (segment_move && (r >= 6 || (opcode == 0x8e && r == 1)))
+ 			return false;
+-		const struct X86SimpleRegister *regs =
+-			segment_move ? legacy16_segments : legacy16_regs[bank];
+-		const struct X86SimpleRegister *reg = &regs[r];
++		const struct X86SimpleRegister *reg =
++			segment_move ? &legacy16_segments[r] :
++				       &legacy16_regs[bank][r];
+ 		if (mr < 0xc0) {
+ 			if ((opcode & 0xfe) == 0x86 ||
+ 			    (escaped && sub == 0xaf) ||
+@@ -687,8 +695,7 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 		memcpy(out, ", ", 2);
+ 		legacy16Register(out + 2, b, att);
+ 		if (detail) {
+-			X86_writeSimpleDetail(detail, row, opcode, 0, mr,
+-					      a->reg, b->reg);
++			legacy16Detail(detail, row, opcode, mr, a->reg, b->reg);
+ 			if (escaped) {
+ 				detail->x86.opcode[1] = sub;
+ 				detail->x86.encoding.modrm_offset = (uint8_t)at;
