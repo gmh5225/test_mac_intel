@@ -1,0 +1,132 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index a8b1076fce6cb1b9ee761e322ab95bf8103407f4..04bcae1b2076587027c36526ea8df7b81404dd20 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -226,6 +226,26 @@ static inline void legacy16SetImmediate(cs_x86 *x, unsigned i, int64_t imm,
+ 	x->encoding.imm_size = (uint8_t)width;
+ }
+ 
++static inline char *legacy16MemoryPrefix(char *out, unsigned width,
++					 unsigned segment, bool att, bool lea)
++{
++	if (!att && !lea) {
++		if (width == 4) {
++			memcpy(out, "dword ptr ", 10);
++			out += 10;
++		} else {
++			memcpy(out, width == 1 ? "byte ptr " : "word ptr ", 9);
++			out += 9;
++		}
++	}
++	if (segment) {
++		out = legacy16Register(out, &legacy16_segments[segment - 1],
++				       att);
++		*out++ = ':';
++	}
++	return out;
++}
++
+ /* Both dialects share the address reader. The row gives the public operand
+  * order, not the order in which the fields occurred in the encoding. */
+ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -286,21 +306,8 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
+-	if (!att && opcode != 0x8d) {
+-		const unsigned n = row->ops[reg_first].size;
+-		if (n == 4) {
+-			memcpy(out, "dword ptr ", 10);
+-			out += 10;
+-		} else {
+-			memcpy(out, n == 1 ? "byte ptr " : "word ptr ", 9);
+-			out += 9;
+-		}
+-	}
+-	if (segment) {
+-		out = legacy16Register(out, &legacy16_segments[segment - 1],
+-				       att);
+-		*out++ = ':';
+-	}
++	out = legacy16MemoryPrefix(out, row->ops[reg_first].size, segment, att,
++				   opcode == 0x8d);
+ 	if (att) {
+ 		if (absolute)
+ 			out = legacy16Unsigned(out, (uint16_t)disp, false);
+@@ -382,6 +389,66 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	return true;
+ }
+ 
++/* A0-A3 use the same accumulator, ordering and access as MOV 88-8B,
++ * but an unsigned address replaces both ModR/M and its signed displacement. */
++static bool legacy16Offset(const uint8_t *code, size_t size, cs_insn *insn,
++			   cs_detail *detail, unsigned at, bool op32,
++			   bool addr32, bool att, unsigned segment)
++{
++	const unsigned width = addr32 ? 4 : 2;
++	if (size < at + width)
++		return false;
++	const uint8_t opcode = code[at - 1];
++	const unsigned pair = 0x88 | ((opcode & 3) ^ 2);
++	const unsigned plan = legacy16_plans[att].primary[op32][pair];
++	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
++	const struct X86SimpleRegister *acc =
++		&legacy16_regs[(opcode & 1) ? 1 + op32 : 0][0];
++	const bool first = (plan & 3) == X86_SIMPLE_REG_RM;
++	const uint32_t address = legacy16Value(code + at, width);
++	legacy16Record(insn, code, at + width, row);
++	char *out = insn->op_str;
++	if (first) {
++		out = legacy16Register(out, acc, att);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	out = legacy16MemoryPrefix(out, row->ops[first].size, segment, att,
++				   false);
++	if (!att)
++		*out++ = '[';
++	out = legacy16Unsigned(out, address, false);
++	if (!att)
++		*out++ = ']';
++	if (!first) {
++		memcpy(out, ", ", 2);
++		legacy16Register(out + 2, acc, att);
++	}
++	if (detail) {
++		X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++				      first ? acc->reg : 0, first ? 0 : acc->reg);
++		cs_x86 *x = &detail->x86;
++		cs_x86_op *mem = &x->operands[first];
++		mem->type = X86_OP_MEM;
++		if (segment) {
++			x->prefix[1] = code[0];
++			mem->mem.segment =
++				(x86_reg)legacy16_segments[segment - 1].reg;
++		}
++		if (op32)
++			x->prefix[2] = X86_PREFIX_OPSIZE;
++		if (addr32)
++			x->prefix[3] = X86_PREFIX_ADDRSIZE;
++		x->addr_size = (uint8_t)width;
++		x->encoding.modrm_offset = 0;
++		x->encoding.disp_offset = (uint8_t)at;
++		x->encoding.disp_size = (uint8_t)width;
++		mem->mem.scale = 1;
++		mem->mem.disp = x->disp = address;
++	}
++	return true;
++}
++
+ static inline __attribute__((always_inline)) bool
+ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 		  cs_detail *detail, unsigned lead, uint8_t opcode, bool op32,
+@@ -447,6 +514,9 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       (opcode & 1);
+ 		}
+ 		r = mr & 7;
++	} else if ((opcode & 0xfc) == 0xa0) {
++		return legacy16Offset(code, size, insn, detail, offset, op32,
++				      addr32, att, segment);
+ 	} else
+ 		return false;
+ 	const unsigned width = opcode == 0xd1		       ? 0 :
