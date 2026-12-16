@@ -3,7 +3,7 @@
   "path": "corpus/windows-eh/msvc/vs2019/x86/native/gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-gs-o0.exe",
   "sha": "046f3d5f64fb97b55d957186c63b145e8303686f22929f5025b4554b3e8ae23d",
   "source": "c7ee65e217ac0da5e4c5f33dc1c84b01a8eba8751ceecdbe8bfe55a03d5722ca",
-  "case": "39f72d644aced4d2b7f4670b8e8e03e85adf6e7224da5534d6274aa5b43684c3",
+  "case": "92a99786708b6b8d26163361284af8a52635e735bf0eeb4ceb3b57f3b36bbfa1",
   "selection": "sub_4015F0",
   "dep": {
    "sub_404750": "display",
@@ -54,17 +54,13 @@
    "sub_401130": "98f688e3f70b54e12efbeeb838eb9fe86bd41334f500ba6dd2980932d0dfee8c"
   },
   "binding": "",
-  "raw": "c7ee65e217ac0da5e4c5f33dc1c84b01a8eba8751ceecdbe8bfe55a03d5722ca",
-  "selected": [
-   "sub_4055D0",
-   "sub_406890"
-  ]
+  "raw": "c7ee65e217ac0da5e4c5f33dc1c84b01a8eba8751ceecdbe8bfe55a03d5722ca"
  },
  "153": {
   "path": "corpus/windows-eh/msvc/vs2019/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
   "sha": "6481b3f2c543285dbebe967a161fbd200c1cb2b0a90fad4fa03c98df8f34c085",
   "source": "16eb898db8699cc35e6b9cc0dd728ddec2c48e3db0480835c4685a1b01d39c15",
-  "case": "a7d3d8064237b4a70c477ecb6c9baddddff17f0cc2a7bb800f80bde216cd4374",
+  "case": "a13c8d15fabdf32b14a76f9784c67312dde580f39547adced661c44e854e45e3",
   "selection": "sub_401530",
   "dep": {
    "sub_403DA0": "display",
@@ -115,17 +111,13 @@
    "sub_406593": "2cc74685b9eeaff46286f03a167b07bebd2f6c15ecb50b4909e7ce273a6e924d"
   },
   "binding": "g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s;",
-  "raw": "16eb898db8699cc35e6b9cc0dd728ddec2c48e3db0480835c4685a1b01d39c15",
-  "selected": [
-   "sub_404860",
-   "sub_404D00"
-  ]
+  "raw": "16eb898db8699cc35e6b9cc0dd728ddec2c48e3db0480835c4685a1b01d39c15"
  },
  "159": {
   "path": "corpus/windows-eh/msvc/vs2019/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
   "sha": "57edc0c2dff4ea80b4a2f0a85acbd31be23238d03219d3448fec5470915a4ada",
   "source": "f663cdf7fcd1cbebdae51afb1da4b279216588a46c99a248e6bffd353160aaa2",
-  "case": "375a6f85ea3dad7a27b734c3c7892dd05bae353ac2818533e8d285deebd0d496",
+  "case": "3a89cc98aa3f89d4fb666ba673d7d2bb7acbbfb6931d8a34be785f17620a7610",
   "selection": "sub_401580",
   "dep": {
    "sub_4045F0": "display",
@@ -172,17 +164,13 @@
    "sub_404650": "f62b74e427e1ab87387fef088db1683982821f1ac46d3a30761dd34702517377"
   },
   "binding": "",
-  "raw": "f663cdf7fcd1cbebdae51afb1da4b279216588a46c99a248e6bffd353160aaa2",
-  "selected": [
-   "sub_4053E0",
-   "sub_4065C0"
-  ]
+  "raw": "f663cdf7fcd1cbebdae51afb1da4b279216588a46c99a248e6bffd353160aaa2"
  },
  "165": {
   "path": "corpus/windows-eh/msvc/vs2019/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
   "sha": "3ef1d2d384c8926d7ef0d20593791828dd8fabe5c0d3e2d658d23a10ab77229e",
   "source": "534d8b6a605e44137d73c0c836df990cf2c7aed540396bc88146d3b5ec32de09",
-  "case": "d5dbf7495c3c29e5ae12e9cdf3bb9e097694dc00b1474657d47134efb375126e",
+  "case": "df0ae4af946acdcf2ac23bc51a0b06b2c09a3f87a55d0435a80f14813c4c9dba",
   "selection": "sub_4014B0",
   "dep": {
    "sub_403C90": "display",
@@ -229,17 +217,13 @@
    "sub_401240": "2ad5edf38cd9eb2677a85a98fcca7542f8830f28e85611298775fb0cf5a4678c"
   },
   "binding": "g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s;",
-  "raw": "534d8b6a605e44137d73c0c836df990cf2c7aed540396bc88146d3b5ec32de09",
-  "selected": [
-   "sub_4046B0",
-   "sub_404B40"
-  ]
+  "raw": "534d8b6a605e44137d73c0c836df990cf2c7aed540396bc88146d3b5ec32de09"
  },
  "243": {
   "path": "corpus/windows-eh/msvc/vs2026/x86/native/gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-gs-o0.exe",
   "sha": "010f2d0f335e76ca44057d991bba410e287e20d95ede7918ede9c72de370ec78",
   "source": "b8c5a503196dd4ec86b7a86c53ceb855ab441fc67c657895af781571c2057c80",
-  "case": "5ae7b9880491810541657806e2203df57882598bb9ca92c6ea62182fec440433",
+  "case": "19345ea2c77ec9678b7a4664df7e032b38363044d310827185fb4136edd4ac42",
   "selection": "sub_4015E0",
   "dep": {
    "sub_404750": "display",
@@ -287,17 +271,13 @@
    "sub_4055D0": "c9bc9e54df557cead236b8db935f223816a85a38c11056046bd2b0a42661a5bc"
   },
   "binding": "",
-  "raw": "b8c5a503196dd4ec86b7a86c53ceb855ab441fc67c657895af781571c2057c80",
-  "selected": [
-   "sub_4055D0",
-   "sub_406890"
-  ]
+  "raw": "b8c5a503196dd4ec86b7a86c53ceb855ab441fc67c657895af781571c2057c80"
  },
  "249": {
   "path": "corpus/windows-eh/msvc/vs2026/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
   "sha": "1baf5f81b53bdb7bb2764ee121945611c641ed7c5c7dad982d291c399a892840",
   "source": "542c15f6757e76d44c2c950f8f4e789d7e0db204e1bcdf3c1405d435e94fa591",
-  "case": "331bd94edc4dc9b2e90d61e71c7e6741ecfe270f3dcb01fdf6d2b613b84100f6",
+  "case": "832a6ddb067ac9a277def41de6a8835b5c6f0dd96fc6e94ccc8b6d7a3f1d7ed2",
   "selection": "sub_401530",
   "dep": {
    "sub_403D80": "display",
@@ -344,17 +324,13 @@
    "sub_401330": "3c33fc631993c7247737363fbbc159b3be6ac82fb5d06f949583076879da082e"
   },
   "binding": "g_407000_bytes.w[46]=(uintptr_t)&_controlfp_s;",
-  "raw": "542c15f6757e76d44c2c950f8f4e789d7e0db204e1bcdf3c1405d435e94fa591",
-  "selected": [
-   "sub_404820",
-   "sub_404CC0"
-  ]
+  "raw": "542c15f6757e76d44c2c950f8f4e789d7e0db204e1bcdf3c1405d435e94fa591"
  },
  "255": {
   "path": "corpus/windows-eh/msvc/vs2026/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
   "sha": "7557ca7041babf83681b3fd1ef8a34698e82cbd5694203651590ed16d95ff343",
   "source": "93a391398e9d8924e79bbf98d0c0a81ecb0d9e943f2b4e7f31955bed51bb14c5",
-  "case": "3141dfa561822075241c64f4576e679fa6ad7e470fd6add389ee5c365b2b970d",
+  "case": "65d782a8cd7a598fd2506bf4f29fecd0e402c92aaa51a5b887c6b65fb6a8f734",
   "selection": "sub_401580",
   "dep": {
    "sub_404600": "display",
@@ -401,17 +377,13 @@
    "sub_4065D0": "8c8ea9feb2efe3c3139387e18fefb83e251d2ba9c9041126d62c4290f34d31f8"
   },
   "binding": "",
-  "raw": "93a391398e9d8924e79bbf98d0c0a81ecb0d9e943f2b4e7f31955bed51bb14c5",
-  "selected": [
-   "sub_4053F0",
-   "sub_4065D0"
-  ]
+  "raw": "93a391398e9d8924e79bbf98d0c0a81ecb0d9e943f2b4e7f31955bed51bb14c5"
  },
  "261": {
   "path": "corpus/windows-eh/msvc/vs2026/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
   "sha": "e123cb29badc21b150e378ee2ae4954ab009e172f939bc9d4b9989b518d16244",
   "source": "3d65979f0aac474346c265acde21a93d37facbda36885b9de47ed104761ad2a2",
-  "case": "d1bea3dd5e075a7c3e6fe64afca593b10378d9058fbf9068c98d7e0e8ea55e56",
+  "case": "0f5328f5bbd540fef9b1190a9219bf3e4c31b60cee8bc9c828b298f3d6083ccd",
   "selection": "sub_4014C0",
   "dep": {
    "sub_403CA0": "display",
@@ -458,17 +430,13 @@
    "sub_404DA0": "e515db0a1a1b79adc6d7027f26866bc80cc340d74f50232dc110c90752a5a9e1"
   },
   "binding": "g_407000_bytes.w[47]=(uintptr_t)&_controlfp_s;",
-  "raw": "3d65979f0aac474346c265acde21a93d37facbda36885b9de47ed104761ad2a2",
-  "selected": [
-   "sub_404680",
-   "sub_404B10"
-  ]
+  "raw": "3d65979f0aac474346c265acde21a93d37facbda36885b9de47ed104761ad2a2"
  },
  "315": {
   "path": "corpus/windows-eh/msvc/x86/native/gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-gs-o0.exe",
   "sha": "92a3e00d4707900698b7a9ea6ff2ab3db3eb2777c8ca3d25c3d3f7608186d661",
   "source": "3ac6e5f08ebe54f14718c75cc23137be5ab674eaa788f41800991bae9937f2f1",
-  "case": "430496682502f0d1cd5c982d7c4809a17bdee68a7194e2e174821debfb0b01cb",
+  "case": "6cdb71e25abf3a1339a870545b94215d97da222e334e7e11389870eae2f5b0bd",
   "selection": "sub_4015E0",
   "dep": {
    "sub_404750": "display",
@@ -519,17 +487,13 @@
    "sub_404DC0": "0273bd9bf5a006d49515e564a6307a7c010aa3dcc790b637a502bdae4f6d1dc4"
   },
   "binding": "",
-  "raw": "3ac6e5f08ebe54f14718c75cc23137be5ab674eaa788f41800991bae9937f2f1",
-  "selected": [
-   "sub_4055D0",
-   "sub_406890"
-  ]
+  "raw": "3ac6e5f08ebe54f14718c75cc23137be5ab674eaa788f41800991bae9937f2f1"
  },
  "321": {
   "path": "corpus/windows-eh/msvc/x86/native/gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-gs-o2.exe",
   "sha": "727af174baaa16b3a861fb0dbf41ee1d252d791271ff0169333b79274387874b",
   "source": "ecff541dcbb68d177636b6700d1917f9f45981f9e514618192776f7930e41e07",
-  "case": "a758d934d4bd3c697a0632d80c3eb66a73fe79442b482229ef3fe8e4da1a49e5",
+  "case": "81f9ce9015c2cd3cea7004d9274cda6973b70bdefde9c938c0f0225b46ca7272",
   "selection": "sub_401530",
   "dep": {
    "sub_403DC0": "display",
@@ -576,17 +540,13 @@
    "sub_401530": "638840486a880db4481389177158229a811cb21f89a8e12b83e82d273be4a45e"
   },
   "binding": "g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s;",
-  "raw": "ecff541dcbb68d177636b6700d1917f9f45981f9e514618192776f7930e41e07",
-  "selected": [
-   "sub_404860",
-   "sub_404D00"
-  ]
+  "raw": "ecff541dcbb68d177636b6700d1917f9f45981f9e514618192776f7930e41e07"
  },
  "327": {
   "path": "corpus/windows-eh/msvc/x86/native/no-gs/o0/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o0.exe",
   "sha": "e5e447d0063e639495816dfda1feecf3dad78b9ea07e0d46434797a66d7cfac8",
   "source": "345cb13778aec9ac3b483f4ead15f6d15d2f267d1fe05f708bf7caec4ff3107d",
-  "case": "1683692cbb2aab46b62329101d1514b481566acd94f059d7a2c47882d954e96d",
+  "case": "91937e229c594290e7e89a6613756c620e97db8ccca7687f23c0f74fb837d354",
   "selection": "sub_401580",
   "dep": {
    "sub_404600": "display",
@@ -633,17 +593,13 @@
    "sub_401050": "9595ef846918c9d4c94191097f3cdf96bed3091ae1357f6fb34b26ee26791575"
   },
   "binding": "",
-  "raw": "345cb13778aec9ac3b483f4ead15f6d15d2f267d1fe05f708bf7caec4ff3107d",
-  "selected": [
-   "sub_4053F0",
-   "sub_4065D0"
-  ]
+  "raw": "345cb13778aec9ac3b483f4ead15f6d15d2f267d1fe05f708bf7caec4ff3107d"
  },
  "333": {
   "path": "corpus/windows-eh/msvc/x86/native/no-gs/o2/windows-seh-tests/xcpt4-msvc-x86-native-no-gs-o2.exe",
   "sha": "bba8a693242a6c118ce1b22457534506ec22139c5d47cee4bc5d23665c031738",
   "source": "91c3c8062e112c7ac539cf54c7dd8652a8df0bafd994ffecd49b463d179d5d31",
-  "case": "714180a94fccdf818bfaa15f026e29886811a9f0ed2aa77a16e116660a1981d1",
+  "case": "f85aafa09328e95a78d5bc20d7d0c4a18d56ed5cd7c8995694b34ef8a69ff367",
   "selection": "sub_4014C0",
   "dep": {
    "sub_403CD0": "display",
@@ -690,10 +646,6 @@
    "sub_4050B0": "aae096bb33e32f799299f39d40f5b3308e12d98d02957598cb1fcdf6af2f111a"
   },
   "binding": "g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s;",
-  "raw": "91c3c8062e112c7ac539cf54c7dd8652a8df0bafd994ffecd49b463d179d5d31",
-  "selected": [
-   "sub_4046B0",
-   "sub_404B40"
-  ]
+  "raw": "91c3c8062e112c7ac539cf54c7dd8652a8df0bafd994ffecd49b463d179d5d31"
  }
 }

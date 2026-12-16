@@ -6333,10 +6333,4 @@ void sub_406828(void);
 int32_t sub_406835(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {
-#ifdef PAGING
-sub_404860();
-#else
-sub_404D00();
-#endif
-fflush(0); ExitProcess(0); }
+void mainCRTStartup(void) { g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s; unsigned val=sub_401530();fflush(0);ExitProcess(val); }

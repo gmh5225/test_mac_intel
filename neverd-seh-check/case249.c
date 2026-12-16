@@ -6206,10 +6206,4 @@ void sub_4067D8(void);
 int32_t sub_4067E5(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {
-#ifdef PAGING
-sub_404820();
-#else
-sub_404CC0();
-#endif
-fflush(0); ExitProcess(0); }
+void mainCRTStartup(void) { g_407000_bytes.w[46]=(uintptr_t)&_controlfp_s; unsigned val=sub_401530();fflush(0);ExitProcess(val); }

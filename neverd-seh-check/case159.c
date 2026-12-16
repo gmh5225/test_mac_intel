@@ -6571,10 +6571,4 @@ void sub_407E58(void);
 int32_t sub_407E65(int32_t arg0, int32_t arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {
-#ifdef PAGING
-sub_4053E0();
-#else
-sub_4065C0();
-#endif
-fflush(0); ExitProcess(0); }
+void mainCRTStartup(void) {  unsigned val=sub_401580();fflush(0);ExitProcess(val); }
