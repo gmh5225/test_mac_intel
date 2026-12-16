@@ -10562,26 +10562,33 @@ void sub_405CA0(uint32_t arg0) {
     uint32_t ld430;
     uint32_t ld55_normal1;
     uint32_t ld552;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[16];
         uint32_t var_m20;
         uint8_t gap14[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     goto L_bb_1;
 L_bb_1:
     neverd_seh_normal = 0;
     __try {
-        real->var_m20 = 0;
+        frame0->var_m20 = 0;
         goto L_bb_3;
 L_bb_3:
         __try {
-            ld430 = *((uint32_t volatile*)(&real->var_m20));
+            ld430 = *((uint32_t volatile*)(&frame0->var_m20));
             *(volatile uint8_t*)((void*)(uint64_t)((uint32_t)(ld430))) = 0;
             neverd_seh_normal = 1;
             goto L_bb_8_normal;
@@ -10612,15 +10619,22 @@ uint32_t sub_405D40() {
     uint32_t ld752;
     uint32_t ld763;
     uint32_t EAX_17_04;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[32];
         uint32_t var_m20;
         uint8_t gap24[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     goto L_bb_1;
@@ -10655,7 +10669,7 @@ L_bb_5:
                     goto L_bb_6;
                 }
 L_bb_6:
-                real->var_m20 = 1;
+                frame0->var_m20 = 1;
                 neverd_seh_normal = 1;
                 goto L_bb_13_local_unwind;
             } __finally {
@@ -10693,7 +10707,7 @@ L_bb_19_local_unwind:
     }
     goto L_bb_7;
 L_bb_7:
-    ld752 = real->var_m20;
+    ld752 = frame0->var_m20;
     EAX_17_04 = ld752;
     goto L_bb_22;
 L_bb_8:
@@ -10783,32 +10797,39 @@ void sub_405E50(uint32_t arg0) {
     uint32_t ld153_normal9;
     uint32_t ld15310;
     uint32_t ld12211;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[28];
         uint32_t var_m24;
         uint32_t var_m20;
         uint8_t gap24[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     goto L_bb_1;
 L_bb_1:
     neverd_seh_normal = 0;
     __try {
-        real->var_m20 = 0;
+        frame0->var_m20 = 0;
         goto L_bb_2;
 L_bb_2:
         __try {
-            real->var_m24 = 1;
+            frame0->var_m24 = 1;
             goto L_bb_3;
 L_bb_3:
-            ld964 = *((uint32_t volatile*)(&real->var_m20));
+            ld964 = *((uint32_t volatile*)(&frame0->var_m20));
             ld1015 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld964))));
-            ld1086 = *((uint32_t volatile*)(&real->var_m20));
+            ld1086 = *((uint32_t volatile*)(&frame0->var_m20));
             *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld1086)) = (ld1015 + 1);
             neverd_seh_normal = 1;
             goto L_bb_10;
@@ -10836,7 +10857,7 @@ L_bb_8_local_unwind:
 seh_cleanup14:
             goto seh_cleanup15;
 seh_cleanup15:
-            if (((unsigned)real->var_m24 == 0)) {
+            if (((unsigned)frame0->var_m24 == 0)) {
                 goto seh_cleanup16;
             } else {
                 goto seh_cleanup18;
@@ -10853,7 +10874,7 @@ seh_cleanup_done19:;
         }
     }
 L_bb_11_local_unwind:
-    if (((unsigned)real->var_m24 == 0)) {
+    if (((unsigned)frame0->var_m24 == 0)) {
         goto L_bb_15;
     } else {
         goto L_bb_12_local_unwind;
@@ -10865,7 +10886,7 @@ L_bb_12_local_unwind:
 L_bb_10:
     neverd_seh_normal = 0;
     __try {
-        real->var_m24 = 0;
+        frame0->var_m24 = 0;
         neverd_seh_normal = 1;
         goto L_bb_11_normal;
     } __finally {
@@ -10873,7 +10894,7 @@ L_bb_10:
 seh_cleanup21:
             goto seh_cleanup22;
 seh_cleanup22:
-            if (((unsigned)real->var_m24 == 0)) {
+            if (((unsigned)frame0->var_m24 == 0)) {
                 goto seh_cleanup23;
             } else {
                 goto seh_cleanup25;
@@ -10890,7 +10911,7 @@ seh_cleanup_done26:;
         }
     }
 L_bb_11_normal:
-    if (((unsigned)real->var_m24 == 0)) {
+    if (((unsigned)frame0->var_m24 == 0)) {
         goto L_bb_15;
     } else {
         goto L_bb_12_normal;
@@ -10955,24 +10976,31 @@ uint32_t sub_405F40(uint32_t arg0) {
     uint32_t ld24834;
     uint32_t ld18635;
     uint32_t ld20036;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[28];
         uint32_t var_m24;
         uint32_t var_m20;
         uint8_t gap24[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     goto L_bb_0;
 L_bb_0:
-    v0 = (uint32_t)((uint64_t)(uintptr_t)(((char*)real + 64)));
+    v0 = (uint32_t)((uint64_t)(uintptr_t)(((char*)&(*frame0) + 64)));
     goto L_bb_1;
 L_bb_1:
-    real->var_m20 = 0;
+    frame0->var_m20 = 0;
     { uint32_t image_bits37 = 1;
         for (unsigned image_byte38 = 0; image_byte38 < 4; ++image_byte38)
             ((volatile uint8_t*)(unk_400000 + 49820))[image_byte38] = ((const uint8_t*)&image_bits37)[image_byte38];
@@ -11005,7 +11033,7 @@ L_bb_7:
                             goto L_bb_8;
                         }
 L_bb_8:
-                        real->var_m24 = 1;
+                        frame0->var_m24 = 1;
                         neverd_seh_normal = 1;
                         goto L_bb_19_local_unwind;
                     } __finally {
@@ -11016,8 +11044,8 @@ L_bb_8:
                             }
                             ld18635 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
                             *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld18635 + 1);
-                            ld20036 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20)));
-                            *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20))) = (ld20036 + 1);
+                            ld20036 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20)));
+                            *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20))) = (ld20036 + 1);
                         }
                     }
 L_bb_19_local_unwind:
@@ -11028,9 +11056,9 @@ L_bb_19_local_unwind:
                     }
                     ld186_local_unwind3 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld186_local_unwind3 + 1);
-                    ld195_local_unwind4 = *((uint32_t volatile*)(&real->var_m20));
+                    ld195_local_unwind4 = *((uint32_t volatile*)(&frame0->var_m20));
                     ld200_local_unwind5 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld195_local_unwind4))));
-                    ld207_local_unwind6 = *((uint32_t volatile*)(&real->var_m20));
+                    ld207_local_unwind6 = *((uint32_t volatile*)(&frame0->var_m20));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld207_local_unwind6)) = (ld200_local_unwind5 + 1);
                     neverd_seh_normal = 1;
                     goto L_bb_25_local_unwind;
@@ -11046,8 +11074,8 @@ L_bb_19_local_unwind:
                     }
                     ld23433 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
                     *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld23433 + 1);
-                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20))) = (ld24834 + 1);
+                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20)));
+                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20))) = (ld24834 + 1);
                 }
             }
 L_bb_25_local_unwind:
@@ -11058,9 +11086,9 @@ L_bb_25_local_unwind:
             }
             ld234_local_unwind7 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
             *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld234_local_unwind7 + 1);
-            ld243_local_unwind8 = *((uint32_t volatile*)(&real->var_m20));
+            ld243_local_unwind8 = *((uint32_t volatile*)(&frame0->var_m20));
             ld248_local_unwind9 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld243_local_unwind8))));
-            ld255_local_unwind10 = *((uint32_t volatile*)(&real->var_m20));
+            ld255_local_unwind10 = *((uint32_t volatile*)(&frame0->var_m20));
             *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld255_local_unwind10)) = (ld248_local_unwind9 + 1);
             neverd_seh_normal = 1;
             goto L_bb_31_local_unwind;
@@ -11079,7 +11107,7 @@ L_bb_31_local_unwind:
     *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld287_local_unwind11 + 1);
     goto L_bb_9;
 L_bb_9:
-    ld14912 = real->var_m24;
+    ld14912 = frame0->var_m24;
     EAX_36_031 = ld14912;
     goto L_bb_34;
 L_bb_11:
@@ -11115,8 +11143,8 @@ L_bb_14:
                             }
                             ld18635 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
                             *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld18635 + 1);
-                            ld20036 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20)));
-                            *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20))) = (ld20036 + 1);
+                            ld20036 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20)));
+                            *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20))) = (ld20036 + 1);
                         }
                     }
 L_bb_19_local_unwind329:
@@ -11127,9 +11155,9 @@ L_bb_19_local_unwind329:
                     }
                     ld186_local_unwind33515 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld186_local_unwind33515 + 1);
-                    ld195_local_unwind35016 = *((uint32_t volatile*)(&real->var_m20));
+                    ld195_local_unwind35016 = *((uint32_t volatile*)(&frame0->var_m20));
                     ld200_local_unwind35717 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld195_local_unwind35016))));
-                    ld207_local_unwind36718 = *((uint32_t volatile*)(&real->var_m20));
+                    ld207_local_unwind36718 = *((uint32_t volatile*)(&frame0->var_m20));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld207_local_unwind36718)) = (ld200_local_unwind35717 + 1);
                     neverd_seh_normal = 1;
                     goto L_bb_4;
@@ -11141,9 +11169,9 @@ L_bb_19_normal:
                     }
                     ld186_normal19 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld186_normal19 + 1);
-                    ld195_normal20 = *((uint32_t volatile*)(&real->var_m20));
+                    ld195_normal20 = *((uint32_t volatile*)(&frame0->var_m20));
                     ld200_normal21 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld195_normal20))));
-                    ld207_normal22 = *((uint32_t volatile*)(&real->var_m20));
+                    ld207_normal22 = *((uint32_t volatile*)(&frame0->var_m20));
                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld207_normal22)) = (ld200_normal21 + 1);
                     neverd_seh_normal = 1;
                     goto L_bb_4;
@@ -11159,8 +11187,8 @@ L_bb_19_normal:
                     }
                     ld23433 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
                     *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld23433 + 1);
-                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20))) = (ld24834 + 1);
+                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20)));
+                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20))) = (ld24834 + 1);
                 }
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -11190,8 +11218,8 @@ L_bb_22:
                     }
                     ld23433 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
                     *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld23433 + 1);
-                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(real->var_m20))) = (ld24834 + 1);
+                    ld24834 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20)));
+                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0->var_m20))) = (ld24834 + 1);
                 }
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -11214,9 +11242,9 @@ L_bb_25_normal:
             }
             ld234_normal24 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
             *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld234_normal24 + 1);
-            ld243_normal25 = *((uint32_t volatile*)(&real->var_m20));
+            ld243_normal25 = *((uint32_t volatile*)(&frame0->var_m20));
             ld248_normal26 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld243_normal25))));
-            ld255_normal27 = *((uint32_t volatile*)(&real->var_m20));
+            ld255_normal27 = *((uint32_t volatile*)(&frame0->var_m20));
             *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld255_normal27)) = (ld248_normal26 + 1);
             neverd_seh_normal = 1;
             goto L_bb_29;
@@ -11296,22 +11324,29 @@ void sub_406130(uint32_t arg0) {
     uint32_t ld15413;
     uint32_t ld13714;
     uint32_t ld12115;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[32];
         uint32_t var_m20;
         uint8_t gap24[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     goto L_bb_1;
 L_bb_1:
     neverd_seh_normal = 0;
     __try {
-        real->var_m20 = 0;
+        frame0->var_m20 = 0;
         goto L_bb_7;
 L_bb_7:
         __try {
@@ -11319,9 +11354,9 @@ L_bb_7:
                 __try {
                     __try {
                         __try {
-                            ld962 = *((uint32_t volatile*)(&real->var_m20));
+                            ld962 = *((uint32_t volatile*)(&frame0->var_m20));
                             ld1013 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld962))));
-                            ld1084 = *((uint32_t volatile*)(&real->var_m20));
+                            ld1084 = *((uint32_t volatile*)(&frame0->var_m20));
                             *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld1084)) = (ld1013 + 1);
                             neverd_seh_normal = 1;
                             goto L_bb_15_normal;
@@ -11474,15 +11509,22 @@ void sub_406530(uint32_t arg0) {
     uint32_t arg0_filter2719;
     uint32_t arg0_filter27010;
     uint32_t arg0_filter11;
-    struct nd_frame {
+    struct __neverd_frame0 {
         uint8_t gap0[32];
         uint32_t var_m20;
         uint8_t gap24[108];
     };
-    unsigned char mem[sizeof(struct nd_frame)+15];
-    struct nd_frame *const real = (struct nd_frame *)(((uintptr_t)mem+15)&~(uintptr_t)15);
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
+    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct __neverd_frame0 __neverd_frame;
+    struct __neverd_frame0 *const frame0 = &__neverd_frame;
+#endif
 
+#if defined(__clang__) && defined(_MSC_VER)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     volatile unsigned char neverd_seh_normal;
 L_frame_setup:
     arg0_filter2728 = arg0;
@@ -11493,7 +11535,7 @@ L_frame_setup:
 L_bb_1:
     neverd_seh_normal = 0;
     __try {
-        real->var_m20 = 0;
+        frame0->var_m20 = 0;
         goto L_bb_9;
 L_bb_9:
         __try {
@@ -11503,31 +11545,31 @@ L_bb_9:
                         __try {
                             __try {
                                 __try {
-                                    ld1080 = *((uint32_t volatile*)(&real->var_m20));
+                                    ld1080 = *((uint32_t volatile*)(&frame0->var_m20));
                                     ld1131 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld1080))));
-                                    ld1202 = *((uint32_t volatile*)(&real->var_m20));
+                                    ld1202 = *((uint32_t volatile*)(&frame0->var_m20));
                                     *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld1202)) = (ld1131 + 1);
                                     neverd_seh_normal = 1;
                                     goto L_bb_35_normal;
-                                } __except ((int32_t)sub_406530_seh_filter_4220344((void *)GetExceptionInformation(), &arg0_filter11, real)) {
+                                } __except ((int32_t)sub_406530_seh_filter_4220344((void *)GetExceptionInformation(), &arg0_filter11, &(*frame0))) {
                                     neverd_seh_normal = 1;
                                     goto L_bb_35_normal;
                                 }
-                            } __except ((int32_t)sub_406530_seh_filter_4220405((void *)GetExceptionInformation(), &arg0_filter27010, real)) {
+                            } __except ((int32_t)sub_406530_seh_filter_4220405((void *)GetExceptionInformation(), &arg0_filter27010, &(*frame0))) {
                                 goto L_bb_17;
                             }
 L_bb_17:
-                            ld1773 = *((uint32_t volatile*)(&real->var_m20));
+                            ld1773 = *((uint32_t volatile*)(&frame0->var_m20));
                             ld1824 = __neverd_seh_load32((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld1773))));
-                            ld1895 = *((uint32_t volatile*)(&real->var_m20));
+                            ld1895 = *((uint32_t volatile*)(&frame0->var_m20));
                             *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld1895)) = (ld1824 + 2);
                             neverd_seh_normal = 1;
                             goto L_bb_35_normal;
-                        } __except ((int32_t)sub_406530_seh_filter_4220456((void *)GetExceptionInformation(), &arg0_filter2719, real)) {
+                        } __except ((int32_t)sub_406530_seh_filter_4220456((void *)GetExceptionInformation(), &arg0_filter2719, &(*frame0))) {
                             neverd_seh_normal = 1;
                             goto L_bb_35_normal;
                         }
-                    } __except ((int32_t)sub_406530_seh_filter_4220500((void *)GetExceptionInformation(), &arg0_filter2728, real)) {
+                    } __except ((int32_t)sub_406530_seh_filter_4220500((void *)GetExceptionInformation(), &arg0_filter2728, &(*frame0))) {
                         neverd_seh_normal = 1;
                         goto L_bb_35_normal;
                     }
