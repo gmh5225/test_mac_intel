@@ -1,47 +1,49 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index a9825c0fca0955a57faeeb898f1093a948ef2084..0cd41f8174e6142b0b948a80b32da2c498edc97e 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -182,11 +182,6 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	return true;
- }
- 
--#ifdef X86_LONG_ALIGNMENT_RECORD
--static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
--			       uint16_t *insn_size, bool wide);
--#endif
--
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 				      cs_insn *insn, uint16_t *insn_size,
- 				      bool wide)
-@@ -195,13 +190,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 		return false;
- 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
- 	const unsigned length = 4 + has_rex;
--	if (size < length || code[1 + has_rex] != 0x0f) {
--#ifdef X86_LONG_ALIGNMENT_RECORD
--		if (wide && !has_rex)
--			return writePaddingOutput(code, size, insn, insn_size, wide);
--#endif
-+	if (size < length || code[1 + has_rex] != 0x0f)
- 		return false;
--	}
- 	const uint8_t opcode = code[2 + has_rex];
- 	const unsigned plan = legacy_register_plans[opcode];
- 	const uint8_t modrm = code[3 + has_rex];
-@@ -467,9 +457,14 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	     (code[1] == 0x90 ||
- 	      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
- 		return writePaddingOutput(code, size, insn, insn_size, wide);
--	if (code[0] == 0x66)
-+	if (code[0] == 0x66) {
-+#ifdef X86_LONG_ALIGNMENT_RECORD
-+		if (wide && size >= 2 && (code[1] == 0x66 || code[1] == 0x2e))
-+			return writePaddingOutput(code, size, insn, insn_size, wide);
-+#endif
- 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
- 						 wide);
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 8696784b4ac99ee31e8ae01e7ee10582de58e75c..12aceb8b7976515bab55aad0fcc3b1a9ebeb681d 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -583,6 +583,22 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			return false;
+ 	}
+ 	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
++	/* Embedded registers do not carry an immediate or ModR/M. */
++	if ((opcode & 0xe0) == 0x40) {
++		if (segment || addr32)
++			return false;
++		const struct X86SimpleRegister *reg =
++			&legacy16_regs[1 + op32][opcode & 7];
++		legacy16Record(insn, code, 1 + op32, row);
++		legacy16Register(insn->op_str, reg, att);
++		if (detail) {
++			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++					      reg->reg, 0);
++			if (op32)
++				detail->x86.prefix[2] = X86_PREFIX_OPSIZE;
++		}
++		return true;
 +	}
- 	if (code[0] == 0x62)
- 		return writeEvexOutput(code, size, insn, insn_size, regs);
- 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+ 	const unsigned form = plan & 3;
+ 	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
+ 		if (segment || addr32)
+@@ -591,21 +607,6 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			return legacy16Far(code, size, insn, detail, row, at,
+ 					   op32, att);
+ 		}
+-		/* Embedded registers do not carry an immediate or ModR/M. */
+-		if ((opcode & 0xe0) == 0x40) {
+-			const struct X86SimpleRegister *reg =
+-				&legacy16_regs[1 + op32][opcode & 7];
+-			legacy16Record(insn, code, at, row);
+-			legacy16Register(insn->op_str, reg, att);
+-			if (detail) {
+-				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+-						      reg->reg, 0);
+-				if (op32)
+-					detail->x86.prefix[2] =
+-						X86_PREFIX_OPSIZE;
+-			}
+-			return true;
+-		}
+ 		const unsigned n = row->imm_size;
+ 		if (size < at + n)
+ 			return false;

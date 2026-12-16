@@ -1,0 +1,37 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index d28648ae43684a7fdded28beedf127e41e416fd9..7ce69ddf4216fc0cc2f795131c4a79b40d754d05 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -587,6 +587,10 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
+ 		if (segment || addr32)
+ 			return false;
++		if (opcode == 0x9a || opcode == 0xea) {
++			return legacy16Far(code, size, insn, detail, row, at,
++					   op32, att);
++		}
+ 		/* Embedded registers do not carry an immediate or ModR/M. */
+ 		if ((opcode & 0xe0) == 0x40) {
+ 			const struct X86SimpleRegister *reg =
+@@ -602,10 +606,6 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			}
+ 			return true;
+ 		}
+-		if (opcode == 0x9a || opcode == 0xea) {
+-			return legacy16Far(code, size, insn, detail, row, at,
+-					   op32, att);
+-		}
+ 		const unsigned n = row->imm_size;
+ 		if (size < at + n)
+ 			return false;
+@@ -684,7 +684,9 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 		}
+ 		if (opcode == 0x8d || addr32 || segment)
+ 			return false;
+-		legacy16Record(insn, code, at + 1, row);
++		/* Register pairs have only an optional 66 and escape
++		 * before the opcode and ModR/M byte. */
++		legacy16Record(insn, code, 2 + op32 + escaped, row);
+ 		const struct X86SimpleRegister *other =
+ 			&legacy16_regs[escaped && sub != 0xaf ? sub & 1 : bank]
+ 				      [rm];

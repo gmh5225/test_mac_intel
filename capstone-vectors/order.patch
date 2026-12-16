@@ -1,0 +1,46 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 12aceb8b7976515bab55aad0fcc3b1a9ebeb681d..d28648ae43684a7fdded28beedf127e41e416fd9 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -583,26 +583,25 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			return false;
+ 	}
+ 	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 2];
+-	/* Embedded registers do not carry an immediate or ModR/M. */
+-	if ((opcode & 0xe0) == 0x40) {
+-		if (segment || addr32)
+-			return false;
+-		const struct X86SimpleRegister *reg =
+-			&legacy16_regs[1 + op32][opcode & 7];
+-		legacy16Record(insn, code, 1 + op32, row);
+-		legacy16Register(insn->op_str, reg, att);
+-		if (detail) {
+-			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+-					      reg->reg, 0);
+-			if (op32)
+-				detail->x86.prefix[2] = X86_PREFIX_OPSIZE;
+-		}
+-		return true;
+-	}
+ 	const unsigned form = plan & 3;
+ 	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
+ 		if (segment || addr32)
+ 			return false;
++		/* Embedded registers do not carry an immediate or ModR/M. */
++		if ((opcode & 0xe0) == 0x40) {
++			const struct X86SimpleRegister *reg =
++				&legacy16_regs[1 + op32][opcode & 7];
++			legacy16Record(insn, code, 1 + op32, row);
++			legacy16Register(insn->op_str, reg, att);
++			if (detail) {
++				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++						      reg->reg, 0);
++				if (op32)
++					detail->x86.prefix[2] =
++						X86_PREFIX_OPSIZE;
++			}
++			return true;
++		}
+ 		if (opcode == 0x9a || opcode == 0xea) {
+ 			return legacy16Far(code, size, insn, detail, row, at,
+ 					   op32, att);
