@@ -1,110 +1,80 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..436826c7dd9db6931f85d6bc2f474d4915c5c15a 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -434,5 +434,9 @@ SECTIONS
+     *(.cs_x86_legacy16_rodata)
+     *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
+   }
++  .cs_x86_detail_clear :
++  {
++    *(.cs_x86_detail_clear_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..b53e1cefda0b2603a68569e8df9fe61728455740 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -314,13 +314,21 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	}
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) && defined(X86_AMD64_PACKED_HEX)
++CAPSTONE_INTERNAL void X86_clearScalarDetail(cs_detail *detail);
++#endif
++
+ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+ 					 uint8_t modrm, uint16_t first,
+ 					 uint16_t second)
+ {
++#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) && defined(X86_AMD64_PACKED_HEX)
++	X86_clearScalarDetail(detail);
++#else
+ 	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++#endif
+ 	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
+ }
+ 
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..fe34cc1306e4f1098cd8070bcef4101ef73dae81 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -51,6 +51,35 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ #include "X86GenInstrInfo.inc"
+ #define X86_FIXED_VEX2 writeVex2Output64
+ #include "X86SimpleOutput.h"
++#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) && defined(X86_AMD64_PACKED_HEX)
++
++/* The public detail allocation may be reused or caller-owned. Reset the
++ * complete x86 region, including inactive operands, but never the rest of
++ * the architecture union. Only the interior stores need alignment. */
++__attribute__((noinline, target("avx2"), min_vector_width(256),
++	       section(".cs_x86_detail_clear_text")))
++static void clearDetailAVX2(unsigned char *dst)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
++	enum { extent = offsetof(cs_detail, x86) + sizeof(cs_x86) };
++	_Static_assert(extent >= 80 && extent % 32 == 16,
++		       "the aligned interior has a final half-vector");
++	const unsigned delta = 32 - ((uintptr_t)dst & 31);
++	memset(dst, 0, 32);
++	memset(dst + extent - 32, 0, 32);
++	// A normal memset or store loop here becomes a libc call again.
++	__builtin_memset_inline(__builtin_assume_aligned(dst + delta, 32), 0,
++				extent - 32);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
++CAPSTONE_INTERNAL __attribute__((noinline, section(".cs_x86_detail_clear_text")))
++void X86_clearScalarDetail(cs_detail *detail)
 +{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
++	if (__builtin_cpu_supports("avx2"))
++		clearDetailAVX2((unsigned char *)detail);
++	else
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
 +}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
++#endif
+ #include "X86GenSimpleOutput.inc"
+ #define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
+ #define X86_AMD64_PACKED_MEMORY_VECTOR_NAME_ONLY
