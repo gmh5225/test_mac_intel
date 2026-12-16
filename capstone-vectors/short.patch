@@ -1,0 +1,45 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 239931ac4f1554baafae1d39415804a0eb7cdb09..3e57165303bf989b4b09a906266c1f18fa6f4952 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -112,16 +112,21 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
+ static inline __attribute__((always_inline)) void
+ legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
+ {
+-	if (length < 4) {
+-		if (length == 1)
+-			insn->bytes[0] = code[0];
+-		else {
++	if (length <= 2) {
++		if (length == 2)
+ 			memcpy(insn->bytes, code, 2);
+-			if (length == 3)
+-				insn->bytes[2] = code[2];
+-		}
+-	} else
+-		copy_insn_bytes(insn, code, true);
++		else
++			insn->bytes[0] = code[0];
++	} else if (length == 3) {
++		memcpy(insn->bytes, code, 2);
++		insn->bytes[2] = code[2];
++	} else if (length < 8) {
++		memcpy(insn->bytes, code, 4);
++		memcpy(insn->bytes + length - 4, code + length - 4, 4);
++	} else {
++		memcpy(insn->bytes, code, 8);
++		memcpy(insn->bytes + length - 8, code + length - 8, 8);
++	}
+ }
+ 
+ static inline __attribute__((always_inline)) void
+@@ -894,7 +899,8 @@ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
+ 	const unsigned length = word & 31;
+ 	insn->size = (uint16_t)length;
+ 	insn->id = word >> 5;
+-	fill_insn_without_text(insn, 0, first, true);
++	legacy16Copy(insn, first, length);
++	insn->mnemonic[0] = insn->op_str[0] = '\0';
+ 	cs_disasm_iter_advance(code, size, address, length);
+ 	return true;
+ }

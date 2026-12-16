@@ -1,0 +1,51 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 3e57165303bf989b4b09a906266c1f18fa6f4952..97d339e26fb1ed9662224d7e19ce9bab39efcee3 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -112,21 +112,16 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
+ static inline __attribute__((always_inline)) void
+ legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
+ {
+-	if (length <= 2) {
+-		if (length == 2)
+-			memcpy(insn->bytes, code, 2);
+-		else
++	if (length < 4) {
++		if (length == 1)
+ 			insn->bytes[0] = code[0];
+-	} else if (length == 3) {
+-		memcpy(insn->bytes, code, 2);
+-		insn->bytes[2] = code[2];
+-	} else if (length < 8) {
+-		memcpy(insn->bytes, code, 4);
+-		memcpy(insn->bytes + length - 4, code + length - 4, 4);
+-	} else {
+-		memcpy(insn->bytes, code, 8);
+-		memcpy(insn->bytes + length - 8, code + length - 8, 8);
+-	}
++		else {
++			memcpy(insn->bytes, code, 2);
++			if (length == 3)
++				insn->bytes[2] = code[2];
++		}
++	} else
++		copy_insn_bytes(insn, code, true);
+ }
+ 
+ static inline __attribute__((always_inline)) void
+@@ -824,13 +819,8 @@ static inline uint32_t legacy16PrimaryScan(const uint8_t *code, size_t size)
+ 	 * reader decode the last one or two bytes with exact bounds. */
+ 	if (size < 3)
+ 		return 0;
+-	unsigned off = 0;
+-	unsigned op = code[0];
+-	if (op == 0x66) {
+-		op = code[1];
+-		off = 1;
+-	}
+-	const unsigned plan = x86Legacy16Scan[off][op];
++	const unsigned off = code[0] == 0x66;
++	const unsigned plan = x86Legacy16Scan[off][code[off]];
+ 	if (!plan)
+ 		return 0;
+ 	return legacy16Extent(code, size, off, plan, false);
