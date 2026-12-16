@@ -1,6 +1,6 @@
 {
-  "checkout_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
-  "checkout_tree": "f71033b7e2dfa8a53125277f418257eb9f619cbb",
+  "checkout_commit": "84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49",
+  "checkout_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
     "putty-32-0.85": "whole-text",
@@ -261,17 +261,21 @@
       "excluded_incompatible_extents": []
     }
   },
-  "neverd": "d74ad4246f54cca476bade39d55a03c97b4fff4a",
+  "neverd": "da504af66bfbc4b8ecff9c40374ee5750e7b3f23",
   "drivers": {
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "c74329e037ae50648b3619f6c64b8fc0d5fd2ed1a855762afe3d189ae83a4586",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
     "i386-sse.cpp": "12129db609a42782ead3ac09e590b6ee40ef44f795ecdd1e1dbd4ef4a7625298",
-    "three.py": "47ad66ce9e39ffe2248baafb360c25a542a5505cad45ff2ef2557de5c9ba5820",
-    "bridge.c": "d22ac0d905a598b90eb71fd961a4f4a96d94cdff33aad9b2a6bacb4e7720f51d"
+    "three.py": "c9ffaa50428dfce58a4874191600758663b9720a4e0468ad48bf13d6b631785b",
+    "bridge.c": "58fa74a8e193a72a727df06f6eab3310c13339867a6aa167f9f1155d03994b65",
+    "edges.cpp": "c3d44d73c94acffaabafcde5a5894eac95f9a79a636543e05700322891e82329",
+    "guard-intel.h": "1d0b485f01bc4d63c362de621bf718243318d7174931394e5e04b3942366ee3c",
+    "transitions.cpp": "09c7111a0761e42c1b8de434c2a51684d415b781909d6983ef334abc94cab0a2",
+    "public-records.cpp": "60fa37951920a573fc186a77349033874f11a65f20834e1cf55cb7ee69a970e5"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
-  "base_commit": "ff05f0359f9a113cd18396e65326ac53dea9c55c",
+  "base_commit": "84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }

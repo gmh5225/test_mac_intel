@@ -1,100 +1,144 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..436826c7dd9db6931f85d6bc2f474d4915c5c15a 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -434,5 +434,9 @@ SECTIONS
+     *(.cs_x86_legacy16_rodata)
+     *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_detail_clear :
++  {
++    *(.cs_x86_detail_clear_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b..db1e94dc4778a5c1d4a73534ac50d523415c528b 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -83,6 +83,10 @@ static void writeRelativeHex(char *out, uint64_t value)
+ #endif
+ #endif
+ 
++#ifndef X86_FIXED_SCALAR_DETAIL
++#define X86_FIXED_SCALAR_DETAIL X86_writeSimpleDetail
++#endif
++
+ #ifdef X86_MEMORY32_OUTPUT
+ #include "X86GenIndirectMemory.inc"
+ #endif
+@@ -373,8 +377,8 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		*insn_size = insn->size = 2 + has_rex;
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+-				      first, second);
++		X86_FIXED_SCALAR_DETAIL(insn->detail, row, opcode, rex, modrm,
++					first, second);
+ 		if (relative) {
+ 			cs_x86 *x = &insn->detail->x86;
+ 			if (escaped) {
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..4cb4e05370d75a7c9c08d0797e52c882d95298a7 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -51,6 +51,76 @@ static inline bool hasCustomOutputCallbacks(const cs_struct *handle)
+ #include "X86GenInstrInfo.inc"
+ #define X86_FIXED_VEX2 writeVex2Output64
+ #include "X86SimpleOutput.h"
++#if defined(X86_MIXED_PUBLIC_AMD64_TEXT) && defined(X86_AMD64_PACKED_HEX)
++#include <cpuid.h>
++
++enum { CLEAR_UNSET, CLEAR_LIBC, CLEAR_AVX2 };
++
++/* Probe once, on the first scalar detail request. The host must save
++ * the YMM state as well as advertising AVX2. No CPU model table or
++ * startup constructor is needed for this single choice. */
++static __attribute__((noinline, target("xsave"),
++		      section(".cs_x86_detail_clear_text"))) unsigned char
++selectScalarClear(void)
++{
++	unsigned a, b, c, d;
++	const unsigned required = bit_XSAVE | bit_OSXSAVE | bit_AVX;
++	if (__get_cpuid_max(0, NULL) < 7)
++		return CLEAR_LIBC;
++	__cpuid(1, a, b, c, d);
++	if ((c & required) != required || (__builtin_ia32_xgetbv(0) & 6) != 6)
++		return CLEAR_LIBC;
++	__cpuid_count(7, 0, a, b, c, d);
++	return (b & bit_AVX2) ? CLEAR_AVX2 : CLEAR_LIBC;
++}
++
++/* The public detail allocation may be reused or caller-owned. Reset the
++ * complete x86 region, including inactive operands, but never the rest of
++ * the architecture union. Only the interior stores need alignment. */
++__attribute__((noinline, target("avx2"), min_vector_width(256),
++	       section(".cs_x86_detail_clear_text"))) static void
++clearDetailAVX2(unsigned char *dst)
++{
++	enum { extent = offsetof(cs_detail, x86) + sizeof(cs_x86) };
++	_Static_assert(extent >= 64, "the detail must fit both edges");
++	const unsigned delta = 32 - ((uintptr_t)dst & 31);
++	memset(dst, 0, 32);
++	memset(dst + extent - 32, 0, 32);
++	/* A regular loop folds back into an out-of-line memset. */
++	__builtin_memset_inline(__builtin_assume_aligned(dst + delta, 32), 0,
++				extent - 32);
++}
++
++static __attribute__((noinline, section(".cs_x86_detail_clear_text"))) void
++clearScalarDetail(cs_detail *detail)
++{
++	/* Concurrent first calls may run the same host check. The value
++	 * does not publish or depend on any other memory. */
++	static unsigned char method;
++	unsigned char choice = __atomic_load_n(&method, __ATOMIC_RELAXED);
++	if (choice == CLEAR_UNSET) {
++		choice = selectScalarClear();
++		__atomic_store_n(&method, choice, __ATOMIC_RELAXED);
++	}
++	if (choice == CLEAR_AVX2)
++		clearDetailAVX2((unsigned char *)detail);
++	else
++		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++}
++
++/* Scalar and legacy SSE register rows share this writer. Address and
++ * immediate forms have their own inlined initialization. */
++static __attribute__((noinline)) void
++writeScalarDetail64(cs_detail *detail, const struct X86SimpleOutput *row,
++		    uint8_t opcode, uint8_t rex, uint8_t modrm, uint16_t first,
++		    uint16_t second)
++{
++	clearScalarDetail(detail);
++	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
++}
++#else
++#define writeScalarDetail64 X86_writeSimpleDetail
++#endif
+ #include "X86GenSimpleOutput.inc"
+ #define X86_AMD64_PACKED_VECTOR_REGISTER_NAME
+ #define X86_AMD64_PACKED_MEMORY_VECTOR_NAME_ONLY
+@@ -311,9 +381,9 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	memcpy(next, ", ", 2);
+ 	writeVectorRegister(next + 2, 0, second);
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+-				      (uint16_t)(X86_REG_XMM0 + first),
+-				      (uint16_t)(X86_REG_XMM0 + second));
++		writeScalarDetail64(insn->detail, row, 0x0f, rex, mr,
++				    (uint16_t)(X86_REG_XMM0 + first),
++				    (uint16_t)(X86_REG_XMM0 + second));
+ 		insn->detail->x86.opcode[1] = opcode;
+ 		insn->detail->x86.encoding.modrm_offset = (uint8_t)(length - 1);
+ 	}
+@@ -366,7 +436,9 @@ static bool writeRoundedRegisters(const uint8_t *code, cs_insn *insn,
+ #define X86_FIXED_ROUNDED writeRoundedRegisters
+ #define X86_FIXED_WIDE true
+ #define X86_OUTPUT_MISS writeExtraOutput64
++#define X86_FIXED_SCALAR_DETAIL writeScalarDetail64
+ #include "X86SimpleOutputImpl.h"
++#undef X86_FIXED_SCALAR_DETAIL
+ #undef X86_OUTPUT_MISS
+ #undef X86_FIXED_WIDE
+ #undef X86_FIXED_OUTPUT
