@@ -1,7 +1,7 @@
-name: Test isolated i386 vector output on real DLL, PE32, PE64, ELF with source LLVM
+name: Compare native disassembly JSON streaming on seven ISA families with source LLVM
 on:
   push:
-    branches: [codex/i386-legacy-abi-sdk]
+    branches: [codex/sdk-native-json-12086]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,9 +14,15 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 1
+            profile: default
           - os: ubuntu-24.04
             cc: clang
             replica: 2
+            profile: default
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 3
+            profile: portable
     runs-on: ${{ matrix.os }}
     timeout-minutes: 300
     steps:
@@ -28,7 +34,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: e3d00440d0c01ec4a4196a219103c2db01d3d466
+          ref: da504af66bfbc4b8ecff9c40374ee5750e7b3f23
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -51,7 +57,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py instrument.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -66,10 +72,11 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Build production decoding from source and time real PE, ELF and targeted SIMD
+      - name: Build from source and compare native SDK pages on PE, ELF and SIMD
         env:
           CC: ${{ matrix.cc }}
           CXX: clang++
+          PROBE_PROFILE: ${{ matrix.profile }}
         run: '"$RUNNER_TEMP/capstone-product-venv/bin/python" capstone-product/product.py'
       - name: Clean temporary source exports
         if: always()
@@ -77,6 +84,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: i386-legacy-abi-sdk-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-native-json-12086-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
