@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
+          ref: 4b19150bd200d7adcf4c4e049267df88d64d5243
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -151,6 +151,17 @@ jobs:
             aReadLetGoOfWhileTheFastTextIsReadKeepsTheReplica \
             quickStartOffersAChoiceForMissingFiles \
             -o ../results/fast-and-paths.xml,xml -o -,txt
+      - name: Verify worker metadata through a symlinked temporary directory
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os != 'Windows' }}
+        shell: bash
+        run: |
+          scratch="$(mktemp -d "$RUNNER_TEMP/neverd-worker-path.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/real"
+          ln -s "$scratch/real" "$scratch/alias"
+          TMPDIR="$scratch/alias" ctest --test-dir build-gui --no-tests=error --output-on-failure \
+            -R '^NeverDWorkerToolSession$' --repeat until-fail:10 \
+            --output-junit "$GITHUB_WORKSPACE/results/tool-session-link.xml"
       - name: Run every offscreen desktop fixture test
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -295,7 +306,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
+          ref: 4b19150bd200d7adcf4c4e049267df88d64d5243
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
