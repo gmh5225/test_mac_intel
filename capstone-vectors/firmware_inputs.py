@@ -7,7 +7,14 @@ def firmware(w,images):
     rev='b52ca86e094d19b58e2304417787e96b940e39c6'
     src=w/'seabios';src.mkdir()
     get('git','-C',src,'init','-q')
-    get('git','-C',src,'fetch','--quiet','--depth','1','https://github.com/coreboot/seabios.git','refs/tags/rel-1.17.0')
+    import time
+    for attempt in range(3):
+        try:
+            get('git','-C',src,'fetch','--quiet','--depth','1','https://github.com/coreboot/seabios.git','refs/tags/rel-1.17.0')
+            break
+        except sp.CalledProcessError:
+            if attempt==2:raise
+            time.sleep(3*(attempt+1))
     get('git','-C',src,'checkout','--detach','-q','FETCH_HEAD')
     assert get('git','-C',src,'rev-parse','HEAD')==rev
     sp.run(['make','-j2','PYTHON=python3','CC=gcc','HOSTCC=gcc','EXTRAVERSION=-capstone-bench','out/bios.bin'],cwd=src,check=True)
