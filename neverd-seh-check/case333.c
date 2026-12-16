@@ -1668,6 +1668,7 @@ int32_t sub_4014C0(void) {
     stack_storage->var_m8 = 0;
     __asm { fwait };
     __try {
+        stack_storage->var_m8 = 0xFFFFFFFF;
         *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
         *(uint32_t *)&stack_storage->var_mF0 = 0;
         stack_storage->var_mF4 = 0;
@@ -2246,6 +2247,7 @@ L_401E6A:
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test20...";
     sub_403CD0((int32_t)(uintptr_t)("    test20..."));
     stack_storage->var_m8 = 0;
+    *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
     stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
     if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
         v207 = stack_storage->var_m8 + 1;
@@ -2267,6 +2269,7 @@ L_401E6A:
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test21...";
     sub_403CD0((int32_t)(uintptr_t)("    test21..."));
     stack_storage->var_m8 = 0;
+    *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
     stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
     if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
         v217 = stack_storage->var_m8 + 1;
@@ -2327,6 +2330,7 @@ L_401E6A:
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test23...";
     sub_403CD0((int32_t)(uintptr_t)("    test23..."));
     stack_storage->var_m8 = 0;
+    *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
     stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
     if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
         while (1) {
@@ -2345,6 +2349,7 @@ L_401E6A:
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test24...";
                 sub_403CD0((int32_t)(uintptr_t)("    test24..."));
                 stack_storage->var_m8 = 0;
+                *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
                 stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
                 v261 = _setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF);
                 if (v261 == 0) {
@@ -2402,6 +2407,7 @@ L_4021DB:
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test25...";
                 sub_403CD0((int32_t)(uintptr_t)("    test25..."));
                 stack_storage->var_m8 = 0;
+                *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
                 stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
                 if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
                     v286 = stack_storage->var_m8 + 1;
@@ -2487,6 +2493,7 @@ L_402296:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test26...";
                     sub_403CD0((int32_t)(uintptr_t)("    test26..."));
                     stack_storage->var_m8 = 0;
+                    *(uint32_t *)&stack_storage->var_mF0 = 0xFFFFFFFF;
                     stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
                     if (!_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
                         v293 = (uintptr_t)&stack_storage->var_mE8;
