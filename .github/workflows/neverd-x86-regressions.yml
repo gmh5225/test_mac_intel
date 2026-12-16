@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
+          ref: aa29c21d381a0d544b422ddbed92ae6aa54428d5
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -372,7 +372,7 @@ jobs:
             --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
 
-      - name: Check all 1893 registrations and require the corrected cases to execute
+      - name: Check all 1891 registrations and require the corrected cases to execute
         if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
@@ -388,15 +388,24 @@ jobs:
           # Full Release inventory, retaining both copies of every common test.
           # The changed test now checks the call and stored value at O0 and O2.
           inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-          expected = "45f069e87a302ec4411db0dd141c90a55141f396d47eaa19d7bea0bf5a20dbb5"
+          expected = "5ef8c9f5a1badde81f656b96c4d5445d6a192d98a594515767e860ff4f5d4611"
+          # LLVMCFrameAccess belongs only to the projection program. The
+          # HighC cases also run through the aggregate lift program.
+          registrations = []
+          for test in tests:
+              prop = test.find("./properties/property[@name='cmake_labels']")
+              labels = sorted(prop.get("value").split(";")) if prop is not None else []
+              registrations.append(test.get("name") + "\t" + ";".join(labels))
+          identities = hashlib.sha256("\n".join(sorted(registrations)).encode()).hexdigest()
+          expected_identities = "a47a295b3def15e1020f7fe356894443c59c837f196921c94b858d7aa6cd9304"
           guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
           required = Counter({
               guarded: 2,
               "LLVMCPointerAddresses.JoinPhiAtCallKeepsMissingStateGuarded": 2,
               "HighCPointerAddresses.LaterLoadDoesNotProveAnEarlierIncrement": 2,
               "HighCPointerAddresses.PDBClassPointerReturnIsThePointer": 2,
-              "LLVMCFrameAccess.CallKeepsMaterializedStackCursor": 2,
-              "LLVMCFrameAccess.RemainderReadsTheActualFrameMember": 2,
+              "LLVMCFrameAccess.CallKeepsMaterializedStackCursor": 1,
+              "LLVMCFrameAccess.RemainderReadsTheActualFrameMember": 1,
               "X87Capabilities.GeneratedDocumentationMatchesPublicReport": 1,
               "X87CapabilitiesPublic.CLIAndCUseIdenticalInventory": 1,
               "X87CapabilitiesPublic.UnloadedSessionHasNoExecutionPrerequisite": 1,
@@ -471,12 +480,13 @@ jobs:
                   failed.append(name)
           report = dict(selected=len(names), distinct=len(set(names)), passed=passed.total(),
                         skipped=skipped.total(), failed=failed, missing=required - passed,
-                        guarded_labels=labels, inventory=inventory,
+                        guarded_labels=labels, inventory=inventory, names_labels=identities,
                         corpus_passes=sum(passed[name] for name in corpus_cases))
           (results / "pointer-x87.json").write_text(json.dumps(report, indent=2) + "\n")
           print(report)
           pointer = "NeverDCPointerProjectionTests"
-          if (inventory != expected or failed or required - passed or len(corpus_cases) != 46 or
+          if (inventory != expected or identities != expected_identities or len(names) != 1891 or
+                  failed or required - passed or len(corpus_cases) != 46 or
                   sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
               raise SystemExit("Incomplete pointer projection or x87 documentation verification")
           PY
