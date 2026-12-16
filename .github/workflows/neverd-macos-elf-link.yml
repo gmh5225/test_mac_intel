@@ -1,0 +1,69 @@
+name: NeverD macOS ELF fixture comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-macos-elf-link.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  link:
+    name: Compare named and stripped ELF fixture links
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 4b19150bd200d7adcf4c4e049267df88d64d5243
+          persist-credentials: false
+      - name: Install the Release linker
+        run: |
+          brew install lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: Compare Clang's default linker with lld on the same fixture
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+          clang --version > results/clang.txt
+          ld.lld --version > results/lld.txt
+          python3 - <<'PY'
+          import json
+          import subprocess
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+
+          checks = []
+          with TemporaryDirectory() as folder:
+              root = Path(folder)
+              src = root / "pair.c"
+              src.write_text("int inc(int x) { return x + 1; }\nint twice(int x) { return inc(x) * 2; }\n")
+              for linker in ("default", "lld"):
+                  for strip in (False, True):
+                      lib = root / f"{linker}-{strip}.so"
+                      args = ["clang", "--target=x86_64-linux-gnu", "-O1", "-fPIC", "-shared"]
+                      if strip:
+                          args.append("-Wl,--strip-all")
+                      args.extend(["-nostdlib", "-o", str(lib), str(src)])
+                      if linker == "lld":
+                          args.append("-fuse-ld=lld")
+                      proc = subprocess.run(args, capture_output=True, text=True)
+                      description = subprocess.check_output(["file", "-b", lib], text=True).strip() if lib.exists() else ""
+                      correct = proc.returncode == 0 and "ELF 64-bit LSB shared object, x86-64" in description
+                      checks.append(dict(linker=linker, strip=strip, status=proc.returncode, elf=correct,
+                                         description=description, diagnostic=proc.stderr[:700]))
+          print(checks)
+          Path("results/links.json").write_text(json.dumps(checks, indent=2) + "\n")
+          if sum(c["linker"] == "lld" and c["elf"] for c in checks) != 2:
+              raise SystemExit("lld did not produce both x86-64 ELF shared objects")
+          PY
+      - name: Save fixture diagnostics
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: macos-elf-link
+          path: results/
+          if-no-files-found: error
+          retention-days: 7
