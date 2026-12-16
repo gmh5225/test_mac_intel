@@ -1,7 +1,7 @@
-name: Compare native disassembly JSON streaming on seven ISA families with source LLVM
+name: Compare streaming SDK disassembly with pinned SessionCAPI evidence and source LLVM
 on:
   push:
-    branches: [codex/sdk-native-json-12086]
+    branches: [codex/sdk-native-json-12087]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -47,6 +47,20 @@ jobs:
             libc
             third-party
           persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/signatures
+          ref: 706fa8b822e8f092151b36d0f2a1ed29a16004d3
+          path: neverd/signatures
+          sparse-checkout: |
+            features/evidence
+            features/rules
+          persist-credentials: false
+      - name: Validate the tracked SDK test fixture
+        working-directory: neverd
+        run: |
+          test "$(git rev-parse HEAD:signatures)" = "$(git -C signatures rev-parse HEAD)"
+          test "$(git hash-object signatures/features/evidence/libcxx-23git-arm64-macos-abi1-alternate-clang22.tar.gz)" = 412b51b09f4b204473e37a082f4eb97b448690cf
       - name: Prepare ELF fixture reader
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
@@ -84,6 +98,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sdk-native-json-12086-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-native-json-12087-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
