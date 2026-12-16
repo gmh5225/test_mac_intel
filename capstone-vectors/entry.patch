@@ -1,100 +1,172 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 7dedc644c2474950170da014270de290f03c4e10..c367b5f87ac2980b0426a797a6a6cf4d66cbbad4 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -583,6 +583,11 @@ static const uint16_t x86_push_rows[2][2] = {
+ };
+ 
+ #ifdef X86_I386_MODRM_PLANS
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++enum { X86_I386_PACKED = X86_PLAN_VECTOR };
 +#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
++enum { X86_I386_PACKED = 0 };
 +#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
+ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 	{
+ 		61445, 61449, 61446, 61450, 0, 0, 0, 0,
+@@ -621,16 +626,16 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 	{
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 2047,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+@@ -643,7 +648,7 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, X86_I386_PACKED, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index ceca9bf022fe84ec431741a52eb82399703a8ddb..5f5b16780cf99d9c173d171544327478f893dc6a 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -303,15 +303,17 @@ fallback: {
+ }
  
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-/* The fixed i386 iterator has checked the live Intel options. Route
+- * 66 0F memory forms, PSHUFD and packed immediate shifts straight to
+- * the i386 writer. Keep NOP and register pairs on the common path. */
++/* The fixed i386 iterator checked the live Intel options. The 0F
++ * plan selects packed floats or NOP. Keep NOP and 66-prefixed
++ * register pairs on the shared path. */
+ __attribute__((section(".cs_x86_i386_sse_leaf_text")))
+ CAPSTONE_INTERNAL bool
+ X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length,
+ 			      const struct X86SimpleRegister *regs, bool wide)
+ {
++	if (!wide && code[0] == 0x0f && size >= 3 && code[1] != 0x1f)
++		return writeIntel32Vector(code, size, insn, length, 0x0f);
+ 	if (!wide && size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
+ 	    code[2] != 0x1f &&
+ 	    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+diff --git a/suite/synctools/x86_packed_float.h b/suite/synctools/x86_packed_float.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b14b92425c76db100432b3147629555361ec42b
+--- /dev/null
++++ b/suite/synctools/x86_packed_float.h
+@@ -0,0 +1,21 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
 +
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
++#ifndef CS_X86_PACKED_FLOAT_H
++#define CS_X86_PACKED_FLOAT_H
 +
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
++#include <algorithm>
++#include <cstdint>
++#include <iterator>
 +
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
-   }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++// Packed floating-point operations shared by the unprefixed and 66 maps.
++inline bool x86_packed_float(unsigned opcode)
++{
++	constexpr std::uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
++					    0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
++					    0x5c, 0x5d, 0x5e, 0x5f };
++	return std::find(std::begin(packed), std::end(packed), opcode) !=
++	       std::end(packed);
++}
++
++#endif
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 2825488cf23673c856e769b7cc601b1f49fee1a6..d6239d698c5b2481ed3151d7c7e054e944a692f3 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -11,6 +11,7 @@
+ // The exhaustive x86_simple_output unit compares the result to normal decoding.
+ #include "../../arch/X86/X86ATT64OutputPlan.h"
+ #include "../../arch/X86/X86SimpleOutput.h"
++#include "x86_packed_float.h"
+ #include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -2082,6 +2083,11 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+ static void emit_i386_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
++		     "#ifdef X86_MIXED_PUBLIC_ITER_ROUTE\n"
++		     "enum { X86_I386_PACKED = X86_PLAN_VECTOR };\n"
++		     "#else\n"
++		     "enum { X86_I386_PACKED = 0 };\n"
++		     "#endif\n"
+ 		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
+ 	for (unsigned cls : { 0u, 3u }) {
+ 		std::cout << "\t{\n";
+@@ -2101,7 +2107,17 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
+ 			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+-			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
++			// Use only vacant 0F slots. The existing vector writer owns
++			// the ModR/M, address, and SHUFPS immediate checks.
++			if (cls == 3 &&
++			    (x86_packed_float(opcode) || opcode == 0xc6)) {
++				if (record)
++					throw std::runtime_error(
++						"conflicting i386 vector plan");
++				std::cout << "X86_I386_PACKED";
++			} else
++				std::cout << record;
++			std::cout << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+ 		}
+ 		std::cout << "\t},\n";
+ 	}
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 8a9ccbfea325d640ce616685f8640dffe07997d7..61f48d3a8fa8b8a446ab80f941c0e83b01d41160 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -4,6 +4,7 @@
+ // Build against full x86 Capstone and redirect stdout to X86GenVectorOutput.inc.
+ #include <capstone/capstone.h>
+ #include "../../arch/X86/X86EvexAdmission.h"
++#include "x86_packed_float.h"
+ #include <algorithm>
+ #include <array>
+ #include <cstdio>
+@@ -1779,9 +1780,6 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ {
+ 	if (cs_option(decoder.handle, CS_OPT_SYNTAX, intel ? CS_OPT_SYNTAX_INTEL : CS_OPT_SYNTAX_ATT))
+ 		throw std::runtime_error("cannot select x86 syntax");
+-	constexpr uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
+-				       0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
+-				       0x5c, 0x5d, 0x5e, 0x5f };
+ 	const bool mmx = family == ATT32LegacyFamily::MMX;
+ 	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
+ 	const bool word_shuffle = family == ATT32LegacyFamily::WordShuffle;
+@@ -1826,7 +1824,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ 				std::find(std::begin(packed_integer), std::end(packed_integer), op) !=
+ 					std::end(packed_integer);
+ 			const bool packed_float = !scalar && prefix != 0xf3 &&
+-				std::find(std::begin(packed), std::end(packed), op) != std::end(packed);
++						  x86_packed_float(op);
+ 			const bool scalar_float = scalar &&
+ 				(op == 0x10 || op == 0x11 || (prefix == 0xf2 && op == 0x12) ||
+ 				 op == 0x58 || op == 0x59 || (op >= 0x5c && op <= 0x5f));
