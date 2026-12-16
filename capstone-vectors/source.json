@@ -1,13 +1,38 @@
 {
   "base": {
-    "commit": "af2df4ca0c752ed50732bddced923ba320db61c6",
-    "tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9",
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "from_tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9"
+    "commit": "84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49",
+    "tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "from_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
-  "entry": {
-    "commit": "06b9af580bc2b2b6bb04c8efea6485aca48b2791",
-    "tree": "4d32acec8254c6c4e88be289f9c487b472df55e1",
-    "sha256": "7a77f728d0a22ae44cefea5b8d50762d9f57a6f5d800f09e8ab95c52f8d2a18c"
+  "extent": {
+    "commit": "dac5cdeedc86f282a83dafcefd037f9c3fd59f73",
+    "tree": "cb9926d223f9c262d3cff54b30ff172b750f4fa1",
+    "from_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "sha256": "d759f7c043be88b3076ccaebaac57935d44d5b212508b52dcbe44152fe1aad94"
+  },
+  "reuse": {
+    "commit": "29dc3cc54802f7449d2d54a5dd1c478f8450c416",
+    "tree": "3cf8117a3e290fdb749bbf2ddc4ccf9abcff37c6",
+    "from_tree": "cb9926d223f9c262d3cff54b30ff172b750f4fa1",
+    "sha256": "e3928e60a56546c5270c1e2fa39317ce078284a3015b5f7c06da18b2aea96a9f"
+  },
+  "short": {
+    "commit": "22e8ccdb7fff65482131e9905c3835f14a75f93e",
+    "tree": "11a6c1af085caf04555f95be187800df89c243d9",
+    "from_tree": "3cf8117a3e290fdb749bbf2ddc4ccf9abcff37c6",
+    "sha256": "9d8114f07392a68e86919dda96e18a2f425d2d0805d65c919a0470590ca1a402"
+  },
+  "mixed": {
+    "commit": "1127615b1179bb494c9fdfff3500c3d010a3e30a",
+    "tree": "e0c0ae5aa2c3304c3fcba1b7ba065b751fa9244d",
+    "from_tree": "11a6c1af085caf04555f95be187800df89c243d9",
+    "sha256": "601cc84bd3b2a5fd21246198aba18e94d2d230d61602856cc8422cc04e3c1b7e"
+  },
+  "shared": {
+    "commit": "0342be3e47e32aa35c4070d80afa292ecc96a259",
+    "tree": "aa4a9b5f990b9b369046e1f5972669a90774eadf",
+    "from_tree": "e0c0ae5aa2c3304c3fcba1b7ba065b751fa9244d",
+    "sha256": "cf89523b309ca912a56b694915b8bc06b9fb3a5aec208c9befa488f18bf179d0"
   }
 }

@@ -1,0 +1,14 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index e3b38cd610eb1d259ba3289020a7296aa0fd257a..239931ac4f1554baafae1d39415804a0eb7cdb09 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -894,8 +894,7 @@ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
+ 	const unsigned length = word & 31;
+ 	insn->size = (uint16_t)length;
+ 	insn->id = word >> 5;
+-	legacy16Copy(insn, first, length);
+-	insn->mnemonic[0] = insn->op_str[0] = '\0';
++	fill_insn_without_text(insn, 0, first, true);
+ 	cs_disasm_iter_advance(code, size, address, length);
+ 	return true;
+ }
