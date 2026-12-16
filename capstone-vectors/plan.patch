@@ -1,0 +1,46 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 83343fbb36628d0ef5e3afce499adb723306e7b0..b7e245ef0b634a124a01a621e53c1211f36b026e 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -526,7 +526,8 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 	/* Size prefixes have dedicated maps. A leading string operation or
+ 	 * segment override belongs to the unprojected part of map zero. */
+ 	bool op32 = false, addr32 = false;
+-	if ((opcode & 0xfe) != 0x66 && !plans->primary[0][opcode]) {
++	unsigned plan = plans->primary[0][opcode];
++	if (!plan) {
+ 		if ((opcode & 0xfe) == 0xa4 ||
+ 		    (opcode == 0xf3 && size > 1 && (code[1] & 0xfe) == 0xa4))
+ 			return legacy16String(code, insn, detail,
+@@ -538,20 +539,21 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 						   1 + ((opcode >> 3) & 3);
+ 			opcode = code[++lead];
+ 		}
+-	}
+-	if ((opcode & 0xfe) == 0x66) {
+-		if (size <= ++lead)
+-			return false;
+-		addr32 = opcode == 0x67;
+-		op32 = !addr32;
+-		if (code[lead] == (opcode ^ 1)) {
++		if ((opcode & 0xfe) == 0x66) {
+ 			if (size <= ++lead)
+ 				return false;
+-			op32 = addr32 = true;
++			addr32 = opcode == 0x67;
++			op32 = !addr32;
++			if (code[lead] == (opcode ^ 1)) {
++				if (size <= ++lead)
++					return false;
++				op32 = addr32 = true;
++			}
++			opcode = code[lead];
+ 		}
+-		opcode = code[lead];
++		if (lead)
++			plan = plans->primary[op32][opcode];
+ 	}
+-	unsigned plan = plans->primary[op32][opcode];
+ 	const bool escaped = opcode == 0x0f;
+ 	const bool segment_move = (opcode == 0x8c || opcode == 0x8e);
+ 	const unsigned at = lead + 1 + escaped;
