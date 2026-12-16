@@ -1,0 +1,57 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 407f53fe5daeb69dc379e5ca448bdaa710b2af57..8783ec7e5ca4a83a2e004aeecb301724f84d049a 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -100,9 +100,7 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
+ {
+ 	if (att)
+ 		*out++ = '%';
+-	/* The generated legacy banks contain only two- and three-letter
+-	 * names. The rest of the output field is already clear. */
+-	memcpy(out, r->name, 4);
++	memcpy(out, r->name, sizeof(r->name));
+ 	return out + r->length;
+ }
+ 
+@@ -528,7 +526,8 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 	/* Size prefixes have dedicated maps. A leading string operation or
+ 	 * segment override belongs to the unprojected part of map zero. */
+ 	bool op32 = false, addr32 = false;
+-	if ((opcode & 0xfe) != 0x66 && !plans->primary[0][opcode]) {
++	unsigned plan = plans->primary[0][opcode];
++	if (!plan) {
+ 		if ((opcode & 0xfe) == 0xa4 ||
+ 		    (opcode == 0xf3 && size > 1 && (code[1] & 0xfe) == 0xa4))
+ 			return legacy16String(code, insn, detail,
+@@ -540,20 +539,21 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 						   1 + ((opcode >> 3) & 3);
+ 			opcode = code[++lead];
+ 		}
+-	}
+-	if ((opcode & 0xfe) == 0x66) {
+-		if (size <= ++lead)
+-			return false;
+-		addr32 = opcode == 0x67;
+-		op32 = !addr32;
+-		if (code[lead] == (opcode ^ 1)) {
++		if ((opcode & 0xfe) == 0x66) {
+ 			if (size <= ++lead)
+ 				return false;
+-			op32 = addr32 = true;
++			addr32 = opcode == 0x67;
++			op32 = !addr32;
++			if (code[lead] == (opcode ^ 1)) {
++				if (size <= ++lead)
++					return false;
++				op32 = addr32 = true;
++			}
++			opcode = code[lead];
+ 		}
+-		opcode = code[lead];
++		if (lead)
++			plan = plans->primary[op32][opcode];
+ 	}
+-	unsigned plan = plans->primary[op32][opcode];
+ 	const bool escaped = opcode == 0x0f;
+ 	const bool segment_move = (opcode == 0x8c || opcode == 0x8e);
+ 	const unsigned at = lead + 1 + escaped;

@@ -1,81 +1,202 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 31fea3e52cab17fc14f949ab4096af50e97c86f7..c35eea16f940d1193a494a7541fa6a93d147050b 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -164,6 +164,9 @@ if(capstone_enabled_architectures STREQUAL "X86")
-        AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64|ARM64)$")
-         set_property(SOURCE arch/X86/X86Vex32Output.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_MODRM_PLANS>")
-+        if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$" AND NOT CAPSTONE_X86_ATT_DISABLE)
-+            add_compile_definitions("$<$<CONFIG:Release>:CAPSTONE_X86_PUBLIC_TAIL_CALL>")
-+        endif()
-     endif()
- elseif(capstone_enabled_architectures STREQUAL "MIPS;X86")
-     add_compile_definitions(CAPSTONE_X86_MIPS_ONLY)
-diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
-index 197453cbfaf3eabbe335000dee47ee478ad4fc96..a6558cf5f5843be5db92b574143a6d26df44b696 100644
---- a/arch/X86/X86DisassemblerDecoder.c
-+++ b/arch/X86/X86DisassemblerDecoder.c
-@@ -2942,13 +2942,16 @@ X86_DECODE_INLINE int finishDecodedInstruction(struct InternalInstruction *insn,
- 	return 0;
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index a8b1076fce6cb1b9ee761e322ab95bf8103407f4..407f53fe5daeb69dc379e5ca448bdaa710b2af57 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -100,7 +100,9 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
+ {
+ 	if (att)
+ 		*out++ = '%';
+-	memcpy(out, r->name, sizeof(r->name));
++	/* The generated legacy banks contain only two- and three-letter
++	 * names. The rest of the output field is already clear. */
++	memcpy(out, r->name, 4);
+ 	return out + r->length;
  }
  
--/* GCC materializes the general legacy reader state on these Linux hosts.
-- * The generated terminal row already provides the public ID and extent. */
--#if defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
-+/* When using the standard public record convention, read 16-bit IDs and
-+ * extents directly from the generated terminal rows. GCC uses the same
-+ * compact reader in all three modes in the configurations below. */
-+#if defined(CAPSTONE_X86_PUBLIC_TAIL_CALL) && defined(CAPSTONE_X86_DIRECT_PUBLIC_RECORD)
-+#define X86_COMPACT_PUBLIC_HEADER(mode) ((mode) == CS_MODE_16)
-+#elif defined(__linux__) && defined(__GNUC__) && !defined(__clang__) && \
-     ((defined(CAPSTONE_X86_ONLY) && (defined(__x86_64__) || defined(__aarch64__))) || \
-      ((defined(CAPSTONE_X86_MIPS_ONLY) || defined(CAPSTONE_ARM_AARCH64_MIPS_X86)) && \
-       defined(__x86_64__)))
--#define X86_COMPACT_PUBLIC_HEADER
-+#define X86_COMPACT_PUBLIC_HEADER(mode) true
- #endif
+@@ -202,18 +204,17 @@ static bool legacy16Far(const uint8_t *code, size_t size, cs_insn *insn,
  
- /* Keep the generated legacy scan switch out of its callers on native MSVC. */
-@@ -3642,7 +3645,7 @@ X86_DECODE_INLINE int tryInitialLegacyScan(const uint8_t *code, size_t code_len,
- 				      code + offset + 1, code_len - offset - 1))
- 		return X86_SCAN_NOT_HANDLED;
- #ifdef X86_COMPACT_PUBLIC_HEADER
--	if (readerFlags)
-+	if (readerFlags && X86_COMPACT_PUBLIC_HEADER(mode))
- 		return scanInitialPublicTerminal(code, code_len, mode, opcode,
- 						 (unsigned)offset,
- 						 instructionID, size);
-diff --git a/arch/X86/X86PublicOutput.c b/arch/X86/X86PublicOutput.c
-index a03a42e920c18a6ac0d4827ac6efbc22cdadf877..97639d971b21c3c9e2ab1ceb6a883cf8f26d30fb 100644
---- a/arch/X86/X86PublicOutput.c
-+++ b/arch/X86/X86PublicOutput.c
-@@ -8,7 +8,7 @@
- #if defined(__ELF__) && defined(__clang__)
- #pragma clang section text = ".cs_x86_public_output_text"
- #endif
--CS_PRESERVE_MOST bool X86_decodePublicRecord(cs_struct *handle,
-+X86_PUBLIC_RECORD_CC bool X86_decodePublicRecord(cs_struct *handle,
- 					    const uint8_t *code, size_t size,
- 					    cs_insn *insn, uint16_t *length,
- 					    bool batch)
-diff --git a/cs_disasm_internal.h b/cs_disasm_internal.h
-index 08677417f953bd16a69f0c61dd881b48a09e530e..fc103ae30106572bd23c0e46ef475dd38536047e 100644
---- a/cs_disasm_internal.h
-+++ b/cs_disasm_internal.h
-@@ -19,7 +19,14 @@
-  * Otherwise cs.c instantiates the same iterator. Input validation, option
-  * selection and callbacks keep their original order. */
- #ifdef CAPSTONE_X86_PUBLIC_OUTPUT
--CAPSTONE_INTERNAL CS_PRESERVE_MOST bool
-+/* Match the fixed-width writers' C calling convention in the selected
-+ * standalone build so the dispatcher can tail-call either writer. */
-+#ifdef CAPSTONE_X86_PUBLIC_TAIL_CALL
-+#define X86_PUBLIC_RECORD_CC
-+#else
-+#define X86_PUBLIC_RECORD_CC CS_PRESERVE_MOST
-+#endif
-+CAPSTONE_INTERNAL X86_PUBLIC_RECORD_CC bool
- X86_decodePublicRecord(cs_struct *handle, const uint8_t *code, size_t size,
- 		       cs_insn *insn, uint16_t *insn_size, bool batch);
- #endif
+ struct Legacy16Operand {
+ 	const struct X86SimpleRegister *reg;
+-	int64_t imm;
+ 	unsigned width;
+ };
+ 
+ static inline char *legacy16Operand(char *out, const struct Legacy16Operand *op,
+-				    bool att)
++				    int64_t imm, bool att)
+ {
+ 	if (op->reg)
+ 		return legacy16Register(out, op->reg, att);
+ 	if (att)
+ 		*out++ = '$';
+-	return legacy16Number(out, op->imm);
++	return legacy16Number(out, imm);
+ }
+ 
+ static inline void legacy16SetImmediate(cs_x86 *x, unsigned i, int64_t imm,
+@@ -234,18 +235,21 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			   struct Legacy16Operand other, bool reg_first,
+ 			   bool addr32, bool op32, bool att, unsigned segment)
+ {
+-	const uint8_t mr = code[at];
++	/* A0-A3 carry an unsigned address in place of ModR/M. */
++	const uint8_t opcode = code[at - 1];
++	const bool moffs = (opcode & 0xfc) == 0xa0;
++	const uint8_t mr = moffs ? 0 : code[at];
+ 	const unsigned mod = mr >> 6, rm = mr & 7;
+ 	const bool sib = addr32 && rm == 4;
+-	const bool absolute = !mod && !addr32 && rm == 6;
+-	const unsigned offset = at + 1 + sib;
+-	const unsigned width = mod == 2 ? (addr32 ? 4 : 2) : absolute ? 2 : mod;
++	const bool absolute = moffs || (!mod && !addr32 && rm == 6);
++	const unsigned offset = at + !moffs + sib;
++	const unsigned width = mod == 2 || absolute ? (addr32 ? 4 : 2) : mod;
+ 	const unsigned tail = offset + width;
+ 	if (size < tail + other.width || (addr32 && !mod && rm == 5))
+ 		return false;
+ 	const struct X86SimpleRegister *base = NULL, *index = NULL;
+ 	unsigned scale = 0;
+-	if (addr32) {
++	if (addr32 && !moffs) {
+ 		unsigned b = rm;
+ 		if (sib) {
+ 			const uint8_t s = code[offset - 1];
+@@ -265,24 +269,26 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			index = &legacy16_regs[1][6 + (rm & 1)];
+ 	}
+ 	const bool escaped = at >= 2 && code[at - 2] == 0x0f;
+-	const uint8_t opcode = code[at - 1];
++	int64_t imm = 0;
+ 	if (other.width) {
+-		other.imm = legacy16Value(code + tail, other.width);
++		imm = legacy16Value(code + tail, other.width);
+ 		if (opcode == 0x83)
+-			other.imm = legacy16SignExtended(row, (int8_t)other.imm,
+-							 op32);
++			imm = legacy16SignExtended(row, (int8_t)imm, op32);
+ 	}
+-	int32_t disp = 0;
+-	if (width == 1)
++	int64_t disp = 0;
++	if (moffs)
++		disp = legacy16Value(code + offset, width);
++	else if (width == 1)
+ 		disp = (int8_t)code[offset];
+ 	else if (width == 2)
+ 		disp = (int16_t)legacy16Value(code + offset, 2);
+ 	else if (width == 4)
+ 		disp = X86_readDisp32(code + offset);
++	const uint32_t address = addr32 ? (uint32_t)disp : (uint16_t)disp;
+ 	legacy16Record(insn, code, tail + other.width, row);
+ 	char *out = insn->op_str;
+ 	if (reg_first) {
+-		out = legacy16Operand(out, &other, att);
++		out = legacy16Operand(out, &other, imm, att);
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
+@@ -303,7 +309,7 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	}
+ 	if (att) {
+ 		if (absolute)
+-			out = legacy16Unsigned(out, (uint16_t)disp, false);
++			out = legacy16Unsigned(out, address, false);
+ 		else {
+ 			if (disp)
+ 				out = legacy16Number(out, disp);
+@@ -324,18 +330,18 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 	} else {
+ 		*out++ = '[';
+ 		if (absolute)
+-			out = legacy16Unsigned(out, (uint16_t)disp, false);
++			out = legacy16Unsigned(out, address, false);
+ 		else {
+ 			out = legacy16Register(out, base, false);
+ 			if (index)
+ 				out = X86_writeScaledIndex(out, index, scale);
+-			out = X86_writeDisplacement(out, disp);
++			out = X86_writeDisplacement(out, (int32_t)disp);
+ 		}
+ 		*out++ = ']';
+ 	}
+ 	if (!reg_first && row->operand_count == 2) {
+ 		memcpy(out, ", ", 2);
+-		legacy16Operand(out + 2, &other, att);
++		legacy16Operand(out + 2, &other, imm, att);
+ 	}
+ 	if (detail) {
+ 		unsigned reg = other.reg ? other.reg->reg : 0;
+@@ -353,9 +359,9 @@ static bool legacy16Memory(const uint8_t *code, size_t size, cs_insn *insn,
+ 			x->prefix[3] = X86_PREFIX_ADDRSIZE;
+ 			x->addr_size = 4;
+ 		}
+-		x->encoding.modrm_offset = (uint8_t)at;
++		x->encoding.modrm_offset = moffs ? 0 : (uint8_t)at;
+ 		if (other.width)
+-			legacy16SetImmediate(x, !reg_first, other.imm, tail,
++			legacy16SetImmediate(x, !reg_first, imm, tail,
+ 					     other.width);
+ 		cs_x86_op *mem = &x->operands[reg_first];
+ 		mem->type = X86_OP_MEM;
+@@ -447,6 +453,17 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       (opcode & 1);
+ 		}
+ 		r = mr & 7;
++	} else if ((opcode & 0xfc) == 0xa0) {
++		/* The MOV pair gives the accumulator order in either syntax. */
++		pair = 0x88 | ((opcode & 3) ^ 2);
++		const unsigned plan = plans->primary[op32][pair];
++		const struct X86SimpleRegister *acc =
++			&legacy16_regs[byte ? 0 : 1 + op32][0];
++		return legacy16Memory(code, size, insn, detail, offset,
++				      &legacy16_rows[plan >> 2],
++				      (struct Legacy16Operand){ .reg = acc },
++				      (plan & 3) == X86_SIMPLE_REG_RM, addr32,
++				      op32, att, segment);
+ 	} else
+ 		return false;
+ 	const unsigned width = opcode == 0xd1		       ? 0 :
+@@ -568,24 +585,29 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			return legacy16Far(code, size, insn, detail, row, at,
+ 					   op32, att);
+ 		}
++		/* Embedded registers do not carry an immediate or ModR/M. */
++		if ((opcode & 0xe0) == 0x40) {
++			const struct X86SimpleRegister *reg =
++				&legacy16_regs[1 + op32][opcode & 7];
++			legacy16Record(insn, code, at, row);
++			legacy16Register(insn->op_str, reg, att);
++			if (detail) {
++				X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++						      reg->reg, 0);
++				if (op32)
++					detail->x86.prefix[2] =
++						X86_PREFIX_OPSIZE;
++			}
++			return true;
++		}
+ 		const unsigned n = row->imm_size;
+ 		if (size < at + n)
+ 			return false;
+-		legacy16Record(insn, code, n ? at + n : 1 + op32, row);
+-		/* INC, DEC, PUSH and POP need one row per operation and
+-		 * width. Use the same register for the spelling and detail. */
+-		const struct X86SimpleRegister *embedded =
+-			(opcode & 0xe0) == 0x40 ?
+-				&legacy16_regs[1 + op32][opcode & 7] :
+-				NULL;
++		legacy16Record(insn, code, at + n, row);
+ 		if (detail)
+-			X86_writeSimpleDetail(
+-				detail, row, opcode, 0, 0,
+-				embedded ? embedded->reg : row->ops[0].reg,
+-				row->ops[1].reg);
+-		if (embedded)
+-			legacy16Register(insn->op_str, embedded, att);
+-		else if (!n)
++			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++					      row->ops[0].reg, row->ops[1].reg);
++		if (!n)
+ 			memcpy(insn->op_str, row->operands,
+ 			       sizeof(row->operands));
+ 		else {
