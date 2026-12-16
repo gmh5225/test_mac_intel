@@ -1,0 +1,30 @@
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 68257a7a9e596f4b0a91aaef648dd22c31331d4c..71ad11b593b16a0e5c6c393cea46fa9bdc7f3a97 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -313,17 +313,20 @@ X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length,
+ 			      const struct X86SimpleRegister *regs, bool wide)
+ {
+-	if (!wide) {
+-		if (code[0] == 0x66 && size >= 4 && code[1] == 0x0f) {
++	if (!wide && size >= 4) {
++		uint16_t prefix;
++		memcpy(&prefix, code, sizeof(prefix));
++		if (prefix == 0x0f66) {
+ 			if (code[2] != 0x1f &&
+ 			    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+ 				return writeIntel32Vector(code, size, insn,
+ 							  length, 0x66);
+-		} else if (code[0] == 0x0f && code[1] != 0x1f) {
+-			return writeIntel32Vector(code, size, insn, length,
+-						  0x0f);
++			return X86_writeVectorOutput(code, size, insn, length,
++						     regs, false);
+ 		}
+ 	}
++	if (!wide && code[0] == 0x0f && code[1] != 0x1f)
++		return writeIntel32Vector(code, size, insn, length, 0x0f);
+ 	return X86_writeVectorOutput(code, size, insn, length, regs, wide);
+ }
+ #endif

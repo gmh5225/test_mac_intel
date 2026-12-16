@@ -1,47 +1,172 @@
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index a9825c0fca0955a57faeeb898f1093a948ef2084..0cd41f8174e6142b0b948a80b32da2c498edc97e 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -182,11 +182,6 @@ static bool writeVexIndexedOutput(const uint8_t *code, size_t size,
- 	return true;
+diff --git a/arch/X86/X86GenSimpleOutput.inc b/arch/X86/X86GenSimpleOutput.inc
+index 7dedc644c2474950170da014270de290f03c4e10..c367b5f87ac2980b0426a797a6a6cf4d66cbbad4 100644
+--- a/arch/X86/X86GenSimpleOutput.inc
++++ b/arch/X86/X86GenSimpleOutput.inc
+@@ -583,6 +583,11 @@ static const uint16_t x86_push_rows[2][2] = {
+ };
+ 
+ #ifdef X86_I386_MODRM_PLANS
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++enum { X86_I386_PACKED = X86_PLAN_VECTOR };
++#else
++enum { X86_I386_PACKED = 0 };
++#endif
+ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 	{
+ 		61445, 61449, 61446, 61450, 0, 0, 0, 0,
+@@ -621,16 +626,16 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 	{
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 2047,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
++		X86_I386_PACKED, X86_I386_PACKED, 0, 0, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED, X86_I386_PACKED,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+@@ -643,7 +648,7 @@ static const uint16_t x86_i386_modrm_plans[2][256] = {
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+-		0, 0, 0, 0, 0, 0, 0, 0,
++		0, 0, 0, 0, 0, 0, X86_I386_PACKED, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+ 		0, 0, 0, 0, 0, 0, 0, 0,
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index ceca9bf022fe84ec431741a52eb82399703a8ddb..5f5b16780cf99d9c173d171544327478f893dc6a 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -303,15 +303,17 @@ fallback: {
  }
  
--#ifdef X86_LONG_ALIGNMENT_RECORD
--static bool writePaddingOutput(const uint8_t *code, size_t size, cs_insn *insn,
--			       uint16_t *insn_size, bool wide);
--#endif
--
- static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 				      cs_insn *insn, uint16_t *insn_size,
- 				      bool wide)
-@@ -195,13 +190,8 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
- 		return false;
- 	const bool has_rex = wide && (code[1] & 0xf0) == 0x40;
- 	const unsigned length = 4 + has_rex;
--	if (size < length || code[1 + has_rex] != 0x0f) {
--#ifdef X86_LONG_ALIGNMENT_RECORD
--		if (wide && !has_rex)
--			return writePaddingOutput(code, size, insn, insn_size, wide);
--#endif
-+	if (size < length || code[1 + has_rex] != 0x0f)
- 		return false;
--	}
- 	const uint8_t opcode = code[2 + has_rex];
- 	const unsigned plan = legacy_register_plans[opcode];
- 	const uint8_t modrm = code[3 + has_rex];
-@@ -467,9 +457,14 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 	     (code[1] == 0x90 ||
- 	      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
- 		return writePaddingOutput(code, size, insn, insn_size, wide);
--	if (code[0] == 0x66)
-+	if (code[0] == 0x66) {
-+#ifdef X86_LONG_ALIGNMENT_RECORD
-+		if (wide && size >= 2 && (code[1] == 0x66 || code[1] == 0x2e))
-+			return writePaddingOutput(code, size, insn, insn_size, wide);
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-/* The fixed i386 iterator has checked the live Intel options. Route
+- * 66 0F memory forms, PSHUFD and packed immediate shifts straight to
+- * the i386 writer. Keep NOP and register pairs on the common path. */
++/* The fixed i386 iterator checked the live Intel options. The 0F
++ * plan selects packed floats or NOP. Keep NOP and 66-prefixed
++ * register pairs on the shared path. */
+ __attribute__((section(".cs_x86_i386_sse_leaf_text")))
+ CAPSTONE_INTERNAL bool
+ X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length,
+ 			      const struct X86SimpleRegister *regs, bool wide)
+ {
++	if (!wide && code[0] == 0x0f && size >= 3 && code[1] != 0x1f)
++		return writeIntel32Vector(code, size, insn, length, 0x0f);
+ 	if (!wide && size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
+ 	    code[2] != 0x1f &&
+ 	    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+diff --git a/suite/synctools/x86_packed_float.h b/suite/synctools/x86_packed_float.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b14b92425c76db100432b3147629555361ec42b
+--- /dev/null
++++ b/suite/synctools/x86_packed_float.h
+@@ -0,0 +1,21 @@
++/* Capstone Disassembly Engine */
++/* SPDX-License-Identifier: BSD-3-Clause */
++
++#ifndef CS_X86_PACKED_FLOAT_H
++#define CS_X86_PACKED_FLOAT_H
++
++#include <algorithm>
++#include <cstdint>
++#include <iterator>
++
++// Packed floating-point operations shared by the unprefixed and 66 maps.
++inline bool x86_packed_float(unsigned opcode)
++{
++	constexpr std::uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
++					    0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
++					    0x5c, 0x5d, 0x5e, 0x5f };
++	return std::find(std::begin(packed), std::end(packed), opcode) !=
++	       std::end(packed);
++}
++
 +#endif
- 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
- 						 wide);
-+	}
- 	if (code[0] == 0x62)
- 		return writeEvexOutput(code, size, insn, insn_size, regs);
- 	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index 2825488cf23673c856e769b7cc601b1f49fee1a6..d6239d698c5b2481ed3151d7c7e054e944a692f3 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -11,6 +11,7 @@
+ // The exhaustive x86_simple_output unit compares the result to normal decoding.
+ #include "../../arch/X86/X86ATT64OutputPlan.h"
+ #include "../../arch/X86/X86SimpleOutput.h"
++#include "x86_packed_float.h"
+ #include <algorithm>
+ #include <cstdio>
+ #include <cstdlib>
+@@ -2082,6 +2083,11 @@ void emit_indirect64(Decoder &decoder, const RegisterTable &regs)
+ static void emit_i386_modrm_plans(const PlanTable &plans)
+ {
+ 	std::cout << "\n#ifdef X86_I386_MODRM_PLANS\n"
++		     "#ifdef X86_MIXED_PUBLIC_ITER_ROUTE\n"
++		     "enum { X86_I386_PACKED = X86_PLAN_VECTOR };\n"
++		     "#else\n"
++		     "enum { X86_I386_PACKED = 0 };\n"
++		     "#endif\n"
+ 		     "static const uint16_t x86_i386_modrm_plans[2][256] = {\n";
+ 	for (unsigned cls : { 0u, 3u }) {
+ 		std::cout << "\t{\n";
+@@ -2101,7 +2107,17 @@ static void emit_i386_modrm_plans(const PlanTable &plans)
+ 			}
+ 			if (opcode % 8 == 0)
+ 				std::cout << "\t\t";
+-			std::cout << record << ',' << (opcode % 8 == 7 ? '\n' : ' ');
++			// Use only vacant 0F slots. The existing vector writer owns
++			// the ModR/M, address, and SHUFPS immediate checks.
++			if (cls == 3 &&
++			    (x86_packed_float(opcode) || opcode == 0xc6)) {
++				if (record)
++					throw std::runtime_error(
++						"conflicting i386 vector plan");
++				std::cout << "X86_I386_PACKED";
++			} else
++				std::cout << record;
++			std::cout << ',' << (opcode % 8 == 7 ? '\n' : ' ');
+ 		}
+ 		std::cout << "\t},\n";
+ 	}
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index 8a9ccbfea325d640ce616685f8640dffe07997d7..61f48d3a8fa8b8a446ab80f941c0e83b01d41160 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -4,6 +4,7 @@
+ // Build against full x86 Capstone and redirect stdout to X86GenVectorOutput.inc.
+ #include <capstone/capstone.h>
+ #include "../../arch/X86/X86EvexAdmission.h"
++#include "x86_packed_float.h"
+ #include <algorithm>
+ #include <array>
+ #include <cstdio>
+@@ -1779,9 +1780,6 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ {
+ 	if (cs_option(decoder.handle, CS_OPT_SYNTAX, intel ? CS_OPT_SYNTAX_INTEL : CS_OPT_SYNTAX_ATT))
+ 		throw std::runtime_error("cannot select x86 syntax");
+-	constexpr uint8_t packed[] = { 0x10, 0x11, 0x14, 0x15, 0x28, 0x29,
+-				       0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
+-				       0x5c, 0x5d, 0x5e, 0x5f };
+ 	const bool mmx = family == ATT32LegacyFamily::MMX;
+ 	const bool plain = mmx || family == ATT32LegacyFamily::Unprefixed;
+ 	const bool word_shuffle = family == ATT32LegacyFamily::WordShuffle;
+@@ -1826,7 +1824,7 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ 				std::find(std::begin(packed_integer), std::end(packed_integer), op) !=
+ 					std::end(packed_integer);
+ 			const bool packed_float = !scalar && prefix != 0xf3 &&
+-				std::find(std::begin(packed), std::end(packed), op) != std::end(packed);
++						  x86_packed_float(op);
+ 			const bool scalar_float = scalar &&
+ 				(op == 0x10 || op == 0x11 || (prefix == 0xf2 && op == 0x12) ||
+ 				 op == 0x58 || op == 0x59 || (op >= 0x5c && op <= 0x5f));

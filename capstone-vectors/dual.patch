@@ -1,0 +1,41 @@
+diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
+index 5f5b16780cf99d9c173d171544327478f893dc6a..68257a7a9e596f4b0a91aaef648dd22c31331d4c 100644
+--- a/arch/X86/X86Intel32VectorOutput.c
++++ b/arch/X86/X86Intel32VectorOutput.c
+@@ -303,21 +303,27 @@ fallback: {
+ }
+ 
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-/* The fixed i386 iterator checked the live Intel options. The 0F
+- * plan selects packed floats or NOP. Keep NOP and 66-prefixed
+- * register pairs on the shared path. */
++/* The fixed i386 reader has checked the live Intel options and
++ * both bytes of any 0F plan. The vector writer checks the ModR/M
++ * and any following bytes. Keep NOP and 66-prefixed register
++ * pairs on the shared path. */
+ __attribute__((section(".cs_x86_i386_sse_leaf_text")))
+ CAPSTONE_INTERNAL bool
+ X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length,
+ 			      const struct X86SimpleRegister *regs, bool wide)
+ {
+-	if (!wide && code[0] == 0x0f && size >= 3 && code[1] != 0x1f)
+-		return writeIntel32Vector(code, size, insn, length, 0x0f);
+-	if (!wide && size >= 4 && code[0] == 0x66 && code[1] == 0x0f &&
+-	    code[2] != 0x1f &&
+-	    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
+-		return writeIntel32Vector(code, size, insn, length, 0x66);
++	if (!wide) {
++		if (code[0] == 0x66 && size >= 4 && code[1] == 0x0f) {
++			if (code[2] != 0x1f &&
++			    (code[3] < 0xc0 || (unsigned)code[2] - 0x70 < 4))
++				return writeIntel32Vector(code, size, insn,
++							  length, 0x66);
++		} else if (code[0] == 0x0f && code[1] != 0x1f) {
++			return writeIntel32Vector(code, size, insn, length,
++						  0x0f);
++		}
++	}
+ 	return X86_writeVectorOutput(code, size, insn, length, regs, wide);
+ }
+ #endif

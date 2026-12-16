@@ -1,106 +1,291 @@
-#include <capstone/capstone.h>
+//===- compare.cpp - Compare x86 decoder API workloads -------------------===//
+//
+// NeverD Decompiler
+//
+//===----------------------------------------------------------------------===//
+/// \file
+/// Compare x86 decoder API workloads. Benchmark-only; not linked into NeverD.
+
+#include <algorithm>
+#include <cstring>
+#include "arch/X86/X86ScanAdapter.h"
+#include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iterator>
-#include <map>
+#include <stdexcept>
 #include <string>
 #include <vector>
-extern "C" bool X86_disasmIterText(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
-extern "C" { unsigned long long full_records; }
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
+#ifdef USE_BATCH
+#include "arch/X86/X86ScanAdapter.h"
+#endif
 
-struct Row { unsigned admitted = 0, fallback = 0; std::string sample; };
-static void field(std::string &s, const char *label, unsigned value)
-{
-	s += label; s += std::to_string(value);
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+#include <capstone/capstone.h>
+#include "text-size.h"
+
+struct Result {
+  uint64_t instructions = 0, rejected = 0;
+  uint64_t boundaries = 0xcbf29ce484222325ULL, values = 0;
+};
+extern "C" void *iced_create(unsigned bits, unsigned mode);
+extern "C" void iced_run(void *, const uint8_t *, size_t, unsigned, uint64_t, Result *);
+extern "C" void iced_destroy(void *);
+
+static double process_cpu_ns() {
+#ifdef _WIN32
+  FILETIME created, exited, kernel, user;
+  if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+    throw std::runtime_error("GetProcessTimes");
+  auto ticks = [](FILETIME t) {
+    return (uint64_t(t.dwHighDateTime) << 32) | t.dwLowDateTime;
+  };
+  return double(ticks(kernel) + ticks(user)) * 100;
+#else
+  const auto ticks = std::clock();
+  if (ticks == std::clock_t(-1))
+    throw std::runtime_error("clock");
+  return double(ticks) * 1e9 / CLOCKS_PER_SEC;
+#endif
 }
 
-int main(int argc, char **argv)
-{
-	if (argc != 4) return 2;
-	std::ifstream file(argv[1], std::ios::binary);
-	std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), {});
-	if (data.empty() || file.bad()) return 2;
-	const uint64_t start = std::stoull(argv[2]); const int mode = std::atoi(argv[3]);
-	csh h, reference;
-	if (cs_open(CS_ARCH_X86, CS_MODE_32, &h) || cs_open(CS_ARCH_X86, CS_MODE_32, &reference)) return 2;
-	cs_opt_mnem canonical = {X86_INS_UD2, "ud2"};
-	if (cs_option(reference, CS_OPT_MNEMONIC, reinterpret_cast<size_t>(&canonical)) ||
-	    cs_option(reference, CS_OPT_DETAIL, CS_OPT_ON) ||
-	    cs_option(h, CS_OPT_DETAIL, mode == 2 ? CS_OPT_ON : CS_OPT_OFF)) return 2;
-	cs_insn *insn = cs_malloc(h), *ref = cs_malloc(reference);
-	if (!insn || !ref) return 2;
-	std::map<std::string, Row> hist;
-	size_t left=data.size(), valid=0, invalid=0, begin=0;
-	unsigned n=0, misses=0, mem=0, flow=0;
-	const uint8_t *cur=data.data(); uint64_t pc=start;
-	while (left) {
-		const uint8_t *before=cur, *refcur=cur; size_t refl=left; uint64_t refpc=pc;
-		const bool segment = cur[0] == 0x26 || cur[0] == 0x2e || cur[0] == 0x36 ||
-				     cur[0] == 0x3e || cur[0] == 0x64 || cur[0] == 0x65;
-		const bool target = mode == 2 && left > unsigned(segment) && (cur[segment] & 0xfc) == 0xa0;
-		if (target) {
-			for (cs_insn *r : {insn, ref}) {
-				auto detail = r->detail;
-				std::memset(detail, 0xa5, sizeof(*detail));
-				std::memset(r, 0xa5, sizeof(*r));
-				r->is_alias = r->usesAliasDetails = r->illegal = false;
-				r->detail = detail;
-			}
-		}
-		const auto initial=full_records;
-		const bool ok=X86_disasmIterText(h,&cur,&left,&pc,insn);
-		const auto delta=full_records-initial;
-		const bool rok=cs_disasm_iter(reference,&refcur,&refl,&refpc,ref);
-		if (ok!=rok || cur!=refcur || left!=refl || pc!=refpc || delta>1) return 3;
-		if (target) {
-			cs_insn l = *insn, r = *ref;
-			l.detail = r.detail = nullptr;
-			if (std::memcmp(&l, &r, sizeof(l)) ||
-			    std::memcmp(insn->detail, ref->detail, sizeof(cs_detail))) {
-				std::fprintf(stderr,"full moffs record differs at %llx\n",static_cast<unsigned long long>(refpc));
-				return 4;
-			}
-		}
-		if (!ok) { ++cur; --left; ++pc; ++invalid; n=0; continue; }
-		if (insn->id!=ref->id || strcmp(insn->op_str,ref->op_str) || strcmp(insn->mnemonic,ref->mnemonic)) return 3;
-		if (!n) { begin=before-data.data(); misses=mem=flow=0; }
-		++valid; ++n; misses+=unsigned(delta);
-		const cs_x86 &x=ref->detail->x86;
-		std::string shape=insn->mnemonic; shape+="|";
-		for (auto b:x.opcode) { char hex[3]; std::snprintf(hex,sizeof(hex),"%02x",unsigned(b)); shape+=hex; }
-		for (auto b:x.prefix) if (b) field(shape,"p",b);
-		bool has_memory=false;
-		for (unsigned i=0;i<x.op_count;++i) {
-			const auto &op=x.operands[i];
-			if (op.type==X86_OP_MEM) {
-				has_memory=true; field(shape,"/m",op.size);
-				shape+=op.mem.base!=X86_REG_INVALID?"b":"a";
-				if (op.mem.index!=X86_REG_INVALID) field(shape,"i",op.mem.scale);
-				field(shape,"d",x.encoding.disp_size);
-			} else if (op.type==X86_OP_REG) field(shape,"/r",op.size);
-			else if (op.type==X86_OP_IMM) field(shape,"/i",x.encoding.imm_size);
-			else field(shape,"/t",unsigned(op.type));
-		}
-		mem+=has_memory;
-		for (unsigned i=0;i<ref->detail->groups_count;++i) {
-			const auto g=ref->detail->groups[i];
-			if (g==CS_GRP_JUMP || g==CS_GRP_CALL || g==CS_GRP_RET) { ++flow; break; }
-		}
-		auto &row=hist[shape]; if (delta) ++row.fallback; else ++row.admitted;
-		if (row.sample.empty() && delta) for (const uint8_t *v=before;v!=cur;++v) {
-			char tmp[3]; std::snprintf(tmp,sizeof(tmp),"%02x",unsigned(*v)); row.sample+=tmp;
-		}
-		if (n==128) {
-			std::printf("W %zu %zu %u %u %u\n",begin,size_t(cur-data.data())-begin,misses,mem,flow);n=0;
-		}
-	}
-	if (pc!=start+data.size()) return 3;
-	for (const auto &kv:hist)
-		std::printf("R %u %u %s %s\n",kv.second.admitted,kv.second.fallback,
-			    kv.second.sample.empty()?"-":kv.second.sample.c_str(),kv.first.c_str());
-	std::printf("T %zu %zu %zu\n",data.size(),valid,invalid);
-	cs_free(insn,1);cs_free(ref,1);
-	return cs_close(&h) || cs_close(&reference);
+static void record(Result &r, size_t offset, size_t length, bool ok) {
+  r.boundaries =
+      (r.boundaries ^ ((offset << 5) | (length << 1) | ok)) * 1099511628211ULL;
+  if (ok)
+    ++r.instructions;
+  else
+    ++r.rejected;
+}
+static void text_value(Result &r, const char *s) {
+#if defined(FIRST_BYTE)
+  r.values += static_cast<unsigned char>(*s);
+#else
+  const size_t n = std::strlen(s);
+  r.values += n + (n ? static_cast<unsigned char>(s[n - 1]) : 0);
+#endif
+}
+
+template<auto Next>
+static Result cs_span(const uint8_t *bytes,size_t count,csh handle,cs_insn *insn,uint64_t start_ip,unsigned mode) {
+  Result result;
+  {
+    const uint8_t *cursor = bytes;
+    size_t left = count;
+    uint64_t ip = start_ip;
+    while (left) {
+      size_t offset = cursor - bytes;
+      bool ok = Next(handle, &cursor, &left, &ip, insn);
+      record(result, offset, ok ? insn->size : 1, ok);
+      if (!ok) {
+        ++cursor;
+        --left;
+        ++ip;
+        continue;
+      }
+      if (!insn->size)
+        throw std::runtime_error("zero instruction length");
+      result.values += insn->id;
+      if (mode) {
+#ifdef BOUNDED_TEXT_SIZE
+        size_t m, o;
+        X86_textSize(insn, &m, &o);
+        result.values += m + (m ? static_cast<unsigned char>(insn->mnemonic[m - 1]) : 0);
+        result.values += o + (o ? static_cast<unsigned char>(insn->op_str[o - 1]) : 0);
+#else
+        text_value(result, insn->mnemonic);
+        text_value(result, insn->op_str);
+#endif
+      }
+      if (mode == 3) {
+        asm volatile("" : : "r"(insn->detail) : "memory");
+      }
+      if (mode == 2 || mode == 4) {
+        if (mode==2) {
+        cs_regs read, written;
+        uint8_t nr = 0, nw = 0;
+        if (cs_regs_access(handle, insn, read, &nr, written, &nw) != CS_ERR_OK)
+          throw std::runtime_error("cs_regs_access");
+        for (unsigned i = 0; i < nr; ++i)
+          result.values += read[i];
+        for (unsigned i = 0; i < nw; ++i)
+          result.values += written[i];
+        }
+        const auto &x = insn->detail->x86;
+        result.values += x.eflags + insn->detail->groups_count;
+        for (unsigned i = 0; i < x.op_count; ++i) {
+          const auto &o = x.operands[i];
+          result.values += o.type + o.size + o.access;
+          if (o.type == X86_OP_REG)
+            result.values += o.reg;
+          if (o.type == X86_OP_IMM)
+            result.values += o.imm;
+          if (o.type == X86_OP_MEM)
+            result.values += uint64_t(o.mem.segment) + o.mem.base +
+                             o.mem.index + o.mem.scale + o.mem.disp;
+        }
+      }
+    }
+  }
+  return result;
+}
+extern "C" X86ScanBatchResult X86_scanBatch64(csh, const uint8_t *, size_t, uint64_t, uint32_t *, size_t) __attribute__((weak));
+extern "C" X86ScanBatchResult X86_scanBatch32(csh, const uint8_t *, size_t, uint64_t, uint32_t *, size_t) __attribute__((weak));
+template <bool Audit, auto Next = X86_scanBatch>
+static Result batch_span(const uint8_t *bytes, size_t size, csh handle, cs_insn *insn, uint64_t start_ip) {
+  Result out;
+  size_t pos=0;
+  while(pos<size) {
+    uint32_t packed[64];
+    const auto got=Next(handle,bytes+pos,size-pos,start_ip+pos,packed,64);
+    if(got.count) {
+      size_t initial=pos;
+      if constexpr(Audit) if(got.count>64)throw std::runtime_error("batch capacity");
+      for(size_t i=0;i<got.count;++i) {
+        const unsigned n=packed[i]&255, id=packed[i]>>8;
+        if constexpr(Audit) {
+          const uint8_t *p=bytes+pos;size_t left=size-pos;uint64_t ip=start_ip+pos;
+          if(!n || n>left || !cs_disasm_iter(handle,&p,&left,&ip,insn) || n!=insn->size ||
+             id!=insn->id || p!=bytes+pos+n || left!=size-pos-n || ip!=start_ip+pos+n)
+            throw std::runtime_error("batch/public record mismatch");
+        }
+        record(out,pos,n,true);out.values+=id;pos+=n;
+      }
+      if constexpr(Audit) if(pos-initial!=got.bytes)throw std::runtime_error("byte count");
+      continue;
+    }
+    const uint8_t *p=bytes+pos;size_t left=size-pos;uint64_t ip=start_ip+pos;
+    bool ok=cs_disasm_iter(handle,&p,&left,&ip,insn);
+    unsigned n=ok?insn->size:1;
+    record(out,pos,n,ok);
+    if(ok)out.values+=insn->id;
+    pos+=n;
+  }
+  return out;
+}
+
+extern "C" size_t iced_trace(unsigned, const uint8_t *, size_t, uint64_t, uint8_t *);
+
+struct Span { size_t offset, size; uint64_t ip; };
+static void add_result(Result &total,const Result &span,const Span &range) {
+  total.instructions += span.instructions; total.rejected += span.rejected;
+  total.boundaries = ((total.boundaries ^ range.ip) * 1099511628211ULL ^ span.boundaries) * 1099511628211ULL;
+  total.values += span.values;
+}
+
+// Separate untimed executable. Interpose at the two existing external calls only.
+struct cs_struct;
+struct X86SimpleRegister;
+struct Counts { unsigned long long all, target, hit; };
+static Counts miss, vector32;
+static unsigned long long heads[5];
+static bool selected(const uint8_t *data, size_t n) {
+    if (n<2 || data[0]!=0x0f) return false;
+    switch (data[1]) {
+        case 0x10: case 0x11: case 0x14: case 0x15: case 0x28: case 0x29: case 0x54: case 0x55: case 0x56: case 0x57: case 0x58: case 0x59: case 0x5c: case 0x5d: case 0x5e: case 0x5f: case 0xc6:
+            return true;
+        default: return false;
+    }
+}
+extern "C" {
+bool __attribute__((preserve_most)) __real_X86_decodeOutputMiss32(cs_struct*,const uint8_t*,size_t,cs_insn*,uint16_t*,bool);
+bool __attribute__((preserve_most)) __wrap_X86_decodeOutputMiss32(cs_struct*h,const uint8_t*c,size_t n,cs_insn*i,uint16_t*l,bool b) {
+    bool wanted=selected(c,n);
+    ++miss.all;
+    miss.target+=wanted;
+    bool ok=__real_X86_decodeOutputMiss32(h,c,n,i,l,b);
+    miss.hit+=ok && wanted;
+    return ok;
+}
+bool __real_X86_writeLegacyVectorOutput32(const uint8_t*,size_t,cs_insn*,uint16_t*,const X86SimpleRegister*,bool);
+bool __wrap_X86_writeLegacyVectorOutput32(const uint8_t*c,size_t n,cs_insn*i,uint16_t*l,const X86SimpleRegister*r,bool b) {
+    bool wanted=selected(c,n);
+    ++vector32.all;
+    if(n>=4 && c[0]==0x66 && c[1]==0x0f && c[2]!=0x1f) {
+        ++heads[c[3]<0xc0 ? 0 : ((c[2]&0xfc)==0x70 ? 1 : 2)];
+    } else if (wanted) ++heads[3]; else ++heads[4];
+    vector32.target+=wanted;
+    bool ok=__real_X86_writeLegacyVectorOutput32(c,n,i,l,r,b);
+    vector32.hit+=ok && wanted;
+    return ok;
+}
+}
+
+int main(int argc,char **argv) {
+  if(argc!=7) return 2;
+  std::string engine=argv[1];
+  unsigned mode=std::stoul(argv[2]), reps=std::stoul(argv[3]);
+  if (mode>4 || !reps) return 2;
+  std::ifstream file(argv[4],std::ios::binary), table(argv[5]);
+  std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(file), {}};
+  std::vector<Span> spans;
+  Span span{};
+  while(table>>span.offset>>span.size>>span.ip) {
+    if(!span.size || span.offset>bytes.size() || span.size>bytes.size()-span.offset) return 3;
+    spans.push_back(span);
+  }
+  if(!table.eof() || spans.empty()) return 3;
+  unsigned bits=std::stoul(argv[6]);
+  csh handle=0;
+  if(cs_open(CS_ARCH_X86,bits==16?CS_MODE_16:(bits==32?CS_MODE_32:CS_MODE_64),&handle)!=CS_ERR_OK ||
+     cs_option(handle,CS_OPT_DETAIL,mode>=2 ? CS_OPT_ON : CS_OPT_OFF)!=CS_ERR_OK ||
+     cs_option(handle,CS_OPT_TEXT,mode ? CS_OPT_ON : CS_OPT_OFF)!=CS_ERR_OK) return 4;
+  cs_insn *insn=cs_malloc(handle);
+  if(!insn) return 5;
+  if(engine!="capstone" && engine!="private") return 6;
+  {
+    auto run=[&](unsigned n) {
+      Result all;
+      for(unsigned i=0;i<n;++i) for(auto f:spans) {
+        Result row;
+        if(engine=="capstone") row=cs_span<cs_disasm_iter>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        else if(engine=="private" && !mode) row=batch_span<false,X86_scanNativeBatch>(bytes.data()+f.offset,f.size,handle,insn,f.ip);
+        else if(engine=="private") row=cs_span<X86_disasmIterText>(bytes.data()+f.offset,f.size,handle,insn,f.ip,mode);
+        add_result(all,row,f);
+      }
+      return all;
+    };
+#ifdef _WIN32
+    DWORD_PTR mask,system;
+    if(!GetProcessAffinityMask(GetCurrentProcess(),&mask,&system) || !mask ||
+       !SetThreadAffinityMask(GetCurrentThread(),mask & -mask)) return 7;
+#endif
+    Result warm=run(1);
+    miss={}; vector32={}; std::memset(heads,0,sizeof(heads));
+    auto start=std::chrono::steady_clock::now();
+#ifdef _WIN32
+    ULONG64 t0,t1; if(!QueryThreadCycleTime(GetCurrentThread(),&t0)) return 7;
+#else
+    double t0=process_cpu_ns();
+#endif
+    Result timed=run(reps);
+    for(auto h: heads)std::printf("%llu ",h);
+    for(const auto &c:{miss,vector32}) std::printf("%llu %llu %llu ",c.all,c.target,c.hit);
+#ifdef _WIN32
+    if(!QueryThreadCycleTime(GetCurrentThread(),&t1)) return 7;
+#else
+    double t1=process_cpu_ns();
+#endif
+    auto duration=std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now()-start).count();
+    if(warm.instructions*reps!=timed.instructions || warm.rejected*reps!=timed.rejected) return 8;
+    std::printf("%llu %lld %llu %llu %llu %llu\n",(unsigned long long)(t1-t0),(long long)duration,
+       (unsigned long long)timed.instructions,(unsigned long long)timed.rejected,
+       (unsigned long long)timed.boundaries,(unsigned long long)timed.values);
+  }
+  cs_free(insn,1); cs_close(&handle);
 }
