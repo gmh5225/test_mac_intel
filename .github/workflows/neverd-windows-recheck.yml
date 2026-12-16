@@ -1,0 +1,28 @@
+name: NeverD Windows Release recheck
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-windows-recheck.yml']
+
+permissions:
+  contents: read
+
+# Repeat the original Release jobs after a CTest process timed out on Windows.
+jobs:
+  # A cold MSVC build exceeds one hosted job. Each worker compiles a
+  # disjoint subset of the object targets into the existing sccache backend.
+  windows-cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3, 4, 5]
+    uses: ./.github/workflows/neverd-release-host.yml
+    with:
+      part: ${{ matrix.part }}
+      parts: ${{ strategy.job-total }}
+
+  # Default targets and CTest still run in a fresh, complete Windows build.
+  windows:
+    needs: windows-cache
+    uses: ./.github/workflows/neverd-release-host.yml
