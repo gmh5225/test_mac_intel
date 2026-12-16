@@ -1,110 +1,133 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index e4904df1d9254506559e6afa297ded81a1c3240d..c58f5b1c122d247c60dad6ff1345686c2205c244 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -520,66 +520,6 @@ static inline bool legacy16SegmentPrefix(uint8_t opcode)
+ 	return (opcode & 0xe7) == 0x26 || (opcode & 0xfe) == 0x64;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
+-static bool legacy16Fixed(const uint8_t *code, size_t size, cs_insn *insn,
+-			  cs_detail *detail, const struct X86SimpleOutput *row,
+-			  unsigned at, uint8_t opcode, uint8_t sub, bool op32,
+-			  bool att, unsigned form)
+-{
+-	const bool escaped = opcode == 0x0f;
+-	const unsigned n = row->imm_size;
+-	if (size < at + n)
+-		return false;
+-	legacy16Record(insn, code, at + n, row);
+-	if (detail)
+-		X86_writeSimpleDetail(detail, row, opcode, 0, 0,
+-				      row->ops[0].reg, row->ops[1].reg);
+-	if (!n)
+-		memcpy(insn->op_str, row->operands, sizeof(row->operands));
+-	else {
+-		const uint32_t raw = legacy16Value(code + at, n);
+-		int64_t value = raw;
+-		unsigned i = 0;
+-		if (form == X86_SIMPLE_RELATIVE) {
+-			const int64_t delta = n == 1 ? (int8_t)raw :
+-					      n == 2 ? (int16_t)raw :
+-						       (int32_t)raw;
+-			value = (int64_t)X86_relativeBranchTarget(CS_MODE_16,
+-								  insn->address,
+-								  insn->size,
+-								  delta, n);
+-			legacy16Unsigned(insn->op_str, (uint32_t)value, false);
+-		} else {
+-			const bool port = opcode >= 0xe4 && opcode <= 0xe7;
+-			if (opcode == 0x6a)
+-				value = (int8_t)raw;
+-			const struct X86SimpleRegister *acc =
+-				&legacy16_regs[(opcode & 1) ? 1 + op32 : 0][0];
+-			i = port && (att == (opcode >= 0xe6));
+-			char *out = insn->op_str;
+-			if (i) {
+-				out = legacy16Register(out, acc, att);
+-				memcpy(out, ", ", 2);
+-				out += 2;
 -			}
--			continue;
+-			if (att)
+-				*out++ = '$';
+-			out = legacy16Number(out, value);
+-			if (port && !i) {
+-				memcpy(out, ", ", 2);
+-				legacy16Register(out + 2, acc, att);
+-			}
 -		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+-		if (detail) {
+-			if (escaped)
+-				detail->x86.opcode[1] = sub;
+-			legacy16SetImmediate(&detail->x86, i, value, at, n);
+-		}
+-	}
+-	if (detail && op32)
+-		detail->x86.prefix[2] = X86_PREFIX_OPSIZE;
+-	return true;
+-}
+-
+ static inline __attribute__((always_inline)) bool
+ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 	     bool att)
+@@ -663,8 +603,59 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			}
+ 			return true;
  		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
- 
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+-		return legacy16Fixed(code, size, insn, detail, row, at, opcode,
+-				     sub, op32, att, form);
++		const unsigned n = row->imm_size;
++		if (size < at + n)
++			return false;
++		legacy16Record(insn, code, at + n, row);
++		if (detail)
++			X86_writeSimpleDetail(detail, row, opcode, 0, 0,
++					      row->ops[0].reg, row->ops[1].reg);
++		if (!n)
++			memcpy(insn->op_str, row->operands,
++			       sizeof(row->operands));
++		else {
++			const uint32_t raw = legacy16Value(code + at, n);
++			int64_t value = raw;
++			unsigned i = 0;
++			if (form == X86_SIMPLE_RELATIVE) {
++				const int64_t delta = n == 1 ? (int8_t)raw :
++						      n == 2 ? (int16_t)raw :
++							       (int32_t)raw;
++				value = (int64_t)X86_relativeBranchTarget(
++					CS_MODE_16, insn->address, insn->size,
++					delta, n);
++				legacy16Unsigned(insn->op_str, (uint32_t)value,
++						 false);
++			} else {
++				const bool port = opcode >= 0xe4 &&
++						  opcode <= 0xe7;
++				if (opcode == 0x6a)
++					value = (int8_t)raw;
++				const struct X86SimpleRegister *acc =
++					&legacy16_regs[(opcode & 1) ? 1 + op32 :
++								      0][0];
++				i = port && (att == (opcode >= 0xe6));
++				char *out = insn->op_str;
++				if (i) {
++					out = legacy16Register(out, acc, att);
++					memcpy(out, ", ", 2);
++					out += 2;
++				}
++				if (att)
++					*out++ = '$';
++				out = legacy16Number(out, value);
++				if (port && !i) {
++					memcpy(out, ", ", 2);
++					legacy16Register(out + 2, acc, att);
++				}
++			}
++			if (detail) {
++				if (escaped)
++					detail->x86.opcode[1] = sub;
++				legacy16SetImmediate(&detail->x86, i, value, at,
++						     n);
++			}
++		}
+ 	} else {
+ 		if (size <= at)
+ 			return false;
