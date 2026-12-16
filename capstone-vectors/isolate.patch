@@ -1,0 +1,39 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index a8b1076fce6cb1b9ee761e322ab95bf8103407f4..faa517f47ab96fb70f270243567f6928f65c799c 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -844,6 +844,7 @@ static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
+ 								address, insn);
+ }
+ 
++#pragma clang section text = ".cs_x86_legacy16_scan_text"
+ static inline __attribute__((always_inline)) bool
+ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
+ 		    uint64_t *address, cs_insn *insn, uint32_t word)
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index b64544d9980d8175ab5dc8f3f4efa211948dffff..c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -424,6 +424,9 @@ SECTIONS
+   }
+   .cs_x86_legacy16_text :
+   {
++    /* The scanner and its plans must not move with the printers. */
++    *(.cs_x86_legacy16_scan_text)
++    *(.cs_x86_legacy16_scan_rodata)
+     *(.cs_x86_legacy16_text)
+   }
+   .cs_x86_legacy16_rodata :
+diff --git a/arch/X86/X86PublicPackedIterator.c b/arch/X86/X86PublicPackedIterator.c
+index 2073816bf6b4e05c285cbc039c75f7f07cb299b8..bc3bf7c407486081c0cdb589bd47daa2a37be9a4 100644
+--- a/arch/X86/X86PublicPackedIterator.c
++++ b/arch/X86/X86PublicPackedIterator.c
+@@ -19,7 +19,7 @@
+ #define X86_PE32_SCAN_DATA
+ #endif
+ #endif
+-#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_rodata")))
++#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_scan_rodata")))
+ #include "X86GenBatchPrimary.inc"
+ #undef X86_LEGACY16_SCAN
+ #undef X86_PE32_SCAN_DATA

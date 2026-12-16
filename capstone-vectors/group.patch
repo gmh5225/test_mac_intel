@@ -1,47 +1,39 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index d8683a7bf31b870c8d0d3851e7894038292b562b..058ef169a29272eeeb32ee06f3dc83eaf957093c 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -1156,6 +1156,8 @@ if(capstone_enabled_architectures STREQUAL "ARM;AARCH64;MIPS;PPC;X86;RISCV"
-         set_property(SOURCE arch/PowerPC/PPCDisassembler.c APPEND PROPERTY
-             COMPILE_DEFINITIONS "$<$<CONFIG:Release>:PPC_RETAIN_PREFIX_WORD;PPC_ALIGN_DIRECT_DECODER>")
-     endif()
-+    set_property(SOURCE arch/X86/X86MemoryFallback32.c APPEND PROPERTY
-+        COMPILE_DEFINITIONS "$<$<CONFIG:Release>:X86_I386_BYTE_REGISTER_IMMEDIATE>")
-     # Use cached access IDs and bounded masked-operand copies in the x86-64 static reader.
-     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
-         set(capstone_vex3_memory_output ON)
-diff --git a/arch/X86/X86MemoryFallback32.c b/arch/X86/X86MemoryFallback32.c
-index e4628bf34ab910baf596179ae2f294e814d441a7..ade1a50e54df7452b16e343f6e2b2435ba1f7e6d 100644
---- a/arch/X86/X86MemoryFallback32.c
-+++ b/arch/X86/X86MemoryFallback32.c
-@@ -18,6 +18,9 @@
- #include "X86GenVex32MemoryOutput.inc"
- #undef X86_VEX32_REGISTER_MOVES
- #include "X86GenSimpleOutput.inc"
-+#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
-+#include "X86RegisterImmediateOutput.h"
-+#endif
- #include "../../cs_disasm_internal.h"
- #define X86_MEMORY32_OUTPUT
- #define X86_MEMORY_IMMEDIATE writeGroup1Memory32
-@@ -79,6 +82,19 @@ X86_decodeOutputMiss32(cs_struct *handle, const uint8_t *code, size_t size,
- 					   x86_simple_registers))
- 				return true;
- 		}
-+#ifdef X86_I386_BYTE_REGISTER_IMMEDIATE
-+		/* Group 1 byte immediates are unsigned at their encoded width. */
-+		if (opcode == 0x80 && size >= 3 && code[1] >= 0xc0 &&
-+		    !X86_OUTPUT_UNSUPPORTED(handle, false)) {
-+			const unsigned modrm = code[1];
-+			const unsigned row = x86_simple_plans[0][0][modrm & 0x38] >> 2;
-+			writeUnsignedRegisterImmediate(
-+				insn, &x86_simple_outputs[row],
-+				&x86_simple_registers[0][modrm & 7], code, 0,
-+				(uint8_t)modrm, 2, 1, insn_size);
-+			return true;
-+		}
-+#endif
- 		break;
- 	case 0x26:
- 	case 0x2e:
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index ab57a53abb6328e3a9b7a1d285185dca37941228..8696784b4ac99ee31e8ae01e7ee10582de58e75c 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -871,6 +871,7 @@ static bool X86_disasmIterATT16(csh ud, const uint8_t **code, size_t *size,
+ 								address, insn);
+ }
+ 
++#pragma clang section text = ".cs_x86_legacy16_scan_text"
+ static inline __attribute__((always_inline)) bool
+ legacy16PublishScan(csh ud, const uint8_t **code, size_t *size,
+ 		    uint64_t *address, cs_insn *insn, uint32_t word)
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index b64544d9980d8175ab5dc8f3f4efa211948dffff..c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -424,6 +424,9 @@ SECTIONS
+   }
+   .cs_x86_legacy16_text :
+   {
++    /* The scanner and its plans must not move with the printers. */
++    *(.cs_x86_legacy16_scan_text)
++    *(.cs_x86_legacy16_scan_rodata)
+     *(.cs_x86_legacy16_text)
+   }
+   .cs_x86_legacy16_rodata :
+diff --git a/arch/X86/X86PublicPackedIterator.c b/arch/X86/X86PublicPackedIterator.c
+index 2073816bf6b4e05c285cbc039c75f7f07cb299b8..bc3bf7c407486081c0cdb589bd47daa2a37be9a4 100644
+--- a/arch/X86/X86PublicPackedIterator.c
++++ b/arch/X86/X86PublicPackedIterator.c
+@@ -19,7 +19,7 @@
+ #define X86_PE32_SCAN_DATA
+ #endif
+ #endif
+-#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_rodata")))
++#define X86_LEGACY16_SCAN __attribute__((section(".cs_x86_legacy16_scan_rodata")))
+ #include "X86GenBatchPrimary.inc"
+ #undef X86_LEGACY16_SCAN
+ #undef X86_PE32_SCAN_DATA
