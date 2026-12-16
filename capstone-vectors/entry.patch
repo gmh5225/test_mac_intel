@@ -1,110 +1,242 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86GenLegacy16.inc b/arch/X86/X86GenLegacy16.inc
+index 8cc1b0bafdeb67e041979d1db14c92ab7a7cf82e..41310cafc0f3a1fe3b2f0b93c335bd32a1e8dabc 100644
+--- a/arch/X86/X86GenLegacy16.inc
++++ b/arch/X86/X86GenLegacy16.inc
+@@ -2,40 +2,40 @@
+ static const struct Legacy16Plans legacy16_plans[2] = {
+ 	{ .primary = {
+ 		{
+-			5, 9, 6, 10, 0, 0, 12, 16, 21, 25, 22, 26, 0, 0, 28, 0,
+-			33, 37, 34, 38, 0, 0, 40, 44, 49, 53, 50, 54, 0, 0, 56, 60,
+-			65, 69, 66, 70, 0, 0, 0, 0, 73, 77, 74, 78, 0, 0, 0, 0,
+-			81, 85, 82, 86, 0, 0, 0, 0, 89, 93, 90, 94, 0, 0, 0, 0,
+-			96, 96, 96, 96, 96, 96, 96, 96, 100, 100, 100, 100, 100, 100, 100, 100,
+-			104, 104, 104, 104, 104, 104, 104, 104, 108, 108, 108, 108, 108, 108, 108, 108,
+-			0, 0, 0, 0, 0, 0, 0, 0, 16732, 0, 8544, 0, 0, 0, 0, 0,
+-			8307, 8311, 8315, 8319, 8323, 8327, 8331, 8335, 8339, 8343, 8347, 8351, 8355, 8359, 8363, 8367,
+-			0, 0, 0, 0, 177, 181, 185, 189, 193, 197, 194, 198, 197, 202, 346, 0,
+-			204, 208, 212, 216, 220, 224, 228, 232, 236, 240, 460, 0, 244, 248, 252, 256,
++			33, 65, 34, 66, 0, 0, 96, 128, 161, 193, 162, 194, 0, 0, 224, 0,
++			257, 289, 258, 290, 0, 0, 320, 352, 385, 417, 386, 418, 0, 0, 448, 480,
++			513, 545, 514, 546, 0, 0, 0, 0, 577, 609, 578, 610, 0, 0, 0, 0,
++			641, 673, 642, 674, 0, 0, 0, 0, 705, 737, 706, 738, 0, 0, 0, 0,
++			768, 768, 768, 768, 768, 768, 768, 768, 800, 800, 800, 800, 800, 800, 800, 800,
++			832, 832, 832, 832, 832, 832, 832, 832, 864, 864, 864, 864, 864, 864, 864, 864,
++			0, 0, 0, 0, 0, 0, 0, 0, 2792, 0, 2820, 0, 0, 0, 0, 0,
++			903, 935, 967, 999, 1031, 1063, 1095, 1127, 1159, 1191, 1223, 1255, 1287, 1319, 1351, 1383,
++			0, 0, 0, 0, 1409, 1441, 1473, 1505, 1537, 1569, 1538, 1570, 1569, 1602, 2754, 0,
++			1632, 1664, 1696, 1728, 1760, 1792, 1824, 1856, 1888, 1920, 3680, 0, 1952, 1984, 2016, 2048,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 260, 0, 0, 0, 0, 0, 264, 0, 268, 272, 8548, 0, 276,
+-			0, 0, 0, 0, 0, 0, 0, 280, 0, 0, 0, 0, 0, 0, 0, 0,
+-			8571, 8575, 8579, 8583, 8552, 8556, 8560, 8564, 16671, 16675, 464, 8487, 296, 300, 304, 308,
+-			0, 0, 0, 0, 312, 316, 0, 0, 320, 324, 328, 332, 336, 340, 0, 0,
++			0, 0, 0, 2080, 0, 0, 0, 0, 0, 2112, 0, 2144, 2176, 2852, 0, 2208,
++			0, 0, 0, 0, 0, 0, 0, 2240, 0, 0, 0, 0, 0, 0, 0, 0,
++			3015, 3047, 3079, 3111, 2884, 2916, 2948, 2980, 2283, 2315, 3712, 2343, 2368, 2400, 2432, 2464,
++			0, 0, 0, 0, 2496, 2528, 0, 0, 2560, 2592, 2624, 2656, 2688, 2720, 0, 0,
+ 		},
+ 		{
+-			5, 501, 6, 502, 0, 0, 504, 508, 21, 513, 22, 514, 0, 0, 516, 0,
+-			33, 521, 34, 522, 0, 0, 524, 528, 49, 533, 50, 534, 0, 0, 536, 540,
+-			65, 545, 66, 546, 0, 0, 0, 0, 73, 549, 74, 550, 0, 0, 0, 0,
+-			81, 553, 82, 554, 0, 0, 0, 0, 89, 557, 90, 558, 0, 0, 0, 0,
+-			560, 560, 560, 560, 560, 560, 560, 560, 564, 564, 564, 564, 564, 564, 564, 564,
+-			568, 568, 568, 568, 568, 568, 568, 568, 572, 572, 572, 572, 572, 572, 572, 572,
+-			0, 0, 0, 0, 0, 0, 0, 0, 33416, 0, 8844, 0, 0, 0, 0, 0,
++			33, 4001, 34, 4002, 0, 0, 4032, 4064, 161, 4097, 162, 4098, 0, 0, 4128, 0,
++			257, 4161, 258, 4162, 0, 0, 4192, 4224, 385, 4257, 386, 4258, 0, 0, 4288, 4320,
++			513, 4353, 514, 4354, 0, 0, 0, 0, 577, 4385, 578, 4386, 0, 0, 0, 0,
++			641, 4417, 642, 4418, 0, 0, 0, 0, 705, 4449, 706, 4450, 0, 0, 0, 0,
++			4480, 4480, 4480, 4480, 4480, 4480, 4480, 4480, 4512, 4512, 4512, 4512, 4512, 4512, 4512, 4512,
++			4544, 4544, 4544, 4544, 4544, 4544, 4544, 4544, 4576, 4576, 4576, 4576, 4576, 4576, 4576, 4576,
++			0, 0, 0, 0, 0, 0, 0, 0, 5200, 0, 5220, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 0, 177, 577, 185, 581, 193, 585, 194, 586, 0, 590, 0, 0,
+-			204, 592, 596, 600, 604, 608, 612, 616, 236, 240, 728, 0, 620, 624, 252, 256,
++			0, 0, 0, 0, 1409, 4609, 1473, 4641, 1537, 4673, 1538, 4674, 0, 4706, 0, 0,
++			1632, 4736, 4768, 4800, 4832, 4864, 4896, 4928, 1888, 1920, 5824, 0, 4960, 4992, 2016, 2048,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 628, 0, 0, 0, 0, 0, 264, 0, 632, 272, 8548, 0, 636,
+-			0, 0, 0, 0, 0, 0, 0, 280, 0, 0, 0, 0, 0, 0, 0, 0,
+-			8863, 8867, 8871, 8875, 8552, 8848, 8560, 8852, 33435, 0, 732, 0, 296, 640, 304, 644,
+-			0, 0, 0, 0, 312, 316, 0, 0, 320, 324, 328, 332, 336, 340, 0, 0,
++			0, 0, 0, 5024, 0, 0, 0, 0, 0, 2112, 0, 5056, 2176, 2852, 0, 5088,
++			0, 0, 0, 0, 0, 0, 0, 2240, 0, 0, 0, 0, 0, 0, 0, 0,
++			5351, 5383, 5415, 5447, 2884, 5252, 2948, 5284, 5331, 0, 5856, 0, 2368, 5120, 2432, 5152,
++			0, 0, 0, 0, 2496, 2528, 0, 0, 2560, 2592, 2624, 2656, 2688, 2720, 0, 0,
+ 		},
+ 	},
+ 	.escaped = { { 99, 100, 101, 102, 98 }, { 172, 173, 174, 175, 171 } },
+@@ -43,40 +43,40 @@ static const struct Legacy16Plans legacy16_plans[2] = {
+ 	.unary = { { 103, 104, 105, 106, 107, 108 }, { 109, 110, 111, 112, 113, 114 }, { 176, 177, 178, 179, 180, 181 } } },
+ 	{ .primary = {
+ 		{
+-			770, 774, 769, 773, 0, 0, 776, 780, 786, 790, 785, 789, 0, 0, 792, 0,
+-			798, 802, 797, 801, 0, 0, 804, 808, 814, 818, 813, 817, 0, 0, 820, 824,
+-			830, 834, 829, 833, 0, 0, 0, 0, 838, 842, 837, 841, 0, 0, 0, 0,
+-			846, 850, 845, 849, 0, 0, 0, 0, 854, 858, 853, 857, 0, 0, 0, 0,
+-			860, 860, 860, 860, 860, 860, 860, 860, 864, 864, 864, 864, 864, 864, 864, 864,
+-			868, 868, 868, 868, 868, 868, 868, 868, 872, 872, 872, 872, 872, 872, 872, 872,
+-			0, 0, 0, 0, 0, 0, 0, 0, 17368, 0, 9180, 0, 0, 0, 0, 0,
+-			8307, 8311, 8315, 8319, 8323, 8327, 8331, 8335, 8339, 8343, 8347, 8351, 8355, 8359, 8363, 8367,
+-			0, 0, 0, 0, 878, 882, 886, 890, 894, 898, 893, 897, 898, 901, 981, 0,
+-			204, 904, 908, 912, 916, 920, 924, 928, 932, 936, 1076, 0, 940, 944, 252, 256,
++			6146, 6178, 6145, 6177, 0, 0, 6208, 6240, 6274, 6306, 6273, 6305, 0, 0, 6336, 0,
++			6370, 6402, 6369, 6401, 0, 0, 6432, 6464, 6498, 6530, 6497, 6529, 0, 0, 6560, 6592,
++			6626, 6658, 6625, 6657, 0, 0, 0, 0, 6690, 6722, 6689, 6721, 0, 0, 0, 0,
++			6754, 6786, 6753, 6785, 0, 0, 0, 0, 6818, 6850, 6817, 6849, 0, 0, 0, 0,
++			6880, 6880, 6880, 6880, 6880, 6880, 6880, 6880, 6912, 6912, 6912, 6912, 6912, 6912, 6912, 6912,
++			6944, 6944, 6944, 6944, 6944, 6944, 6944, 6944, 6976, 6976, 6976, 6976, 6976, 6976, 6976, 6976,
++			0, 0, 0, 0, 0, 0, 0, 0, 7880, 0, 7908, 0, 0, 0, 0, 0,
++			903, 935, 967, 999, 1031, 1063, 1095, 1127, 1159, 1191, 1223, 1255, 1287, 1319, 1351, 1383,
++			0, 0, 0, 0, 7010, 7042, 7074, 7106, 7138, 7170, 7137, 7169, 7170, 7201, 7841, 0,
++			1632, 7232, 7264, 7296, 7328, 7360, 7392, 7424, 7456, 7488, 8608, 0, 7520, 7552, 2016, 2048,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 948, 0, 0, 0, 0, 0, 264, 0, 952, 272, 8548, 0, 956,
+-			0, 0, 0, 0, 0, 0, 0, 280, 0, 0, 0, 0, 0, 0, 0, 0,
+-			8571, 8575, 8579, 8583, 9184, 9188, 9192, 9196, 17347, 16675, 1080, 8487, 964, 968, 972, 976,
+-			0, 0, 0, 0, 312, 316, 0, 0, 320, 324, 328, 332, 336, 340, 0, 0,
++			0, 0, 0, 7584, 0, 0, 0, 0, 0, 2112, 0, 7616, 2176, 2852, 0, 7648,
++			0, 0, 0, 0, 0, 0, 0, 2240, 0, 0, 0, 0, 0, 0, 0, 0,
++			3015, 3047, 3079, 3111, 7940, 7972, 8004, 8036, 7691, 2315, 8640, 2343, 7712, 7744, 7776, 7808,
++			0, 0, 0, 0, 2496, 2528, 0, 0, 2560, 2592, 2624, 2656, 2688, 2720, 0, 0,
+ 		},
+ 		{
+-			770, 1118, 769, 1117, 0, 0, 1120, 1124, 786, 1130, 785, 1129, 0, 0, 1132, 0,
+-			798, 1138, 797, 1137, 0, 0, 1140, 1144, 814, 1150, 813, 1149, 0, 0, 1152, 1156,
+-			830, 1162, 829, 1161, 0, 0, 0, 0, 838, 1166, 837, 1165, 0, 0, 0, 0,
+-			846, 1170, 845, 1169, 0, 0, 0, 0, 854, 1174, 853, 1173, 0, 0, 0, 0,
+-			1176, 1176, 1176, 1176, 1176, 1176, 1176, 1176, 1180, 1180, 1180, 1180, 1180, 1180, 1180, 1180,
+-			1184, 1184, 1184, 1184, 1184, 1184, 1184, 1184, 1188, 1188, 1188, 1188, 1188, 1188, 1188, 1188,
+-			0, 0, 0, 0, 0, 0, 0, 0, 34032, 0, 9460, 0, 0, 0, 0, 0,
++			6146, 8930, 6145, 8929, 0, 0, 8960, 8992, 6274, 9026, 6273, 9025, 0, 0, 9056, 0,
++			6370, 9090, 6369, 9089, 0, 0, 9120, 9152, 6498, 9186, 6497, 9185, 0, 0, 9216, 9248,
++			6626, 9282, 6625, 9281, 0, 0, 0, 0, 6690, 9314, 6689, 9313, 0, 0, 0, 0,
++			6754, 9346, 6753, 9345, 0, 0, 0, 0, 6818, 9378, 6817, 9377, 0, 0, 0, 0,
++			9408, 9408, 9408, 9408, 9408, 9408, 9408, 9408, 9440, 9440, 9440, 9440, 9440, 9440, 9440, 9440,
++			9472, 9472, 9472, 9472, 9472, 9472, 9472, 9472, 9504, 9504, 9504, 9504, 9504, 9504, 9504, 9504,
++			0, 0, 0, 0, 0, 0, 0, 0, 10128, 0, 10148, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 0, 878, 1194, 886, 1198, 894, 1202, 893, 1201, 0, 1205, 0, 0,
+-			204, 1208, 1212, 1216, 1220, 1224, 1228, 1232, 932, 936, 1328, 0, 1236, 1240, 252, 256,
++			0, 0, 0, 0, 7010, 9538, 7074, 9570, 7138, 9602, 7137, 9601, 0, 9633, 0, 0,
++			1632, 9664, 9696, 9728, 9760, 9792, 9824, 9856, 7456, 7488, 10624, 0, 9888, 9920, 2016, 2048,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+ 			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+-			0, 0, 0, 1244, 0, 0, 0, 0, 0, 264, 0, 1248, 272, 8548, 0, 1252,
+-			0, 0, 0, 0, 0, 0, 0, 280, 0, 0, 0, 0, 0, 0, 0, 0,
+-			8863, 8867, 8871, 8875, 9184, 9464, 9192, 9468, 34051, 0, 1332, 0, 964, 1256, 972, 1260,
+-			0, 0, 0, 0, 312, 316, 0, 0, 320, 324, 328, 332, 336, 340, 0, 0,
++			0, 0, 0, 9952, 0, 0, 0, 0, 0, 2112, 0, 9984, 2176, 2852, 0, 10016,
++			0, 0, 0, 0, 0, 0, 0, 2240, 0, 0, 0, 0, 0, 0, 0, 0,
++			5351, 5383, 5415, 5447, 7940, 10180, 8004, 10212, 10259, 0, 10656, 0, 7712, 10048, 7776, 10080,
++			0, 0, 0, 0, 2496, 2528, 0, 0, 2560, 2592, 2624, 2656, 2688, 2720, 0, 0,
+ 		},
+ 	},
+ 	.escaped = { { 253, 254, 255, 256, 252 }, { 322, 323, 324, 325, 321 } },
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 75e9e91973e6de76a0d150bb709a42a00a3401d8..1419d9e1467fafbd4afa1476a0996dc2586069a5 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -11,7 +11,7 @@
+ #undef X86_VEX_HEX_BYTE_PAIRS
+ 
+ /* The primary plan gives the extent without a dependent row load:
+- * immediate width (3), row index (11), form (2), high to low. */
++ * row index (11), immediate width (3), form (2), high to low. */
+ struct Legacy16Plans {
+ 	uint16_t primary[2][256], escaped[2][5], shift[2][8], unary[3][6];
  };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
+@@ -463,7 +463,7 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 		const struct X86SimpleRegister *acc =
+ 			&legacy16_regs[byte ? 0 : 1 + op32][0];
+ 		return legacy16Memory(code, size, insn, detail, offset,
+-				      &legacy16_rows[plan >> 2],
++				      &legacy16_rows[plan >> 5],
+ 				      (struct Legacy16Operand){ .reg = acc },
+ 				      (plan & 3) == X86_SIMPLE_REG_RM, addr32,
+ 				      op32, att, segment);
+@@ -473,7 +473,7 @@ legacy16Immediate(const uint8_t *code, size_t size, cs_insn *insn,
+ 			       byte || shift || opcode == 0x83 ? 1 :
+ 								 2u << op32;
+ 	const unsigned index = shift ? plans->shift[op32][(mr >> 3) & 7] :
+-				       plans->primary[op32][pair] >> 2;
++				       plans->primary[op32][pair] >> 5;
+ 	const struct X86SimpleOutput *row = &legacy16_rows[index];
+ 	if (offset == lead + 2 && mr < 0xc0) {
+ 		if (shift)
+@@ -571,16 +571,16 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 		sub = code[at++];
+ 		if (!op32 && (sub & 0xf0) == 0x80) {
+ 			/* A near Jcc has one more immediate byte than the short form. */
+-			plan = plans->primary[0][sub - 0x10] + (1u << 13);
++			plan = plans->primary[0][sub - 0x10] + (1u << 2);
+ 		} else if (sub == 0xaf || (sub & 0xf6) == 0xb6) {
+ 			const unsigned bank =
+ 				sub == 0xaf ? 4 : ((sub >> 2) & 2) + (sub & 1);
+-			plan = (plans->escaped[op32][bank] << 2) |
++			plan = (plans->escaped[op32][bank] << 5) |
+ 			       (att ? X86_SIMPLE_RM_REG : X86_SIMPLE_REG_RM);
+ 		} else
+ 			return false;
  	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+-	const struct X86SimpleOutput *row = &legacy16_rows[(plan >> 2) & 0x7ff];
++	const struct X86SimpleOutput *row = &legacy16_rows[plan >> 5];
+ 	const unsigned form = plan & 3;
+ 	if (form == X86_SIMPLE_FIXED || form == X86_SIMPLE_RELATIVE) {
+ 		if (segment || addr32)
+@@ -604,7 +604,7 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 			}
+ 			return true;
+ 		}
+-		const unsigned n = plan >> 13;
++		const unsigned n = (plan >> 2) & 7;
+ 		if (size < at + n)
+ 			return false;
+ 		legacy16Record(insn, code, at + n, row);
+diff --git a/suite/synctools/x86_simple_output.cpp b/suite/synctools/x86_simple_output.cpp
+index c4a63bf269eaa1d23e48300eb8e92144a299c9cd..b571947eb41822debd6033ff45c5662bc13b0069 100644
+--- a/suite/synctools/x86_simple_output.cpp
++++ b/suite/synctools/x86_simple_output.cpp
+@@ -980,8 +980,8 @@ void emit_legacy16()
+ 					continue;
+ 				}
+ 				plans[prefix][op] =
+-					uint16_t((index(row) << 2) |
+-						 (immediate << 13) | form);
++					uint16_t((index(row) << 5) |
++						 (immediate << 2) | form);
+ 			}
+ 			if (!prefix) {
+ 				for (unsigned op : { 0x8c, 0x8e }) {
+@@ -1030,7 +1030,7 @@ void emit_legacy16()
+ 						}
+ 					}
+ 					plans[0][op] = uint16_t(
+-						(index(row) << 2) |
++						(index(row) << 5) |
+ 						(first ? X86_SIMPLE_REG_RM :
+ 							 X86_SIMPLE_RM_REG));
+ 				}
+@@ -1075,7 +1075,7 @@ void emit_legacy16()
+ 							     nullptr, nullptr));
+ 				}
+ 				plans[prefix][op] = uint16_t(
+-					(index(row) << 2) | (n << 13) |
++					(index(row) << 5) | (n << 2) |
+ 					(relative ? X86_SIMPLE_RELATIVE :
+ 						    X86_SIMPLE_FIXED));
+ 			}
+@@ -1168,7 +1168,7 @@ void emit_legacy16()
+ 					row.observe(describe(insn, op, 0, 0,
+ 							     nullptr, nullptr));
+ 				}
+-				plans[prefix][op] = uint16_t(index(row) << 2);
++				plans[prefix][op] = uint16_t(index(row) << 5);
+ 			}
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 			const auto &regs = names[1 + prefix];
