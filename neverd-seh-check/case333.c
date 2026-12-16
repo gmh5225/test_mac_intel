@@ -35,147 +35,7 @@ typedef void *va_list;
 extern __declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned int);
 extern int printf(const char*,...);
 extern int fflush(void*);
-extern int _controlfp_s(unsigned*,unsigned,unsigned);
-extern void __stdcall RaiseException(uint32_t,uint32_t,uint32_t,const uintptr_t*);
-
-
-
-
-
-
-
-
-
-
-
-
-#ifndef NEVERD_X86_SEGMENT_MOVE
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_readseg) && __has_builtin(__builtin_ia32_readseg_mem) && __has_builtin(__builtin_ia32_writeseg) && __has_builtin(__builtin_ia32_writeseg_mem)
-#define NEVERD_X86_SEGMENT_MOVE(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_SEGMENT_MOVE
-#define NEVERD_X86_SEGMENT_MOVE(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#if defined(__NEVERSIGHT_X86_CET_TOKEN_FLAGS__) && __NEVERSIGHT_X86_CET_TOKEN_FLAGS__ >= 1
-#define NEVERD_X86_CLRSSBSY_CF(native, ...) native
-#define NEVERD_X86_SETSSBSY(native, ...) native
-#define NEVERD_X86_CET_FLAGS(native, ...) native
-#define NEVERD_X86_INCSSP(native, ...) native
-#elif defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_clrssbsy_cf)
-#define NEVERD_X86_CLRSSBSY_CF(native, ...) native
-#endif
-#if __has_builtin(__builtin_ia32_setssbsy)
-#define NEVERD_X86_SETSSBSY(native, ...) native
-#endif
-#if __has_builtin(__builtin_ia32_rstorssp_cf) && __has_builtin(__builtin_ia32_saveprevssp_cf)
-#define NEVERD_X86_CET_FLAGS(native, ...) native
-#endif
-#if __has_builtin(__builtin_ia32_incsspd) || __has_builtin(__builtin_ia32_incsspq)
-#define NEVERD_X86_INCSSP(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_CLRSSBSY_CF
-#define NEVERD_X86_CLRSSBSY_CF(native, ...) __VA_ARGS__
-#endif
-#ifndef NEVERD_X86_SETSSBSY
-#define NEVERD_X86_SETSSBSY(native, ...) __VA_ARGS__
-#endif
-#ifndef NEVERD_X86_CET_FLAGS
-#define NEVERD_X86_CET_FLAGS(native, ...) __VA_ARGS__
-#endif
-#ifndef NEVERD_X86_INCSSP
-#define NEVERD_X86_INCSSP(native, ...) __VA_ARGS__
-#endif
-
-#ifndef NEVERD_X86_TLBSYNC
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_tlbsync_control64) || ((defined(__i386__) || defined(_M_IX86)) && __has_builtin(__builtin_ia32_tlbsync_control32))
-#define NEVERD_X86_TLBSYNC(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_TLBSYNC
-#define NEVERD_X86_TLBSYNC(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_INVLPGB32
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_invlpgb32)
-#define NEVERD_X86_INVLPGB32(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_INVLPGB32
-#define NEVERD_X86_INVLPGB32(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_SKINIT
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_skinit)
-#define NEVERD_X86_SKINIT(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_SKINIT
-#define NEVERD_X86_SKINIT(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_WRMSRNS
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_wrmsrns)
-#define NEVERD_X86_WRMSRNS(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_WRMSRNS
-#define NEVERD_X86_WRMSRNS(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_SYSTEM_STATE
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_clts) && __has_builtin(__builtin_ia32_wrmsrns) && __has_builtin(__builtin_ia32_rdmsrlist) && __has_builtin(__builtin_ia32_wrmsrlist) && __has_builtin(__builtin_ia32_lkgs_reg) && __has_builtin(__builtin_ia32_lkgs_mem) && __has_builtin(__builtin_ia32_lar_reg16) && __has_builtin(__builtin_ia32_lsl_mem64) && __has_builtin(__builtin_ia32_lar_mem16_address) && __has_builtin(__builtin_ia32_lsl_mem64_address) && __has_builtin(__builtin_ia32_lkgs_address) && __has_builtin(__builtin_ia32_invlpgb_addr32) && __has_builtin(__builtin_ia32_tlbsync)
-#define NEVERD_X86_SYSTEM_STATE(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_SYSTEM_STATE
-#define NEVERD_X86_SYSTEM_STATE(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_ARPL
-#if defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_arpl_reg) && __has_builtin(__builtin_ia32_arpl_mem) && __has_builtin(__builtin_ia32_arpl_mem_address32)
-#define NEVERD_X86_ARPL(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_ARPL
-#define NEVERD_X86_ARPL(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#ifndef NEVERD_X86_HRESET
-#if defined(__NEVERSIGHT_X86_HRESET__) && __NEVERSIGHT_X86_HRESET__ >= 1
-#define NEVERD_X86_HRESET(native, ...) native
-#elif defined(__has_builtin)
-#if __has_builtin(__builtin_ia32_hreset)
-#define NEVERD_X86_HRESET(native, ...) native
-#endif
-#endif
-#ifndef NEVERD_X86_HRESET
-#define NEVERD_X86_HRESET(native, ...) __VA_ARGS__
-#endif
-#endif
-
-#if !defined(__SIZEOF_INT128__) && defined(__BITINT_MAXWIDTH__) && __BITINT_MAXWIDTH__ >= 128
-typedef unsigned _BitInt(128) __uint128_t;
-typedef _BitInt(128) __int128_t;
-#endif
-
+extern double log(double); extern double exp(double);
 #if defined(_MSC_VER) && !defined(__clang__)
 
 #elif defined(__GNUC__) && !defined(__clang__)
@@ -183,6 +43,106 @@ typedef _BitInt(128) __int128_t;
 #else
 
 #endif
+
+#if defined(__GNUC__) && !defined(__clang__) && !__has_builtin(__builtin_rotateleft32)
+#define __builtin_rotateleft32(V, A) __extension__ ({ \
+    __auto_type __neverd_rotate_value = (__UINT32_TYPE__)(V); \
+    unsigned int __neverd_rotate_amount = (A) & 31u; \
+    (__UINT32_TYPE__)(__neverd_rotate_amount ? ((__neverd_rotate_value << __neverd_rotate_amount) | (__neverd_rotate_value >> (32 - __neverd_rotate_amount))) : __neverd_rotate_value); })
+#endif
+
+typedef struct HINSTANCE__ HINSTANCE__;
+typedef struct _FILETIME _FILETIME;
+typedef union _SLIST_HEADER _SLIST_HEADER;
+typedef union _LARGE_INTEGER _LARGE_INTEGER;
+typedef struct _EXCEPTION_POINTERS _EXCEPTION_POINTERS;
+
+
+
+
+
+
+
+
+
+
+
+#ifndef __cpuidex
+extern void __cpuidex(int[4], int, int);
+#endif
+
+#define __int128 _BitInt(128)
+
+// 4 types, from the program's local types.
+
+
+
+
+#ifndef NEVERD_ALIGN8
+#if !defined(_MSC_VER) && defined(__i386__)
+#define NEVERD_ALIGN8 __attribute__((aligned(8)))
+#else
+#define NEVERD_ALIGN8
+#endif
+#endif
+
+#if !defined(__cplusplus) && !defined(static_assert)
+#define static_assert _Static_assert
+#endif
+
+#ifndef NEVERD_TYPE_DWORD
+#define NEVERD_TYPE_DWORD
+typedef uint32_t DWORD;
+#endif
+
+#ifndef NEVERD_TYPE__LARGE_INTEGER
+#define NEVERD_TYPE__LARGE_INTEGER
+// _LARGE_INTEGER: 0x8 (8) bytes
+union _LARGE_INTEGER
+{
+    struct                                                      // 0x0
+    {
+        DWORD LowPart;                                          // 0x0
+        int32_t HighPart;                                       // 0x4
+    };
+    struct
+    {
+        DWORD LowPart;                                          // 0x0
+        int32_t HighPart;                                       // 0x4
+    } u;                                                        // 0x0
+    NEVERD_ALIGN8 int64_t QuadPart;                             // 0x0
+};
+static_assert(sizeof(union _LARGE_INTEGER) == 0x8, "_LARGE_INTEGER");
+static_assert(offsetof(union _LARGE_INTEGER, LowPart) == 0x0, "_LARGE_INTEGER.LowPart");
+static_assert(offsetof(union _LARGE_INTEGER, HighPart) == 0x4, "_LARGE_INTEGER.HighPart");
+static_assert(offsetof(union _LARGE_INTEGER, u) == 0x0, "_LARGE_INTEGER.u");
+static_assert(offsetof(union _LARGE_INTEGER, QuadPart) == 0x0, "_LARGE_INTEGER.QuadPart");
+#endif
+
+#ifndef NEVERD_TYPE_HINSTANCE__
+#define NEVERD_TYPE_HINSTANCE__
+// HINSTANCE__: 0x4 (4) bytes
+struct HINSTANCE__
+{
+    int32_t unused;                                             // 0x0
+};
+static_assert(sizeof(struct HINSTANCE__) == 0x4, "HINSTANCE__");
+static_assert(offsetof(struct HINSTANCE__, unused) == 0x0, "HINSTANCE__.unused");
+#endif
+
+#ifndef NEVERD_TYPE__FILETIME
+#define NEVERD_TYPE__FILETIME
+// _FILETIME: 0x8 (8) bytes
+struct _FILETIME
+{
+    DWORD dwLowDateTime;                                        // 0x0
+    DWORD dwHighDateTime;                                       // 0x4
+};
+static_assert(sizeof(struct _FILETIME) == 0x8, "_FILETIME");
+static_assert(offsetof(struct _FILETIME, dwLowDateTime) == 0x0, "_FILETIME.dwLowDateTime");
+static_assert(offsetof(struct _FILETIME, dwHighDateTime) == 0x4, "_FILETIME.dwHighDateTime");
+#endif
+
 
 _Static_assert(__LDBL_MANT_DIG__ == 64,
                "x87 values need the 80-bit extended long double");
@@ -199,11977 +159,5759 @@ static inline double neverd_x87_narrow64(long double value) {
     return result;
 }
 
+#ifndef NEVERD_X86_SEGMENT_MOVE
+#if defined(__has_builtin)
+#if __has_builtin(__builtin_ia32_readseg) && __has_builtin(__builtin_ia32_readseg_mem) && __has_builtin(__builtin_ia32_writeseg) && __has_builtin(__builtin_ia32_writeseg_mem)
+#define NEVERD_X86_SEGMENT_MOVE(native, ...) native
+#endif
+#endif
+#ifndef NEVERD_X86_SEGMENT_MOVE
+#define NEVERD_X86_SEGMENT_MOVE(native, ...) __VA_ARGS__
+#endif
+#endif
+
 /* Scalars are read and written through plain pointer casts at any address:
    build for a target with unaligned access, with -fno-strict-aliasing. */
 
+#if !defined(__clang__)
 
-#ifndef NEVERD_C_AGGREGATE_76616999f4533985534827996102d1e4
-#define NEVERD_C_AGGREGATE_76616999f4533985534827996102d1e4
-struct neverd_aggregate_76616999f4533985534827996102d1e4 {
-    uint32_t field_0;
-    uint8_t field_1;
-};
 #endif
-_Static_assert(sizeof(struct neverd_aggregate_76616999f4533985534827996102d1e4) == 8, "LLVM aggregate size");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_76616999f4533985534827996102d1e4, field_0) == 0, "LLVM aggregate field offset");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_76616999f4533985534827996102d1e4, field_1) == 4, "LLVM aggregate field offset");
 
-#ifndef NEVERD_C_AGGREGATE_77f0c95693d014911b111ecc4f09aea2
-#define NEVERD_C_AGGREGATE_77f0c95693d014911b111ecc4f09aea2
-struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2 {
-    uint32_t field_0;
-    uint32_t field_1;
-    uint32_t field_2;
-    uint32_t field_3;
-};
-#endif
-_Static_assert(sizeof(struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2) == 16, "LLVM aggregate size");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2, field_0) == 0, "LLVM aggregate field offset");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2, field_1) == 4, "LLVM aggregate field offset");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2, field_2) == 8, "LLVM aggregate field offset");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_77f0c95693d014911b111ecc4f09aea2, field_3) == 12, "LLVM aggregate field offset");
-
-#ifndef NEVERD_C_AGGREGATE_63d95cec9e01ad5c1d447414c9161164
-#define NEVERD_C_AGGREGATE_63d95cec9e01ad5c1d447414c9161164
-struct neverd_aggregate_63d95cec9e01ad5c1d447414c9161164 {
-    uint32_t field_0;
-    uint32_t field_1;
-};
-#endif
-_Static_assert(sizeof(struct neverd_aggregate_63d95cec9e01ad5c1d447414c9161164) == 8, "LLVM aggregate size");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_63d95cec9e01ad5c1d447414c9161164, field_0) == 0, "LLVM aggregate field offset");
-_Static_assert(__builtin_offsetof(struct neverd_aggregate_63d95cec9e01ad5c1d447414c9161164, field_1) == 4, "LLVM aggregate field offset");
-
-extern unsigned char __ImageBase[];
-uint32_t sub_401000(uint32_t arg0);
-double sub_401010(uint32_t arg0, uint32_t arg1);
-uint32_t sub_401040(uint32_t arg0, uint32_t arg1);
-uint32_t sub_401060();
-uint32_t sub_401070(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
-uint32_t sub_4010A0(uint32_t arg0, uint32_t arg1, uint32_t arg2);
-void sub_4010C0(uint32_t arg0, uint32_t arg1);
-void sub_401130(uint32_t arg0, uint32_t arg1, uint32_t arg2);
-uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1);
-void sub_401240(uint32_t arg0, uint32_t arg1);
-void sub_4012E0(uint32_t arg0);
-uint32_t sub_401360(uint32_t arg0, uint32_t arg1);
-uint32_t sub_401390(uint32_t arg0, uint32_t arg1);
-void sub_4013E0(uint32_t arg0);
-uint32_t sub_401400(uint32_t arg0, uint32_t arg1, uint32_t arg2);
-void sub_401440(uint32_t arg0);
-uint32_t sub_4014C0();
-uint32_t sub_403CD0(uint32_t arg0);
-uint32_t sub_403CF0();
-void sub_403D10(uint32_t arg0, uint32_t arg1);
-void sub_403DC0(uint32_t arg0, uint32_t arg1);
-void sub_403E70(uint32_t arg0, uint32_t arg1);
-void sub_403F70(uint32_t arg0, uint32_t arg1);
-void sub_404070(uint32_t arg0, uint32_t arg1);
-void sub_404150(uint32_t arg0, uint32_t arg1);
-void sub_404230(uint32_t arg0, uint32_t arg1);
-void sub_404350(uint32_t arg0, uint32_t arg1);
-void sub_404470(uint32_t arg0, uint32_t arg1);
-void sub_404590(uint32_t arg0, uint32_t arg1);
-uint32_t sub_4046B0();
-uint32_t sub_404B40();
-void sub_404DD0(uint32_t arg0, uint32_t arg1);
-uint32_t sub_404E80();
-void sub_404F50(uint32_t arg0);
-uint32_t sub_404FD0();
-void sub_4050B0(uint32_t arg0);
-uint32_t sub_405170(uint32_t arg0);
-void sub_4052E0(uint32_t arg0);
-void sub_4053F0(uint32_t arg0);
-uint32_t sub_405550(uint32_t arg0, uint32_t arg1);
-void sub_405570();
-uint32_t sub_405580();
-void sub_405620();
-uint32_t sub_405640(uint32_t arg0);
-uint32_t sub_405750(uint32_t arg0);
-uint32_t sub_405761(uint32_t arg0, uint32_t arg1);
-uint32_t sub_405784();
-uint32_t sub_40582F();
-uint32_t sub_405837();
-uint32_t sub_405849();
-uint32_t sub_4059CE();
-void sub_4059D8(uint32_t arg0);
-uint32_t sub_4059E6(uint32_t arg0, uint32_t arg1);
-uint32_t sub_405A28();
-uint8_t sub_405A5A(uint32_t arg0);
-uint8_t sub_405A93(uint32_t arg0);
-uint8_t sub_405B1A(uint32_t arg0);
-uint32_t sub_405BB1(uint32_t arg0);
-uint8_t sub_405BCE(uint32_t arg0, uint32_t arg1);
-uint32_t sub_405BF6(uint32_t arg0);
-uint32_t sub_405C24(uint32_t arg0);
-uint32_t sub_405C39();
-void sub_405C86();
-uint32_t sub_405CD1();
-uint32_t sub_405CD4();
-uint32_t sub_405CD8();
-void sub_405CDE();
-uint8_t sub_405CEA();
-uint32_t sub_405CED();
-void sub_405D0E();
-uint32_t sub_405D11();
-uint32_t sub_405D17();
-uint32_t sub_405D34();
-uint32_t sub_405D40();
-uint32_t sub_405D46();
-uint32_t sub_405D4C(uint32_t arg0);
-uint32_t sub_405E61();
-uint32_t sub_405E66();
-uint32_t sub_405EA8();
-uint32_t sub_405EB4(uint32_t arg0);
-void sub_405F0A();
-void sub_405F15();
-void sub_405F41();
-uint32_t sub_405F70(uint32_t arg0, uint32_t arg1);
-uint32_t sub_405FB5(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg31);
-void sub_405FE4(uint32_t arg0);
-uint32_t sub_405FE9();
-uint32_t sub_406303();
-void sub_40630F(uint32_t arg0);
-uint32_t sub_40631D(uint32_t arg0);
-uint32_t sub_406345(void);
-uint32_t sub_40652A(uint32_t arg0, uint32_t arg1);
-void sub_4065B0();
-void sub_4065B8();
-uint32_t sub_4065C5(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
-typedef uint64_t neverd_xmm_libm_sse2_log_precise __attribute__((vector_size(16)));
-extern neverd_xmm_libm_sse2_log_precise __attribute__((vectorcall)) neverd_libm_sse2_log_precise(neverd_xmm_libm_sse2_log_precise) __asm__("__libm_sse2_log_precise");
-static inline uint64_t _libm_sse2_log_precise(unsigned _BitInt(128) bits) __asm__("_neverd_call_libm_sse2_log_precise");
-static inline uint64_t _libm_sse2_log_precise(unsigned _BitInt(128) bits) {
-    return (uint64_t)__builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_log_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_log_precise, bits)));
+static inline uint32_t neverd_mem_load_fs_u32(uintptr_t address) {
+    uint32_t value;
+    __builtin_memcpy(&value, (const uint32_t __attribute__((address_space(257))) *)(uintptr_t)(address), sizeof(value));
+    return value;
 }
-typedef uint64_t neverd_xmm_libm_sse2_exp_precise __attribute__((vector_size(16)));
-extern neverd_xmm_libm_sse2_exp_precise __attribute__((vectorcall)) neverd_libm_sse2_exp_precise(neverd_xmm_libm_sse2_exp_precise) __asm__("__libm_sse2_exp_precise");
-static inline uint64_t _libm_sse2_exp_precise(unsigned _BitInt(128) bits) __asm__("_neverd_call_libm_sse2_exp_precise");
-static inline uint64_t _libm_sse2_exp_precise(unsigned _BitInt(128) bits) {
-    return (uint64_t)__builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_exp_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_exp_precise, bits)));
+
+static inline uint32_t neverd_mem_store_fs_u32(uintptr_t address, uint32_t value) {
+    __builtin_memcpy((uint32_t __attribute__((address_space(257))) *)(uintptr_t)(address), &value, sizeof(value));
+    return value;
 }
-extern void _longjmpex(int32_t *, int32_t);
-static uint32_t sub_401240_seh_filter_4199075(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_4012E0_seh_filter_4199206(void* exception_pointers, void* arg0, void* frame);
-uint64_t _seh_longjmp_unwind(void);
-extern __attribute__((returns_twice)) int32_t _setjmp3(int32_t *, int32_t, ...);
-static uint32_t sub_4014C0_seh_filter_4199838(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4199958(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200078(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200180(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200339(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200499(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200624(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200761(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4200892(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201021(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201151(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201210(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201383(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201442(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4201646(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4203358(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4203535(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4207630(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4207981(void* exception_pointers, void* frame);
-static uint32_t sub_4014C0_seh_filter_4208030(void* exception_pointers, void* frame);
-static uint32_t sub_403D10_seh_filter_4210046(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_403DC0_seh_filter_4210226(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_403E70_seh_filter_4210489(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_403F70_seh_filter_4210750(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404070_seh_filter_4210969(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404150_seh_filter_4211198(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404230_seh_filter_4211388(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404230_seh_filter_4211471(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404350_seh_filter_4211676(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404350_seh_filter_4211764(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404470_seh_filter_4211964(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404470_seh_filter_4212050(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404590_seh_filter_4212257(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404590_seh_filter_4212340(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_404B40_seh_filter_4213659(void* exception_pointers, void* frame);
-static uint32_t sub_404DD0_seh_filter_4214349(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_4053F0_seh_filter_4215939(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_4053F0_seh_filter_4215971(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_4053F0_seh_filter_4216004(void* exception_pointers, void* arg0, void* frame);
-static uint32_t sub_4053F0_seh_filter_4216024(void* exception_pointers, void* arg0, void* frame);
-uint64_t __CxxLongjmpUnwind(void);
-uint32_t _CxxThrowException(uint32_t, uint32_t);
-extern void _set_app_type(enum _crt_app_type);
-extern int32_t _set_fmode(int32_t);
-extern int32_t *__p__commode(void);
-extern int32_t _configure_narrow_argv(enum _crt_argv_mode);
-extern void __setusermatherr(int32_t (*)(struct _exception *));
-extern int32_t _configthreadlocale(int32_t);
-extern int32_t _initialize_narrow_environment(void);
-extern int32_t _set_new_mode(int32_t);
-extern int32_t _initterm_e(int32_t (**)(void), int32_t (**)(void));
-extern void _initterm(void (**)(void), void (**)(void));
-extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
-extern char **_get_initial_narrow_environment(void);
-extern char ***__p___argv(void);
-extern int32_t *__p___argc(void);
-extern void _cexit(void);
-extern int32_t _seh_filter_exe(unsigned long, struct _EXCEPTION_POINTERS *);
-extern void _c_exit(void);
-static uint32_t sub_405849_seh_filter_4217203(void* exception_pointers, void* frame);
-extern int32_t _initialize_onexit_table(struct _onexit_table_t *);
-static uint32_t sub_405B1A_seh_filter_4217730(void* exception_pointers, void* frame);
-extern int32_t _crt_atexit(void (*)(void));
-extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
-extern int32_t _controlfp_s(uint32_t *, uint32_t, uint32_t);
+
+int32_t sub_401000(int32_t);
+double sub_401010(int32_t, int32_t);
+int32_t sub_401040(int32_t, int32_t);
+int32_t sub_401060(void);
+int32_t sub_401070(int32_t, int32_t, int32_t, int32_t);
+int32_t sub_4010A0(int32_t, int32_t, void*);
+void sub_4010C0(int32_t, void*);
+void sub_401130(int32_t, int32_t, void*);
+int32_t sub_4011B0(int32_t, void*);
+void sub_401240(int32_t, void*);
+void sub_4012E0(void*);
+int32_t sub_401360(void*, void*);
+int32_t sub_401390(void*, void*);
+void sub_4013E0(int32_t);
+int32_t sub_401400(void*, void*, int32_t);
+void sub_401440(void*);
+int32_t sub_4014C0(void);
+int32_t sub_403CD0(int32_t);
+int32_t sub_403CF0(void);
+void sub_403D10(void*, void*);
+void sub_403DC0(void*, void*);
+void sub_403E70(void*, void*);
+void sub_403F70(void*, void*);
+void sub_404070(void*, void*);
+void sub_404150(void*, void*);
+void sub_404230(void*, void*);
+void sub_404350(void*, void*);
+void sub_404470(void*, void*);
+void sub_404590(void*, void*);
+int32_t sub_4046B0(void);
+int32_t sub_404B40(void);
+void sub_404DD0(void*, void*);
+int32_t sub_404E80(void);
+void sub_404F50(void*);
+int32_t sub_404FD0(void);
+void sub_4050B0(void*);
+int32_t sub_405170(void*);
+void sub_4052E0(void*);
+void sub_4053F0(void*);
+int32_t sub_405550(void*, int32_t);
+void sub_405570(void);
+int32_t sub_405580(void);
+_Noreturn void sub_405620(void);
+int32_t sub_405640(void*);
+int32_t sub_405750(void*);
+int32_t sub_405761(void*, int32_t);
+int32_t sub_405784(void);
+int32_t sub_40582F(void);
+int32_t sub_405837(void);
+int32_t sub_405849(void);
+void sub_4059D8(int32_t);
+int32_t sub_4059E6(void*, int32_t);
+int32_t sub_405A28(void);
+int8_t sub_405A5A(int32_t);
+int8_t sub_405A93(int32_t);
+int8_t sub_405B1A(int32_t);
+int32_t sub_405BB1(int32_t);
+int8_t sub_405BCE(int32_t, int32_t);
+int32_t sub_405BF6(int32_t);
+int32_t sub_405C24(int32_t);
+int32_t sub_405C39(void);
+void sub_405C86(void);
+int32_t sub_405CD1(void);
+int32_t sub_405CD4(void);
+int32_t sub_405CD8(void);
+void sub_405CDE(void);
+int8_t sub_405CEA(void);
+int32_t sub_405CED(void);
+void sub_405D0E(void);
+int32_t sub_405D11(void);
+int32_t sub_405D17(void);
+int32_t sub_405D34(void);
+int32_t sub_405D40(void);
+int32_t sub_405D46(void);
+int32_t sub_405D4C(int32_t);
+int32_t sub_405E61(void);
+int32_t sub_405E66(void);
+int32_t sub_405EA8(void);
+int32_t sub_405EB4(void*);
+void sub_405F0A(void);
+void sub_405F15(void);
+void sub_405F41(void);
+int32_t sub_405FB5(int32_t, void*, int32_t, int32_t, int32_t);
+void sub_405FE4(int32_t);
+int32_t sub_405FE9(void);
+int32_t sub_406303(void);
+void sub_40630F(int32_t);
+int32_t sub_40631D(int32_t);
+int32_t sub_406345(void);
+int32_t sub_406452(void);
+int32_t sub_40646A(void);
+int32_t sub_40652A(int32_t, int32_t);
+void sub_4065B0(void);
+void sub_4065B8(void);
+int32_t sub_4065C5(int32_t, int32_t, int32_t, int32_t);
+extern __attribute__((stdcall)) void *GetCurrentProcess(void);
+extern __attribute__((stdcall)) __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) GetCurrentProcessId(void);
+extern __attribute__((stdcall)) __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) GetCurrentThreadId(void);
+extern __attribute__((stdcall)) struct HINSTANCE__ *GetModuleHandleW(const uint16_t *lpModuleName);
+extern __attribute__((stdcall)) void GetSystemTimeAsFileTime(struct _FILETIME *lpSystemTimeAsFileTime);
+extern __attribute__((stdcall)) void InitializeSListHead(union _SLIST_HEADER *ListHead);
+extern __attribute__((stdcall)) int32_t IsDebuggerPresent(void);
+extern __attribute__((stdcall)) int32_t IsProcessorFeaturePresent(__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) ProcessorFeature);
+extern __attribute__((stdcall)) int32_t QueryPerformanceCounter(union _LARGE_INTEGER *lpPerformanceCount);
+extern __attribute__((stdcall)) void RaiseException(__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) dwExceptionCode, __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) dwExceptionFlags, __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) nNumberOfArguments, const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *lpArguments);
+extern __attribute__((stdcall)) __typeof__(__builtin_choose_expr(sizeof(long) == 4, (long)0, (int32_t)0)) (__stdcall *SetUnhandledExceptionFilter(__typeof__(__builtin_choose_expr(sizeof(long) == 4, (long)0, (int32_t)0)) (__stdcall *lpTopLevelExceptionFilter)(struct _EXCEPTION_POINTERS *ExceptionInfo)))(struct _EXCEPTION_POINTERS *ExceptionInfo);
+extern __attribute__((stdcall)) int32_t TerminateProcess(void *hProcess, uint32_t uExitCode);
+extern __attribute__((stdcall)) __typeof__(__builtin_choose_expr(sizeof(long) == 4, (long)0, (int32_t)0)) UnhandledExceptionFilter(struct _EXCEPTION_POINTERS *ExceptionInfo);
+extern int _CxxThrowException(int32_t, int32_t) __attribute__((noreturn));
+extern int __CxxFrameHandler3(int32_t, int32_t, int32_t, int32_t);
+extern int __CxxLongjmpUnwind();
+extern FILE *__acrt_iob_func(uint32_t);
 extern void **__current_exception(void);
 extern void **__current_exception_context(void);
-extern void terminate(void);
-uint32_t _except_handler4_common(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
-uint32_t __CxxFrameHandler3(uint32_t, uint32_t, uint32_t, uint32_t);
-extern __attribute__((stdcall)) void *GetCurrentProcess(void);
-extern __attribute__((stdcall)) uint32_t GetCurrentProcessId(void);
-extern __attribute__((stdcall)) uint32_t GetCurrentThreadId(void);
-extern __attribute__((stdcall)) void *GetModuleHandleW(const uint16_t *);
-extern __attribute__((stdcall)) void GetSystemTimeAsFileTime(void *);
-extern __attribute__((stdcall)) void InitializeSListHead(void *);
-extern __attribute__((stdcall)) int32_t IsDebuggerPresent(void);
-extern __attribute__((stdcall)) int32_t IsProcessorFeaturePresent(uint32_t);
-extern __attribute__((stdcall)) int32_t QueryPerformanceCounter(int64_t *);
-extern __attribute__((stdcall)) void RaiseException(uint32_t, uint32_t, uint32_t, const uintptr_t *);
-extern __attribute__((stdcall)) void *SetUnhandledExceptionFilter(int32_t (__attribute__((stdcall)) *)(void *));
-extern __attribute__((stdcall)) int32_t TerminateProcess(void *, uint32_t);
-extern __attribute__((stdcall)) int32_t UnhandledExceptionFilter(void *);
-extern FILE *__acrt_iob_func(uint32_t);
+extern int32_t *__p___argc(void);
+extern char ***__p___argv(void);
+extern int32_t *__p__commode(void);
+extern void __setusermatherr(int32_t (*)(struct _exception *));
 extern int32_t __stdio_common_vfprintf(uint64_t, FILE *, const char *, _locale_t, char *);
-/* neverd.image: 0x400000 (original loaded image storage) */
-extern uint8_t unk_400000[46932];
-/* neverd.image-code: 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40710C=sub_405784 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 0x40781C=sub_405761 */
+extern int32_t _builtin_return_address();
+extern void _c_exit(void);
+extern void _cexit(void);
+extern int32_t _configthreadlocale(int32_t);
+extern int32_t _configure_narrow_argv(enum _crt_argv_mode);
+extern int32_t _controlfp_s(uint32_t *, uint32_t, uint32_t);
+extern int32_t _crt_atexit(void (*)(void));
+extern int _except_handler3();
+extern int _except_handler4_common();
+extern char **_get_initial_narrow_environment(void);
+extern int32_t _initialize_narrow_environment(void);
+extern int32_t _initialize_onexit_table(struct _onexit_table_t *);
+extern void _initterm(void (**)(void), void (**)(void));
+extern int32_t _initterm_e(int32_t (**)(void), int32_t (**)(void));
+typedef uint64_t neverd_xmm_libm_sse2_exp_precise __attribute__((vector_size(16)));
+extern neverd_xmm_libm_sse2_exp_precise __attribute__((vectorcall)) neverd_libm_sse2_exp_precise(neverd_xmm_libm_sse2_exp_precise) __asm__("__libm_sse2_exp_precise");
+static inline unsigned _BitInt(128) _libm_sse2_exp_precise(unsigned _BitInt(128) bits) __asm__("_neverd_call_libm_sse2_exp_precise");
+static inline unsigned _BitInt(128) _libm_sse2_exp_precise(unsigned _BitInt(128) bits) {
+    return __builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_exp_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_exp_precise, bits)));
+}
+typedef uint64_t neverd_xmm_libm_sse2_log_precise __attribute__((vector_size(16)));
+extern neverd_xmm_libm_sse2_log_precise __attribute__((vectorcall)) neverd_libm_sse2_log_precise(neverd_xmm_libm_sse2_log_precise) __asm__("__libm_sse2_log_precise");
+static inline unsigned _BitInt(128) _libm_sse2_log_precise(unsigned _BitInt(128) bits) __asm__("_neverd_call_libm_sse2_log_precise");
+static inline unsigned _BitInt(128) _libm_sse2_log_precise(unsigned _BitInt(128) bits) {
+    return __builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_log_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_log_precise, bits)));
+}
+extern int _local_unwind2();
+extern void _longjmpex(int32_t *, int32_t) __attribute__((noreturn));
+extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
+extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
+extern int32_t _seh_filter_exe(unsigned long, struct _EXCEPTION_POINTERS *);
+extern int _seh_longjmp_unwind();
+extern void _set_app_type(enum _crt_app_type);
+extern int32_t _set_fmode(int32_t);
+extern int32_t _set_new_mode(int32_t);
+extern __attribute__((returns_twice)) int32_t _setjmp3(int32_t *, int32_t, ...);
+extern void terminate(void) __attribute__((noreturn));
 
-uint32_t sub_401000(uint32_t arg0) {
+extern void *_imp___controlfp_s;
+
+extern unsigned char __ImageBase[];
+union g_405730_bytes_words { uintptr_t w[13]; unsigned char b[52]; };
+extern union g_405730_bytes_words g_405730_bytes;
+union g_407000_bytes_words { uintptr_t w[1917]; unsigned char b[7668]; };
+extern union g_407000_bytes_words g_407000_bytes;
+union g_409000_bytes_words { uintptr_t w[266]; unsigned char b[1064]; };
+extern union g_409000_bytes_words g_409000_bytes;
+/* neverd.image: 0x405730 .. 0x405761 */
+union g_405730_bytes_words g_405730_bytes = { .w = {
+  0x405691u, 0x4056A4u, 0x4056ADu, 0x4056C0u, 0x4056D3u, 0x4056E6u, 0xCCCCCCCCu, 0xCCCCCCCCu,
+  0xFFFE2BE8u, 0x244C8BFFu, 0x90B0A104u, 0x1890040u, 0xC3u
+} };
+/* neverd.image: 0x407000 .. 0x408DF4 */
+union g_407000_bytes_words g_407000_bytes = { .w = {
+  0x88E8u, 0x8DCCu, 0x8DB8u, 0x8D9Cu, 0x8D7Eu, 0x8D62u, 0x8D4Eu, 0x8D38u,
+  0x8D1Eu, 0x8D08u, 0x8CF2u, 0x8CD8u, 0x8DE0u, 0, 0x8974u, 0x89DEu,
+  0x8908u, 0x898Au, 0x89A0u, 0x89B6u, 0x8952u, 0x893Cu, 0x892Au, 0x895Eu,
+  0x89D4u, 0x8916u, 0, 0x8C2Cu, 0x8BBAu, 0, 0x8BA4u, 0,
+  0x8A60u, 0x8A9Cu, 0x8A46u, 0, 0x8B6Cu, 0x8AB0u, 0x8BDAu, 0x8B62u,
+  0x8C12u, 0x8C20u, 0x8AECu, 0x8B46u, 0x8A8Cu, 0x8ACAu, 0x8B0Eu, 0x8B30u,
+  0x8A7Au, 0x8B28u, 0x8BF6u, 0x8A36u, 0x8B1Au, 0x8B76u, 0x8B54u, 0,
+  0x8B38u, 0x8A1Cu, 0x8A0Au, 0x8BCAu, 0, 0x405D0Eu, 0, 0,
+  0x405837u, 0, 0, 0x405784u, 0x40582Fu, 0, 0, 0,
+  0, 0, 0x72617453u, 0x666F2074u, 0x63786520u, 0x69747065u, 0x74206E6Fu, 0xA747365u,
+  0, 0x20202020u, 0x74736574u, 0x2E2E2E31u, 0, 0x6C696166u, 0x202C6465u, 0x6E756F63u,
+  0x203D2074u, 0xA6425u, 0x63637573u, 0x65646565u, 0xA64u, 0x20202020u, 0x74736574u, 0x2E2E2E32u,
+  0, 0x20202020u, 0x74736574u, 0x2E2E2E33u, 0, 0x20202020u, 0x74736574u, 0x2E2E2E34u,
+  0, 0x20202020u, 0x74736574u, 0x2E2E2E35u, 0, 0x20202020u, 0x74736574u, 0x2E2E2E36u,
+  0, 0x20202020u, 0x74736574u, 0x2E2E2E37u, 0, 0x20202020u, 0x74736574u, 0x2E2E2E38u,
+  0, 0x20202020u, 0x74736574u, 0x2E2E2E39u, 0, 0x20202020u, 0x74736574u, 0x2E2E3031u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3131u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3231u,
+  0x2Eu, 0x63637573u, 0x65646565u, 0x2E2E2E64u, 0, 0x20202020u, 0x74736574u, 0x2E2E3331u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3431u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3531u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3631u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3731u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3831u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3931u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3032u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3132u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3232u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3332u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3432u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3532u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3632u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3732u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3832u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3932u,
+  0x2Eu, 0x70696B73u, 0xA646570u, 0, 0x20202020u, 0x74736574u, 0x2E2E3033u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3133u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3233u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3333u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3433u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3533u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3633u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3733u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3833u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3933u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3034u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3134u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3234u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3334u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3434u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3534u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3634u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3734u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3834u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3934u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3035u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3135u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3235u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3335u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3435u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3535u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3635u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3735u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3835u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3935u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3036u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3136u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3236u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3336u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3436u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3536u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3636u, 0x2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3736u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3836u, 0x2Eu,
+  0x20646E45u, 0x6520666Fu, 0x70656378u, 0x6E6F6974u, 0x73657420u, 0xA74u, 0, 0x3FF00000u,
+  0xD33972Bu, 0x7E444ECDu, 0x746C6966u, 0x65207265u, 0x7265746Eu, 0x2E2E6465u, 0x2Eu, 0x20202020u,
+  0x74736574u, 0x2E2E3936u, 0x2Eu, 0x78656E75u, 0x74636570u, 0x65206465u, 0x70656378u, 0x6E6F6974u,
+  0x2E2E2Eu, 0x20202020u, 0x74736574u, 0x2E2E3037u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3137u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3237u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3337u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3437u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3537u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3637u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3737u,
+  0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3837u, 0x2Eu, 0x616E6966u, 0x20796C6Cu, 0x2E2E2E31u,
+  0, 0x616E6966u, 0x20796C6Cu, 0x2E2E2E32u, 0, 0x746C6966u, 0x31207265u, 0x2E2E2Eu,
+  0x20202020u, 0x74736574u, 0x2E2E3937u, 0x2Eu, 0x746C6966u, 0x32207265u, 0x2E2E2Eu, 0x73736170u,
+  0xA6465u, 0x6C696166u, 0xA6465u, 0x20202020u, 0x74736574u, 0x2E2E3038u, 0x2Eu, 0x20202020u,
+  0x74736574u, 0x2E2E3138u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3238u, 0x2Eu, 0x20202020u,
+  0x74736574u, 0x2E2E3338u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3438u, 0x2Eu, 0x20202020u,
+  0x74736574u, 0x2E2E3538u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3638u, 0x2Eu, 0x6C696166u,
+  0x25206465u, 0xA64u, 0x20202020u, 0x74736574u, 0x2E2E3738u, 0x2Eu, 0x20202020u, 0x74736574u,
+  0x2E2E3838u, 0x2Eu, 0x20202020u, 0x74736574u, 0x2E2E3938u, 0x2Eu, 0x20202020u, 0x74736574u,
+  0x2E2E3039u, 0x2Eu, 0x656D6F73u, 0x6E696874u, 0x61662067u, 0x64656C69u, 0xA21u, 0x20776F68u,
+  0x20646964u, 0x20756F79u, 0x20746567u, 0x65726568u, 0xA3Fu, 0x74616877u, 0xA3F213Fu, 0,
+  0x20746F6Eu, 0x72726F63u, 0xA746365u, 0, 0x6F727265u, 0xA2172u, (uintptr_t)&g_407000_bytes.b[2368], 0x405761u,
+  (uintptr_t)&g_409000_bytes.b[248], (uintptr_t)&g_409000_bytes.b[328], 0xC0u, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, (uintptr_t)&g_409000_bytes.b[64], (uintptr_t)&g_407000_bytes.b[2440], 0x3u, (uintptr_t)&g_407000_bytes.b[244], 0, 0, 0,
+  0x100u, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, (uintptr_t)&g_407000_bytes.b[2452], 0, 0, 0, 0, 0,
+  (uintptr_t)&g_407000_bytes.b[248], 0, 0, 0xD4144EFFu, 0, 0xDu, 0x2B4u, 0x7A4Cu,
+  0x644Cu, 0, 0xD4144EFFu, 0, 0x10u, 0x24u, 0x7D00u, 0x6700u,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, (uintptr_t)&g_409000_bytes.b[148], (uintptr_t)&g_407000_bytes.b[2388], 0, 0, 0x1u,
+  (uintptr_t)&g_407000_bytes.b[2404], (uintptr_t)&g_407000_bytes.b[2412], 0, (uintptr_t)&g_409000_bytes.b[148], 0, 0, 0xFFFFFFFFu, 0,
+  0x40u, (uintptr_t)&g_407000_bytes.b[2388], 0x5FB5u, 0x6446u, 0x65C5u, 0x18u, 0x80038003u, 0x79ACu,
+  0x88u, 0x7A34u, 0x18u, 0x2348u, 0x234Cu, 0x2371u, 0x2377u, 0x4F76u,
+  0x4F8Bu, 0x50E9u, 0x50ECu, 0x526Cu, 0x526Fu, 0x52AAu, 0x52ADu, 0x532Eu,
+  0x5331u, 0x544Fu, 0x5452u, 0x5490u, 0x54B4u, 0x54B9u, 0x6020u, 0x605Bu,
+  0x60C7u, 0x6103u, 0x612Eu, 0x61B6u, 0x61BBu, 0x61BEu, 0x61C1u, 0x622Cu,
+  0x6234u, 0x629Cu, 0x62A4u, 0x641Fu, 0x642Fu, 0x1000u, 0x4F70u, 0x5FB5u,
+  0x48Bu, 0x652Au, 0xA7u, 0, 0x1000u, 0x55B0u, 0x7865742Eu, 0x6E6D2474u,
+  0, 0x65B0u, 0x21u, 0x7865742Eu, 0x782474u, 0x7000u, 0xF4u, 0x6164692Eu,
+  0x35246174u, 0, 0x70F4u, 0x8u, 0x6330302Eu, 0x6766u, 0x70FCu, 0x4u,
+  0x5452432Eu, 0x41435824u, 0, 0x7100u, 0x4u, 0x5452432Eu, 0x41435824u, 0x41u,
+  0x7104u, 0x4u, 0x5452432Eu, 0x5A435824u, 0, 0x7108u, 0x4u, 0x5452432Eu,
+  0x41495824u, 0, 0x710Cu, 0x4u, 0x5452432Eu, 0x41495824u, 0x41u, 0x7110u,
+  0x4u, 0x5452432Eu, 0x41495824u, 0x43u, 0x7114u, 0x4u, 0x5452432Eu, 0x5A495824u,
+  0, 0x7118u, 0x4u, 0x5452432Eu, 0x41505824u, 0, 0x711Cu, 0x4u,
+  0x5452432Eu, 0x5A505824u, 0, 0x7120u, 0x4u, 0x5452432Eu, 0x41545824u, 0,
+  0x7124u, 0x4u, 0x5452432Eu, 0x5A545824u, 0, 0x7128u, 0x818u, 0x6164722Eu,
+  0x6174u, 0x7940u, 0x48u, 0x6164722Eu, 0x72246174u, 0, 0x7988u, 0xCu,
+  0x6164722Eu, 0x73246174u, 0x74616478u, 0x61u, 0x7994u, 0xB8u, 0x6164722Eu, 0x76246174u,
+  0x6D746C6Fu, 0x64u, 0x7A4Cu, 0x2D8u, 0x6164722Eu, 0x7A246174u, 0x62647A7Au, 0x67u,
+  0x7D24u, 0x4u, 0x6374722Eu, 0x41414924u, 0, 0x7D28u, 0x4u, 0x6374722Eu,
+  0x5A5A4924u, 0, 0x7D2Cu, 0x4u, 0x6374722Eu, 0x41415424u, 0, 0x7D30u,
+  0x8u, 0x6374722Eu, 0x5A5A5424u, 0, 0x7D38u, 0xA1Cu, 0x6164782Eu, 0x78246174u,
+  0, 0x8754u, 0x8Cu, 0x6164692Eu, 0x32246174u, 0, 0x87E0u, 0x14u,
+  0x6164692Eu, 0x33246174u, 0, 0x87F4u, 0xF4u, 0x6164692Eu, 0x34246174u, 0,
+  0x88E8u, 0x50Cu, 0x6164692Eu, 0x36246174u, 0, 0x9000u, 0x88u, 0x7461642Eu,
+  0x61u, 0x9088u, 0xCu, 0x7461642Eu, 0x722461u, 0x9094u, 0x1Cu, 0x7461642Eu,
+  0x73722461u, 0, 0x90B0u, 0x378u, 0x7373622Eu, 0, 0xA000u, 0x60u,
+  0x7273722Eu, 0x31302463u, 0, 0xA060u, 0x180u, 0x7273722Eu, 0x32302463u, 0,
+  0x20u, 0x812F32F8u, 0x411CD0D3u, 0x841883D5u, 0x329A5526u, 0xFB37FD9Fu, 0x6A269738u, 0xBC920704u,
+  0xD4144EFFu, 0, 0, 0, 0, 0, 0xFFFFFFFFu, 0,
+  0x401120u, 0, 0xFFFFFFFFu, 0, 0x401195u, 0, 0xFFFFFFFFu, 0,
+  0x401217u, 0, 0, 0x401211u, 0xFFFFFFFFu, 0, 0x4012DAu, 0,
+  0x4012A3u, 0x4012B3u, 0xFFFFFFFFu, 0x401326u, 0x401335u, 0, 0xFFFFFFFFu, 0,
+  0x4014AEu, 0, 0, 0x401487u, 0xFFFFFFFFu, 0, 0x40155Cu, 0xFFFFFFFFu,
+  0x40159Eu, 0x4015A2u, 0xFFFFFFFFu, 0x401616u, 0x40161Au, 0xFFFFFFFFu, 0x40168Eu, 0x401692u,
+  0xFFFFFFFFu, 0x4016F4u, 0x4016F8u, 0xFFFFFFFFu, 0x401793u, 0x401797u, 0x5u, 0,
+  0x401785u, 0xFFFFFFFFu, 0x401833u, 0x401837u, 0x7u, 0, 0x401825u, 0xFFFFFFFFu,
+  0x4018B0u, 0x4018C6u, 0xFFFFFFFFu, 0x401939u, 0x40194Fu, 0xFFFFFFFFu, 0x4019BCu, 0x4019D2u,
+  0xFFFFFFFFu, 0x401A3Du, 0x401A53u, 0xFFFFFFFFu, 0x401ABFu, 0x401AD5u, 0xFFFFFFFFu, 0x401AFAu,
+  0x401B0Cu, 0xFFFFFFFFu, 0x401BA7u, 0x401BBDu, 0xFFFFFFFFu, 0x401BE2u, 0x401BF4u, 0xFFFFFFFFu,
+  0, 0x401CDEu, 0x11u, 0x401CAEu, 0x401CC4u, 0xFFFFFFFFu, 0, 0x401D5Fu,
+  0x13u, 0, 0x401D2Eu, 0xFFFFFFFFu, 0, 0x401E13u, 0x15u, 0,
+  0x401E0Bu, 0x16u, 0x401DEBu, 0x401DF1u, 0xFFFFFFFFu, 0, 0x401E97u, 0x18u,
+  0, 0x401E63u, 0xFFFFFFFFu, 0, 0x401F02u, 0xFFFFFFFFu, 0, 0x401F67u,
+  0xFFFFFFFFu, 0, 0x403BD3u, 0xFFFFFFFFu, 0, 0x40208Fu, 0xFFFFFFFFu, 0x4020E2u,
+  0x4020E8u, 0x1Eu, 0, 0x403C28u, 0xFFFFFFFFu, 0x4021BCu, 0x4021C2u, 0x20u,
+  0, 0x4021ABu, 0x21u, 0, 0x403C36u, 0x22u, 0, 0x4021A3u,
+  0xFFFFFFFFu, 0x402255u, 0x40225Bu, 0x24u, 0, 0x40224Du, 0x25u, 0,
+  0x40222Fu, 0xFFFFFFFFu, 0x4022E2u, 0x4022E8u, 0x27u, 0, 0x4022D0u, 0x28u,
+  0, 0x403CAFu, 0x29u, 0, 0x4022C8u, 0xFFFFFFFFu, 0x40238Eu, 0x402394u,
+  0x2Bu, 0x40235Eu, 0x40236Eu, 0xFFFFFFFFu, 0x40240Fu, 0x402425u, 0xFFFFFFFFu, 0x4024B4u,
+  0x4024BAu, 0xFFFFFFFFu, 0, 0x40255Bu, 0xFFFFFFFFu, 0x402608u, 0x40260Eu, 0x30u,
+  0x4025DCu, 0x4025E2u, 0xFFFFFFFFu, 0, 0x4026DDu, 0x32u, 0, 0x4026D3u,
+  0xFFFFFFFFu, 0, 0x402749u, 0xFFFFFFFFu, 0, 0x4027E4u, 0x35u, 0,
+  0x4027C4u, 0xFFFFFFFFu, 0, 0x402884u, 0x37u, 0, 0x40287Au, 0xFFFFFFFFu,
+  0x402919u, 0x40291Fu, 0xFFFFFFFFu, 0, 0x4029C0u, 0xFFFFFFFFu, 0x402A67u, 0x402A6Du,
+  0x3Bu, 0x402A3Bu, 0x402A41u, 0xFFFFFFFFu, 0, 0x402B34u, 0x3Du, 0,
+  0x402B2Au, 0xFFFFFFFFu, 0, 0x402B77u, 0xFFFFFFFFu, 0, 0x402C1Fu, 0x40u,
+  0, 0x402BECu, 0xFFFFFFFFu, 0, 0x402C97u, 0x42u, 0, 0x402C8Du,
+  0xFFFFFFFFu, 0x402CFFu, 0x402D05u, 0xFFFFFFFFu, 0, 0x402D7Bu, 0xFFFFFFFFu, 0x402E12u,
+  0x402E18u, 0x46u, 0x402DF0u, 0x402DF6u, 0xFFFFFFFFu, 0, 0x402ED0u, 0x48u,
+  0, 0x402E99u, 0xFFFFFFFFu, 0, 0x402F2Du, 0xFFFFFFFFu, 0, 0x402FC8u,
+  0x4Bu, 0, 0x402FA8u, 0xFFFFFFFFu, 0, 0x403064u, 0x4Du, 0,
+  0x40305Au, 0xFFFFFFFFu, 0, 0x4030FDu, 0xFFFFFFFFu, 0, 0x4031A7u, 0xFFFFFFFFu,
+  0, 0x403226u, 0xFFFFFFFFu, 0, 0x4032F1u, 0x52u, 0, 0x4032B2u,
+  0xFFFFFFFFu, 0, 0x4033B0u, 0x54u, 0, 0x403398u, 0xFFFFFFFFu, 0x40340Eu,
+  0x403412u, 0xFFFFFFFFu, 0, 0x403458u, 0xFFFFFFFFu, 0, 0x4034C8u, 0xFFFFFFFFu,
+  0, 0x4034F7u, 0xFFFFFFFFu, 0x40356Du, 0x403571u, 0xFFFFFFFFu, 0x40359Eu, 0x4035A5u,
+  0xFFFFFFFFu, 0x403639u, 0x40363Fu, 0x5Cu, 0x403608u, 0x40360Eu, 0xFFFFFFFFu, 0x403735u,
+  0x40373Bu, 0x5Eu, 0x40370Cu, 0x403712u, 0xFFFFFFFFu, 0x4037E3u, 0x4037E9u, 0x60u,
+  0, 0x4037C8u, 0xFFFFFFFFu, 0x40388Au, 0x403890u, 0x62u, 0, 0x403874u,
+  0xFFFFFFFFu, 0x403925u, 0x40392Bu, 0x64u, 0, 0x403908u, 0xFFFFFFFFu, 0x4039D2u,
+  0x4039D8u, 0x66u, 0, 0x4039B5u, 0xFFFFFFFFu, 0x403A86u, 0x403A8Cu, 0x68u,
+  0, 0x403A4Eu, 0x68u, 0, 0x403A77u, 0xFFFFFFFFu, 0x403B43u, 0x403B49u,
+  0x6Bu, 0, 0x403B07u, 0x6Bu, 0, 0x403B37u, 0xFFFFFFFFu, 0x403D7Eu,
+  0x403D91u, 0, 0, 0x403D65u, 0xFFFFFFFFu, 0x403E32u, 0x403E43u, 0,
+  0, 0x403E15u, 0xFFFFFFFFu, 0x403F39u, 0x403F4Du, 0, 0, 0x403F1Fu,
+  0x1u, 0, 0x403EE6u, 0, 0xFFFFFFFFu, 0x40403Eu, 0x40404Fu, 0,
+  0, 0x40401Fu, 0x1u, 0, 0x403FE6u, 0, 0xFFFFFFFFu, 0x404119u,
+  0x40412Eu, 0, 0, 0x4040FEu, 0x1u, 0, 0x4040E6u, 0,
+  0xFFFFFFFFu, 0x4041FEu, 0x40420Fu, 0, 0, 0x4041DEu, 0x1u, 0,
+  0x4041C6u, 0, 0xFFFFFFFFu, 0x40430Fu, 0x404324u, 0, 0, 0x4042F4u,
+  0x1u, 0x4042BCu, 0x4042CDu, 0x2u, 0, 0x4042A1u, 0xFFFFFFFFu, 0x404434u,
+  0x404445u, 0, 0, 0x404414u, 0x1u, 0x4043DCu, 0x4043EDu, 0x2u,
+  0, 0x4043C1u, 0xFFFFFFFFu, 0x404552u, 0x404563u, 0, 0, 0x404537u,
+  0x1u, 0x4044FCu, 0x404510u, 0x2u, 0, 0x4044E1u, 0xFFFFFFFFu, 0x404674u,
+  0x404685u, 0, 0, 0x404659u, 0x1u, 0x404621u, 0x404632u, 0x2u,
+  0, 0x404601u, 0xFFFFFFFFu, 0x404701u, 0x404707u, 0xFFFFFFFFu, 0x40476Eu, 0x404774u,
+  0xFFFFFFFFu, 0x4047DBu, 0x4047E1u, 0xFFFFFFFFu, 0x404848u, 0x40484Eu, 0xFFFFFFFFu, 0x4048B5u,
+  0x4048BBu, 0xFFFFFFFFu, 0x404922u, 0x404928u, 0xFFFFFFFFu, 0x40498Fu, 0x404995u, 0xFFFFFFFFu,
+  0x4049FCu, 0x404A02u, 0xFFFFFFFFu, 0x404A69u, 0x404A6Fu, 0xFFFFFFFFu, 0x404AD6u, 0x404ADCu,
+  0xFFFFFFFFu, 0x404E4Du, 0x404E62u, 0, 0, 0x404E3Du, 0x1u, 0,
+  0x404E2Au, 0, 0xFFFFFFFFu, 0, 0x404F39u, 0, 0, 0x404F10u,
+  0xFFFFFFFFu, 0, 0x404FC2u, 0, 0x404F95u, 0x404F9Bu, 0xFFFFFFFFu, 0,
+  0x40509Eu, 0, 0x40506Fu, 0x405075u, 0x1u, 0, 0x405065u, 0,
+  0xFFFFFFFFu, 0, 0x405156u, 0, 0x4050F6u, 0x4050FCu, 0, 0,
+  0x405125u, 0, 0xFFFFFFFFu, 0, 0x4052DAu, 0, 0x4052B2u, 0x4052B8u,
+  0x1u, 0, 0x405298u, 0x2u, 0x405272u, 0x405278u, 0x3u, 0,
+  0x40525Au, 0x4u, 0x405206u, 0x40520Cu, 0xFFFFFFFFu, 0, 0x4053E8u, 0,
+  0x4053C4u, 0x4053CAu, 0x1u, 0, 0x4053BEu, 0x2u, 0x405396u, 0x40539Cu,
+  0x3u, 0, 0x405390u, 0x4u, 0x40533Fu, 0x405345u, 0x4u, 0,
+  0x40536Eu, 0, 0xFFFFFFFFu, 0, 0x40553Du, 0, 0x405510u, 0x405516u,
+  0x1u, 0x4054FEu, 0x405504u, 0x2u, 0x4054ECu, 0x4054F2u, 0x3u, 0x4054D8u,
+  0x4054E0u, 0x4u, 0x4054C4u, 0x4054CCu, 0x5u, 0x4054A3u, 0x4054AEu, 0x6u,
+  0x405483u, 0x405497u, 0xFFFFFFFFu, 0x404B9Bu, 0x404BAEu, 0, 0xFFFFFFFFu, 0x405704u,
+  0x40570Au, 0, 0, 0x405680u, 0xFFFFFFFFu, 0x4065B0u, 0, 0x4065B8u,
+  0x19930522u, 0x2u, (uintptr_t)&g_407000_bytes.b[5808], 0, 0, 0, 0, 0,
+  0, 0, 0, 0, (uintptr_t)&g_407000_bytes.b[5876], 0x1u, (uintptr_t)&g_407000_bytes.b[5884], 0x1u,
+  (uintptr_t)&g_409000_bytes.b[136], 0, 0xFFFFFFFFu, 0, 0x4u, 0, 0xFFFFFFFEu, 0,
+  0xFFFFFFCCu, 0, 0xFFFFFFFEu, 0x405973u, 0x405987u, 0, 0xFFFFFFFEu, 0,
+  0xFFFFFFD8u, 0, 0xFFFFFFFEu, 0x405B82u, 0x405B95u, 0x87F4u, 0, 0,
+  0x88FAu, 0x7000u, 0x882Cu, 0, 0, 0x89F8u, 0x7038u, 0x88D4u,
+  0, 0, 0x8C34u, 0x70E0u, 0x8884u, 0, 0, 0x8C54u,
+  0x7090u, 0x8874u, 0, 0, 0x8C76u, 0x7080u, 0x886Cu, 0,
+  0, 0x8C96u, 0x7078u, 0x8860u, 0, 0, 0x8CB8u, 0x706Cu,
+  0, 0, 0, 0, 0, 0x88E8u, 0x8DCCu, 0x8DB8u,
+  0x8D9Cu, 0x8D7Eu, 0x8D62u, 0x8D4Eu, 0x8D38u, 0x8D1Eu, 0x8D08u, 0x8CF2u,
+  0x8CD8u, 0x8DE0u, 0, 0x8974u, 0x89DEu, 0x8908u, 0x898Au, 0x89A0u,
+  0x89B6u, 0x8952u, 0x893Cu, 0x892Au, 0x895Eu, 0x89D4u, 0x8916u, 0,
+  0x8C2Cu, 0x8BBAu, 0, 0x8BA4u, 0, 0x8A60u, 0x8A9Cu, 0x8A46u,
+  0, 0x8B6Cu, 0x8AB0u, 0x8BDAu, 0x8B62u, 0x8C12u, 0x8C20u, 0x8AECu,
+  0x8B46u, 0x8A8Cu, 0x8ACAu, 0x8B0Eu, 0x8B30u, 0x8A7Au, 0x8B28u, 0x8BF6u,
+  0x8A36u, 0x8B1Au, 0x8B76u, 0x8B54u, 0, 0x8B38u, 0x8A1Cu, 0x8A0Au,
+  0x8BCAu, 0, 0x61520494u, 0x45657369u, 0x70656378u, 0x6E6F6974u, 0x454B0000u, 0x4C454E52u,
+  0x642E3233u, 0x6C6Cu, 0x6C5F003Cu, 0x6A676E6Fu, 0x7865706Du, 0x340000u, 0x6378655Fu, 0x5F747065u,
+  0x646E6168u, 0x3372656Cu, 0x3A0000u, 0x636F6C5Fu, 0x755F6C61u, 0x6E69776Eu, 0x3264u, 0x735F003Eu,
+  0x6C5F6865u, 0x6A676E6Fu, 0x755F706Du, 0x6E69776Eu, 0x420064u, 0x7465735Fu, 0x33706D6Au, 0x10000u,
+  0x7878435Fu, 0x6F726854u, 0x63784577u, 0x69747065u, 0x6E6Fu, 0x5F5F0010u, 0x46787843u, 0x656D6172u,
+  0x646E6148u, 0x3372656Cu, 0x110000u, 0x78435F5Fu, 0x6E6F4C78u, 0x706D6A67u, 0x69776E55u, 0x646Eu,
+  0x5F5F001Cu, 0x72727563u, 0x5F746E65u, 0x65637865u, 0x6F697470u, 0x1D006Eu, 0x75635F5Fu, 0x6E657272u,
+  0x78655F74u, 0x74706563u, 0x5F6E6F69u, 0x746E6F63u, 0x747865u, 0x656D0048u, 0x7465736Du, 0x350000u,
+  0x6378655Fu, 0x5F747065u, 0x646E6168u, 0x3472656Cu, 0x6D6F635Fu, 0x6E6F6Du, 0x55524356u, 0x4D49544Eu,
+  0x30343145u, 0x6C6C642Eu, 0, 0x63615F5Fu, 0x695F7472u, 0x665F626Fu, 0x636E75u, 0x5F5F0003u,
+  0x69647473u, 0x6F635F6Fu, 0x6E6F6D6Du, 0x7066765Fu, 0x746E6972u, 0x1D0066u, 0x6E6F635Fu, 0x6C6F7274u,
+  0x735F7066u, 0x660000u, 0x62696C5Fu, 0x73735F6Du, 0x655F3265u, 0x705F7078u, 0x69636572u, 0x6573u,
+  0x6C5F0068u, 0x5F6D6269u, 0x32657373u, 0x676F6C5Fu, 0x6572705Fu, 0x65736963u, 0x420000u, 0x6865735Fu,
+  0x6C69665Fu, 0x5F726574u, 0x657865u, 0x735F0044u, 0x615F7465u, 0x745F7070u, 0x657079u, 0x5F5F002Eu,
+  0x75746573u, 0x6D726573u, 0x65687461u, 0x7272u, 0x635F0019u, 0x69666E6Fu, 0x65727567u, 0x72616E5Fu,
+  0x5F776F72u, 0x76677261u, 0x350000u, 0x696E695Fu, 0x6C616974u, 0x5F657A69u, 0x7272616Eu, 0x655F776Fu,
+  0x7269766Eu, 0x656D6E6Fu, 0x746Eu, 0x675F002Au, 0x695F7465u, 0x6974696Eu, 0x6E5F6C61u, 0x6F727261u,
+  0x6E655F77u, 0x6F726976u, 0x6E656D6Eu, 0x380074u, 0x696E695Fu, 0x72657474u, 0x39006Du, 0x696E695Fu,
+  0x72657474u, 0x655F6Du, 0x78650058u, 0x7469u, 0x655F0025u, 0x746978u, 0x735F0054u, 0x665F7465u,
+  0x65646F6Du, 0x50000u, 0x5F705F5Fu, 0x72615F5Fu, 0x6367u, 0x5F5F0006u, 0x5F5F5F70u, 0x76677261u,
+  0x170000u, 0x7865635Fu, 0x7469u, 0x635F0016u, 0x6978655Fu, 0x3F0074u, 0x6765725Fu, 0x65747369u,
+  0x68745F72u, 0x64616572u, 0x636F6C5Fu, 0x655F6C61u, 0x615F6578u, 0x69786574u, 0x61635F74u, 0x61626C6Cu,
+  0x6B63u, 0x635F0008u, 0x69666E6Fu, 0x72687467u, 0x6C646165u, 0x6C61636Fu, 0x160065u, 0x7465735Fu,
+  0x77656E5Fu, 0x646F6D5Fu, 0x10065u, 0x5F705F5Fu, 0x6D6F635Fu, 0x65646F6Du, 0x360000u, 0x696E695Fu,
+  0x6C616974u, 0x5F657A69u, 0x78656E6Fu, 0x745F7469u, 0x656C6261u, 0x3E0000u, 0x6765725Fu, 0x65747369u,
+  0x6E6F5F72u, 0x74697865u, 0x6E75665Fu, 0x6F697463u, 0x1F006Eu, 0x7472635Fu, 0x6574615Fu, 0x746978u,
+  0x6574006Au, 0x6E696D72u, 0x657461u, 0x72660018u, 0x6565u, 0x2D697061u, 0x772D736Du, 0x632D6E69u,
+  0x732D7472u, 0x6F696474u, 0x2D316C2Du, 0x2E302D31u, 0x6C6C64u, 0x2D697061u, 0x772D736Du, 0x632D6E69u,
+  0x722D7472u, 0x69746E75u, 0x6C2D656Du, 0x2D312D31u, 0x6C642E30u, 0x7061006Cu, 0x736D2D69u, 0x6E69772Du,
+  0x7472632Du, 0x74616D2Du, 0x316C2D68u, 0x302D312Du, 0x6C6C642Eu, 0x70610000u, 0x736D2D69u, 0x6E69772Du,
+  0x7472632Du, 0x636F6C2Du, 0x2D656C61u, 0x312D316Cu, 0x642E302Du, 0x6C6Cu, 0x2D697061u, 0x772D736Du,
+  0x632D6E69u, 0x682D7472u, 0x2D706165u, 0x312D316Cu, 0x642E302Du, 0x6C6Cu, 0x7551047Eu, 0x50797265u,
+  0x6F667265u, 0x6E616D72u, 0x6F436563u, 0x65746E75u, 0x23C0072u, 0x43746547u, 0x65727275u, 0x7250746Eu,
+  0x7365636Fu, 0x644973u, 0x65470240u, 0x72754374u, 0x746E6572u, 0x65726854u, 0x64496461u, 0x3130000u,
+  0x53746547u, 0x65747379u, 0x6D69546Du, 0x46734165u, 0x54656C69u, 0x656D69u, 0x6E490391u, 0x61697469u,
+  0x657A696Cu, 0x73694C53u, 0x61654874u, 0x3AD0064u, 0x65447349u, 0x67677562u, 0x72507265u, 0x6E657365u,
+  0x5EA0074u, 0x61686E55u, 0x656C646Eu, 0x63784564u, 0x69747065u, 0x69466E6Fu, 0x7265746Cu, 0x5A80000u,
+  0x55746553u, 0x6E61686Eu, 0x64656C64u, 0x65637845u, 0x6F697470u, 0x6C69466Eu, 0x726574u, 0x734903B5u,
+  0x636F7250u, 0x6F737365u, 0x61654672u, 0x65727574u, 0x73657250u, 0x746E65u, 0x6547029Fu, 0x646F4D74u,
+  0x48656C75u, 0x6C646E61u, 0x5765u, 0x6547023Bu, 0x72754374u, 0x746E6572u, 0x636F7250u, 0x737365u,
+  0x655405C8u, 0x6E696D72u, 0x50657461u, 0x65636F72u, 0x7373u
+} };
+/* neverd.image: 0x409000 .. 0x409428 */
+union g_409000_bytes_words g_409000_bytes = { .w = {
+  0x9875u, 0xFFFFFFFFu, 0x1u, 0, 0xFFFFFFFFu, 0xFFFFFFFFu, 0x1u, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0xBB40E64Eu, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0x44BF19B1u, 0x1u, (uintptr_t)&g_407000_bytes.b[2076], 0, 0x482Eu, (uintptr_t)&g_407000_bytes.b[2076], 0, 0x56413F2Eu,
+  0x65707974u, 0x666E695Fu, 0x40406Fu, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, 0, 0, 0, 0,
+  0, 0
+} };
+
+/* neverd.entry: 0x401000 */
+int32_t sub_401000(int32_t arg0) {
     return arg0;
 }
 
-double sub_401010(uint32_t arg0, uint32_t arg1) {
-    uint64_t call0;
-    double v1;
-    uint64_t v2;
-    uint64_t call193;
-    double v4;
-    long double x87_extend5;
+/* neverd.entry: 0x401010 */
+double sub_401010(int32_t arg0, int32_t arg1) {
+    int64_t var_m8;
+    __int128 v1;
+    __int128 v2;
 
-    call0 = _libm_sse2_log_precise((__uint128_t)((uint64_t)((((uint64_t)((uint64_t)((uint32_t)(arg1)) << 0x20)) | (uint64_t)((uint32_t)(arg0))))));
-    v1 = 0;
-    { uint64_t bitcast_source6 = call0;
-        __builtin_memcpy(&v1, &bitcast_source6, 8);
-    }
-    v2 = 0;
-    { double bitcast_source7 = (v1 + v1);
-        __builtin_memcpy(&v2, &bitcast_source7, 8);
-    }
-    call193 = _libm_sse2_exp_precise((__uint128_t)((uint64_t)(v2)));
-    v4 = 0;
-    { uint64_t bitcast_source8 = call193;
-        __builtin_memcpy(&v4, &bitcast_source8, 8);
-    }
-    x87_extend5 = neverd_x87_extend64(v4);
-    return (double)x87_extend5;
+    v1 = _libm_sse2_log_precise((__int128)(uint64_t)((uint64_t)((uint32_t)(arg1)) << 32 | (uint64_t)((uint32_t)(arg0))));
+    v2 = _libm_sse2_exp_precise(((unsigned __int128)((uint64_t)((int64_t)((unsigned __int128)v1 >> 64))) << 64 | (unsigned __int128)((uint64_t)(__builtin_bit_cast(uint64_t, (double)(__builtin_bit_cast(double, (uint64_t)((uint64_t)v1)) + __builtin_bit_cast(double, (uint64_t)((uint64_t)v1))))))));
+    var_m8 = (int64_t)v2;
+    return neverd_x87_narrow64(neverd_x87_extend64(__builtin_bit_cast(double, (int64_t)(var_m8))));
 }
 
-uint32_t sub_401040(uint32_t arg0, uint32_t arg1) {
-    uint32_t atomic_old0;
-
-    atomic_old0 = ({ uint32_t neverd_atomic_value = (uint32_t)(uintptr_t)(arg1); __asm__ __volatile__("lock xaddl %0, (%1)" : "+r"(neverd_atomic_value) : "r"((uint32_t)(uintptr_t)((void*)arg0)) : "memory", "cc"); neverd_atomic_value; });
-    return (atomic_old0 + arg1);
+/* neverd.entry: 0x401040 */
+int32_t sub_401040(int32_t arg0, int32_t arg1) {
+    return (uint32_t)({ uint32_t neverd_atomic_value = (uint32_t)(uintptr_t)(arg1); __asm__ __volatile__("lock xaddl %0, (%1)" : "+r"(neverd_atomic_value) : "r"((uint32_t)(uintptr_t)((uint32_t)arg0)) : "memory", "cc"); neverd_atomic_value; }) + (uint32_t)arg1;
 }
 
-uint32_t sub_401060();
+/* neverd.entry: 0x401060 */
+int32_t sub_401060(void);
 
-uint32_t sub_401070(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
+/* neverd.entry: 0x401070 */
+int32_t sub_401070(int32_t arg0, int32_t arg1, int32_t arg2, int32_t arg3);
 
-uint32_t sub_4010A0(uint32_t arg0, uint32_t arg1, uint32_t arg2) {
-
-    RaiseException(-1073741675, 0, 0, 0);
-    *(uint32_t *)((void*)arg2) = (arg1 + arg0);
-    return arg2;
+/* neverd.entry: 0x4010A0 */
+int32_t sub_4010A0(int32_t arg0, int32_t arg1, void* arg2) {
+    RaiseException(0xC0000095, 0, 0, 0);
+    *(int32_t *)((uint32_t)((uintptr_t)arg2)) = (uint32_t)arg1 + (uint32_t)arg0;
+    return (uintptr_t)arg2;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4010C0 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4010C0, 0x401130) */
-void sub_4010C0(uint32_t arg0, uint32_t arg1) {
-    uint32_t var_m30;
+ * code=[0x4010C0, 0x401130)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D38, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4010D6, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x401120
+ * registration.state_store[0]: store=0x4010E3, end=0x4010EA, level=0, width=4
+ * registration.state_store[1]: store=0x4010FC, end=0x401103, level=-1, width=4
+ */
+void sub_4010C0(int32_t arg0, void* arg1) {
     uint32_t var_m20;
-
-L_frame_setup:
     __try {
         var_m20 = 1;
-        var_m30 = arg0;
         sub_4013E0(arg0);
-L_bb_2_seh_cont:
         var_m20 = 0;
     } __finally {
-        if (AbnormalTermination()) {
-            *(uint32_t *)((void*)arg1) = (((unsigned)var_m20 == 0) ? 100 : 99);
-        }
+        /* finally handler @ 0x401120 */
+        *(uint32_t *)((uint32_t)((uintptr_t)arg1)) = (0 - (uint32_t)(var_m20 != 0)) + 100;
     }
-    *(uint32_t *)((void*)arg1) = (((unsigned)var_m20 == 0) ? 100 : 99);
     return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x401130 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x401130, 0x4011A5) */
-void sub_401130(uint32_t arg0, uint32_t arg1, uint32_t arg2) {
-    uint32_t var_m38;
-    uint32_t var_m34;
-    uint32_t var_m30;
+ * code=[0x401130, 0x4011A5)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D48, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x401146, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x401195
+ * registration.state_store[0]: store=0x401153, end=0x40115A, level=0, width=4
+ * registration.state_store[1]: store=0x401171, end=0x401178, level=-1, width=4
+ */
+void sub_401130(int32_t arg0, int32_t arg1, void* arg2) {
     uint32_t var_m20;
-
-L_frame_setup:
     __try {
         var_m20 = 1;
-        var_m30 = 0;
-        var_m34 = arg1;
-        var_m38 = arg0;
-        sub_401400(arg0, arg1, 0);
-L_bb_2_seh_cont:
+        sub_401400((void*)(uintptr_t)(arg0), (void*)(uintptr_t)(arg1), 0);
         var_m20 = 0;
     } __finally {
-        if (AbnormalTermination()) {
-            *(uint32_t *)((void*)arg2) = (((unsigned)var_m20 == 0) ? 100 : 99);
-        }
+        /* finally handler @ 0x401195 */
+        *(uint32_t *)((uint32_t)((uintptr_t)arg2)) = (0 - (uint32_t)(var_m20 != 0)) + 100;
     }
-    *(uint32_t *)((void*)arg2) = (((unsigned)var_m20 == 0) ? 100 : 99);
     return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4011B0 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4011B0, 0x401237) */
-uint32_t sub_4011B0(uint32_t arg0, uint32_t arg1) {
-    void* memptr600;
-    uint32_t ld611;
-    uint32_t ld812;
-    uint32_t ld863;
-    uint32_t ld914;
-    uint32_t ld104_normal6;
-    void* memptr1117;
-    void* memptr1038;
-    uint32_t var_m38;
+ * code=[0x4011B0, 0x401237)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D58, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4011C6, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x401217
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x401211
+ * registration.state_store[0]: store=0x4011D3, end=0x4011DA, level=0, width=4
+ * registration.state_store[1]: store=0x4011DA, end=0x4011E1, level=1, width=4
+ * registration.state_store[2]: store=0x4011F7, end=0x4011FE, level=0, width=4
+ * registration.state_store[3]: store=0x401203, end=0x40120A, level=-1, width=4
+ */
+int32_t sub_4011B0(int32_t arg0, void* arg1) {
     uint32_t var_m34;
     uint32_t var_m30;
     uint32_t var_m2C;
+    uint32_t t21_2;
+    uint32_t t21_4;
+    uint32_t t21_6;
 
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
     __try {
         __try {
-            memptr600 = (void*)arg1;
-            ld611 = *((uint32_t volatile*)(memptr600));
-            *(uint32_t*)memptr600 = (ld611 + 1);
+            t21_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_2 + 1;
             var_m2C = 0;
             var_m30 = 0;
             var_m34 = 0;
-            var_m38 = -1073741675;
-            ld812 = *((uint32_t volatile*)(&var_m34));
-            ld863 = *((uint32_t volatile*)(&var_m30));
-            ld914 = *((uint32_t volatile*)(&var_m2C));
-            RaiseException(-1073741675, ld812, ld863, (const uintptr_t *)(uintptr_t)(ld914));
-            neverd_seh_normal = 1;
-            goto L_bb_6_normal;
+            RaiseException(0xC0000095, var_m34, var_m30, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)var_m2C);
         } __finally {
-            if (!neverd_seh_normal) {
-                memptr1038 = (void*)arg1;
-                *(uint32_t *)memptr1038 += 1;
-            }
+            /* finally handler @ 0x401211 */
+            t21_4 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_4 + 1;
         }
-L_bb_6_normal:
-        neverd_seh_normal = 0;
-        ld104_normal6 = *((uint32_t volatile*)(memptr600));
-        *(uint32_t*)memptr600 = (ld104_normal6 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_8_normal;
     } __finally {
-        if (!neverd_seh_normal) {
-            memptr1117 = (void*)arg1;
-            *(uint32_t *)memptr1117 += 1;
-            _longjmpex((int32_t *)(uintptr_t)(arg0), 1);
-            __builtin_unreachable();
-        }
+        /* finally handler @ 0x401217 */
+        t21_6 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_6 + 1;
+        _longjmpex((int32_t *)arg0, 1);
     }
-L_bb_8_normal:
-    *(uint32_t *)memptr600 += 1;
-    _longjmpex((int32_t *)(uintptr_t)(arg0), 1);
-    __builtin_unreachable();
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x401240 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x401240, 0x4012E0) */
-void sub_401240(uint32_t arg0, uint32_t arg1) {
-    void* memptr137_sink83;
-    uint32_t ld174_local_unwind4;
-    void* memptr1375;
-    uint32_t ld1386;
-    void* memptr1737;
-    uint32_t arg0_filter8;
-    _Alignas(16) struct {
-        uint8_t gap0[4];
-        uint32_t var_m2C;
-        uint8_t gap8[120];
-    } frame0;
+ * code=[0x401240, 0x4012E0)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D70, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x401256, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x4012DA
+ * registration.scope[1]: except, enclosing=0, filter=0x4012A3, handler=0x4012B3
+ * registration.state_store[0]: store=0x401266, end=0x40126D, level=0, width=4
+ * registration.state_store[1]: store=0x40126D, end=0x401274, level=1, width=4
+ * registration.state_store[2]: store=0x40127F, end=0x401286, level=0, width=4
+ * registration.state_store[3]: store=0x401286, end=0x40128D, level=-1, width=4
+ */
+void sub_401240(int32_t arg0, void* arg1) {
+    uint32_t t18_10;
+    uint32_t t18_14;
 
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter8 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
     __try {
         __try {
-            frame0.var_m2C = arg0;
             sub_4013E0(arg0);
-            neverd_seh_normal = 1;
-            goto L_bb_12_normal;
-        } __except ((int32_t)sub_401240_seh_filter_4199075((void *)GetExceptionInformation(), &arg0_filter8, &frame0)) {
-            neverd_seh_normal = 1;
-            goto L_bb_9;
+        } __except (GetExceptionCode() == arg0) {
+            t18_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_10 + 1;
+            return;
         }
     } __finally {
-        if (!neverd_seh_normal) {
-            memptr1737 = (void*)arg1;
-            *(uint32_t *)memptr1737 += 1;
-        }
+        /* finally handler @ 0x4012DA */
+        t18_14 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
     }
-L_bb_12_normal:
-    memptr137_sink83 = (void*)arg1;
-    goto L_common_ret;
-L_common_ret:
-    ld174_local_unwind4 = *(uint32_t *)memptr137_sink83;
-    *(uint32_t *)memptr137_sink83 = (ld174_local_unwind4 + 1);
     return;
-L_bb_9:
-    neverd_seh_normal = 0;
-    __try {
-        memptr1375 = (void*)arg1;
-        ld1386 = *((uint32_t volatile*)(memptr1375));
-        *(uint32_t*)memptr1375 = (ld1386 + 1);
-        memptr137_sink83 = memptr1375;
-        neverd_seh_normal = 1;
-        goto L_common_ret;
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr1737 = (void*)arg1;
-            *(uint32_t *)memptr1737 += 1;
-        }
-    }
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4012E0 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4012E0, 0x401359) */
-void sub_4012E0(uint32_t arg0) {
-    void* memptr777;
-    uint32_t ld780;
-    uint32_t ld981;
-    uint32_t ld1032;
-    uint32_t ld1083;
-    void* memptr1379;
-    void* memptr14710;
-    uint32_t arg0_filter11;
-    _Alignas(16) struct {
-        uint8_t gap0[8];
-        uint32_t var_m38;
-        uint32_t var_m34;
-        uint32_t var_m30;
-        uint32_t var_m2C;
-        uint8_t gap18[120];
-    } frame0;
+ * code=[0x4012E0, 0x401359)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D88, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4012F6, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x401326, handler=0x401335
+ * registration.state_store[0]: store=0x401306, end=0x40130D, level=0, width=4
+ * registration.state_store[1]: store=0x40133E, end=0x401345, level=-1, width=4
+ */
+void sub_4012E0(void* arg0) {
+    uint32_t var_m34;
+    uint32_t var_m30;
+    uint32_t var_m2C;
+    uint32_t t22_2;
+    uint32_t t22_7;
+    uint32_t t22_8;
+    int32_t v8;
 
-L_frame_setup:
-    arg0_filter11 = arg0;
     __try {
-        memptr777 = (void*)arg0;
-        ld780 = *((uint32_t volatile*)(memptr777));
-        *(uint32_t*)memptr777 = (ld780 + 5);
-        frame0.var_m2C = 0;
-        frame0.var_m30 = 0;
-        frame0.var_m34 = 0;
-        frame0.var_m38 = -1073741675;
-        ld981 = *((uint32_t volatile*)(&frame0.var_m34));
-        ld1032 = *((uint32_t volatile*)(&frame0.var_m30));
-        ld1083 = *((uint32_t volatile*)(&frame0.var_m2C));
-        RaiseException(-1073741675, ld981, ld1032, (const uintptr_t *)(uintptr_t)(ld1083));
-L_bb_2_seh_cont:
-    } __except ((int32_t)sub_4012E0_seh_filter_4199206((void *)GetExceptionInformation(), &arg0_filter11, &frame0)) {
-L_bb_4:
-        memptr1379 = (void*)arg0;
-        *(uint32_t *)memptr1379 += 7;
-        goto L_bb_5;
+        t22_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t22_2 + 5;
+        var_m2C = 0;
+        var_m30 = 0;
+        var_m34 = 0;
+        RaiseException(0xC0000095, var_m34, var_m30, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)var_m2C);
+        v8 = (uintptr_t)arg0;
+    } __except (sub_401390(GetExceptionInformation(), (void*)(uintptr_t)(arg0))) {
+        t22_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t22_7 + 7;
+        v8 = (uintptr_t)arg0;
     }
-L_bb_5:
-    memptr14710 = (void*)arg0;
-    *(uint32_t *)memptr14710 += 9;
+    t22_8 = *(uint32_t *)((uint32_t)v8);
+    *(int32_t *)((uint32_t)v8) = t22_8 + 9;
     return;
 }
 
-uint32_t sub_401360(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld0;
-    uint32_t ld211;
-    uint8_t ld252;
-    uint32_t _sink3;
-    uint32_t common_ret_op4;
-    void* memptr385;
-    uint32_t ld396;
+/* neverd.entry: 0x401360 */
+int32_t sub_401360(void* arg0, void* arg1) {
+    uint32_t t5_1;
 
-    ld0 = *(uint32_t *)((void*)arg0);
-    ld211 = *(uint32_t *)((void*)ld0);
-    if ((unsigned)ld211 == (unsigned)-1073741823) {
-        goto L_bb_1;
-    } else {
-        _sink3 = 0xD;
-        common_ret_op4 = 0;
-        goto L_common_ret;
+    t5_1 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+    if (*(int32_t *)t5_1 == 0xC0000001 && (uint8_t)(*(int8_t *)(t5_1 + 4) & 0x10) == 0) {
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = *(uint32_t *)((uint32_t)((uintptr_t)arg1)) + 0xB;
+        return 1;
     }
-L_bb_1:
-    ld252 = *(uint8_t *)((void*)(ld0 + 4));
-    if ((uint8_t)(((ld252 & 0x10))) == (uint8_t)(0)) {
-        _sink3 = 0xB;
-        common_ret_op4 = 1;
-        goto L_common_ret;
-    } else {
-        _sink3 = 0xD;
-        common_ret_op4 = 0;
-        goto L_common_ret;
-    }
-L_common_ret:
-    memptr385 = (void*)arg1;
-    ld396 = *(uint32_t *)memptr385;
-    *(uint32_t *)memptr385 = (ld396 + _sink3);
-    return common_ret_op4;
+    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = *(uint32_t *)((uint32_t)((uintptr_t)arg1)) + 0xD;
+    return 0;
 }
 
-uint32_t sub_401390(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld0;
-    uint32_t ld451;
-    uint8_t ld502;
-    void* memptr553;
-    uint32_t _sink5;
-    uint32_t common_ret_op6;
-    void* memptr1207;
-    uint32_t ld1218;
-    uint8_t ld1119;
+/* neverd.entry: 0x401390 */
+int32_t sub_401390(void* arg0, void* arg1) {
+    uint32_t t10_2;
+    int32_t t10_3;
 
-    ld0 = *(uint32_t *)((void*)arg0);
-    ld451 = *(uint32_t *)((void*)ld0);
-    switch ((uint32_t)(ld451)) {
-    case 3221225621ULL: {
-        goto L_bb_1;
-    }
-    case 3221225473ULL: {
-        goto L_bb_5;
-    }
-    default: {
-        _sink5 = 0x17;
-        common_ret_op6 = 1;
-        goto L_common_ret;
-    }
-    }
-L_bb_1:
-    ld502 = *(uint8_t *)((void*)(ld0 + 4));
-    if ((uint8_t)(((ld502 & 0x10))) == (uint8_t)(0)) {
-        goto L_bb_2;
+    t10_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+    t10_3 = *(int32_t *)t10_2;
+    if (t10_3 == 0xC0000095) {
+        if ((uint8_t)(*(int8_t *)(t10_2 + 4) & 0x10) == 0) {
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = *(uint32_t *)((uint32_t)((uintptr_t)arg1)) + 0x11;
+            RaiseException(0xC0000001, 0, 0, 0);
+        }
     } else {
-        _sink5 = 0x17;
-        common_ret_op6 = 1;
-        goto L_common_ret;
+        if (t10_3 == 0xC0000001 && *(int8_t *)(t10_2 + 4) & 0x10) {
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = *(uint32_t *)((uint32_t)((uintptr_t)arg1)) + 0x13;
+            return 0;
+        }
     }
-L_bb_2:
-    memptr553 = (void*)arg1;
-    *(uint32_t *)memptr553 += 0x11;
-    RaiseException(-1073741823, 0, 0, 0);
-    _sink5 = 0x17;
-    common_ret_op6 = 1;
-L_common_ret:
-    memptr1207 = (void*)arg1;
-    ld1218 = *(uint32_t *)memptr1207;
-    *(uint32_t *)memptr1207 = (ld1218 + _sink5);
-    return common_ret_op6;
-L_bb_5:
-    ld1119 = *(uint8_t *)((void*)(ld0 + 4));
-    _sink5 = (((uint8_t)(((ld1119 & 0x10))) == (uint8_t)(0)) ? 0x17 : 0x13);
-    common_ret_op6 = (uint32_t)(((uint8_t)(((uint8_t)(((ld1119 & 0x10))) == (uint8_t)(0))) & 0x1));
-    goto L_common_ret;
+    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = *(uint32_t *)((uint32_t)((uintptr_t)arg1)) + 0x17;
+    return 1;
 }
 
-void sub_4013E0(uint32_t arg0) {
+/* neverd.entry: 0x4013E0 */
+void sub_4013E0(int32_t arg0) {
     RaiseException(arg0, 0, 0, 0);
     return;
 }
 
-uint32_t sub_401400(uint32_t arg0, uint32_t arg1, uint32_t arg2) {
-    uint32_t common_ret_op0;
-    void* memptr351;
-    uint32_t ld2;
-    uint32_t call3;
-    uint32_t add394;
-    uint32_t ld575;
-    void* memptr606;
-    uint32_t ld617;
+/* neverd.entry: 0x401400 */
+int32_t sub_401400(void* arg0, void* arg1, int32_t arg2) {
+    uint32_t t29_2;
+    uint32_t t29_4;
+    uint32_t v1;
+    uint32_t v30_0;
 
-    if (!((uint32_t)((uint8_t)(arg2)))) {
-        goto L_bb_2;
+    if ((uint8_t)arg2) {
+        t29_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        v30_0 = sub_401040((uintptr_t)arg1, 0);
+        v1 = v30_0 + t29_2;
+        *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = v1;
+        return v1;
     }
-    memptr351 = (void*)arg0;
-    ld2 = *(uint32_t *)memptr351;
-    call3 = sub_401040(arg1, 0);
-    add394 = call3 + ld2;
-    *(uint32_t *)memptr351 = add394;
-    common_ret_op0 = add394;
-L_common_ret:
-    return common_ret_op0;
-L_bb_2:
-    ld575 = *(uint32_t *)((void*)arg1);
-    memptr606 = (void*)arg0;
-    ld617 = *(uint32_t *)memptr606;
-    *(uint32_t *)memptr606 = (ld617 + ld575);
-    common_ret_op0 = arg0;
-    goto L_common_ret;
+    t29_4 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + t29_4;
+    return (uintptr_t)arg0;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x401440 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x401440, 0x4014B4) */
-void sub_401440(uint32_t arg0) {
-    void* memptr650;
-    uint32_t ld661;
-    uint32_t ld73_normal2;
-    void* memptr108_local_unwind3;
-    void* memptr1084;
-    void* memptr725;
+ * code=[0x401440, 0x4014B4)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407D98, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x401456, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x4014AE
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x401487
+ * registration.state_store[0]: store=0x401466, end=0x40146D, level=0, width=4
+ * registration.state_store[1]: store=0x40146D, end=0x401474, level=1, width=4
+ * registration.state_store[2]: store=0x401479, end=0x401480, level=0, width=4
+ */
+void sub_401440(void* arg0) {
+    uint32_t t17_2;
+    uint32_t t17_4;
+    uint32_t t17_9;
 
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
     __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_10_local_unwind;
-        #endif
         __try {
-            memptr650 = (void*)arg0;
-            ld661 = *((uint32_t volatile*)(memptr650));
-            *(uint32_t*)memptr650 = (ld661 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_5_normal;
+            t17_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_2 + 1;
         } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup6:
-                memptr725 = (void*)arg0;
-                *(uint32_t *)memptr725 += 1;
-                neverd_seh_normal = 1;
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_10_local_unwind;
-                #endif
-            }
+            /* finally handler @ 0x401487 */
+            t17_4 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_4 + 1;
+            return;
         }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_5_normal:
-        neverd_seh_normal = 0;
-        ld73_normal2 = *((uint32_t volatile*)(memptr650));
-        *(uint32_t*)memptr650 = (ld73_normal2 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_10_local_unwind;
     } __finally {
-        if (!neverd_seh_normal) {
-            memptr1084 = (void*)arg0;
-            *(uint32_t *)memptr1084 += 1;
-        }
+        /* finally handler @ 0x4014AE */
+        t17_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_9 + 1;
     }
-L_bb_10_local_unwind:
-    memptr108_local_unwind3 = (void*)arg0;
-    *(uint32_t *)memptr108_local_unwind3 += 1;
     return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4014C0 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4014C0, 0x403D10) */
-
-#ifndef __NEVERD_REGISTRATION_CAPTURE
-#define __NEVERD_REGISTRATION_CAPTURE
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
-static void __stdcall __neverd_parent_unwind(void *context) {
-    uint32_t local[16];
-    __builtin_memcpy(local, context, sizeof(local));
-    if (local[6] && local[6] != UINT32_MAX)
-        local[0] = local[6] + 16;
-    __neverd_eh3_unwind(local);
-}
-static int __neverd_current_level(void) {
-    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
-    return ((volatile int *)registration)[3];
-}
-#define __neverd_eh3_setjmp(buf, count, unwind, level) \
-    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
-#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
-    __neverd_eh3_setjmp(buf, count, unwind, level)
-#else
-#define __neverd_eh3_setjmp _setjmp3
-#define __neverd_eh4_setjmp _setjmp3
-#endif
-#endif
+ * code=[0x4014C0, 0x403D10)
+ * highir.structured_regions=110, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x407DB0, try_level_offset=-4, entry_level=-1, install=0x4014D4, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x40155C
+ * registration.scope[1]: except, enclosing=-1, filter=0x40159E, handler=0x4015A2
+ * registration.scope[2]: except, enclosing=-1, filter=0x401616, handler=0x40161A
+ * registration.scope[3]: except, enclosing=-1, filter=0x40168E, handler=0x401692
+ * registration.scope[4]: except, enclosing=-1, filter=0x4016F4, handler=0x4016F8
+ * registration.scope[5]: except, enclosing=-1, filter=0x401793, handler=0x401797
+ * registration.scope[6]: finally, enclosing=5, filter=0x0, handler=0x401785
+ * registration.scope[7]: except, enclosing=-1, filter=0x401833, handler=0x401837
+ * registration.scope[8]: finally, enclosing=7, filter=0x0, handler=0x401825
+ * registration.scope[9]: except, enclosing=-1, filter=0x4018B0, handler=0x4018C6
+ * registration.scope[10]: except, enclosing=-1, filter=0x401939, handler=0x40194F
+ * registration.scope[11]: except, enclosing=-1, filter=0x4019BC, handler=0x4019D2
+ * registration.scope[12]: except, enclosing=-1, filter=0x401A3D, handler=0x401A53
+ * registration.scope[13]: except, enclosing=-1, filter=0x401ABF, handler=0x401AD5
+ * registration.scope[14]: except, enclosing=-1, filter=0x401AFA, handler=0x401B0C
+ * registration.scope[15]: except, enclosing=-1, filter=0x401BA7, handler=0x401BBD
+ * registration.scope[16]: except, enclosing=-1, filter=0x401BE2, handler=0x401BF4
+ * registration.scope[17]: finally, enclosing=-1, filter=0x0, handler=0x401CDE
+ * registration.scope[18]: except, enclosing=17, filter=0x401CAE, handler=0x401CC4
+ * registration.scope[19]: finally, enclosing=-1, filter=0x0, handler=0x401D5F
+ * registration.scope[20]: finally, enclosing=19, filter=0x0, handler=0x401D2E
+ * registration.scope[21]: finally, enclosing=-1, filter=0x0, handler=0x401E13
+ * registration.scope[22]: finally, enclosing=21, filter=0x0, handler=0x401E0B
+ * registration.scope[23]: except, enclosing=22, filter=0x401DEB, handler=0x401DF1
+ * registration.scope[24]: finally, enclosing=-1, filter=0x0, handler=0x401E97
+ * registration.scope[25]: finally, enclosing=24, filter=0x0, handler=0x401E63
+ * registration.scope[26]: finally, enclosing=-1, filter=0x0, handler=0x401F02
+ * registration.scope[27]: finally, enclosing=-1, filter=0x0, handler=0x401F67
+ * registration.scope[28]: finally, enclosing=-1, filter=0x0, handler=0x403BD3
+ * registration.scope[29]: finally, enclosing=-1, filter=0x0, handler=0x40208F
+ * registration.scope[30]: except, enclosing=-1, filter=0x4020E2, handler=0x4020E8
+ * registration.scope[31]: finally, enclosing=30, filter=0x0, handler=0x403C28
+ * registration.scope[32]: except, enclosing=-1, filter=0x4021BC, handler=0x4021C2
+ * registration.scope[33]: finally, enclosing=32, filter=0x0, handler=0x4021AB
+ * registration.scope[34]: finally, enclosing=33, filter=0x0, handler=0x403C36
+ * registration.scope[35]: finally, enclosing=34, filter=0x0, handler=0x4021A3
+ * registration.scope[36]: except, enclosing=-1, filter=0x402255, handler=0x40225B
+ * registration.scope[37]: finally, enclosing=36, filter=0x0, handler=0x40224D
+ * registration.scope[38]: finally, enclosing=37, filter=0x0, handler=0x40222F
+ * registration.scope[39]: except, enclosing=-1, filter=0x4022E2, handler=0x4022E8
+ * registration.scope[40]: finally, enclosing=39, filter=0x0, handler=0x4022D0
+ * registration.scope[41]: finally, enclosing=40, filter=0x0, handler=0x403CAF
+ * registration.scope[42]: finally, enclosing=41, filter=0x0, handler=0x4022C8
+ * registration.scope[43]: except, enclosing=-1, filter=0x40238E, handler=0x402394
+ * registration.scope[44]: except, enclosing=43, filter=0x40235E, handler=0x40236E
+ * registration.scope[45]: except, enclosing=-1, filter=0x40240F, handler=0x402425
+ * registration.scope[46]: except, enclosing=-1, filter=0x4024B4, handler=0x4024BA
+ * registration.scope[47]: finally, enclosing=-1, filter=0x0, handler=0x40255B
+ * registration.scope[48]: except, enclosing=-1, filter=0x402608, handler=0x40260E
+ * registration.scope[49]: except, enclosing=48, filter=0x4025DC, handler=0x4025E2
+ * registration.scope[50]: finally, enclosing=-1, filter=0x0, handler=0x4026DD
+ * registration.scope[51]: finally, enclosing=50, filter=0x0, handler=0x4026D3
+ * registration.scope[52]: finally, enclosing=-1, filter=0x0, handler=0x402749
+ * registration.scope[53]: finally, enclosing=-1, filter=0x0, handler=0x4027E4
+ * registration.scope[54]: finally, enclosing=53, filter=0x0, handler=0x4027C4
+ * registration.scope[55]: finally, enclosing=-1, filter=0x0, handler=0x402884
+ * registration.scope[56]: finally, enclosing=55, filter=0x0, handler=0x40287A
+ * registration.scope[57]: except, enclosing=-1, filter=0x402919, handler=0x40291F
+ * registration.scope[58]: finally, enclosing=-1, filter=0x0, handler=0x4029C0
+ * registration.scope[59]: except, enclosing=-1, filter=0x402A67, handler=0x402A6D
+ * registration.scope[60]: except, enclosing=59, filter=0x402A3B, handler=0x402A41
+ * registration.scope[61]: finally, enclosing=-1, filter=0x0, handler=0x402B34
+ * registration.scope[62]: finally, enclosing=61, filter=0x0, handler=0x402B2A
+ * registration.scope[63]: finally, enclosing=-1, filter=0x0, handler=0x402B77
+ * registration.scope[64]: finally, enclosing=-1, filter=0x0, handler=0x402C1F
+ * registration.scope[65]: finally, enclosing=64, filter=0x0, handler=0x402BEC
+ * registration.scope[66]: finally, enclosing=-1, filter=0x0, handler=0x402C97
+ * registration.scope[67]: finally, enclosing=66, filter=0x0, handler=0x402C8D
+ * registration.scope[68]: except, enclosing=-1, filter=0x402CFF, handler=0x402D05
+ * registration.scope[69]: finally, enclosing=-1, filter=0x0, handler=0x402D7B
+ * registration.scope[70]: except, enclosing=-1, filter=0x402E12, handler=0x402E18
+ * registration.scope[71]: except, enclosing=70, filter=0x402DF0, handler=0x402DF6
+ * registration.scope[72]: finally, enclosing=-1, filter=0x0, handler=0x402ED0
+ * registration.scope[73]: finally, enclosing=72, filter=0x0, handler=0x402E99
+ * registration.scope[74]: finally, enclosing=-1, filter=0x0, handler=0x402F2D
+ * registration.scope[75]: finally, enclosing=-1, filter=0x0, handler=0x402FC8
+ * registration.scope[76]: finally, enclosing=75, filter=0x0, handler=0x402FA8
+ * registration.scope[77]: finally, enclosing=-1, filter=0x0, handler=0x403064
+ * registration.scope[78]: finally, enclosing=77, filter=0x0, handler=0x40305A
+ * registration.scope[79]: finally, enclosing=-1, filter=0x0, handler=0x4030FD
+ * registration.scope[80]: finally, enclosing=-1, filter=0x0, handler=0x4031A7
+ * registration.scope[81]: finally, enclosing=-1, filter=0x0, handler=0x403226
+ * registration.scope[82]: finally, enclosing=-1, filter=0x0, handler=0x4032F1
+ * registration.scope[83]: finally, enclosing=82, filter=0x0, handler=0x4032B2
+ * registration.scope[84]: finally, enclosing=-1, filter=0x0, handler=0x4033B0
+ * registration.scope[85]: finally, enclosing=84, filter=0x0, handler=0x403398
+ * registration.scope[86]: except, enclosing=-1, filter=0x40340E, handler=0x403412
+ * registration.scope[87]: finally, enclosing=-1, filter=0x0, handler=0x403458
+ * registration.scope[88]: finally, enclosing=-1, filter=0x0, handler=0x4034C8
+ * registration.scope[89]: finally, enclosing=-1, filter=0x0, handler=0x4034F7
+ * registration.scope[90]: except, enclosing=-1, filter=0x40356D, handler=0x403571
+ * registration.scope[91]: except, enclosing=-1, filter=0x40359E, handler=0x4035A5
+ * registration.scope[92]: except, enclosing=-1, filter=0x403639, handler=0x40363F
+ * registration.scope[93]: except, enclosing=92, filter=0x403608, handler=0x40360E
+ * registration.scope[94]: except, enclosing=-1, filter=0x403735, handler=0x40373B
+ * registration.scope[95]: except, enclosing=94, filter=0x40370C, handler=0x403712
+ * registration.scope[96]: except, enclosing=-1, filter=0x4037E3, handler=0x4037E9
+ * registration.scope[97]: finally, enclosing=96, filter=0x0, handler=0x4037C8
+ * registration.scope[98]: except, enclosing=-1, filter=0x40388A, handler=0x403890
+ * registration.scope[99]: finally, enclosing=98, filter=0x0, handler=0x403874
+ * registration.scope[100]: except, enclosing=-1, filter=0x403925, handler=0x40392B
+ * registration.scope[101]: finally, enclosing=100, filter=0x0, handler=0x403908
+ * registration.scope[102]: except, enclosing=-1, filter=0x4039D2, handler=0x4039D8
+ * registration.scope[103]: finally, enclosing=102, filter=0x0, handler=0x4039B5
+ * registration.scope[104]: except, enclosing=-1, filter=0x403A86, handler=0x403A8C
+ * registration.scope[105]: finally, enclosing=104, filter=0x0, handler=0x403A4E
+ * registration.scope[106]: finally, enclosing=104, filter=0x0, handler=0x403A77
+ * registration.scope[107]: except, enclosing=-1, filter=0x403B43, handler=0x403B49
+ * registration.scope[108]: finally, enclosing=107, filter=0x0, handler=0x403B07
+ * registration.scope[109]: finally, enclosing=107, filter=0x0, handler=0x403B37
+ * registration.state_store[0]: store=0x40151E, end=0x401525, level=0, width=4
+ * registration.state_store[1]: store=0x401534, end=0x40153B, level=-1, width=4
+ * registration.state_store[2]: store=0x40158C, end=0x401593, level=1, width=4
+ * registration.state_store[3]: store=0x4015AC, end=0x4015B3, level=-1, width=4
+ * registration.state_store[4]: store=0x4015EA, end=0x4015F1, level=2, width=4
+ * registration.state_store[5]: store=0x40160A, end=0x401611, level=-1, width=4
+ * registration.state_store[6]: store=0x401624, end=0x40162B, level=-1, width=4
+ * registration.state_store[7]: store=0x401662, end=0x401669, level=3, width=4
+ * registration.state_store[8]: store=0x401682, end=0x401689, level=-1, width=4
+ * registration.state_store[9]: store=0x40169C, end=0x4016A3, level=-1, width=4
+ * registration.state_store[10]: store=0x4016DA, end=0x4016E1, level=4, width=4
+ * registration.state_store[11]: store=0x401702, end=0x401709, level=-1, width=4
+ * registration.state_store[12]: store=0x401740, end=0x401747, level=5, width=4
+ * registration.state_store[13]: store=0x401748, end=0x40174F, level=6, width=4
+ * registration.state_store[14]: store=0x40176F, end=0x401776, level=5, width=4
+ * registration.state_store[15]: store=0x4017AA, end=0x4017B1, level=-1, width=4
+ * registration.state_store[16]: store=0x4017E8, end=0x4017EF, level=7, width=4
+ * registration.state_store[17]: store=0x4017F0, end=0x4017F7, level=8, width=4
+ * registration.state_store[18]: store=0x40180F, end=0x401816, level=7, width=4
+ * registration.state_store[19]: store=0x40184A, end=0x401851, level=-1, width=4
+ * registration.state_store[20]: store=0x401888, end=0x40188F, level=9, width=4
+ * registration.state_store[21]: store=0x4018A4, end=0x4018AB, level=-1, width=4
+ * registration.state_store[22]: store=0x4018D0, end=0x4018D7, level=-1, width=4
+ * registration.state_store[23]: store=0x40190E, end=0x401915, level=10, width=4
+ * registration.state_store[24]: store=0x40192D, end=0x401934, level=-1, width=4
+ * registration.state_store[25]: store=0x401959, end=0x401960, level=-1, width=4
+ * registration.state_store[26]: store=0x401997, end=0x40199E, level=11, width=4
+ * registration.state_store[27]: store=0x4019B0, end=0x4019B7, level=-1, width=4
+ * registration.state_store[28]: store=0x4019DC, end=0x4019E3, level=-1, width=4
+ * registration.state_store[29]: store=0x401A1A, end=0x401A21, level=12, width=4
+ * registration.state_store[30]: store=0x401A31, end=0x401A38, level=-1, width=4
+ * registration.state_store[31]: store=0x401A5D, end=0x401A64, level=-1, width=4
+ * registration.state_store[32]: store=0x401A9B, end=0x401AA2, level=13, width=4
+ * registration.state_store[33]: store=0x401AB0, end=0x401AB7, level=-1, width=4
+ * registration.state_store[34]: store=0x401ADC, end=0x401AE3, level=14, width=4
+ * registration.state_store[35]: store=0x401AEE, end=0x401AF5, level=-1, width=4
+ * registration.state_store[36]: store=0x401B3B, end=0x401B42, level=-1, width=4
+ * registration.state_store[37]: store=0x401B42, end=0x401B49, level=-1, width=4
+ * registration.state_store[38]: store=0x401B80, end=0x401B87, level=15, width=4
+ * registration.state_store[39]: store=0x401B98, end=0x401B9F, level=-1, width=4
+ * registration.state_store[40]: store=0x401BC4, end=0x401BCB, level=16, width=4
+ * registration.state_store[41]: store=0x401BD6, end=0x401BDD, level=-1, width=4
+ * registration.state_store[42]: store=0x401C23, end=0x401C2A, level=-1, width=4
+ * registration.state_store[43]: store=0x401C2A, end=0x401C31, level=-1, width=4
+ * registration.state_store[44]: store=0x401C68, end=0x401C6F, level=17, width=4
+ * registration.state_store[45]: store=0x401C70, end=0x401C77, level=18, width=4
+ * registration.state_store[46]: store=0x401C85, end=0x401C8C, level=17, width=4
+ * registration.state_store[47]: store=0x401C8D, end=0x401C94, level=-1, width=4
+ * registration.state_store[48]: store=0x401D08, end=0x401D0F, level=19, width=4
+ * registration.state_store[49]: store=0x401D10, end=0x401D17, level=20, width=4
+ * registration.state_store[50]: store=0x401D20, end=0x401D27, level=19, width=4
+ * registration.state_store[51]: store=0x401D89, end=0x401D90, level=21, width=4
+ * registration.state_store[52]: store=0x401D91, end=0x401D98, level=22, width=4
+ * registration.state_store[53]: store=0x401D99, end=0x401DA0, level=23, width=4
+ * registration.state_store[54]: store=0x401DB5, end=0x401DBC, level=22, width=4
+ * registration.state_store[55]: store=0x401DBD, end=0x401DC4, level=21, width=4
+ * registration.state_store[56]: store=0x401DCA, end=0x401DD1, level=-1, width=4
+ * registration.state_store[57]: store=0x401E3D, end=0x401E44, level=24, width=4
+ * registration.state_store[58]: store=0x401E45, end=0x401E4C, level=25, width=4
+ * registration.state_store[59]: store=0x401E55, end=0x401E5C, level=24, width=4
+ * registration.state_store[60]: store=0x401E6E, end=0x401E75, level=24, width=4
+ * registration.state_store[61]: store=0x401E76, end=0x401E7D, level=-1, width=4
+ * registration.state_store[62]: store=0x401EC1, end=0x401EC8, level=26, width=4
+ * registration.state_store[63]: store=0x401EE1, end=0x401EE8, level=-1, width=4
+ * registration.state_store[64]: store=0x401F2C, end=0x401F33, level=27, width=4
+ * registration.state_store[65]: store=0x402154, end=0x40215B, level=32, width=4
+ * registration.state_store[66]: store=0x40215C, end=0x402163, level=33, width=4
+ * registration.state_store[67]: store=0x402164, end=0x40216B, level=34, width=4
+ * registration.state_store[68]: store=0x40216C, end=0x402173, level=35, width=4
+ * registration.state_store[69]: store=0x402185, end=0x40218C, level=34, width=4
+ * registration.state_store[70]: store=0x402192, end=0x402199, level=33, width=4
+ * registration.state_store[71]: store=0x402238, end=0x40223F, level=36, width=4
+ * registration.state_store[72]: store=0x4022D9, end=0x4022E0, level=-1, width=4
+ * registration.state_store[73]: store=0x4022F2, end=0x4022F9, level=-1, width=4
+ * registration.state_store[74]: store=0x402339, end=0x402340, level=43, width=4
+ * registration.state_store[75]: store=0x402341, end=0x402348, level=44, width=4
+ * registration.state_store[76]: store=0x40237A, end=0x402381, level=43, width=4
+ * registration.state_store[77]: store=0x402382, end=0x402389, level=-1, width=4
+ * registration.state_store[78]: store=0x4023A0, end=0x4023A7, level=-1, width=4
+ * registration.state_store[79]: store=0x4023DE, end=0x4023E5, level=45, width=4
+ * registration.state_store[80]: store=0x402403, end=0x40240A, level=-1, width=4
+ * registration.state_store[81]: store=0x40242F, end=0x402436, level=-1, width=4
+ * registration.state_store[82]: store=0x40248D, end=0x402494, level=46, width=4
+ * registration.state_store[83]: store=0x40249A, end=0x4024A1, level=-1, width=4
+ * registration.state_store[84]: store=0x4024AB, end=0x4024B2, level=-1, width=4
+ * registration.state_store[85]: store=0x4024C3, end=0x4024CA, level=-1, width=4
+ * registration.state_store[86]: store=0x40251D, end=0x402524, level=47, width=4
+ * registration.state_store[87]: store=0x402542, end=0x402549, level=-1, width=4
+ * registration.state_store[88]: store=0x4025AD, end=0x4025B4, level=48, width=4
+ * registration.state_store[89]: store=0x4025B5, end=0x4025BC, level=49, width=4
+ * registration.state_store[90]: store=0x4025C2, end=0x4025C9, level=-1, width=4
+ * registration.state_store[91]: store=0x4025D3, end=0x4025DA, level=48, width=4
+ * registration.state_store[92]: store=0x4025EE, end=0x4025F5, level=48, width=4
+ * registration.state_store[93]: store=0x4025FF, end=0x402606, level=-1, width=4
+ * registration.state_store[94]: store=0x402617, end=0x40261E, level=-1, width=4
+ * registration.state_store[95]: store=0x402676, end=0x40267D, level=50, width=4
+ * registration.state_store[96]: store=0x40267E, end=0x402685, level=51, width=4
+ * registration.state_store[97]: store=0x4026A3, end=0x4026AA, level=50, width=4
+ * registration.state_store[98]: store=0x4026B6, end=0x4026BD, level=-1, width=4
+ * registration.state_store[99]: store=0x40272A, end=0x402731, level=52, width=4
+ * registration.state_store[100]: store=0x40273B, end=0x402742, level=-1, width=4
+ * registration.state_store[101]: store=0x40279D, end=0x4027A4, level=53, width=4
+ * registration.state_store[102]: store=0x4027A5, end=0x4027AC, level=54, width=4
+ * registration.state_store[103]: store=0x4027B6, end=0x4027BD, level=53, width=4
+ * registration.state_store[104]: store=0x402840, end=0x402847, level=55, width=4
+ * registration.state_store[105]: store=0x402848, end=0x40284F, level=56, width=4
+ * registration.state_store[106]: store=0x402859, end=0x402860, level=55, width=4
+ * registration.state_store[107]: store=0x40286C, end=0x402873, level=-1, width=4
+ * registration.state_store[108]: store=0x4028DD, end=0x4028E4, level=57, width=4
+ * registration.state_store[109]: store=0x4028EA, end=0x4028F1, level=-1, width=4
+ * registration.state_store[110]: store=0x402910, end=0x402917, level=-1, width=4
+ * registration.state_store[111]: store=0x402928, end=0x40292F, level=-1, width=4
+ * registration.state_store[112]: store=0x40296E, end=0x402975, level=58, width=4
+ * registration.state_store[113]: store=0x4029A8, end=0x4029AF, level=-1, width=4
+ * registration.state_store[114]: store=0x4029F9, end=0x402A00, level=59, width=4
+ * registration.state_store[115]: store=0x402A01, end=0x402A08, level=60, width=4
+ * registration.state_store[116]: store=0x402A0E, end=0x402A15, level=-1, width=4
+ * registration.state_store[117]: store=0x402A32, end=0x402A39, level=59, width=4
+ * registration.state_store[118]: store=0x402A4D, end=0x402A54, level=59, width=4
+ * registration.state_store[119]: store=0x402A5E, end=0x402A65, level=-1, width=4
+ * registration.state_store[120]: store=0x402A76, end=0x402A7D, level=-1, width=4
+ * registration.state_store[121]: store=0x402AB9, end=0x402AC0, level=61, width=4
+ * registration.state_store[122]: store=0x402AC1, end=0x402AC8, level=62, width=4
+ * registration.state_store[123]: store=0x402AFB, end=0x402B02, level=61, width=4
+ * registration.state_store[124]: store=0x402B0E, end=0x402B15, level=-1, width=4
+ * registration.state_store[125]: store=0x402B61, end=0x402B68, level=63, width=4
+ * registration.state_store[126]: store=0x402B69, end=0x402B70, level=-1, width=4
+ * registration.state_store[127]: store=0x402BC3, end=0x402BCA, level=64, width=4
+ * registration.state_store[128]: store=0x402BCB, end=0x402BD2, level=65, width=4
+ * registration.state_store[129]: store=0x402BDE, end=0x402BE5, level=64, width=4
+ * registration.state_store[130]: store=0x402C5C, end=0x402C63, level=66, width=4
+ * registration.state_store[131]: store=0x402C64, end=0x402C6B, level=67, width=4
+ * registration.state_store[132]: store=0x402C6C, end=0x402C73, level=66, width=4
+ * registration.state_store[133]: store=0x402C7F, end=0x402C86, level=-1, width=4
+ * registration.state_store[134]: store=0x402CEB, end=0x402CF2, level=68, width=4
+ * registration.state_store[135]: store=0x402CF3, end=0x402CFA, level=-1, width=4
+ * registration.state_store[136]: store=0x402D0B, end=0x402D12, level=-1, width=4
+ * registration.state_store[137]: store=0x402D60, end=0x402D67, level=69, width=4
+ * registration.state_store[138]: store=0x402DD4, end=0x402DDB, level=70, width=4
+ * registration.state_store[139]: store=0x402DDC, end=0x402DE3, level=71, width=4
+ * registration.state_store[140]: store=0x402DE4, end=0x402DEB, level=-1, width=4
+ * registration.state_store[141]: store=0x402E02, end=0x402E09, level=70, width=4
+ * registration.state_store[142]: store=0x402E21, end=0x402E28, level=-1, width=4
+ * registration.state_store[143]: store=0x402E76, end=0x402E7D, level=72, width=4
+ * registration.state_store[144]: store=0x402E7E, end=0x402E85, level=73, width=4
+ * registration.state_store[145]: store=0x402EAA, end=0x402EB1, level=-1, width=4
+ * registration.state_store[146]: store=0x402F0F, end=0x402F16, level=74, width=4
+ * registration.state_store[147]: store=0x402F1F, end=0x402F26, level=-1, width=4
+ * registration.state_store[148]: store=0x402F82, end=0x402F89, level=75, width=4
+ * registration.state_store[149]: store=0x402F8A, end=0x402F91, level=76, width=4
+ * registration.state_store[150]: store=0x402F9A, end=0x402FA1, level=75, width=4
+ * registration.state_store[151]: store=0x403021, end=0x403028, level=77, width=4
+ * registration.state_store[152]: store=0x403029, end=0x403030, level=78, width=4
+ * registration.state_store[153]: store=0x403039, end=0x403040, level=77, width=4
+ * registration.state_store[154]: store=0x40304C, end=0x403053, level=-1, width=4
+ * registration.state_store[155]: store=0x4030AF, end=0x4030B6, level=79, width=4
+ * registration.state_store[156]: store=0x4030D5, end=0x4030DC, level=-1, width=4
+ * registration.state_store[157]: store=0x40312F, end=0x403136, level=80, width=4
+ * registration.state_store[158]: store=0x40316A, end=0x403171, level=-1, width=4
+ * registration.state_store[159]: store=0x4031D9, end=0x4031E0, level=81, width=4
+ * registration.state_store[160]: store=0x4031FE, end=0x403205, level=-1, width=4
+ * registration.state_store[161]: store=0x403258, end=0x40325F, level=82, width=4
+ * registration.state_store[162]: store=0x403267, end=0x40326E, level=83, width=4
+ * registration.state_store[163]: store=0x40328D, end=0x403294, level=82, width=4
+ * registration.state_store[164]: store=0x4032C9, end=0x4032D0, level=-1, width=4
+ * registration.state_store[165]: store=0x403323, end=0x40332A, level=84, width=4
+ * registration.state_store[166]: store=0x403332, end=0x403339, level=85, width=4
+ * registration.state_store[167]: store=0x403358, end=0x40335F, level=84, width=4
+ * registration.state_store[168]: store=0x403370, end=0x403377, level=-1, width=4
+ * registration.state_store[169]: store=0x4033A6, end=0x4033AD, level=84, width=4
+ * registration.state_store[170]: store=0x4033E2, end=0x4033E9, level=86, width=4
+ * registration.state_store[171]: store=0x403402, end=0x403409, level=-1, width=4
+ * registration.state_store[172]: store=0x403416, end=0x40341D, level=87, width=4
+ * registration.state_store[173]: store=0x403429, end=0x403430, level=-1, width=4
+ * registration.state_store[174]: store=0x40343C, end=0x403443, level=-1, width=4
+ * registration.state_store[175]: store=0x40348A, end=0x403491, level=88, width=4
+ * registration.state_store[176]: store=0x4034A0, end=0x4034A7, level=-1, width=4
+ * registration.state_store[177]: store=0x4034CF, end=0x4034D6, level=89, width=4
+ * registration.state_store[178]: store=0x4034E2, end=0x4034E9, level=-1, width=4
+ * registration.state_store[179]: store=0x403541, end=0x403548, level=90, width=4
+ * registration.state_store[180]: store=0x403561, end=0x403568, level=-1, width=4
+ * registration.state_store[181]: store=0x403575, end=0x40357C, level=91, width=4
+ * registration.state_store[182]: store=0x403592, end=0x403599, level=-1, width=4
+ * registration.state_store[183]: store=0x4035B1, end=0x4035B8, level=-1, width=4
+ * registration.state_store[184]: store=0x4035B8, end=0x4035BF, level=-1, width=4
+ * registration.state_store[185]: store=0x4035F6, end=0x4035FD, level=92, width=4
+ * registration.state_store[186]: store=0x4035FE, end=0x403605, level=93, width=4
+ * registration.state_store[187]: store=0x403614, end=0x40361B, level=92, width=4
+ * registration.state_store[188]: store=0x40362D, end=0x403634, level=-1, width=4
+ * registration.state_store[189]: store=0x40364B, end=0x403652, level=-1, width=4
+ * registration.state_store[190]: store=0x4036BD, end=0x4036C4, level=94, width=4
+ * registration.state_store[191]: store=0x4036E0, end=0x4036E7, level=95, width=4
+ * registration.state_store[192]: store=0x403703, end=0x40370A, level=94, width=4
+ * registration.state_store[193]: store=0x40371E, end=0x403725, level=94, width=4
+ * registration.state_store[194]: store=0x40372C, end=0x403733, level=-1, width=4
+ * registration.state_store[195]: store=0x403745, end=0x40374C, level=-1, width=4
+ * registration.state_store[196]: store=0x403797, end=0x40379E, level=96, width=4
+ * registration.state_store[197]: store=0x40379F, end=0x4037A6, level=97, width=4
+ * registration.state_store[198]: store=0x4037AF, end=0x4037B6, level=96, width=4
+ * registration.state_store[199]: store=0x4037BC, end=0x4037C3, level=-1, width=4
+ * registration.state_store[200]: store=0x4037F5, end=0x4037FC, level=-1, width=4
+ * registration.state_store[201]: store=0x403833, end=0x40383A, level=98, width=4
+ * registration.state_store[202]: store=0x40383B, end=0x403842, level=99, width=4
+ * registration.state_store[203]: store=0x40385B, end=0x403862, level=98, width=4
+ * registration.state_store[204]: store=0x403868, end=0x40386F, level=-1, width=4
+ * registration.state_store[205]: store=0x40389C, end=0x4038A3, level=-1, width=4
+ * registration.state_store[206]: store=0x4038DA, end=0x4038E1, level=100, width=4
+ * registration.state_store[207]: store=0x4038E2, end=0x4038E9, level=101, width=4
+ * registration.state_store[208]: store=0x4038F2, end=0x4038F9, level=100, width=4
+ * registration.state_store[209]: store=0x4038FF, end=0x403906, level=-1, width=4
+ * registration.state_store[210]: store=0x403937, end=0x40393E, level=-1, width=4
+ * registration.state_store[211]: store=0x403978, end=0x40397F, level=102, width=4
+ * registration.state_store[212]: store=0x403980, end=0x403987, level=103, width=4
+ * registration.state_store[213]: store=0x40399F, end=0x4039A6, level=102, width=4
+ * registration.state_store[214]: store=0x4039AC, end=0x4039B3, level=-1, width=4
+ * registration.state_store[215]: store=0x4039E4, end=0x4039EB, level=-1, width=4
+ * registration.state_store[216]: store=0x403A1E, end=0x403A25, level=104, width=4
+ * registration.state_store[217]: store=0x403A26, end=0x403A2D, level=105, width=4
+ * registration.state_store[218]: store=0x403A35, end=0x403A3C, level=104, width=4
+ * registration.state_store[219]: store=0x403A42, end=0x403A49, level=-1, width=4
+ * registration.state_store[220]: store=0x403A52, end=0x403A59, level=106, width=4
+ * registration.state_store[221]: store=0x403A5F, end=0x403A66, level=104, width=4
+ * registration.state_store[222]: store=0x403A96, end=0x403A9D, level=-1, width=4
+ * registration.state_store[223]: store=0x403ACD, end=0x403AD4, level=107, width=4
+ * registration.state_store[224]: store=0x403AD5, end=0x403ADC, level=108, width=4
+ * registration.state_store[225]: store=0x403AEE, end=0x403AF5, level=107, width=4
+ * registration.state_store[226]: store=0x403AFB, end=0x403B02, level=-1, width=4
+ * registration.state_store[227]: store=0x403B08, end=0x403B0F, level=109, width=4
+ * registration.state_store[228]: store=0x403B15, end=0x403B1C, level=107, width=4
+ * registration.state_store[229]: store=0x403B53, end=0x403B5A, level=-1, width=4
+ * registration.state_store[230]: store=0x403BB6, end=0x403BBD, level=28, width=4
+ * registration.state_store[231]: store=0x403BC5, end=0x403BCC, level=-1, width=4
+ * registration.state_store[232]: store=0x403BF8, end=0x403BFF, level=30, width=4
+ * registration.state_store[233]: store=0x403C00, end=0x403C07, level=31, width=4
+ * registration.state_store[234]: store=0x403C1C, end=0x403C23, level=30, width=4
+ * registration.state_store[235]: store=0x403C49, end=0x403C50, level=36, width=4
+ * registration.state_store[236]: store=0x403C51, end=0x403C58, level=37, width=4
+ * registration.state_store[237]: store=0x403C59, end=0x403C60, level=38, width=4
+ * registration.state_store[238]: store=0x403C71, end=0x403C78, level=39, width=4
+ * registration.state_store[239]: store=0x403C79, end=0x403C80, level=40, width=4
+ * registration.state_store[240]: store=0x403C81, end=0x403C88, level=41, width=4
+ * registration.state_store[241]: store=0x403C89, end=0x403C90, level=42, width=4
+ * registration.state_store[242]: store=0x403CA1, end=0x403CA8, level=40, width=4
+ */
 #if defined(__clang__) && defined(_MSC_VER)
 __attribute__((optnone))
 #endif
-uint32_t sub_4014C0() {
-    uint32_t call80;
-    uint32_t call361081;
-    uint32_t ld3677_normal82;
-    uint32_t ld365283;
-    uint32_t call366384;
-    uint32_t call369585;
-    uint32_t call370886;
-    uint32_t add374187;
-    uint32_t EAX_18_088;
-    uint32_t call376189;
-    uint32_t call377490;
-    uint32_t call378791;
-    uint32_t ld382192;
-    uint32_t ld382693;
-    uint32_t ld383194;
-    uint32_t ld385496;
-    uint32_t sub386897;
-    uint32_t EAX_28_098;
-    uint32_t call388899;
-    uint32_t call3901100;
-    uint32_t call3914101;
-    uint32_t ld3948102;
-    uint32_t ld3953103;
-    uint32_t ld3958104;
-    uint32_t ld3983106;
-    uint32_t add3997107;
-    uint32_t EAX_38_0108;
-    uint32_t call4017109;
-    uint32_t call4030110;
-    uint32_t call4043111;
-    uint32_t ld4067112;
-    uint32_t ld4071113;
-    uint32_t add4072114;
-    uint32_t add4091115;
-    uint32_t EAX_49_0116;
-    uint32_t call4111117;
-    uint32_t call4124118;
-    uint32_t call4137119;
-    uint32_t ld4175120;
-    uint32_t ld4180121;
-    uint32_t ld4185122;
-    uint32_t ld4229_normal124;
-    uint32_t ld4235_normal125;
-    uint32_t ld4223126;
-    uint32_t ld4260127;
-    uint32_t EAX_63_0128;
-    uint32_t call4282129;
-    uint32_t call4295130;
-    uint32_t call4308131;
-    uint32_t ld4336132;
-    uint32_t ld4340133;
-    uint32_t ld4371_normal134;
-    uint32_t ld4377_normal135;
-    uint32_t ld4365136;
-    uint32_t ld4402137;
-    uint32_t EAX_79_0138;
-    uint32_t call4424139;
-    uint32_t call4437140;
-    uint32_t call4450141;
-    uint32_t ld4488143;
-    uint32_t add4520144;
-    uint32_t EAX_92_0145;
-    uint32_t call4540146;
-    uint32_t call4553147;
-    uint32_t call4566148;
-    uint32_t ld4616150;
-    uint32_t add4649151;
-    uint32_t EAX_106_0152;
-    uint32_t call4669153;
-    uint32_t call4682154;
-    uint32_t call4695155;
-    uint32_t ld4740157;
-    uint32_t sub4773158;
-    uint32_t EAX_120_0159;
-    uint32_t call4793160;
-    uint32_t call4806161;
-    uint32_t call4819162;
-    uint32_t ld4872164;
-    uint32_t sub4905165;
-    uint32_t EAX_134_0166;
-    uint32_t call4925167;
-    uint32_t call4938168;
-    uint32_t call4951169;
-    uint32_t ld4985171;
-    uint32_t ld5046173;
-    uint32_t ld5080174;
-    uint32_t call5094175;
-    uint32_t call5107176;
-    uint32_t add5123177;
-    uint32_t EAX_157_0178;
-    uint32_t EAX_158_0179;
-    uint32_t call5143180;
-    uint32_t call5156181;
-    uint32_t call5169182;
-    uint32_t ld5215184;
-    uint32_t ld5276186;
-    uint32_t ld5310187;
-    uint32_t call5324188;
-    uint32_t call5337189;
-    uint32_t add5353190;
-    uint32_t EAX_182_0191;
-    uint32_t EAX_183_0192;
-    uint32_t call5373193;
-    uint32_t call5386194;
-    uint32_t call5399195;
-    uint32_t ld5442197;
-    uint32_t EAX_191_0198;
-    uint32_t call5457199;
-    uint32_t ld5500200;
-    uint32_t ld5524201;
-    uint32_t call5541202;
-    uint32_t call5554203;
-    uint32_t ld5588_normal204;
-    uint32_t EBP_51_0205;
-    uint32_t sub5597206;
-    uint32_t ld5615207;
-    uint32_t call5629208;
-    uint32_t call5655209;
-    uint32_t call5668210;
-    uint32_t ld5787_normal212;
-    uint32_t ld5727213;
-    uint32_t call5740214;
-    uint32_t ld5757215;
-    uint32_t ld5787_local_unwind216;
-    uint32_t ld5781217;
-    uint32_t call5811218;
-    uint32_t call5824219;
-    uint32_t ld5859_normal220;
-    uint32_t EBP_57_0221;
-    uint32_t add5867222;
-    uint32_t ld5882223;
-    uint32_t sub5889224;
-    uint32_t call5896225;
-    uint32_t call5922226;
-    uint32_t call5935227;
-    uint32_t add5956228;
-    uint32_t ld5994230;
-    uint32_t call6007231;
-    uint32_t call6033232;
-    uint32_t call6046233;
-    uint32_t add6067234;
-    uint32_t ld6102236;
-    uint32_t call6115237;
-    uint32_t call6147238;
-    uint32_t call6160239;
-    uint32_t add6175240;
-    uint32_t call6193241;
-    uint32_t add6217242;
-    uint32_t call6236243;
-    uint32_t call6249244;
-    uint32_t call6262245;
-    uint32_t add6277246;
-    uint32_t call6295247;
-    uint32_t add6319248;
-    uint32_t call6338249;
-    uint32_t call6351250;
-    uint32_t call6364251;
-    uint32_t add6381252;
-    uint32_t ld6415254;
-    uint32_t add6472_normal255;
-    uint32_t ld6436256;
-    uint32_t call6449257;
-    uint32_t call6488258;
-    uint32_t call6501259;
-    uint32_t add6516260;
-    uint32_t call6534261;
-    uint32_t add6558262;
-    uint32_t add6570263;
-    uint32_t EAX_311_0264;
-    uint32_t call6590265;
-    uint32_t call6603266;
-    uint32_t call6616267;
-    uint32_t call6648268;
-    uint32_t ld6667269;
-    uint32_t ld6695270;
-    uint32_t ld6700271;
-    uint32_t ld6705272;
-    uint32_t ld6750_normal274;
-    uint32_t ld13056_normal275;
-    uint32_t add6777276;
-    uint32_t add6789277;
-    uint32_t EAX_330_0278;
-    uint32_t call6809279;
-    uint32_t call6822280;
-    uint32_t call6835281;
-    uint32_t call6867282;
-    uint32_t add6917283;
-    uint32_t add6929284;
-    uint32_t EAX_349_0285;
-    uint32_t call6949286;
-    uint32_t call6962287;
-    uint32_t call6975288;
-    uint32_t call7007289;
-    uint32_t add7057290;
-    uint32_t add7069291;
-    uint32_t EAX_365_0292;
-    uint32_t call7089293;
-    uint32_t call7102294;
-    uint32_t call7115295;
-    uint32_t ld7135296;
-    uint32_t ld7201298;
-    uint32_t ld7214299;
-    uint32_t add7221300;
-    uint32_t EAX_383_0301;
-    uint32_t call7241302;
-    uint32_t call7254303;
-    uint32_t call7267304;
-    uint32_t ld7319306;
-    uint32_t add7352307;
-    uint32_t EAX_397_0308;
-    uint32_t call7372309;
-    uint32_t call7385310;
-    uint32_t call7398311;
-    uint32_t call7411312;
-    uint32_t call7424313;
-    uint8_t BL_1_0_low314;
-    uint32_t EDX_192_0315;
-    uint32_t ECX_205_0316;
-    uint32_t EAX_405_0317;
-    uint32_t ld7452318;
-    uint32_t add7453319;
-    uint32_t ld7464320;
-    uint32_t ld7471321;
-    uint32_t ECX_222_0322;
-    uint32_t EAX_430_0323;
-    uint32_t add7474324;
-    uint32_t ECX_223_0325;
-    uint32_t EAX_432_0326;
-    uint32_t add7479327;
-    uint32_t call7497328;
-    uint32_t call7510329;
-    uint32_t call7523330;
-    uint8_t DL_198_0_low331;
-    uint32_t ECX_211_0332;
-    uint32_t ESI_30_0333;
-    uint32_t EAX_413_0334;
-    uint32_t ld7566335;
-    uint32_t add7594336;
-    uint32_t EAX_421_0337;
-    uint32_t add7601338;
-    uint32_t call7638339;
-    uint32_t call7651340;
-    uint32_t call7664341;
-    uint8_t CL_215_0_low342;
-    uint32_t EDX_211_0343;
-    uint32_t ECX_225_0344;
-    uint32_t EAX_435_0345;
-    uint32_t ld7694346;
-    uint32_t add7695347;
-    uint32_t ld7706348;
-    uint32_t add7707349;
-    uint32_t ld7718350;
-    uint32_t ECX_248_0351;
-    uint32_t EAX_459_0352;
-    uint32_t add7722353;
-    uint32_t ld7732354;
-    uint32_t ld7739355;
-    uint32_t ECX_250_0356;
-    uint32_t EAX_464_0357;
-    uint32_t add7742358;
-    uint32_t ECX_251_0359;
-    uint32_t EAX_466_0360;
-    uint32_t add7747361;
-    uint32_t call7763362;
-    uint32_t call7776363;
-    uint32_t call7789364;
-    uint8_t DL_217_0_low365;
-    uint32_t ECX_231_0366;
-    uint32_t EAX_443_0367;
-    uint32_t ld7913_local_unwind368;
-    uint32_t ld7830369;
-    uint32_t ld7913_normal370;
-    uint32_t ld7860371;
-    uint32_t add7886372;
-    uint32_t ECX_241_0373;
-    uint32_t add7899374;
-    uint32_t call7948375;
-    uint32_t call7961376;
-    uint32_t call7974377;
-    uint8_t BL_10_0_low378;
-    uint32_t EDX_232_0379;
-    uint32_t ECX_257_0380;
-    uint32_t EAX_469_0381;
-    uint32_t ld8028_normal382;
-    uint32_t ld8034_normal383;
-    uint32_t EAX_479_0384;
-    uint32_t t57_200_0385;
-    uint32_t add8038386;
-    uint32_t call8056387;
-    uint32_t call8069388;
-    uint32_t call8082389;
-    uint8_t DL_240_0_low390;
-    uint32_t ECX_266_0391;
-    uint32_t EAX_480_0392;
-    uint32_t ld8131_normal393;
-    uint32_t EBP_100_0394;
-    uint32_t ld8160395;
-    uint32_t add8181396;
-    uint32_t call8202397;
-    uint32_t call8215398;
-    uint32_t call8228399;
-    uint8_t DL_249_0_low400;
-    uint32_t ECX_281_0401;
-    uint32_t EAX_492_0402;
-    uint32_t ld8304_normal403;
-    uint32_t ld8278404;
-    uint32_t ld8317_normal405;
-    uint32_t ECX_296_0406;
-    uint32_t EBP_104_0407;
-    uint32_t add8326408;
-    uint32_t call8347409;
-    uint32_t call8360410;
-    uint32_t call8373411;
-    uint8_t BL_15_0_low412;
-    uint32_t EDX_258_0413;
-    uint32_t ECX_297_0414;
-    uint32_t ESI_43_0415;
-    uint32_t EAX_503_0416;
-    uint32_t ld8406417;
-    uint32_t EAX_506_0418;
-    uint32_t call8419419;
-    uint32_t add8429420;
-    uint32_t ld8442421;
-    uint32_t ld8449422;
-    uint32_t ECX_315_0423;
-    uint32_t EAX_529_0424;
-    uint32_t add8451425;
-    uint32_t add8452426;
-    uint32_t call8460427;
-    uint32_t call8473428;
-    uint8_t BL_17_0_low429;
-    uint32_t EDX_264_0430;
-    uint32_t ECX_303_0431;
-    uint32_t ESI_45_0432;
-    uint32_t EAX_512_0433;
-    uint32_t ld8521434;
-    uint32_t EAX_520_0435;
-    uint32_t call8535436;
-    uint32_t add8579437;
-    uint32_t add8580438;
-    uint32_t call8607439;
-    uint32_t call8620440;
-    uint8_t CL_290_0_low441;
-    uint32_t EDX_276_0442;
-    uint32_t ECX_318_0443;
-    uint32_t EAX_533_0444;
-    uint32_t ld8653445;
-    uint32_t EAX_536_0446;
-    uint32_t call8666447;
-    uint32_t add8677448;
-    uint32_t ld8688449;
-    uint32_t add8689450;
-    uint32_t ld8700451;
-    uint32_t ECX_341_0452;
-    uint32_t EAX_559_0453;
-    uint32_t add8704454;
-    uint32_t ld8714455;
-    uint32_t ld8721456;
-    uint32_t ECX_343_0457;
-    uint32_t EAX_564_0458;
-    uint32_t add8724459;
-    uint32_t call8730460;
-    uint32_t call8743461;
-    uint8_t DL_282_0_low462;
-    uint32_t ECX_324_0463;
-    uint32_t ESI_51_0464;
-    uint32_t EAX_542_0465;
-    uint32_t ld8887_local_unwind466;
-    uint32_t ld8789467;
-    uint32_t ECX_334_0468;
-    uint32_t call8803469;
-    uint32_t ld8887_normal470;
-    uint32_t ld8841471;
-    uint32_t add8866472;
-    uint32_t add8873473;
-    uint32_t call8912474;
-    uint32_t call8925475;
-    uint32_t ld8960_normal476;
-    uint32_t add8961_normal477;
-    uint32_t EAX_569_0478;
-    uint32_t EBP_116_0479;
-    uint32_t add8968480;
-    uint32_t sub8975481;
-    uint32_t call8982482;
-    uint32_t call8995483;
-    uint32_t call9008484;
-    uint32_t ld9045_normal485;
-    uint32_t EBP_117_0486;
-    uint32_t ld9073487;
-    uint32_t call9088488;
-    uint32_t call9114489;
-    uint32_t call9127490;
-    uint32_t ld9182_normal491;
-    uint32_t ld9160492;
-    uint32_t ld9195_normal493;
-    uint32_t add9196_normal494;
-    uint32_t EAX_592_0495;
-    uint32_t EBP_121_0496;
-    uint32_t add9203497;
-    uint32_t sub9210498;
-    uint32_t call9217499;
-    uint32_t call9230500;
-    uint32_t call9243501;
-    uint32_t ld9268502;
-    uint32_t ld9285503;
-    uint32_t ld9291504;
-    uint32_t add9292505;
-    uint32_t EAX_603_0506;
-    uint32_t call9303507;
-    uint32_t EAX_605_0508;
-    uint32_t call9324509;
-    uint32_t call9338510;
-    uint32_t ld9358511;
-    uint32_t ld9387512;
-    uint32_t EAX_613_0513;
-    uint32_t call9406514;
-    uint32_t EAX_616_0515;
-    uint32_t call9427516;
-    uint32_t call9440517;
-    uint32_t ld9461518;
-    uint32_t ld9478519;
-    uint32_t ld9486520;
-    uint32_t add9487521;
-    uint32_t add9494522;
-    uint32_t ld9505523;
-    uint32_t EAX_632_0524;
-    uint32_t add9508525;
-    uint32_t EAX_634_0526;
-    uint32_t call9518527;
-    uint32_t EAX_636_0528;
-    uint32_t call9539529;
-    uint32_t call9553530;
-    uint32_t ld9573531;
-    uint32_t ld9608_local_unwind532;
-    uint32_t ld9602533;
-    uint32_t EAX_644_0534;
-    uint32_t call9621535;
-    uint32_t EAX_647_0536;
-    uint32_t call9655537;
-    uint32_t call9668538;
-    uint32_t ld9689539;
-    uint32_t ld9722_normal540;
-    uint32_t add9723_normal541;
-    uint32_t EAX_660_0542;
-    uint32_t EAX_661_0543;
-    uint32_t call9734544;
-    uint32_t EAX_663_0545;
-    uint32_t call9755546;
-    uint32_t call9769547;
-    uint32_t ld9789548;
-    uint32_t ld9822_normal549;
-    uint32_t EBP_139_0550;
-    uint32_t ld9848551;
-    uint32_t EAX_678_0552;
-    uint32_t call9867553;
-    uint32_t EAX_680_0554;
-    uint32_t call9888555;
-    uint32_t call9902556;
-    uint32_t ld9922557;
-    uint32_t ld9976_normal558;
-    uint32_t ld9954559;
-    uint32_t ld9989_normal560;
-    uint32_t add9990_normal561;
-    uint32_t EAX_694_0562;
-    uint32_t EAX_695_0563;
-    uint32_t call10001564;
-    uint32_t EAX_697_0565;
-    uint32_t call10022566;
-    uint32_t call10036567;
-    uint32_t call1005713894568;
-    uint32_t ld10122_normal569;
-    uint32_t ld10094570;
-    uint32_t call10107571;
-    uint32_t call10141572;
-    uint32_t call10154573;
-    uint32_t ECX_450_0574;
-    uint32_t EDI_15_0575;
-    uint32_t ESI_58_0576;
-    uint32_t EBX_39_0577;
-    uint32_t EAX_713_0578;
-    uint32_t call1019313895579;
-    uint32_t ld10282_normal580;
-    uint32_t ld10231581;
-    uint32_t call10244582;
-    uint32_t add10254583;
-    uint32_t ld10267584;
-    uint32_t add10268585;
-    uint32_t call10301586;
-    uint32_t call10314587;
-    uint32_t ld10339588;
-    uint32_t ld10398_normal589;
-    uint32_t ld10370590;
-    uint32_t call10383591;
-    uint32_t call10417592;
-    uint32_t call10430593;
-    uint32_t call1045613896594;
-    uint32_t ld10519_normal595;
-    uint32_t ld10525_normal596;
-    uint32_t ld10493597;
-    uint32_t call1050013897598;
-    uint32_t ESI_63_0599;
-    uint32_t ld10588_normal600;
-    uint32_t ld10560601;
-    uint32_t call10573602;
-    uint32_t call10607603;
-    uint32_t call10620604;
-    uint32_t call1064613898605;
-    uint32_t ld10743_normal606;
-    uint32_t ld10751_normal607;
-    uint32_t ld10684608;
-    uint32_t ld10765_normal609;
-    uint32_t ld10714610;
-    uint32_t call10727611;
-    uint32_t call10784612;
-    uint32_t call10797613;
-    uint32_t ld10832614;
-    uint32_t ld10837615;
-    uint32_t ld10842616;
-    uint32_t ld10867618;
-    uint32_t ld10886619;
-    uint32_t ld10941_normal620;
-    uint32_t ld10911621;
-    uint32_t EAX_781_0622;
-    uint32_t call10926623;
-    uint32_t call10960624;
-    uint32_t call10973625;
-    uint32_t ld11055_normal626;
-    uint32_t ld11086_normal_normal627;
-    uint32_t ld11014628;
-    uint32_t call11027629;
-    uint32_t call11111630;
-    uint32_t call11124631;
-    uint32_t call11137632;
-    uint32_t call11150633;
-    uint32_t ld11185634;
-    uint32_t ld11190635;
-    uint32_t ld11195636;
-    uint32_t ld11220638;
-    uint32_t ld11235639;
-    uint32_t ld11258640;
-    uint32_t ld11263641;
-    uint32_t ld11268642;
-    uint32_t ld11293644;
-    uint32_t add11307645;
-    uint32_t EAX_813_0646;
-    uint32_t EAX_814_0647;
-    uint32_t call11327648;
-    uint32_t call11340649;
-    uint32_t call11353650;
-    uint32_t ld11373651;
-    uint32_t ld11397652;
-    uint32_t ld11402653;
-    uint32_t ld11407654;
-    uint32_t ld11431656;
-    uint32_t add11438657;
-    uint32_t EAX_826_0658;
-    uint32_t call11458659;
-    uint32_t call11471660;
-    uint32_t call11484661;
-    uint32_t call11497662;
-    uint32_t call11510663;
-    uint32_t ld11532664;
-    uint32_t call11537665;
-    uint32_t and11556666;
-    uint32_t call11575667;
-    void* memptr11594668;
-    double call1160413903669;
-    double x87_narrow670;
-    uint64_t v671;
-    void* memptr11626672;
-    double call1163613904673;
-    double x87_narrow11649674;
-    uint64_t v675;
-    uint32_t ld11660676;
-    uint32_t add11662677;
-    uint32_t ld11668678;
-    uint32_t EDI_24_0679;
-    uint32_t ESI_75_0680;
-    uint32_t add11677681;
-    uint32_t ld11683682;
-    uint32_t EDI_26_0683;
-    uint32_t ESI_78_0684;
-    uint32_t call11698685;
-    uint32_t call11711686;
-    uint32_t ld11728687;
-    uint32_t call11746688;
-    uint32_t call11759689;
-    uint32_t ld11801_normal690;
-    uint32_t ld11823_normal691;
-    uint32_t ld11828_normal692;
-    uint32_t ld11833_normal693;
-    uint32_t ld11794695;
-    uint32_t add11859696;
-    uint32_t EAX_860_0697;
-    uint32_t call11879698;
-    uint32_t call11892699;
-    uint32_t call11905700;
-    uint32_t ld11939701;
-    uint32_t ld11944702;
-    uint32_t ld11949703;
-    uint32_t ld11991_normal705;
-    uint32_t ld12013_normal706;
-    uint32_t ld12018_normal707;
-    uint32_t ld12023_normal708;
-    uint32_t ld11984710;
-    uint32_t add12049711;
-    uint32_t EAX_872_0712;
-    uint32_t call12069713;
-    uint32_t call12082714;
-    uint32_t call12095715;
-    uint32_t ld12118716;
-    uint32_t ld12139_normal717;
-    uint32_t ld12151_normal718;
-    uint32_t ld12155_normal719;
-    uint32_t ld12161_normal720;
-    uint32_t ld12166_normal721;
-    uint32_t ld12177_normal722;
-    uint32_t ld12133723;
-    uint32_t add12191724;
-    uint32_t ld12202725;
-    uint32_t ESI_84_0726;
-    uint32_t EAX_889_0727;
-    uint32_t call12217728;
-    uint32_t call12230729;
-    uint32_t call12243730;
-    uint32_t ld12267731;
-    uint32_t ld12271732;
-    uint32_t ld12275733;
-    uint32_t ld12286734;
-    uint32_t ld12319_normal735;
-    uint32_t ld12331_normal736;
-    uint32_t ld12335_normal737;
-    uint32_t ld12340_normal738;
-    uint32_t ld12351_normal739;
-    uint32_t ld12307740;
-    uint32_t add12365741;
-    uint32_t ld12376742;
-    uint32_t ESI_87_0743;
-    uint32_t EAX_909_0744;
-    uint32_t call12391745;
-    uint32_t call12404746;
-    uint32_t call12417747;
-    uint32_t ld12433748;
-    uint32_t ld12437749;
-    uint32_t ld12441750;
-    uint32_t ld12489_normal751;
-    uint32_t ld12501_normal752;
-    uint32_t ld12505_normal753;
-    uint32_t ld12510_normal754;
-    uint32_t ld12523_normal_normal755;
-    uint32_t ld12529_normal_normal756;
-    uint32_t ld12463757;
-    uint32_t add12550758;
-    uint32_t EAX_930_0759;
-    uint32_t call12570760;
-    uint32_t call12583761;
-    uint32_t call12596762;
-    uint32_t ld12623763;
-    uint32_t ld12628764;
-    uint32_t ld12633765;
-    uint32_t ld12687_normal767;
-    uint32_t ld12709_normal768;
-    uint32_t ld12714_normal769;
-    uint32_t ld12719_normal770;
-    uint32_t ld12744_normal_normal772;
-    uint32_t ld12667773;
-    uint32_t add12765774;
-    uint32_t EAX_949_0775;
-    uint32_t call12785776;
-    uint32_t call12798777;
-    uint32_t call12809778;
-    uint32_t call12819779;
-    uint32_t call12831780;
-    uint32_t ld12871781;
-    uint32_t add12882782;
-    uint32_t ld12897783;
-    uint32_t ld12920_normal784;
-    uint32_t ld12962785;
-    uint32_t ld12984786;
-    uint32_t ld12989787;
-    uint32_t ld12994788;
-    uint32_t ld13030_normal790;
-    uint32_t ld13081791;
-    uint32_t EBP_201_0793;
-    uint32_t ESP_912_0794;
-    uint32_t ld13123795;
-    uint32_t add13131796;
-    uint32_t sub13133797;
-    uint32_t add13137798;
-    uint32_t call1315013913799;
-    uint32_t ld3677800;
-    uint32_t ld12920801;
-    uint32_t add6472802;
-    uint32_t ld8028803;
-    uint32_t ld8034804;
-    uint32_t ld8317805;
-    uint32_t ld8960806;
-    uint32_t add8961807;
-    uint32_t ld9195808;
-    uint32_t add9196809;
-    uint32_t ld9722810;
-    uint32_t add9723811;
-    uint32_t ld9989812;
-    uint32_t add9990813;
-    uint32_t ld10122814;
-    uint32_t ld10282815;
-    uint32_t ld10398816;
-    uint32_t ld10588817;
-    uint32_t ld10765818;
-    uint32_t ld10941819;
-    uint32_t ld11086_nested820;
-    uint32_t ld11055821;
-    uint32_t ld11086_normal822;
-    uint32_t ld11086823;
-    uint32_t ld4229824;
-    uint32_t ld4371825;
-    uint32_t ld5588826;
-    uint32_t ld5859827;
-    uint32_t ld8131828;
-    uint32_t ld9045829;
-    uint32_t ld9822830;
-    uint32_t ld10519831;
-    uint32_t ld11828832;
-    uint32_t ld11833833;
-    uint32_t ld12018835;
-    uint32_t ld12023836;
-    uint32_t ld12155838;
-    uint32_t ld12166839;
-    uint32_t ld12313840;
-    uint32_t ld12335841;
-    uint32_t ld12340842;
-    uint32_t ld12529_nested843;
-    uint32_t ld12470844;
-    uint32_t ld12505845;
-    uint32_t ld12510846;
-    uint32_t ld12529_normal847;
-    uint32_t ld12529848;
-    uint32_t ld12744_nested849;
-    uint32_t ld12714850;
-    uint32_t ld12719851;
-    uint32_t ld12744_normal853;
-    uint32_t ld12744854;
-    uint32_t ld13056855;
-    uint32_t ld13176856;
-    _Alignas(16) struct {
+int32_t sub_4014C0(void) {
+    struct frame_4014C0 {
         uint8_t gap0[4];
-        uint32_t var_m10C;
-        uint32_t var_m108;
+        int32_t var_m10C;
+        int32_t var_m108;
         uint32_t var_m104;
-        uint32_t var_m100;
+        int32_t var_m100;
         uint32_t var_mFC;
         uint32_t var_mF8;
-        uint32_t var_mF4;
-        uint8_t gap20[120];
+        int32_t var_mF4;
+        int64_t var_mF0;
+        uint8_t var_mE8[12];
+        uint8_t var_mDC[64];
+        uint8_t var_m9C[8];
+        uint8_t gap7C[16];
+        int32_t var_m84;
+        uint8_t gap90[8];
         uint32_t var_m78;
         uint8_t gap9C[32];
-        uint32_t var_m54;
-        uint32_t var_m50;
-        uint32_t var_m4C;
-        uint32_t var_m48;
-        uint32_t var_m44;
-        uint32_t var_m40;
-        uint32_t var_m3C;
-        uint32_t var_m38;
-        uint32_t var_m34;
-        uint32_t var_m30;
-        uint32_t var_m2C;
-        uint32_t var_m28;
-        uint32_t var_m24;
+        int32_t var_m54;
+        int32_t var_m50;
+        int32_t var_m4C;
+        int32_t var_m48;
+        int32_t var_m44;
+        int32_t var_m40;
+        int32_t var_m3C;
+        int32_t var_m38;
+        int32_t var_m34;
+        int32_t var_m30;
+        int32_t var_m2C;
+        int32_t var_m28;
+        int32_t var_m24;
         uint32_t var_m20;
-        uint8_t gapF4[4];
-        uint32_t var_m18;
-        uint32_t var_m14;
-        uint32_t var_m10;
+        int32_t var_m1C;
+        int32_t var_m18;
+        int32_t var_m14;
+        int32_t var_m10;
         uint32_t var_mC;
         uint32_t var_m8;
-        uint8_t gap10C[84];
-    } frame0;
+        uint8_t gap10C[20];
+    };
+#if defined(__clang__) && defined(_MSC_VER)
+    uint8_t __neverd_frame[sizeof(struct frame_4014C0) + 15];
+    struct frame_4014C0 *const stack_storage = (struct frame_4014C0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
+#else
+    _Alignas(16) struct frame_4014C0 __neverd_frame;
+    struct frame_4014C0 *const stack_storage = &__neverd_frame;
+#endif
+    int64_t t193;
+    int64_t t193_2;
+    int32_t t221;
+    int32_t t57_107;
+    uint32_t t57_17;
+    uint32_t t57_199;
+    uint32_t t57_200;
+    uint32_t t57_209;
+    uint32_t t57_21;
+    uint32_t t57_213;
+    int32_t t57_246;
+    int32_t t57_25;
+    int32_t t57_250;
+    int32_t t57_253;
+    int32_t t57_260;
+    int32_t t57_263;
+    int32_t t57_268;
+    uint32_t t57_27;
+    int32_t t57_274;
+    uint32_t t57_28;
+    uint32_t t57_280;
+    uint32_t t57_286;
+    uint32_t t57_288;
+    uint32_t t57_290;
+    uint32_t t57_292;
+    uint32_t t57_294;
+    uint32_t t57_3;
+    uint32_t t57_300;
+    uint32_t t57_306;
+    uint32_t t57_311;
+    int32_t t57_32;
+    int32_t t57_326;
+    int32_t t57_327;
+    int32_t t57_331;
+    int32_t t57_334;
+    int32_t t57_335;
+    uint32_t t57_347;
+    int32_t t57_348;
+    uint32_t t57_349;
+    uint32_t t57_355;
+    uint32_t t57_356;
+    int32_t t57_358;
+    uint32_t t57_361;
+    uint32_t t57_362;
+    uint32_t t57_368;
+    uint32_t t57_369;
+    int32_t t57_371;
+    uint32_t t57_373;
+    uint32_t t57_374;
+    uint32_t t57_376;
+    uint32_t t57_380;
+    int32_t t57_77;
+    int32_t t57_93;
+    uint32_t v104;
+    int32_t v105;
+    uint32_t v115;
+    int32_t v116;
+    int32_t v12;
+    uint32_t v128;
+    int32_t v129;
+    int32_t v130;
+    uint32_t v14;
+    uint32_t v144;
+    int32_t v145;
+    int32_t v146;
+    int32_t v156;
+    int32_t v174;
+    int32_t v180;
+    int32_t v189;
+    int32_t v197;
+    uint32_t v207;
+    uint32_t v217;
+    uint32_t v228;
+    int32_t v230;
+    uint32_t v248;
+    int32_t v249;
+    uint32_t v250;
+    int32_t v261;
+    uint32_t v27;
+    uint32_t v272;
+    int32_t v273;
+    uint32_t v274;
+    int32_t v28;
+    uint32_t v286;
+    int32_t v287;
+    uint32_t v293;
+    uint32_t v297;
+    uint32_t v306;
+    int32_t v307;
+    uint32_t v311;
+    uint32_t v318;
+    uint32_t v324;
+    int32_t v325;
+    uint32_t v335;
+    int32_t v336;
+    uint32_t v344;
+    int32_t v345;
+    uint32_t v346;
+    int8_t v347;
+    uint32_t v350;
+    uint32_t v351;
+    int32_t v352;
+    uint32_t v354;
+    int32_t v355;
+    uint32_t v356;
+    uint32_t v357;
+    uint32_t v361;
+    uint32_t v362;
+    uint32_t v363;
+    int8_t v364;
+    uint32_t v368;
+    int32_t v369;
+    uint32_t v370;
+    uint32_t v374;
+    int32_t v375;
+    uint32_t v376;
+    int8_t v377;
+    uint32_t v380;
+    uint32_t v381;
+    int32_t v382;
+    uint32_t v384;
+    uint32_t v385;
+    uint32_t v386;
+    int32_t v387;
+    uint32_t v389;
+    int32_t v390;
+    uint32_t v391;
+    uint32_t v392;
+    uint32_t v396;
+    uint32_t v397;
+    int8_t v398;
+    uint32_t v405;
+    int32_t v406;
+    uint32_t v407;
+    uint32_t v41;
+    uint32_t v411;
+    int32_t v412;
+    uint32_t v413;
+    int8_t v414;
+    uint32_t v419;
+    int32_t v42;
+    uint32_t v423;
+    uint32_t v424;
+    int8_t v425;
+    uint32_t v431;
+    uint32_t v435;
+    uint32_t v436;
+    int8_t v437;
+    uint32_t v444;
+    int32_t v448;
+    uint32_t v449;
+    int32_t v450;
+    uint32_t v451;
+    int8_t v452;
+    uint32_t v455;
+    uint32_t v456;
+    uint32_t v458;
+    uint32_t v459;
+    int32_t v460;
+    uint32_t v464;
+    uint32_t v465;
+    int32_t v466;
+    uint32_t v467;
+    int8_t v468;
+    uint32_t v470;
+    uint32_t v472;
+    int32_t v473;
+    uint32_t v478;
+    int32_t v479;
+    uint32_t v48;
+    uint32_t v480;
+    int8_t v481;
+    uint32_t v484;
+    uint32_t v485;
+    int32_t v486;
+    uint32_t v488;
+    uint32_t v489;
+    int32_t v49;
+    uint32_t v490;
+    uint32_t v491;
+    uint32_t v493;
+    int32_t v494;
+    uint32_t v498;
+    uint32_t v499;
+    uint32_t v500;
+    int8_t v501;
+    uint32_t v505;
+    uint32_t v506;
+    int32_t v507;
+    uint32_t v51;
+    uint32_t v513;
+    int32_t v519;
+    uint32_t v528;
+    int32_t v532;
+    uint32_t v534;
+    int32_t v536;
+    int32_t v540;
+    int32_t v543;
+    int32_t v546;
+    uint32_t v548;
+    uint32_t v549;
+    uint32_t v550;
+    uint32_t v551;
+    int32_t v553;
+    int32_t v557;
+    int32_t v561;
+    int32_t v564;
+    uint32_t v566;
+    int32_t v568;
+    int32_t v572;
+    int32_t v576;
+    int32_t v580;
+    uint32_t v584;
+    int32_t v586;
+    int32_t v591;
+    int32_t v594;
+    uint32_t v598;
+    int32_t v599;
+    uint32_t v600;
+    uint32_t v601;
+    int32_t v602;
+    int32_t v603;
+    uint32_t v605;
+    int32_t v607;
+    int32_t v613;
+    int32_t v619;
+    uint32_t v621;
+    int32_t v622;
+    uint32_t v624;
+    int32_t v626;
+    int32_t v630;
+    int32_t v635;
+    int32_t v64;
+    int32_t v648;
+    int32_t v65;
+    int32_t v657;
+    uint32_t v678;
+    int32_t v679;
+    int32_t v680;
+    uint32_t v692;
+    int32_t v693;
+    _BitInt(80) v712;
+    _BitInt(80) v713;
+    int32_t v714;
+    int32_t v715;
+    uint32_t v717;
+    int32_t v718;
+    int32_t v719;
+    uint32_t v721;
+    int32_t v73;
+    uint32_t v737;
+    int32_t v738;
+    int32_t v74;
+    uint32_t v757;
+    int32_t v758;
+    int32_t v765;
+    int32_t v766;
+    int32_t v767;
+    uint32_t v769;
+    int32_t v776;
+    int32_t v777;
+    int32_t v778;
+    uint32_t v780;
+    uint32_t v790;
+    int32_t v791;
+    int32_t v8;
+    uint32_t v811;
+    int32_t v812;
+    uint32_t v83;
+    int32_t v84;
+    uint32_t v94;
+    int32_t v95;
 
-    volatile unsigned char neverd_seh_normal;
-    volatile unsigned char seh_inner_normal857;
-    volatile unsigned char seh_inner_normal858;
-    volatile unsigned char seh_inner_normal859;
-L_frame_setup:
-    goto L_bb_0;
-L_bb_0:
-    frame0.var_m78 = -1;
-    goto L_bb_1;
-L_bb_1:
-    frame0.var_m10 = 1;
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7128U);
-    call80 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7128U));
-    frame0.var_m14 = 0;
-    frame0.var_m18 = (uint32_t)(uintptr_t)(&frame0.var_m8);
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7144U);
-    call361081 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7144U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_2;
-L_bb_2:
-    neverd_seh_normal = 0;
+    stack_storage->var_m10 = 1;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"Start of exception test\n";
+    sub_403CD0((int32_t)(uintptr_t)("Start of exception test\n"));
+    stack_storage->var_m14 = 0;
+    stack_storage->var_m18 = (uintptr_t)&stack_storage->var_m8;
+    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"    test1...";
+    sub_403CD0((int32_t)(uintptr_t)("    test1..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        frame0.var_m24 = 1;
-        frame0.var_m8 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_3;
-L_bb_3:
-        frame0.var_m24 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_6_normal;
+        stack_storage->var_m24 = 1;
+        stack_storage->var_m8 = 1;
+        __asm { fwait };
+        stack_storage->var_m24 = 0;
     } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup903:
-            goto seh_cleanup904;
-seh_cleanup904:
-            ld3677800 = frame0.var_m8;
-            if (((unsigned)frame0.var_m24 != 0)) {
-                goto seh_cleanup905;
+        /* finally handler @ 0x40155C */
+        t57_3 = stack_storage->var_m8;
+        if (stack_storage->var_m24 == 0) {
+            stack_storage->var_m8 = t57_3 + 1;
+        }
+    }
+    v8 = (int32_t)stack_storage->var_m8;
+    if (v8 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v8;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test2...";
+    sub_403CD0((int32_t)(uintptr_t)("    test2..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        stack_storage->var_m8 = 1;
+        __asm { fwait };
+        v12 = 1;
+    } __except ((int32_t)stack_storage->var_m8) {
+        v14 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v14;
+        v12 = v14;
+    }
+    if (v12 != 1) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v12;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test3...";
+    sub_403CD0((int32_t)(uintptr_t)("    test3..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+        *(uint32_t *)&stack_storage->var_mF0 = 0;
+        stack_storage->var_mF4 = 0;
+        stack_storage->var_mF8 = 0xC0000095;
+        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+        __asm { fwait };
+    } __except ((int32_t)stack_storage->var_m8) {
+        v27 = stack_storage->var_m8 - 1;
+        stack_storage->var_m8 = v27;
+        v28 = v27;
+        goto L_40162B;
+    }
+    v28 = (int32_t)stack_storage->var_m8;
+L_40162B:
+    ;
+    if (v28 != 0xFFFFFFFF) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v28;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test4...";
+    sub_403CD0((int32_t)(uintptr_t)("    test4..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        stack_storage->var_m8 = 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+        *(uint32_t *)&stack_storage->var_mF0 = 0;
+        stack_storage->var_mF4 = 0;
+        stack_storage->var_mF8 = 0xC0000095;
+        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+        __asm { fwait };
+    } __except ((int32_t)stack_storage->var_m8) {
+        v41 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v41;
+        v42 = v41;
+        goto L_4016A3;
+    }
+    v42 = (int32_t)stack_storage->var_m8;
+L_4016A3:
+    ;
+    if (v42 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v42;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test5...";
+    sub_403CD0((int32_t)(uintptr_t)("    test5..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        stack_storage->var_m8 = 1;
+        t57_17 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+        v48 = t57_17 + 1;
+        stack_storage->var_m8 = v48;
+        __asm { fwait };
+        v49 = v48;
+    } __except ((int32_t)stack_storage->var_m8) {
+        v51 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v51;
+        v49 = v51;
+    }
+    if (v49 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v49;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test6...";
+    sub_403CD0((int32_t)(uintptr_t)("    test6..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        __asm { fwait };
+        __try {
+            stack_storage->var_m28 = 1;
+            stack_storage->var_m8 = 1;
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+            *(uint32_t *)&stack_storage->var_mF0 = 0;
+            stack_storage->var_mF4 = 0;
+            stack_storage->var_mF8 = 0xC0000095;
+            RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+            __asm { fwait };
+            stack_storage->var_m28 = 0;
+        } __finally {
+            /* finally handler @ 0x401785 */
+            t57_21 = stack_storage->var_m8;
+            if (stack_storage->var_m28) {
+                stack_storage->var_m8 = t57_21 + 1;
+            }
+        }
+        v64 = (int32_t)stack_storage->var_m8;
+        __asm { fwait };
+        v65 = v64;
+    } __except ((int32_t)stack_storage->var_m8) {
+        t57_25 = (int32_t)stack_storage->var_m8;
+        if (t57_25 != 2) {
+            v65 = t57_25;
+        } else {
+            stack_storage->var_m8 = 3;
+            v65 = 3;
+        }
+    }
+    if (v65 != 3) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v65;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test7...";
+    sub_403CD0((int32_t)(uintptr_t)("    test7..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        __asm { fwait };
+        __try {
+            stack_storage->var_m2C = 1;
+            stack_storage->var_m8 = 1;
+            t57_27 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+            stack_storage->var_m8 = t57_27 + 1;
+            __asm { fwait };
+            stack_storage->var_m2C = 0;
+        } __finally {
+            /* finally handler @ 0x401825 */
+            t57_28 = stack_storage->var_m8;
+            if (stack_storage->var_m2C) {
+                stack_storage->var_m8 = t57_28 + 1;
+            }
+        }
+        v73 = (int32_t)stack_storage->var_m8;
+        __asm { fwait };
+        v74 = v73;
+    } __except ((int32_t)stack_storage->var_m8) {
+        t57_32 = (int32_t)stack_storage->var_m8;
+        if (t57_32 != 2) {
+            v74 = t57_32;
+        } else {
+            stack_storage->var_m8 = 3;
+            v74 = 3;
+        }
+    }
+    if (v74 != 3) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v74;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test8...";
+    sub_403CD0((int32_t)(uintptr_t)("    test8..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        stack_storage->var_m8 = 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0xC0000005;
+        sub_4013E0(0xC0000005);
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        v83 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v83;
+        v84 = v83;
+        goto L_4018D7;
+    }
+    v84 = (int32_t)stack_storage->var_m8;
+L_4018D7:
+    ;
+    if (v84 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v84;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test9...";
+    sub_403CD0((int32_t)(uintptr_t)("    test9..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        stack_storage->var_m8 = 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+        *(uint32_t *)&stack_storage->var_mF0 = 0;
+        stack_storage->var_mF4 = (uintptr_t)&stack_storage->var_m8;
+        sub_401400((void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8), (void*)(uintptr_t)(0), 0);
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        v94 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v94;
+        v95 = v94;
+        goto L_401960;
+    }
+    v95 = (int32_t)stack_storage->var_m8;
+L_401960:
+    ;
+    if (v95 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v95;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test10...";
+    sub_403CD0((int32_t)(uintptr_t)("    test10..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+        *(uint32_t *)&stack_storage->var_mF0 = 0xC0000005;
+        sub_4010C0(0xC0000005, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        v104 = stack_storage->var_m8 - 1;
+        stack_storage->var_m8 = v104;
+        v105 = v104;
+        goto L_4019E3;
+    }
+    v105 = (int32_t)stack_storage->var_m8;
+L_4019E3:
+    ;
+    if (v105 != 0x62) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v105;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test11...";
+    sub_403CD0((int32_t)(uintptr_t)("    test11..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+        *(uint32_t *)&stack_storage->var_mF0 = 0;
+        stack_storage->var_mF4 = (uintptr_t)&stack_storage->var_m8;
+        sub_401130((uintptr_t)&stack_storage->var_m8, 0, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        v115 = stack_storage->var_m8 - 1;
+        stack_storage->var_m8 = v115;
+        v116 = v115;
+        goto L_401A64;
+    }
+    v116 = (int32_t)stack_storage->var_m8;
+L_401A64:
+    ;
+    if (v116 != 0x62) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v116;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test12...";
+    sub_403CD0((int32_t)(uintptr_t)("    test12..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0xC0000005;
+        sub_4013E0(0xC0000005);
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+        __asm { fwait };
+        __try {
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+            sub_4013E0(0);
+            __asm { fwait };
+        } __except (GetExceptionCode() == 0) {
+            t57_77 = (int32_t)stack_storage->var_m8;
+            if (t57_77 != 1) {
+                *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = t57_77;
+                *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
             } else {
-                goto seh_cleanup907;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded...";
+                sub_403CD0((int32_t)(uintptr_t)("succeeded..."));
             }
-seh_cleanup905:
-            goto seh_cleanup906;
-seh_cleanup906:
-            goto seh_cleanup_done908;
-seh_cleanup907:
-            frame0.var_m8 = (ld3677800 + 1);
-            goto seh_cleanup906;
-seh_cleanup_done908:;
+            v128 = stack_storage->var_m8 + 1;
+            stack_storage->var_m8 = v128;
+            v129 = v128;
+            goto L_401B42;
         }
+        v129 = (int32_t)stack_storage->var_m8;
+L_401B42:
+        ;
+        v130 = v129;
+        goto L_401B49;
     }
-L_bb_6_normal:
-    ld3677_normal82 = frame0.var_m8;
-    if (((unsigned)frame0.var_m24 != 0)) {
-        goto L_bb_3_finally_after;
+    v130 = (int32_t)stack_storage->var_m8;
+L_401B49:
+    ;
+    if (v130 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v130;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_7_normal;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_7_normal:
-    frame0.var_m8 = (ld3677_normal82 + 1);
-    goto L_bb_3_finally_after;
-L_bb_3_finally_after:
-    ld365283 = frame0.var_m8;
-    goto L_bb_4;
-L_bb_4:
-    if (((unsigned)ld365283 == 2)) {
-        goto L_bb_9;
-    } else {
-        goto L_bb_5;
-    }
-L_bb_5:
-    *(uint32_t *)((char*)&frame0 + 36) = ld365283;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call366384 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_10;
-L_bb_9:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call369585 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_10;
-L_bb_10:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7174U);
-    call370886 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7174U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_11;
-L_bb_11:
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test13...";
+    sub_403CD0((int32_t)(uintptr_t)("    test13..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        frame0.var_m8 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_1_1;
-    } __except ((int32_t)sub_4014C0_seh_filter_4199838((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_13;
-    }
-L_bb_13:
-    add374187 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_18_088 = add374187;
-    goto L_bb_15;
-L_seh_try_end_1_1:
-    __try {
-        EAX_18_088 = 1;
-        goto L_bb_15;
-    } __except ((int32_t)sub_4014C0_seh_filter_4199838((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_13;
-    }
-L_bb_15:
-    if (((unsigned)EAX_18_088 == 1)) {
-        goto L_bb_17;
-    } else {
-        goto L_bb_16;
-    }
-L_bb_16:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_18_088;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call376189 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_18;
-L_bb_17:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call377490 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_18;
-L_bb_18:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7184U);
-    call378791 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7184U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_19;
-L_bb_19:
-    __try {
-        frame0.var_m8 = -1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld382192 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld382693 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld383194 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld382192, ld382693, (const uintptr_t *)(uintptr_t)(ld383194));
-        goto L_bb_19_seh_cont;
-L_bb_19_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_20;
-    } __except ((int32_t)sub_4014C0_seh_filter_4199958((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_22;
-    }
-L_bb_20:
-    ld385496 = frame0.var_m8;
-    EAX_28_098 = ld385496;
-    goto L_bb_23;
-L_bb_22:
-    sub386897 = frame0.var_m8 - 1;
-    frame0.var_m8 -= 1;
-    EAX_28_098 = sub386897;
-    goto L_bb_23;
-L_bb_23:
-    if (((unsigned)EAX_28_098 == (unsigned)-1)) {
-        goto L_bb_25;
-    } else {
-        goto L_bb_24;
-    }
-L_bb_24:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_28_098;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call388899 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_26;
-L_bb_25:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call3901100 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_26;
-L_bb_26:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7194U);
-    call3914101 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7194U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_27;
-L_bb_27:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld3948102 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld3953103 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld3958104 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld3948102, ld3953103, (const uintptr_t *)(uintptr_t)(ld3958104));
-        goto L_bb_27_seh_cont;
-L_bb_27_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_28;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200078((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_30;
-    }
-L_bb_28:
-    ld3983106 = frame0.var_m8;
-    EAX_38_0108 = ld3983106;
-    goto L_bb_31;
-L_bb_30:
-    add3997107 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_38_0108 = add3997107;
-    goto L_bb_31;
-L_bb_31:
-    if (((unsigned)EAX_38_0108 == 2)) {
-        goto L_bb_33;
-    } else {
-        goto L_bb_32;
-    }
-L_bb_32:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_38_0108;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4017109 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_34;
-L_bb_33:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4030110 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_34;
-L_bb_34:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71A4U);
-    call4043111 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71A4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_35;
-L_bb_35:
-    __try {
-        frame0.var_m8 = 1;
-        ld4067112 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld4071113 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld4067112))));
-        add4072114 = ld4071113 + 1;
-        frame0.var_m8 = add4072114;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_4_1;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200180((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_37;
-    }
-L_bb_37:
-    add4091115 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_49_0116 = add4091115;
-    goto L_bb_39;
-L_seh_try_end_4_1:
-    __try {
-        EAX_49_0116 = add4072114;
-        goto L_bb_39;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200180((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_37;
-    }
-L_bb_39:
-    if (((unsigned)EAX_49_0116 == 2)) {
-        goto L_bb_41;
-    } else {
-        goto L_bb_40;
-    }
-L_bb_40:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_49_0116;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4111117 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_42;
-L_bb_41:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4124118 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_42;
-L_bb_42:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71B4U);
-    call4137119 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71B4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_43;
-L_bb_43:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_44;
-L_bb_44:
-        neverd_seh_normal = 0;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+        *(uint32_t *)&stack_storage->var_mF0 = 0;
+        stack_storage->var_mF4 = (uintptr_t)&stack_storage->var_m8;
+        sub_401400((void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8), (void*)(uintptr_t)(0), 0);
+        __asm { fwait };
+    } __except (GetExceptionCode() == 0xC0000005) {
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+        __asm { fwait };
         __try {
-            frame0.var_m28 = 1;
-            frame0.var_m8 = 1;
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            *(uint32_t*)((char*)&frame0 + 32) = 0;
-            frame0.var_mF4 = 0;
-            frame0.var_mF8 = -1073741675;
-            ld4175120 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld4180121 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld4185122 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld4175120, ld4180121, (const uintptr_t *)(uintptr_t)(ld4185122));
-            goto L_bb_44_seh_cont;
-L_bb_44_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_45;
-L_bb_45:
-            frame0.var_m28 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_47_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup910:
-                goto seh_cleanup911;
-seh_cleanup911:
-                ld4229824 = frame0.var_m8;
-                if (((unsigned)frame0.var_m28 == 0)) {
-                    goto seh_cleanup912;
-                } else {
-                    goto seh_cleanup914;
-                }
-seh_cleanup912:
-                goto seh_cleanup913;
-seh_cleanup913:
-                goto seh_cleanup_done915;
-seh_cleanup914:
-                frame0.var_m8 = (ld4229824 + 1);
-                goto seh_cleanup913;
-seh_cleanup_done915:;
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+            sub_4013E0(0);
+            __asm { fwait };
+        } __except (GetExceptionCode() == 0) {
+            t57_93 = (int32_t)stack_storage->var_m8;
+            if (t57_93 != 1) {
+                *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = t57_93;
+                *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+            } else {
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded...";
+                sub_403CD0((int32_t)(uintptr_t)("succeeded..."));
             }
+            v144 = stack_storage->var_m8 + 1;
+            stack_storage->var_m8 = v144;
+            v145 = v144;
+            goto L_401C2A;
         }
-L_bb_47_normal:
-        ld4229_normal124 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld4235_normal125 = *((uint32_t volatile*)(&frame0.var_m28));
-        if (((unsigned)ld4235_normal125 == 0)) {
-            goto L_bb_45_finally_after;
-        } else {
-            goto L_bb_48_normal;
-        }
-L_bb_48_normal:
-        frame0.var_m8 = (ld4229_normal124 + 1);
-        goto L_bb_45_finally_after;
-L_bb_45_finally_after:
-        ld4223126 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_46;
-L_bb_46:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_5_1;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200339((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_51;
+        v145 = (int32_t)stack_storage->var_m8;
+L_401C2A:
+        ;
+        v146 = v145;
+        goto L_401C31;
     }
-L_bb_51:
-    ld4260127 = frame0.var_m8;
-    if (((unsigned)ld4260127 != 2)) {
-        goto L_bb_51_phi_bb_53;
+    v146 = (int32_t)stack_storage->var_m8;
+L_401C31:
+    ;
+    if (v146 != 2) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v146;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_52;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_52:
-    frame0.var_m8 = 3;
-    EAX_63_0128 = 3;
-    goto L_bb_54;
-L_bb_51_phi_bb_53:
-    EAX_63_0128 = ld4260127;
-    goto L_bb_54;
-L_seh_try_end_5_1:
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test14...";
+    sub_403CD0((int32_t)(uintptr_t)("    test14..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        EAX_63_0128 = ld4223126;
-        goto L_bb_54;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200339((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_51;
-    }
-L_bb_54:
-    if (((unsigned)EAX_63_0128 == 3)) {
-        goto L_bb_56;
-    } else {
-        goto L_bb_55;
-    }
-L_bb_55:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_63_0128;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4282129 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_57;
-L_bb_56:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4295130 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_57;
-L_bb_57:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71C4U);
-    call4308131 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71C4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_58;
-L_bb_58:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_59;
-L_bb_59:
-        neverd_seh_normal = 0;
+        __asm { fwait };
         __try {
-            frame0.var_m2C = 1;
-            frame0.var_m8 = 1;
-            ld4336132 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld4340133 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld4336132))));
-            frame0.var_m8 = (ld4340133 + 1);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_60;
-L_bb_60:
-            frame0.var_m2C = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_62_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup917:
-                goto seh_cleanup918;
-seh_cleanup918:
-                ld4371825 = frame0.var_m8;
-                if (((unsigned)frame0.var_m2C == 0)) {
-                    goto seh_cleanup919;
-                } else {
-                    goto seh_cleanup921;
-                }
-seh_cleanup919:
-                goto seh_cleanup920;
-seh_cleanup920:
-                goto seh_cleanup_done922;
-seh_cleanup921:
-                frame0.var_m8 = (ld4371825 + 1);
-                goto seh_cleanup920;
-seh_cleanup_done922:;
-            }
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0xC0000005;
+            sub_4013E0(0xC0000005);
+            __asm { fwait };
+        } __except (GetExceptionCode() == 0xC0000005) {
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+            __asm { fwait };
+            goto L_401CD9;
         }
-L_bb_62_normal:
-        ld4371_normal134 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld4377_normal135 = *((uint32_t volatile*)(&frame0.var_m2C));
-        if (((unsigned)ld4377_normal135 == 0)) {
-            goto L_bb_60_finally_after;
-        } else {
-            goto L_bb_63_normal;
-        }
-L_bb_63_normal:
-        frame0.var_m8 = (ld4371_normal134 + 1);
-        goto L_bb_60_finally_after;
-L_bb_60_finally_after:
-        ld4365136 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_61;
-L_bb_61:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_7_1;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200499((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_66;
-    }
-L_bb_66:
-    ld4402137 = frame0.var_m8;
-    if (((unsigned)ld4402137 != 2)) {
-        goto L_bb_66_phi_bb_68;
-    } else {
-        goto L_bb_67;
-    }
-L_bb_67:
-    frame0.var_m8 = 3;
-    EAX_79_0138 = 3;
-    goto L_bb_69;
-L_bb_66_phi_bb_68:
-    EAX_79_0138 = ld4402137;
-    goto L_bb_69;
-L_seh_try_end_7_1:
-    __try {
-        EAX_79_0138 = ld4365136;
-        goto L_bb_69;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200499((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_66;
-    }
-L_bb_69:
-    if (((unsigned)EAX_79_0138 == 3)) {
-        goto L_bb_71;
-    } else {
-        goto L_bb_70;
-    }
-L_bb_70:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_79_0138;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4424139 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_72;
-L_bb_71:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4437140 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_72;
-L_bb_72:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71D4U);
-    call4450141 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71D4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_73;
-L_bb_73:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = -1073741819;
-        sub_4013E0(-1073741819);
-        goto L_bb_73_seh_cont;
-L_bb_73_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_74;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200624((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_76;
-    }
-L_bb_74:
-    ld4488143 = frame0.var_m8;
-    EAX_92_0145 = ld4488143;
-    goto L_bb_77;
-L_bb_76:
-    add4520144 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_92_0145 = add4520144;
-    goto L_bb_77;
-L_bb_77:
-    if (((unsigned)EAX_92_0145 == 2)) {
-        goto L_bb_79;
-    } else {
-        goto L_bb_78;
-    }
-L_bb_78:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_92_0145;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4540146 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_80;
-L_bb_79:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4553147 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_80;
-L_bb_80:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71E4U);
-    call4566148 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71E4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_81;
-L_bb_81:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        sub_401400((uint32_t)(uintptr_t)(&frame0.var_m8), 0, 0);
-        goto L_bb_81_seh_cont;
-L_bb_81_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_82;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200761((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_84;
-    }
-L_bb_82:
-    ld4616150 = frame0.var_m8;
-    EAX_106_0152 = ld4616150;
-    goto L_bb_85;
-L_bb_84:
-    add4649151 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_106_0152 = add4649151;
-    goto L_bb_85;
-L_bb_85:
-    if (((unsigned)EAX_106_0152 == 2)) {
-        goto L_bb_87;
-    } else {
-        goto L_bb_86;
-    }
-L_bb_86:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_106_0152;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4669153 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_88;
-L_bb_87:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4682154 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_88;
-L_bb_88:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71F4U);
-    call4695155 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x71F4U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_89;
-L_bb_89:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        *(uint32_t*)((char*)&frame0 + 32) = -1073741819;
-        sub_4010C0(-1073741819, (uint32_t)(uintptr_t)(&frame0.var_m8));
-        goto L_bb_89_seh_cont;
-L_bb_89_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_90;
-    } __except ((int32_t)sub_4014C0_seh_filter_4200892((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_92;
-    }
-L_bb_90:
-    ld4740157 = frame0.var_m8;
-    EAX_120_0159 = ld4740157;
-    goto L_bb_93;
-L_bb_92:
-    sub4773158 = frame0.var_m8 - 1;
-    frame0.var_m8 -= 1;
-    EAX_120_0159 = sub4773158;
-    goto L_bb_93;
-L_bb_93:
-    if (((unsigned)EAX_120_0159 == 0x62)) {
-        goto L_bb_95;
-    } else {
-        goto L_bb_94;
-    }
-L_bb_94:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_120_0159;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4793160 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_96;
-L_bb_95:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4806161 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_96;
-L_bb_96:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7204U);
-    call4819162 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7204U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_97;
-L_bb_97:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        sub_401130((uint32_t)(uintptr_t)(&frame0.var_m8), 0, (uint32_t)(uintptr_t)(&frame0.var_m8));
-        goto L_bb_97_seh_cont;
-L_bb_97_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_98;
-    } __except ((int32_t)sub_4014C0_seh_filter_4201021((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_100;
-    }
-L_bb_98:
-    ld4872164 = frame0.var_m8;
-    EAX_134_0166 = ld4872164;
-    goto L_bb_101;
-L_bb_100:
-    sub4905165 = frame0.var_m8 - 1;
-    frame0.var_m8 -= 1;
-    EAX_134_0166 = sub4905165;
-    goto L_bb_101;
-L_bb_101:
-    if (((unsigned)EAX_134_0166 == 0x62)) {
-        goto L_bb_103;
-    } else {
-        goto L_bb_102;
-    }
-L_bb_102:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_134_0166;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call4925167 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_104;
-L_bb_103:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call4938168 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_104;
-L_bb_104:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7214U);
-    call4951169 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7214U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_105;
-L_bb_105:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = -1073741819;
-        sub_4013E0(-1073741819);
-        goto L_bb_105_seh_cont;
-L_bb_105_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_106;
-    } __except ((int32_t)sub_4014C0_seh_filter_4201151((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_108;
-    }
-L_bb_106:
-    ld4985171 = frame0.var_m8;
-    EAX_158_0179 = ld4985171;
-    goto L_bb_117;
-L_bb_108:
-    frame0.var_m8 += 1;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_109;
-L_bb_109:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        sub_4013E0(0);
-        goto L_bb_109_seh_cont;
-L_bb_109_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_110;
-    } __except ((int32_t)sub_4014C0_seh_filter_4201210((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_112;
-    }
-L_bb_110:
-    ld5046173 = frame0.var_m8;
-    EAX_157_0178 = ld5046173;
-    goto L_bb_116;
-L_bb_112:
-    ld5080174 = frame0.var_m8;
-    if (((unsigned)ld5080174 == 1)) {
-        goto L_bb_114;
-    } else {
-        goto L_bb_113;
-    }
-L_bb_113:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5080174;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5094175 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_115;
-L_bb_114:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7224U);
-    call5107176 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7224U));
-    goto L_bb_115;
-L_bb_115:
-    add5123177 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_157_0178 = add5123177;
-    goto L_bb_116;
-L_bb_116:
-    EAX_158_0179 = EAX_157_0178;
-    goto L_bb_117;
-L_bb_117:
-    if (((unsigned)EAX_158_0179 == 2)) {
-        goto L_bb_119;
-    } else {
-        goto L_bb_118;
-    }
-L_bb_118:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_158_0179;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5143180 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_120;
-L_bb_119:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5156181 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_120;
-L_bb_120:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7234U);
-    call5169182 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7234U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_121;
-L_bb_121:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        sub_401400((uint32_t)(uintptr_t)(&frame0.var_m8), 0, 0);
-        goto L_bb_121_seh_cont;
-L_bb_121_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_122;
-    } __except ((int32_t)sub_4014C0_seh_filter_4201383((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_124;
-    }
-L_bb_122:
-    ld5215184 = frame0.var_m8;
-    EAX_183_0192 = ld5215184;
-    goto L_bb_133;
-L_bb_124:
-    frame0.var_m8 += 1;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_125;
-L_bb_125:
-    __try {
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        sub_4013E0(0);
-        goto L_bb_125_seh_cont;
-L_bb_125_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_126;
-    } __except ((int32_t)sub_4014C0_seh_filter_4201442((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_128;
-    }
-L_bb_126:
-    ld5276186 = frame0.var_m8;
-    EAX_182_0191 = ld5276186;
-    goto L_bb_132;
-L_bb_128:
-    ld5310187 = frame0.var_m8;
-    if (((unsigned)ld5310187 == 1)) {
-        goto L_bb_130;
-    } else {
-        goto L_bb_129;
-    }
-L_bb_129:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5310187;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5324188 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_131;
-L_bb_130:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7224U);
-    call5337189 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7224U));
-    goto L_bb_131;
-L_bb_131:
-    add5353190 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_182_0191 = add5353190;
-    goto L_bb_132;
-L_bb_132:
-    EAX_183_0192 = EAX_182_0191;
-    goto L_bb_133;
-L_bb_133:
-    if (((unsigned)EAX_183_0192 == 2)) {
-        goto L_bb_135;
-    } else {
-        goto L_bb_134;
-    }
-L_bb_134:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_183_0192;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5373193 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_136;
-L_bb_135:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5386194 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_136;
-L_bb_136:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7244U);
-    call5399195 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7244U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_137;
-L_bb_137:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_138;
-L_bb_138:
-        __try {
-            *(uint32_t*)((char*)&frame0 + 36) = -1073741819;
-            sub_4013E0(-1073741819);
-            goto L_bb_138_seh_cont;
-L_bb_138_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_139;
-        } __except ((int32_t)sub_4014C0_seh_filter_4201646((void *)GetExceptionInformation(), &frame0)) {
-            neverd_seh_normal = 1;
-            goto L_bb_144;
-        }
-L_bb_139:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_146_normal;
+        __asm { fwait };
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
+        /* finally handler @ 0x401CDE */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+    }
+    v156 = (int32_t)stack_storage->var_m8;
+    while (1) {
+        if (v156 != 2) {
+            *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v156;
+            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+            sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+            break;
         }
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+        break;
+L_401CD9:
+        ;
+        v156 = (int32_t)stack_storage->var_m8;
     }
-L_bb_146_normal:
-    frame0.var_m8 += 1;
-    goto L_bb_140_finally_after;
-L_bb_140_finally_after:
-    ld5442197 = frame0.var_m8;
-    EAX_191_0198 = ld5442197;
-    goto L_bb_141;
-L_bb_141:
-    if (((unsigned)EAX_191_0198 == 2)) {
-        goto L_bb_147;
-    } else {
-        goto L_bb_142;
-    }
-L_bb_142:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_191_0198;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5457199 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_148;
-L_bb_144:
-    neverd_seh_normal = 0;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test15...";
+    sub_403CD0((int32_t)(uintptr_t)("    test15..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        ld5500200 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5500200 + 1);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_146_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
-    }
-L_bb_146_local_unwind:
-    frame0.var_m8 += 1;
-    goto L_bb_145;
-L_bb_145:
-    ld5524201 = frame0.var_m8;
-    EAX_191_0198 = ld5524201;
-    goto L_bb_141;
-L_bb_147:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5541202 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_148;
-L_bb_148:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7254U);
-    call5554203 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7254U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_149;
-L_bb_149:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_150;
-L_bb_150:
+        __asm { fwait };
         #if defined(__clang__) && defined(_MSC_VER)
         {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_154;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_401D3A;
         #endif
         __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_152_normal;
+            stack_storage->var_m8 = 1;
+            __asm { fwait };
         } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup925:
-                goto seh_cleanup926;
-seh_cleanup926:
-                ld5588826 = frame0.var_m8;
-                goto seh_cleanup927;
-seh_cleanup927:
-                frame0.var_m8 = (ld5588826 + 1);
-                EBP_51_0205 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_154;
-                #endif
-            }
+            /* finally handler @ 0x401D2E */
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+            #if defined(__clang__) && defined(_MSC_VER)
+            __neverd_seh_restore(__neverd_seh_state, 1);
+            #else
+            goto L_401D3A;
+            #endif
         }
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-L_bb_152_normal:
-        neverd_seh_normal = 0;
-        ld5588_normal204 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_153_normal;
-L_bb_153_normal:
-        frame0.var_m8 = (ld5588_normal204 + 1);
-        EBP_51_0205 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-        goto L_bb_154;
-L_bb_154:
-        sub5597206 = (EBP_51_0205 + -116) - 4;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_157_local_unwind;
+L_401D3A:
+        __asm { fwait };
+        goto L_401D44;
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
+        /* finally handler @ 0x401D5F */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
     }
-L_bb_157_local_unwind:
-    frame0.var_m8 += 1;
-    goto L_bb_155;
-L_bb_155:
-    ld5615207 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0205 + 0x6C))));
-    if (((unsigned)ld5615207 == 3)) {
-        goto L_bb_158;
+L_401D44:
+    ;
+    t57_107 = (int32_t)stack_storage->var_m8;
+    if (t57_107 != 3) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = t57_107;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_156;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_156:
-    *(uint32_t *)((void*)sub5597206) = ld5615207;
-    *(uint32_t *)((void*)(sub5597206 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5629208 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_159;
-L_bb_158:
-    *(uint32_t *)((void*)sub5597206) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5655209 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_159;
-L_bb_159:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7264U);
-    call5668210 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7264U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_51_0205 + 0x6C)))) = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_160;
-L_bb_160:
-    neverd_seh_normal = 0;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test16...";
+    sub_403CD0((int32_t)(uintptr_t)("    test16..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_161;
-L_bb_161:
+        __asm { fwait };
         __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_162;
-L_bb_162:
+            __asm { fwait };
             __try {
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_51_0205 + 0x6C))) = 1;
-                *(uint32_t*)((char*)&frame0 + 36) = -1073741675;
-                sub_4013E0(-1073741675);
-                goto L_bb_162_seh_cont;
-L_bb_162_seh_cont:
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                goto L_bb_163;
+                stack_storage->var_m8 = 1;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0xC0000095;
+                sub_4013E0(0xC0000095);
+                __asm { fwait };
             } __except (EXCEPTION_EXECUTE_HANDLER) {
-                neverd_seh_normal = 1;
-                goto L_bb_169;
+                stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                __asm { fwait };
+                goto L_401E06;
             }
-L_bb_163:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_171_normal;
+            __asm { fwait };
         } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-            }
+            /* finally handler @ 0x401E0B */
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
         }
-L_bb_171_normal:
-        neverd_seh_normal = 0;
-        ld5787_normal212 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5787_normal212 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_165;
+        while (1) {
+            __asm { fwait };
+            __leave;
+L_401E06:
+            ;
+        }
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
+        /* finally handler @ 0x401E13 */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
     }
-L_bb_165:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_172_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
-    }
-L_bb_172_normal:
-    frame0.var_m8 += 1;
-    goto L_bb_166_finally_after;
-L_bb_166_finally_after:
-    ld5727213 = frame0.var_m8;
-    if (((unsigned)ld5727213 == 4)) {
-        goto L_bb_173;
+    v174 = (int32_t)stack_storage->var_m8;
+    if (v174 != 4) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v174;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_167;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_167:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5727213;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5740214 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_174;
-L_bb_169:
-    neverd_seh_normal = 0;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test17...";
+    sub_403CD0((int32_t)(uintptr_t)("    test17..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        __try {
-            ld5757215 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld5757215 + 1);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_171_local_unwind;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-            }
-        }
-L_bb_171_local_unwind:
-        neverd_seh_normal = 0;
-        ld5787_local_unwind216 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld5787_local_unwind216 + 1);
-        goto L_bb_170;
-L_bb_170:
-        ld5781217 = *((uint32_t volatile*)(&frame0.var_m8));
-        neverd_seh_normal = 1;
-        goto L_bb_165;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
-    }
-L_bb_173:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5811218 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_174;
-L_bb_174:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7274U);
-    call5824219 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7274U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_175;
-L_bb_175:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_176;
-L_bb_176:
+        __asm { fwait };
         #if defined(__clang__) && defined(_MSC_VER)
         {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_180;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_401E6A;
         #endif
         __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_178_normal;
+            stack_storage->var_m8 = 1;
+            __asm { fwait };
         } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup932:
-                goto seh_cleanup933;
-seh_cleanup933:
-                ld5859827 = frame0.var_m8;
-                goto seh_cleanup934;
-seh_cleanup934:
-                frame0.var_m8 = (ld5859827 + 1);
-                EBP_57_0221 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_180;
-                #endif
-            }
+            /* finally handler @ 0x401E63 */
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+            #if defined(__clang__) && defined(_MSC_VER)
+            __neverd_seh_restore(__neverd_seh_state, 1);
+            #else
+            goto L_401E6A;
+            #endif
         }
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-L_bb_178_normal:
-        neverd_seh_normal = 0;
-        ld5859_normal220 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_179_normal;
-L_bb_179_normal:
-        frame0.var_m8 = (ld5859_normal220 + 1);
-        EBP_57_0221 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-        goto L_bb_180;
-L_bb_180:
-        add5867222 = EBP_57_0221 + -116;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_181;
-L_bb_181:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_185_normal;
+L_401E6A:
+        ;
+        __asm { fwait };
+        __asm { fwait };
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
+        /* finally handler @ 0x401E97 */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
     }
-L_bb_185_normal:
-    frame0.var_m8 += 1;
-    goto L_bb_182_finally_after;
-L_bb_182_finally_after:
-    ld5882223 = *(uint32_t *)((void*)(EBP_57_0221 + 0x6C));
-    goto L_bb_183;
-L_bb_183:
-    if (((unsigned)ld5882223 == 3)) {
-        goto L_bb_186;
+    v180 = (int32_t)stack_storage->var_m8;
+    if (v180 != 3) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v180;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_184;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_184:
-    sub5889224 = add5867222 - 4;
-    *(uint32_t *)((void*)sub5889224) = ld5882223;
-    *(uint32_t *)((void*)(sub5889224 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call5896225 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_187;
-L_bb_186:
-    *(uint32_t *)((void*)(add5867222 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call5922226 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_187;
-L_bb_187:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7284U);
-    call5935227 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7284U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_188;
-L_bb_188:
-    neverd_seh_normal = 0;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test18...";
+    sub_403CD0((int32_t)(uintptr_t)("    test18..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))) = 1;
-        add5956228 = EBP_57_0221 + 0x6C;
-        *(uint32_t*)((char*)&frame0 + 36) = add5956228;
-        *(uint32_t*)((char*)&frame0 + 32) = -1073741819;
-        sub_401240(-1073741819, add5956228);
-        goto L_bb_188_seh_cont;
-L_bb_188_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_192_normal;
+        stack_storage->var_m8 = 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+        *(uint32_t *)&stack_storage->var_mF0 = 0xC0000005;
+        sub_401240(0xC0000005, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+        __asm { fwait };
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
-        }
+        /* finally handler @ 0x401F02 */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
     }
-L_bb_192_normal:
-    frame0.var_m8 += 1;
-    goto L_bb_189_finally_after;
-L_bb_189_finally_after:
-    ld5994230 = *(uint32_t *)((void*)(EBP_57_0221 + 0x6C));
-    goto L_bb_190;
-L_bb_190:
-    if (((unsigned)ld5994230 == 4)) {
-        goto L_bb_193;
+    v189 = (int32_t)stack_storage->var_m8;
+    if (v189 != 4) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v189;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
     } else {
-        goto L_bb_191;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
     }
-L_bb_191:
-    *(uint32_t *)((char*)&frame0 + 36) = ld5994230;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6007231 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_194;
-L_bb_193:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6033232 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_194;
-L_bb_194:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7294U);
-    call6046233 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7294U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_195;
-L_bb_195:
-    neverd_seh_normal = 0;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test19...";
+    sub_403CD0((int32_t)(uintptr_t)("    test19..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
     __try {
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))) = 1;
-        add6067234 = EBP_57_0221 + 0x6C;
-        *(uint32_t*)((char*)&frame0 + 36) = add6067234;
-        sub_401440(add6067234);
-        goto L_bb_195_seh_cont;
-L_bb_195_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_197_normal;
+        stack_storage->var_m8 = 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+        sub_401440((void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+        __asm { fwait };
     } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 1;
+        /* finally handler @ 0x401F67 */
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+    }
+    v197 = (int32_t)stack_storage->var_m8;
+    if (v197 != 5) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v197;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test20...";
+    sub_403CD0((int32_t)(uintptr_t)("    test20..."));
+    stack_storage->var_m8 = 0;
+    stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+    if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
+        v207 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v207;
+        if (v207 != 2) {
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v207;
+            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+            sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+        } else {
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+            sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
         }
-    }
-L_bb_197_normal:
-    frame0.var_m8 += 1;
-    goto L_bb_195_finally_after;
-L_bb_195_finally_after:
-    ld6102236 = *(uint32_t *)((void*)(EBP_57_0221 + 0x6C));
-    if (((unsigned)ld6102236 == 5)) {
-        goto L_bb_198;
     } else {
-        goto L_bb_196;
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+        *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+        _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
     }
-L_bb_196:
-    *(uint32_t *)((char*)&frame0 + 36) = ld6102236;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6115237 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_199;
-L_bb_198:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6147238 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_199;
-L_bb_199:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72A4U);
-    call6160239 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72A4U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    add6175240 = EBP_57_0221 + -104;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = add6175240;
-    call6193241 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)((void*)add6175240), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_200;
-L_bb_200:
-    if (((unsigned)call6193241 == 0)) {
-        goto L_bb_796;
-    } else {
-        goto L_bb_201;
-    }
-L_bb_201:
-    add6217242 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = add6217242;
-    if (((unsigned)add6217242 == 2)) {
-        goto L_bb_203;
-    } else {
-        goto L_bb_202;
-    }
-L_bb_202:
-    *(uint32_t *)((char*)&frame0 + 36) = add6217242;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6236243 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_204;
-L_bb_203:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6249244 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_204;
-L_bb_204:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72B4U);
-    call6262245 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72B4U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    add6277246 = EBP_57_0221 + -104;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = add6277246;
-    call6295247 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)((void*)add6277246), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_205;
-L_bb_205:
-    if (((unsigned)call6295247 == 0)) {
-        goto L_bb_797;
-    } else {
-        goto L_bb_206;
-    }
-L_bb_206:
-    add6319248 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = add6319248;
-    if (((unsigned)add6319248 == 3)) {
-        goto L_bb_208;
-    } else {
-        goto L_bb_207;
-    }
-L_bb_207:
-    *(uint32_t *)((char*)&frame0 + 36) = add6319248;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6338249 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_209;
-L_bb_208:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6351250 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_209;
-L_bb_209:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72C4U);
-    call6364251 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72C4U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_seh_after_wait;
-L_seh_after_wait:
-    neverd_seh_normal = 0;
-    __try {
-        add6381252 = EBP_57_0221 + -104;
-        *(uint32_t*)((char*)&frame0 + 36) = 0x1D;
-        *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(void*)_seh_longjmp_unwind;
-        frame0.var_mF4 = 2;
-        frame0.var_mF8 = add6381252;
-        __neverd_eh3_setjmp((int32_t *)(uintptr_t)((void*)add6381252), 2, (uint32_t)(void*)_seh_longjmp_unwind, 0x1D);
-        goto L_bb_210;
-L_bb_210:
-        ld6415254 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))) = (ld6415254 + 1);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_212_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup939:
-            goto seh_cleanup940;
-seh_cleanup940:
-            add6472802 = frame0.var_m8 + 1;
-            frame0.var_m8 += 1;
-            if (((unsigned)add6472802 == 2)) {
-                goto seh_cleanup941;
-            } else {
-                goto seh_cleanup942;
-            }
-seh_cleanup941:
-            frame0.var_m8 = 3;
-            *(uint32_t *)((char*)&frame0 + 36) = 1;
-            *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-            _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-            __builtin_unreachable();
-seh_cleanup942:
-            goto seh_cleanup_done943;
-seh_cleanup_done943:;
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test21...";
+    sub_403CD0((int32_t)(uintptr_t)("    test21..."));
+    stack_storage->var_m8 = 0;
+    stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+    if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
+        v217 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v217;
+        if (v217 != 3) {
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v217;
+            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+            sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+        } else {
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+            sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
         }
-    }
-L_bb_212_normal:
-    add6472_normal255 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    if (((unsigned)add6472_normal255 == 2)) {
-        goto L_bb_802_normal;
     } else {
-        goto L_bb_210_finally_after;
-    }
-L_bb_802_normal:
-    frame0.var_m8 = 3;
-    *(uint32_t *)((char*)&frame0 + 36) = 1;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-    _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-    __builtin_unreachable();
-L_bb_210_finally_after:
-    ld6436256 = *(uint32_t *)((void*)(EBP_57_0221 + 0x6C));
-    if (((unsigned)ld6436256 == 5)) {
-        goto L_bb_214;
-    } else {
-        goto L_bb_211;
-    }
-L_bb_211:
-    *(uint32_t *)((char*)&frame0 + 36) = ld6436256;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6449257 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_215;
-L_bb_214:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6488258 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_215;
-L_bb_215:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72D4U);
-    call6501259 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72D4U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = 0;
-    add6516260 = EBP_57_0221 + -104;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = add6516260;
-    call6534261 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)((void*)add6516260), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_216;
-L_bb_216:
-    if (((unsigned)call6534261 == 0)) {
-        goto L_bb_803;
-    } else {
-        goto L_bb_219;
-    }
-L_bb_218:
-    add6558262 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_311_0264 = add6558262;
-    goto L_bb_220;
-L_bb_219:
-    add6570263 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = add6570263;
-    EAX_311_0264 = add6570263;
-    goto L_bb_220;
-L_bb_220:
-    if (((unsigned)EAX_311_0264 == 3)) {
-        goto L_bb_222;
-    } else {
-        goto L_bb_221;
-    }
-L_bb_221:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_311_0264;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6590265 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_223;
-L_bb_222:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6603266 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_223;
-L_bb_223:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72E4U);
-    call6616267 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72E4U));
-    frame0.var_m8 = 0;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-    call6648268 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_224;
-L_bb_224:
-    if (((unsigned)call6648268 != 0)) {
-        goto L_bb_237;
-    } else {
-        goto L_bb_225;
-    }
-L_bb_225:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_226;
-L_bb_226:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_227;
-L_bb_227:
-        neverd_seh_normal = 0;
+        __asm { fwait };
         __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_228;
-L_bb_228:
-            __try {
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                goto L_bb_229;
-L_bb_229:
-                __try {
-                    ld6667269 = *((uint32_t volatile*)(&frame0.var_m8));
-                    frame0.var_m8 = (ld6667269 + 1);
-                    *(uint32_t*)((char*)&frame0 + 36) = call6648268;
-                    *(uint32_t*)((char*)&frame0 + 32) = call6648268;
-                    frame0.var_mF4 = call6648268;
-                    frame0.var_mF8 = -1073741675;
-                    ld6695270 = *((uint32_t volatile*)(&frame0.var_mF4));
-                    ld6700271 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-                    ld6705272 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-                    RaiseException(-1073741675, ld6695270, ld6700271, (const uintptr_t *)(uintptr_t)(ld6705272));
-                    goto L_bb_229_seh_cont;
-L_bb_229_seh_cont:
-                    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                    neverd_seh_normal = 1;
-                    goto L_bb_233_normal;
-                } __finally {
-                    if (!neverd_seh_normal) {
-                        frame0.var_m8 += 1;
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+            __asm { fwait };
+        } __finally {
+            /* finally handler @ 0x403BD3 */
+            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+            *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+            _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
+        }
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test22...";
+    sub_403CD0((int32_t)(uintptr_t)("    test22..."));
+    stack_storage->var_m8 = 0;
+    __asm { fwait };
+    __try {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0x1D;
+        *(uint32_t *)&stack_storage->var_mF0 = (uint32_t)(uintptr_t)sub_406452;
+        stack_storage->var_mF4 = 2;
+        stack_storage->var_mF8 = (uintptr_t)&stack_storage->var_mDC;
+        _setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0x1D);
+        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+        __asm { fwait };
+    } __finally {
+        /* finally handler @ 0x40208F */
+        v228 = stack_storage->var_m8 + 1;
+        stack_storage->var_m8 = v228;
+        if (v228 == 2) {
+            stack_storage->var_m8 = 3;
+            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+            *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+            _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
+        }
+    }
+    v230 = (int32_t)stack_storage->var_m8;
+    if (v230 != 5) {
+        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v230;
+        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test23...";
+    sub_403CD0((int32_t)(uintptr_t)("    test23..."));
+    stack_storage->var_m8 = 0;
+    stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+    if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
+        while (1) {
+            v250 = stack_storage->var_m8 + 1;
+            stack_storage->var_m8 = v250;
+            v249 = v250;
+            while (1) {
+                if (v249 != 3) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v249;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test24...";
+                sub_403CD0((int32_t)(uintptr_t)("    test24..."));
+                stack_storage->var_m8 = 0;
+                stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+                v261 = _setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF);
+                if (v261 == 0) {
+                    __asm { fwait };
+                    __try {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            __try {
+                                __asm { fwait };
+                                __try {
+                                    stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v261;
+                                    *(int32_t *)&stack_storage->var_mF0 = v261;
+                                    stack_storage->var_mF4 = v261;
+                                    stack_storage->var_mF8 = 0xC0000095;
+                                    RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                                    __asm { fwait };
+                                } __finally {
+                                    /* finally handler @ 0x4021A3 */
+                                    stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                }
+                                __asm { fwait };
+                            } __finally {
+                                /* finally handler @ 0x403C36 */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+                                *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+                                _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
+                            }
+                        } __finally {
+                            /* finally handler @ 0x4021AB */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        }
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        v272 = stack_storage->var_m8 + 1;
+                        stack_storage->var_m8 = v272;
+                        v273 = v272;
+                        goto L_4021DB;
                     }
                 }
-L_bb_233_normal:
-                neverd_seh_normal = 0;
-                ld6750_normal274 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld6750_normal274 + 1);
-                goto L_bb_231;
-L_bb_231:
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                neverd_seh_normal = 1;
-                goto L_bb_808_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld13056855 = frame0.var_m8;
-                    frame0.var_m8 = (ld13056855 + 1);
-                    *(uint32_t *)((char*)&frame0 + 36) = 1;
-                    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-                    _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-                    __builtin_unreachable();
-                }
-            }
-L_bb_808_normal:
-            neverd_seh_normal = 0;
-            ld13056_normal275 = *((uint32_t volatile*)(&frame0.var_m8));
-            goto L_bb_809_normal;
-L_bb_809_normal:
-            frame0.var_m8 = (ld13056_normal275 + 1);
-            *(uint32_t*)((char*)&frame0 + 36) = 1;
-            *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-            _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-            __builtin_unreachable();
-L_bb_809_normal_seh_cont:
-            neverd_seh_normal = 0;
-            __builtin_unreachable();
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_236;
-    }
-L_bb_236:
-    add6777276 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_330_0278 = add6777276;
-    goto L_bb_238;
-L_bb_237:
-    add6789277 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_330_0278 = add6789277;
-    goto L_bb_238;
-L_bb_238:
-    if (((unsigned)EAX_330_0278 == 5)) {
-        goto L_bb_240;
-    } else {
-        goto L_bb_239;
-    }
-L_bb_239:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_330_0278;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6809279 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_241;
-L_bb_240:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6822280 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_241;
-L_bb_241:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72F4U);
-    call6835281 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x72F4U));
-    frame0.var_m8 = 0;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-    call6867282 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_242;
-L_bb_242:
-    if (((unsigned)call6867282 == 0)) {
-        goto L_bb_810;
-    } else {
-        goto L_bb_247;
-    }
-L_bb_246:
-    add6917283 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_349_0285 = add6917283;
-    goto L_bb_248;
-L_bb_247:
-    add6929284 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_349_0285 = add6929284;
-    goto L_bb_248;
-L_bb_248:
-    if (((unsigned)EAX_349_0285 == 7)) {
-        goto L_bb_250;
-    } else {
-        goto L_bb_249;
-    }
-L_bb_249:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_349_0285;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call6949286 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_251;
-L_bb_250:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call6962287 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_251;
-L_bb_251:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7304U);
-    call6975288 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7304U));
-    frame0.var_m8 = 0;
-    *(uint32_t *)((char*)&frame0 + 32) = -1;
-    frame0.var_mF4 = (uint32_t)(void*)_seh_longjmp_unwind;
-    frame0.var_mF8 = 2;
-    frame0.var_mFC = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-    call7007289 = __neverd_eh3_setjmp((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 2, (uint32_t)(void*)_seh_longjmp_unwind, -1);
-    goto L_bb_252;
-L_bb_252:
-    if (((unsigned)call7007289 == 0)) {
-        goto L_bb_814;
-    } else {
-        goto L_bb_257;
-    }
-L_bb_256:
-    add7057290 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_365_0292 = add7057290;
-    goto L_bb_258;
-L_bb_257:
-    add7069291 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_365_0292 = add7069291;
-    goto L_bb_258;
-L_bb_258:
-    if (((unsigned)EAX_365_0292 == 8)) {
-        goto L_bb_260;
-    } else {
-        goto L_bb_259;
-    }
-L_bb_259:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_365_0292;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7089293 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_261;
-L_bb_260:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7102294 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_261;
-L_bb_261:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7314U);
-    call7115295 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7314U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_262;
-L_bb_262:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_263;
-L_bb_263:
-        __try {
-            ld7135296 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld7135296 + 1);
-            *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
-            sub_4012E0((uint32_t)(uintptr_t)(&frame0.var_m8));
-            goto L_bb_263_seh_cont;
-L_bb_263_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_267;
-        } __except ((int32_t)sub_4014C0_seh_filter_4203358((void *)GetExceptionInformation(), &frame0)) {
-            goto L_bb_265;
-        }
-L_bb_265:
-        ld7201298 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7201298 + 2);
-        goto L_bb_267;
-L_bb_267:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_268;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_270;
-    }
-L_bb_268:
-    ld7214299 = frame0.var_m8;
-    EAX_383_0301 = ld7214299;
-    goto L_bb_271;
-L_bb_270:
-    add7221300 = frame0.var_m8 + 3;
-    frame0.var_m8 += 3;
-    EAX_383_0301 = add7221300;
-    goto L_bb_271;
-L_bb_271:
-    if (((unsigned)EAX_383_0301 == 0x37)) {
-        goto L_bb_273;
-    } else {
-        goto L_bb_272;
-    }
-L_bb_272:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_383_0301;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7241302 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_274;
-L_bb_273:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7254303 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_274;
-L_bb_274:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7324U);
-    call7267304 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7324U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_275;
-L_bb_275:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
-        *(uint32_t*)((char*)&frame0 + 32) = 0x10000;
-        frame0.var_mF4 = 0x7FFF0000;
-        sub_4010A0(0x7FFF0000, 0x10000, (uint32_t)(uintptr_t)(&frame0.var_m8));
-        goto L_bb_275_seh_cont;
-L_bb_275_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_276;
-    } __except ((int32_t)sub_4014C0_seh_filter_4203535((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_278;
-    }
-L_bb_276:
-    ld7319306 = frame0.var_m8;
-    EAX_397_0308 = ld7319306;
-    goto L_bb_279;
-L_bb_278:
-    add7352307 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_397_0308 = add7352307;
-    goto L_bb_279;
-L_bb_279:
-    if (((unsigned)EAX_397_0308 == 2)) {
-        goto L_bb_281;
-    } else {
-        goto L_bb_280;
-    }
-L_bb_280:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_397_0308;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7372309 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_282;
-L_bb_281:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7385310 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_282;
-L_bb_282:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7334U);
-    call7398311 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7334U));
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U);
-    call7411312 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U));
-    frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7350U);
-    call7424313 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7350U));
-    frame0.var_m8 = 0;
-    BL_1_0_low314 = 0;
-    EDX_192_0315 = 0;
-    ECX_205_0316 = 0;
-    EAX_405_0317 = 0;
-    goto L_bb_283;
-L_bb_283:
-    frame0.var_mC = ECX_205_0316;
-    if ((10 <= (unsigned)EDX_192_0315)) {
-        goto L_bb_294;
-    } else {
-        goto L_bb_284;
-    }
-L_bb_284:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_285;
-L_bb_285:
-    __try {
-        if (BL_1_0_low314) {
-            goto L_bb_288;
-        } else {
-            goto L_bb_286;
-        }
-L_bb_286:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_287;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_290;
-    }
-L_bb_287:
-    ld7452318 = frame0.var_m8;
-    ECX_223_0325 = ECX_205_0316;
-    EAX_432_0326 = ld7452318;
-    goto L_bb_293;
-L_bb_288:
-    __try {
-        add7453319 = EAX_405_0317 + 1;
-        frame0.var_m8 = add7453319;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_46_2;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_290;
-    }
-L_bb_290:
-    ld7464320 = frame0.var_m8;
-    goto L_bb_291;
-L_bb_291:
-    ld7471321 = frame0.var_mC;
-    ECX_222_0322 = ld7471321;
-    EAX_430_0323 = (ld7464320 + 0x28);
-    goto L_bb_292;
-L_seh_try_end_46_2:
-    __try {
-        ECX_222_0322 = ECX_205_0316;
-        EAX_430_0323 = add7453319;
-        goto L_bb_292;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_290;
-    }
-L_bb_292:
-    add7474324 = EAX_430_0323 + 2;
-    frame0.var_m8 = add7474324;
-    ECX_223_0325 = ECX_222_0322;
-    EAX_432_0326 = add7474324;
-    goto L_bb_293;
-L_bb_293:
-    add7479327 = ECX_223_0325 + 1;
-    BL_1_0_low314 = ((uint8_t)(add7479327) & 0x1);
-    EDX_192_0315 = add7479327;
-    ECX_205_0316 = add7479327;
-    EAX_405_0317 = EAX_432_0326;
-    goto L_bb_283;
-L_bb_294:
-    if (((unsigned)EAX_405_0317 == 0xF)) {
-        goto L_bb_296;
-    } else {
-        goto L_bb_295;
-    }
-L_bb_295:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_405_0317;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7497328 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_297;
-L_bb_296:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7510329 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_297;
-L_bb_297:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7360U);
-    call7523330 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7360U));
-    frame0.var_m8 = 0;
-    DL_198_0_low331 = 0;
-    ECX_211_0332 = 0;
-    ESI_30_0333 = 0;
-    EAX_413_0334 = 0;
-    goto L_bb_298;
-L_bb_298:
-    frame0.var_mC = ESI_30_0333;
-    if ((10 <= (unsigned)ECX_211_0332)) {
-        goto L_bb_307;
-    } else {
-        goto L_bb_299;
-    }
-L_bb_299:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_300;
-L_bb_300:
-    neverd_seh_normal = 0;
-    __try {
-        if (DL_198_0_low331) {
-            neverd_seh_normal = 1;
-            goto L_bb_303;
-        } else {
-            goto L_bb_301;
-        }
-L_bb_301:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_306_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 2;
-        }
-    }
-L_bb_306_local_unwind:
-    frame0.var_m8 += 2;
-    goto L_bb_302;
-L_bb_302:
-    ld7566335 = frame0.var_m8;
-    EAX_421_0337 = ld7566335;
-    goto L_bb_305;
-L_bb_303:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m8 = (EAX_413_0334 + 1);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_306_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 2;
-        }
-    }
-L_bb_306_normal:
-    frame0.var_m8 += 2;
-    goto L_bb_304_finally_after;
-L_bb_304_finally_after:
-    add7594336 = frame0.var_m8 + 3;
-    frame0.var_m8 += 3;
-    EAX_421_0337 = add7594336;
-    goto L_bb_305;
-L_bb_305:
-    add7601338 = ESI_30_0333 + 1;
-    DL_198_0_low331 = ((uint8_t)(add7601338) & 0x1);
-    ECX_211_0332 = add7601338;
-    ESI_30_0333 = add7601338;
-    EAX_413_0334 = EAX_421_0337;
-    goto L_bb_298;
-L_bb_307:
-    if (((unsigned)EAX_413_0334 == 0x28)) {
-        goto L_bb_309;
-    } else {
-        goto L_bb_308;
-    }
-L_bb_308:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_413_0334;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7638339 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_310;
-L_bb_309:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7651340 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_310;
-L_bb_310:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7370U);
-    call7664341 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7370U));
-    frame0.var_m8 = 0;
-    CL_215_0_low342 = 0;
-    EDX_211_0343 = 0;
-    ECX_225_0344 = 0;
-    EAX_435_0345 = 0;
-    goto L_bb_311;
-L_bb_311:
-    frame0.var_mC = ECX_225_0344;
-    if ((10 <= (unsigned)EDX_211_0343)) {
-        goto L_bb_327;
-    } else {
-        goto L_bb_312;
-    }
-L_bb_312:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_313;
-L_bb_313:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_314;
-L_bb_314:
-        __try {
-            if (CL_215_0_low342) {
-                goto L_bb_317;
-            } else {
-                goto L_bb_315;
-            }
-L_bb_315:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_316;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_319;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_bb_316:
-    ld7694346 = frame0.var_m8;
-    ECX_251_0359 = ECX_225_0344;
-    EAX_466_0360 = ld7694346;
-    goto L_bb_326;
-L_bb_317:
-    __try {
-        __try {
-            add7695347 = EAX_435_0345 + 1;
-            frame0.var_m8 = add7695347;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_seh_try_end_49_2;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_319;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_bb_319:
-    __try {
-        ld7706348 = *((uint32_t volatile*)(&frame0.var_m8));
-        add7707349 = ld7706348 + 10;
-        frame0.var_m8 = add7707349;
-        goto L_bb_320;
-L_bb_320:
-        ld7718350 = *((uint32_t volatile*)(&frame0.var_mC));
-        ECX_248_0351 = ld7718350;
-        EAX_459_0352 = add7707349;
-        goto L_bb_321;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_seh_try_end_49_2:
-    __try {
-        __try {
-            ECX_248_0351 = ECX_225_0344;
-            EAX_459_0352 = add7695347;
-            goto L_bb_321;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_319;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_bb_321:
-    __try {
-        add7722353 = EAX_459_0352 + 2;
-        frame0.var_m8 = add7722353;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_48_3;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_bb_323:
-    ld7732354 = frame0.var_m8;
-    goto L_bb_324;
-L_bb_324:
-    ld7739355 = frame0.var_mC;
-    ECX_250_0356 = ld7739355;
-    EAX_464_0357 = (ld7732354 + 0x14);
-    goto L_bb_325;
-L_seh_try_end_48_3:
-    __try {
-        ECX_250_0356 = ECX_248_0351;
-        EAX_464_0357 = add7722353;
-        goto L_bb_325;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_323;
-    }
-L_bb_325:
-    add7742358 = EAX_464_0357 + 3;
-    frame0.var_m8 = add7742358;
-    ECX_251_0359 = ECX_250_0356;
-    EAX_466_0360 = add7742358;
-    goto L_bb_326;
-L_bb_326:
-    add7747361 = ECX_251_0359 + 1;
-    CL_215_0_low342 = ((uint8_t)(add7747361) & 0x1);
-    EDX_211_0343 = add7747361;
-    ECX_225_0344 = add7747361;
-    EAX_435_0345 = EAX_466_0360;
-    goto L_bb_311;
-L_bb_327:
-    if (((unsigned)EAX_435_0345 == 0x1E)) {
-        goto L_bb_329;
-    } else {
-        goto L_bb_328;
-    }
-L_bb_328:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_435_0345;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7763362 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_330;
-L_bb_329:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7776363 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_330;
-L_bb_330:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7380U);
-    call7789364 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7380U));
-    frame0.var_m8 = 0;
-    frame0.var_mC = 0;
-    DL_217_0_low365 = 0;
-    ECX_231_0366 = 0;
-    EAX_443_0367 = 0;
-    goto L_bb_331;
-L_bb_331:
-    if ((10 <= (unsigned)EAX_443_0367)) {
-        goto L_bb_343;
-    } else {
-        goto L_bb_332;
-    }
-L_bb_332:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_333;
-L_bb_333:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_334;
-L_bb_334:
-        __try {
-            if (DL_217_0_low365) {
-                neverd_seh_normal = 1;
-                goto L_bb_337;
-            } else {
-                goto L_bb_335;
-            }
-L_bb_335:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_341_local_unwind;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_341_local_unwind:
-        neverd_seh_normal = 0;
-        ld7913_local_unwind368 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7913_local_unwind368 + 2);
-        neverd_seh_normal = 1;
-        goto L_bb_342_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 4;
-        }
-    }
-L_bb_342_local_unwind:
-    frame0.var_m8 += 4;
-    goto L_bb_336;
-L_bb_336:
-    ld7830369 = frame0.var_m8;
-    ECX_241_0373 = ld7830369;
-    goto L_bb_340;
-L_bb_337:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            frame0.var_m8 = (ECX_231_0366 + 1);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_341_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_341_normal:
-        neverd_seh_normal = 0;
-        ld7913_normal370 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7913_normal370 + 2);
-        goto L_bb_338_finally_after;
-L_bb_338_finally_after:
-        ld7860371 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld7860371 + 3);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_342_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 4;
-        }
-    }
-L_bb_342_normal:
-    frame0.var_m8 += 4;
-    goto L_bb_339_finally_after;
-L_bb_339_finally_after:
-    add7886372 = frame0.var_m8 + 5;
-    frame0.var_m8 += 5;
-    ECX_241_0373 = add7886372;
-    goto L_bb_340;
-L_bb_340:
-    add7899374 = frame0.var_mC + 1;
-    frame0.var_mC += 1;
-    DL_217_0_low365 = ((uint8_t)(add7899374) & 0x1);
-    ECX_231_0366 = ECX_241_0373;
-    EAX_443_0367 = add7899374;
-    goto L_bb_331;
-L_bb_343:
-    if (((unsigned)ECX_231_0366 == 0x69)) {
-        goto L_bb_345;
-    } else {
-        goto L_bb_344;
-    }
-L_bb_344:
-    *(uint32_t *)((char*)&frame0 + 36) = ECX_231_0366;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call7948375 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_346;
-L_bb_345:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call7961376 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_346;
-L_bb_346:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7390U);
-    call7974377 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7390U));
-    BL_10_0_low378 = 0;
-    EDX_232_0379 = 0;
-    ECX_257_0380 = 0;
-    EAX_469_0381 = 0;
-    goto L_bb_347;
-L_bb_347:
-    frame0.var_mC = ECX_257_0380;
-    frame0.var_m8 = EAX_469_0381;
-    if ((10 <= (unsigned)EDX_232_0379)) {
-        goto L_bb_356;
-    } else {
-        goto L_bb_348;
-    }
-L_bb_348:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_349;
-L_bb_349:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_355;
-    #endif
-    __try {
-        if (BL_10_0_low378) {
-            goto L_bb_351;
-        } else {
-            goto L_bb_350;
-        }
-L_bb_350:
-        frame0.var_m8 = (EAX_469_0381 + 1);
-        goto L_bb_351;
-L_bb_351:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_353_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup951:
-            goto seh_cleanup952;
-seh_cleanup952:
-            ld8028803 = frame0.var_m8;
-            ld8034804 = frame0.var_mC;
-            goto seh_cleanup953;
-seh_cleanup953:
-            EAX_479_0384 = (ld8028803 + 2);
-            t57_200_0385 = ld8034804;
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_355;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_353_normal:
-    ld8028_normal382 = frame0.var_m8;
-    ld8034_normal383 = frame0.var_mC;
-    goto L_bb_354_normal;
-L_bb_354_normal:
-    EAX_479_0384 = (ld8028_normal382 + 2);
-    t57_200_0385 = ld8034_normal383;
-    goto L_bb_355;
-L_bb_355:
-    add8038386 = t57_200_0385 + 1;
-    BL_10_0_low378 = ((uint8_t)(add8038386) & 0x1);
-    EDX_232_0379 = add8038386;
-    ECX_257_0380 = add8038386;
-    EAX_469_0381 = EAX_479_0384;
-    goto L_bb_347;
-L_bb_356:
-    if (((unsigned)EAX_469_0381 == 0x19)) {
-        goto L_bb_358;
-    } else {
-        goto L_bb_357;
-    }
-L_bb_357:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_469_0381;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8056387 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_359;
-L_bb_358:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8069388 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_359;
-L_bb_359:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73A0U);
-    call8082389 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73A0U));
-    frame0.var_m8 = 0;
-    frame0.var_mC = 0;
-    DL_240_0_low390 = 0;
-    ECX_266_0391 = 0;
-    EAX_480_0392 = 0;
-    goto L_bb_360;
-L_bb_360:
-    if ((10 <= (unsigned)EAX_480_0392)) {
-        goto L_bb_373;
-    } else {
-        goto L_bb_361;
-    }
-L_bb_361:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_362;
-L_bb_362:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_363;
-L_bb_363:
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_369;
-        #endif
-        __try {
-            if (DL_240_0_low390) {
-                goto L_bb_365;
-            } else {
-                goto L_bb_364;
-            }
-L_bb_364:
-            frame0.var_m8 = (ECX_266_0391 + 1);
-            goto L_bb_365;
-L_bb_365:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_367_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup955:
-                goto seh_cleanup956;
-seh_cleanup956:
-                ld8131828 = frame0.var_m8;
-                goto seh_cleanup957;
-seh_cleanup957:
-                frame0.var_m8 = (ld8131828 + 2);
-                EBP_100_0394 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_369;
-                #endif
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_367_normal:
-        neverd_seh_normal = 0;
-        ld8131_normal393 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_368_normal;
-L_bb_368_normal:
-        frame0.var_m8 = (ld8131_normal393 + 2);
-        EBP_100_0394 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-        goto L_bb_369;
-L_bb_369:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_371_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 5;
-        }
-    }
-L_bb_371_local_unwind:
-    frame0.var_m8 += 5;
-    goto L_bb_370;
-L_bb_370:
-    ld8160395 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_100_0394 + 0x6C))));
-    goto L_bb_372;
-L_bb_372:
-    add8181396 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_100_0394 + 0x68))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_100_0394 + 0x68)))) = add8181396;
-    DL_240_0_low390 = ((uint8_t)(add8181396) & 0x1);
-    ECX_266_0391 = ld8160395;
-    EAX_480_0392 = add8181396;
-    goto L_bb_360;
-L_bb_373:
-    if (((unsigned)ECX_266_0391 == 0x4B)) {
-        goto L_bb_375;
-    } else {
-        goto L_bb_374;
-    }
-L_bb_374:
-    *(uint32_t *)((char*)&frame0 + 36) = ECX_266_0391;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8202397 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_376;
-L_bb_375:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8215398 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_376;
-L_bb_376:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73B0U);
-    call8228399 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73B0U));
-    frame0.var_mC = 0;
-    DL_249_0_low400 = 0;
-    ECX_281_0401 = 0;
-    EAX_492_0402 = 0;
-    goto L_bb_377;
-L_bb_377:
-    frame0.var_m8 = ECX_281_0401;
-    if ((10 <= (unsigned)EAX_492_0402)) {
-        goto L_bb_389;
-    } else {
-        goto L_bb_378;
-    }
-L_bb_378:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_379;
-L_bb_379:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_388;
-    #endif
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_380;
-L_bb_380:
-        __try {
-            if (DL_249_0_low400) {
-                goto L_bb_382;
-            } else {
-                goto L_bb_381;
-            }
-L_bb_381:
-            frame0.var_m8 = (ECX_281_0401 + 1);
-            goto L_bb_382;
-L_bb_382:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_385_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_385_normal:
-        neverd_seh_normal = 0;
-        ld8304_normal403 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8304_normal403 + 2);
-        goto L_bb_383_finally_after;
-L_bb_383_finally_after:
-        ld8278404 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8278404 + 4);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_386_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup961:
-            goto seh_cleanup962;
-seh_cleanup962:
-            ld8317805 = frame0.var_m8;
-            goto seh_cleanup963;
-seh_cleanup963:
-            ECX_296_0406 = (ld8317805 + 5);
-            EBP_104_0407 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_388;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_386_normal:
-    ld8317_normal405 = frame0.var_m8;
-    goto L_bb_387_normal;
-L_bb_387_normal:
-    ECX_296_0406 = (ld8317_normal405 + 5);
-    EBP_104_0407 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    goto L_bb_388;
-L_bb_388:
-    add8326408 = (*(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_104_0407 + 0x68))))) + 1;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_104_0407 + 0x68)))) = add8326408;
-    DL_249_0_low400 = ((uint8_t)(add8326408) & 0x1);
-    ECX_281_0401 = ECX_296_0406;
-    EAX_492_0402 = add8326408;
-    goto L_bb_377;
-L_bb_389:
-    if (((unsigned)ECX_281_0401 == 0x73)) {
-        goto L_bb_391;
-    } else {
-        goto L_bb_390;
-    }
-L_bb_390:
-    *(uint32_t *)((char*)&frame0 + 36) = ECX_281_0401;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8347409 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_392;
-L_bb_391:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8360410 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_392;
-L_bb_392:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73C0U);
-    call8373411 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73C0U));
-    BL_15_0_low412 = 0;
-    EDX_258_0413 = 0;
-    ECX_297_0414 = 0;
-    ESI_43_0415 = 0;
-    EAX_503_0416 = 0;
-    goto L_bb_393;
-L_bb_393:
-    frame0.var_mC = ECX_297_0414;
-    frame0.var_m8 = EAX_503_0416;
-    if ((10 <= (unsigned)EDX_258_0413)) {
-        goto L_bb_393_phi_bb_398;
-    } else {
-        goto L_bb_394;
-    }
-L_bb_394:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_395;
-L_bb_395:
-    __try {
-        if (((uint8_t)((uint8_t)(((uint8_t)(BL_15_0_low412) & 0x1))) == (uint8_t)(0))) {
-            goto L_bb_400;
-        } else {
-            goto L_bb_396;
-        }
-L_bb_396:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_397;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_402;
-    }
-L_bb_397:
-    ld8406417 = frame0.var_m8;
-    EAX_506_0418 = ld8406417;
-    goto L_bb_398;
-L_bb_393_phi_bb_398:
-    EAX_506_0418 = EAX_503_0416;
-    goto L_bb_398;
-L_bb_398:
-    if (((unsigned)EAX_506_0418 == 3)) {
-        goto L_bb_405;
-    } else {
-        goto L_bb_399;
-    }
-L_bb_399:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_506_0418;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8419419 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_406;
-L_bb_400:
-    __try {
-        add8429420 = ESI_43_0415 + 1;
-        frame0.var_m8 = add8429420;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_57_2;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_402;
-    }
-L_bb_402:
-    ld8442421 = frame0.var_m8;
-    goto L_bb_403;
-L_bb_403:
-    ld8449422 = frame0.var_mC;
-    ECX_315_0423 = ld8449422;
-    EAX_529_0424 = (ld8442421 + 0x28);
-    goto L_bb_404;
-L_seh_try_end_57_2:
-    __try {
-        ECX_315_0423 = ECX_297_0414;
-        EAX_529_0424 = add8429420;
-        goto L_bb_404;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_402;
-    }
-L_bb_404:
-    add8451425 = EAX_529_0424 + 2;
-    add8452426 = ECX_315_0423 + 1;
-    BL_15_0_low412 = ((uint8_t)(add8452426) & 0x1);
-    EDX_258_0413 = add8452426;
-    ECX_297_0414 = add8452426;
-    ESI_43_0415 = add8451425;
-    EAX_503_0416 = add8451425;
-    goto L_bb_393;
-L_bb_405:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8460427 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_406;
-L_bb_406:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73D0U);
-    call8473428 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73D0U));
-    BL_17_0_low429 = 0;
-    EDX_264_0430 = 0;
-    ECX_303_0431 = 0;
-    ESI_45_0432 = 0;
-    EAX_512_0433 = 0;
-    goto L_bb_407;
-L_bb_407:
-    frame0.var_mC = ECX_303_0431;
-    frame0.var_m8 = EAX_512_0433;
-    if ((10 <= (unsigned)EDX_264_0430)) {
-        goto L_bb_407_phi_bb_412;
-    } else {
-        goto L_bb_408;
-    }
-L_bb_408:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_409;
-L_bb_409:
-    neverd_seh_normal = 0;
-    __try {
-        if (((uint8_t)((uint8_t)(((uint8_t)(BL_17_0_low429) & 0x1))) == (uint8_t)(0))) {
-            neverd_seh_normal = 1;
-            goto L_bb_414;
-        } else {
-            goto L_bb_410;
-        }
-L_bb_410:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_416_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 2;
-        }
-    }
-L_bb_416_local_unwind:
-    frame0.var_m8 += 2;
-    goto L_bb_411;
-L_bb_411:
-    ld8521434 = frame0.var_m8;
-    EAX_520_0435 = ld8521434;
-    goto L_bb_412;
-L_bb_407_phi_bb_412:
-    EAX_520_0435 = EAX_512_0433;
-    goto L_bb_412;
-L_bb_412:
-    if (((unsigned)EAX_520_0435 == 8)) {
-        goto L_bb_417;
-    } else {
-        goto L_bb_413;
-    }
-L_bb_413:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_520_0435;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8535436 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_418;
-L_bb_414:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m8 = (ESI_45_0432 + 1);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_416_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 2;
-        }
-    }
-L_bb_416_normal:
-    frame0.var_m8 += 2;
-    goto L_bb_415_finally_after;
-L_bb_415_finally_after:
-    add8579437 = frame0.var_m8 + 3;
-    add8580438 = frame0.var_mC + 1;
-    BL_17_0_low429 = ((uint8_t)(add8580438) & 0x1);
-    EDX_264_0430 = add8580438;
-    ECX_303_0431 = add8580438;
-    ESI_45_0432 = add8579437;
-    EAX_512_0433 = add8579437;
-    goto L_bb_407;
-L_bb_417:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8607439 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_418;
-L_bb_418:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73E0U);
-    call8620440 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73E0U));
-    CL_290_0_low441 = 0;
-    EDX_276_0442 = 0;
-    ECX_318_0443 = 0;
-    EAX_533_0444 = 0;
-    goto L_bb_419;
-L_bb_419:
-    frame0.var_mC = ECX_318_0443;
-    frame0.var_m8 = EAX_533_0444;
-    if ((10 <= (unsigned)EDX_276_0442)) {
-        goto L_bb_419_phi_bb_425;
-    } else {
-        goto L_bb_420;
-    }
-L_bb_420:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_421;
-L_bb_421:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_422;
-L_bb_422:
-        __try {
-            if (((uint8_t)((uint8_t)(((uint8_t)(CL_290_0_low441) & 0x1))) == (uint8_t)(0))) {
-                goto L_bb_427;
-            } else {
-                goto L_bb_423;
-            }
-L_bb_423:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_424;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_429;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_bb_424:
-    ld8653445 = frame0.var_m8;
-    EAX_536_0446 = ld8653445;
-    goto L_bb_425;
-L_bb_419_phi_bb_425:
-    EAX_536_0446 = EAX_533_0444;
-    goto L_bb_425;
-L_bb_425:
-    if (((unsigned)EAX_536_0446 == 6)) {
-        goto L_bb_436;
-    } else {
-        goto L_bb_426;
-    }
-L_bb_426:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_536_0446;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8666447 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_437;
-L_bb_427:
-    __try {
-        __try {
-            add8677448 = EAX_533_0444 + 1;
-            frame0.var_m8 = add8677448;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_seh_try_end_60_2;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_429;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_bb_429:
-    __try {
-        ld8688449 = *((uint32_t volatile*)(&frame0.var_m8));
-        add8689450 = ld8688449 + 10;
-        frame0.var_m8 = add8689450;
-        goto L_bb_430;
-L_bb_430:
-        ld8700451 = *((uint32_t volatile*)(&frame0.var_mC));
-        ECX_341_0452 = ld8700451;
-        EAX_559_0453 = add8689450;
-        goto L_bb_431;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_seh_try_end_60_2:
-    __try {
-        __try {
-            ECX_341_0452 = ECX_318_0443;
-            EAX_559_0453 = add8677448;
-            goto L_bb_431;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_429;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_bb_431:
-    __try {
-        add8704454 = EAX_559_0453 + 2;
-        frame0.var_m8 = add8704454;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_59_3;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_bb_433:
-    ld8714455 = frame0.var_m8;
-    goto L_bb_434;
-L_bb_434:
-    ld8721456 = frame0.var_mC;
-    ECX_343_0457 = ld8721456;
-    EAX_564_0458 = (ld8714455 + 0x14);
-    goto L_bb_435;
-L_seh_try_end_59_3:
-    __try {
-        ECX_343_0457 = ECX_341_0452;
-        EAX_564_0458 = add8704454;
-        goto L_bb_435;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_433;
-    }
-L_bb_435:
-    add8724459 = ECX_343_0457 + 1;
-    CL_290_0_low441 = ((uint8_t)(add8724459) & 0x1);
-    EDX_276_0442 = add8724459;
-    ECX_318_0443 = add8724459;
-    EAX_533_0444 = (EAX_564_0458 + 3);
-    goto L_bb_419;
-L_bb_436:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8730460 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_437;
-L_bb_437:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73F0U);
-    call8743461 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x73F0U));
-    frame0.var_mC = 0;
-    DL_282_0_low462 = 0;
-    ECX_324_0463 = 0;
-    ESI_51_0464 = 0;
-    EAX_542_0465 = 0;
-    goto L_bb_438;
-L_bb_438:
-    frame0.var_m8 = ECX_324_0463;
-    if ((10 <= (unsigned)EAX_542_0465)) {
-        goto L_bb_438_phi_bb_444;
-    } else {
-        goto L_bb_439;
-    }
-L_bb_439:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_440;
-L_bb_440:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_441;
-L_bb_441:
-        __try {
-            if (((uint8_t)((uint8_t)(((uint8_t)(DL_282_0_low462) & 0x1))) == (uint8_t)(0))) {
-                neverd_seh_normal = 1;
-                goto L_bb_446;
-            } else {
-                goto L_bb_442;
-            }
-L_bb_442:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_449_local_unwind;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_449_local_unwind:
-        neverd_seh_normal = 0;
-        ld8887_local_unwind466 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8887_local_unwind466 + 2);
-        neverd_seh_normal = 1;
-        goto L_bb_450_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 4;
-        }
-    }
-L_bb_450_local_unwind:
-    frame0.var_m8 += 4;
-    goto L_bb_443;
-L_bb_443:
-    ld8789467 = frame0.var_m8;
-    ECX_334_0468 = ld8789467;
-    goto L_bb_444;
-L_bb_438_phi_bb_444:
-    ECX_334_0468 = ECX_324_0463;
-    goto L_bb_444;
-L_bb_444:
-    if (((unsigned)ECX_334_0468 == 0x15)) {
-        goto L_bb_451;
-    } else {
-        goto L_bb_445;
-    }
-L_bb_445:
-    *(uint32_t *)((char*)&frame0 + 36) = ECX_334_0468;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8803469 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_452;
-L_bb_446:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            frame0.var_m8 = (ESI_51_0464 + 1);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_449_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_449_normal:
-        neverd_seh_normal = 0;
-        ld8887_normal470 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8887_normal470 + 2);
-        goto L_bb_447_finally_after;
-L_bb_447_finally_after:
-        ld8841471 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld8841471 + 3);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_450_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 4;
-        }
-    }
-L_bb_450_normal:
-    frame0.var_m8 += 4;
-    goto L_bb_448_finally_after;
-L_bb_448_finally_after:
-    add8866472 = frame0.var_m8 + 5;
-    add8873473 = frame0.var_mC + 1;
-    frame0.var_mC += 1;
-    DL_282_0_low462 = ((uint8_t)(add8873473) & 0x1);
-    ECX_324_0463 = add8866472;
-    ESI_51_0464 = add8866472;
-    EAX_542_0465 = add8873473;
-    goto L_bb_438;
-L_bb_451:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8912474 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_452;
-L_bb_452:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7400U);
-    call8925475 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7400U));
-    frame0.var_m8 = 0;
-    frame0.var_mC = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_453;
-L_bb_453:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_457;
-    #endif
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_455_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup968:
-            goto seh_cleanup969;
-seh_cleanup969:
-            ld8960806 = frame0.var_m8;
-            goto seh_cleanup970;
-seh_cleanup970:
-            add8961807 = ld8960806 + 2;
-            frame0.var_m8 = add8961807;
-            EAX_569_0478 = add8961807;
-            EBP_116_0479 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_457;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_455_normal:
-    ld8960_normal476 = frame0.var_m8;
-    goto L_bb_456_normal;
-L_bb_456_normal:
-    add8961_normal477 = ld8960_normal476 + 2;
-    frame0.var_m8 = add8961_normal477;
-    EAX_569_0478 = add8961_normal477;
-    EBP_116_0479 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    goto L_bb_457;
-L_bb_457:
-    add8968480 = EBP_116_0479 + -116;
-    if (((unsigned)EAX_569_0478 == 2)) {
-        goto L_bb_459;
-    } else {
-        goto L_bb_458;
-    }
-L_bb_458:
-    sub8975481 = add8968480 - 4;
-    *(uint32_t *)((void*)sub8975481) = EAX_569_0478;
-    *(uint32_t *)((void*)(sub8975481 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call8982482 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_460;
-L_bb_459:
-    *(uint32_t *)((void*)(add8968480 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call8995483 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_460;
-L_bb_460:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7410U);
-    call9008484 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7410U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_116_0479 + 0x6C)))) = 0;
-    goto L_bb_461;
-L_bb_461:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_462;
-L_bb_462:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_465;
-L_bb_465:
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_469;
-        #endif
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_467_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup972:
-                goto seh_cleanup973;
-seh_cleanup973:
-                ld9045829 = frame0.var_m8;
-                goto seh_cleanup974;
-seh_cleanup974:
-                frame0.var_m8 = (ld9045829 + 2);
-                EBP_117_0486 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_469;
-                #endif
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_467_normal:
-        neverd_seh_normal = 0;
-        ld9045_normal485 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_468_normal;
-L_bb_468_normal:
-        frame0.var_m8 = (ld9045_normal485 + 2);
-        EBP_117_0486 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-        goto L_bb_469;
-L_bb_469:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_473_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 5;
-        }
-    }
-L_bb_473_local_unwind:
-    frame0.var_m8 += 5;
-    goto L_bb_470;
-L_bb_470:
-    ld9073487 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_117_0486 + 0x6C))));
-    goto L_bb_471;
-L_bb_471:
-    if (((unsigned)ld9073487 == 7)) {
-        goto L_bb_474;
-    } else {
-        goto L_bb_472;
-    }
-L_bb_472:
-    *(uint32_t *)((char*)&frame0 + 36) = ld9073487;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9088488 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_475;
-L_bb_474:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9114489 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_475;
-L_bb_475:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7420U);
-    call9127490 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7420U));
-    frame0.var_m8 = 0;
-    frame0.var_mC = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_476;
-L_bb_476:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_483;
-    #endif
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_477;
-L_bb_477:
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_480_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_480_normal:
-        neverd_seh_normal = 0;
-        ld9182_normal491 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9182_normal491 + 2);
-        goto L_bb_478_finally_after;
-L_bb_478_finally_after:
-        ld9160492 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9160492 + 4);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_481_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup978:
-            goto seh_cleanup979;
-seh_cleanup979:
-            ld9195808 = frame0.var_m8;
-            goto seh_cleanup980;
-seh_cleanup980:
-            add9196809 = ld9195808 + 5;
-            frame0.var_m8 = add9196809;
-            EAX_592_0495 = add9196809;
-            EBP_121_0496 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_483;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_481_normal:
-    ld9195_normal493 = frame0.var_m8;
-    goto L_bb_482_normal;
-L_bb_482_normal:
-    add9196_normal494 = ld9195_normal493 + 5;
-    frame0.var_m8 = add9196_normal494;
-    EAX_592_0495 = add9196_normal494;
-    EBP_121_0496 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    goto L_bb_483;
-L_bb_483:
-    add9203497 = EBP_121_0496 + -116;
-    if (((unsigned)EAX_592_0495 == 0xB)) {
-        goto L_bb_485;
-    } else {
-        goto L_bb_484;
-    }
-L_bb_484:
-    sub9210498 = add9203497 - 4;
-    *(uint32_t *)((void*)sub9210498) = EAX_592_0495;
-    *(uint32_t *)((void*)(sub9210498 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9217499 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_486;
-L_bb_485:
-    *(uint32_t *)((void*)(add9203497 - 4)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9230500 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_486;
-L_bb_486:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7430U);
-    call9243501 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7430U));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0496 + 0x6C)))) = 0;
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0496 + 0x68)))) = 1;
-    ld9268502 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0496 + 100))));
-    if (((unsigned)ld9268502 == 0)) {
-        goto L_bb_496;
-    } else {
-        goto L_bb_487;
-    }
-L_bb_487:
-    if (((unsigned)ld9268502 != 1)) {
-        goto L_bb_487_phi_bb_494;
-    } else {
-        goto L_bb_488;
-    }
-L_bb_488:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_489;
-L_bb_489:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_490;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_492;
-    }
-L_bb_490:
-    ld9285503 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0496 + 0x6C))));
-    EAX_603_0506 = ld9285503;
-    goto L_bb_494;
-L_bb_492:
-    ld9291504 = frame0.var_m8;
-    goto L_bb_493;
-L_bb_493:
-    add9292505 = ld9291504 + 0x2A;
-    frame0.var_m8 = add9292505;
-    EAX_603_0506 = add9292505;
-    goto L_bb_494;
-L_bb_487_phi_bb_494:
-    EAX_603_0506 = 0;
-    goto L_bb_494;
-L_bb_494:
-    if (((unsigned)EAX_603_0506 != 0)) {
-        goto L_bb_494_phi_bb_497;
-    } else {
-        goto L_bb_495;
-    }
-L_bb_495:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9303507 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_498;
-L_bb_496:
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_121_0496 + 0x6C)))) = 100;
-    EAX_605_0508 = 100;
-    goto L_bb_497;
-L_bb_494_phi_bb_497:
-    EAX_605_0508 = EAX_603_0506;
-    goto L_bb_497;
-L_bb_497:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_605_0508;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9324509 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_498;
-L_bb_498:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7440U);
-    call9338510 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7440U));
-    frame0.var_m8 = 0;
-    ld9358511 = frame0.var_m10;
-    if (((unsigned)ld9358511 == 0)) {
-        goto L_bb_506;
-    } else {
-        goto L_bb_499;
-    }
-L_bb_499:
-    if (((unsigned)ld9358511 != 1)) {
-        goto L_bb_499_phi_bb_504;
-    } else {
-        goto L_bb_500;
-    }
-L_bb_500:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_501;
-L_bb_501:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_503_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 2;
-        }
-    }
-L_bb_503_local_unwind:
-    frame0.var_m8 += 2;
-    goto L_bb_502;
-L_bb_502:
-    ld9387512 = frame0.var_m8;
-    EAX_613_0513 = ld9387512;
-    goto L_bb_504;
-L_bb_499_phi_bb_504:
-    EAX_613_0513 = 0;
-    goto L_bb_504;
-L_bb_504:
-    if (((unsigned)EAX_613_0513 != 2)) {
-        goto L_bb_504_phi_bb_507;
-    } else {
-        goto L_bb_505;
-    }
-L_bb_505:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9406514 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_508;
-L_bb_506:
-    frame0.var_m8 = 100;
-    EAX_616_0515 = 100;
-    goto L_bb_507;
-L_bb_504_phi_bb_507:
-    EAX_616_0515 = EAX_613_0513;
-    goto L_bb_507;
-L_bb_507:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_616_0515;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9427516 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_508;
-L_bb_508:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7450U);
-    call9440517 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7450U));
-    frame0.var_m8 = 0;
-    ld9461518 = frame0.var_m10;
-    if (((unsigned)ld9461518 == 0)) {
-        goto L_bb_523;
-    } else {
-        goto L_bb_509;
-    }
-L_bb_509:
-    if (((unsigned)ld9461518 != 1)) {
-        goto L_bb_509_phi_bb_521;
-    } else {
-        goto L_bb_510;
-    }
-L_bb_510:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_511;
-L_bb_511:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_512;
-L_bb_512:
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_513;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_515;
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_518;
-    }
-L_bb_513:
-    ld9478519 = frame0.var_m8;
-    EAX_634_0526 = ld9478519;
-    goto L_bb_521;
-L_bb_515:
-    __try {
-        ld9486520 = *((uint32_t volatile*)(&frame0.var_m8));
-        add9487521 = ld9486520 + 10;
-        frame0.var_m8 = add9487521;
-        goto L_bb_516;
-L_bb_516:
-        add9494522 = add9487521 + 2;
-        frame0.var_m8 = add9494522;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_70_3;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_518;
-    }
-L_bb_518:
-    ld9505523 = frame0.var_m8;
-    EAX_632_0524 = (ld9505523 + 0x14);
-    goto L_bb_520;
-L_seh_try_end_70_3:
-    __try {
-        EAX_632_0524 = add9494522;
-        goto L_bb_520;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_518;
-    }
-L_bb_520:
-    add9508525 = EAX_632_0524 + 3;
-    frame0.var_m8 = add9508525;
-    EAX_634_0526 = add9508525;
-    goto L_bb_521;
-L_bb_509_phi_bb_521:
-    EAX_634_0526 = 0;
-    goto L_bb_521;
-L_bb_521:
-    if (((unsigned)EAX_634_0526 != 0)) {
-        goto L_bb_521_phi_bb_524;
-    } else {
-        goto L_bb_522;
-    }
-L_bb_522:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9518527 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_525;
-L_bb_523:
-    frame0.var_m8 = 100;
-    EAX_636_0528 = 100;
-    goto L_bb_524;
-L_bb_521_phi_bb_524:
-    EAX_636_0528 = EAX_634_0526;
-    goto L_bb_524;
-L_bb_524:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_636_0528;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9539529 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_525;
-L_bb_525:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7460U);
-    call9553530 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7460U));
-    frame0.var_m8 = 0;
-    ld9573531 = frame0.var_m10;
-    if (((unsigned)ld9573531 == 0)) {
-        goto L_bb_535;
-    } else {
-        goto L_bb_526;
-    }
-L_bb_526:
-    if (((unsigned)ld9573531 != 1)) {
-        goto L_bb_526_phi_bb_532;
-    } else {
-        goto L_bb_527;
-    }
-L_bb_527:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_528;
-L_bb_528:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_529;
-L_bb_529:
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_531_local_unwind;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_531_local_unwind:
-        neverd_seh_normal = 0;
-        ld9608_local_unwind532 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9608_local_unwind532 + 2);
-        neverd_seh_normal = 1;
-        goto L_bb_534_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 4;
-        }
-    }
-L_bb_534_local_unwind:
-    frame0.var_m8 += 4;
-    goto L_bb_530;
-L_bb_530:
-    ld9602533 = frame0.var_m8;
-    EAX_644_0534 = ld9602533;
-    goto L_bb_532;
-L_bb_526_phi_bb_532:
-    EAX_644_0534 = 0;
-    goto L_bb_532;
-L_bb_532:
-    if (((unsigned)EAX_644_0534 != 6)) {
-        goto L_bb_532_phi_bb_536;
-    } else {
-        goto L_bb_533;
-    }
-L_bb_533:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9621535 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_537;
-L_bb_535:
-    frame0.var_m8 = 100;
-    EAX_647_0536 = 100;
-    goto L_bb_536;
-L_bb_532_phi_bb_536:
-    EAX_647_0536 = EAX_644_0534;
-    goto L_bb_536;
-L_bb_536:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_647_0536;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9655537 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_537;
-L_bb_537:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7470U);
-    call9668538 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7470U));
-    frame0.var_m8 = 0;
-    ld9689539 = frame0.var_m10;
-    if (((unsigned)ld9689539 == 0)) {
-        goto L_bb_547;
-    } else {
-        goto L_bb_538;
-    }
-L_bb_538:
-    if (((unsigned)ld9689539 != 1)) {
-        goto L_bb_538_phi_bb_545;
-    } else {
-        goto L_bb_539;
-    }
-L_bb_539:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_540;
-L_bb_540:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_544;
-    #endif
-    __try {
-        frame0.var_m8 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_542_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup985:
-            goto seh_cleanup986;
-seh_cleanup986:
-            ld9722810 = frame0.var_m8;
-            goto seh_cleanup987;
-seh_cleanup987:
-            add9723811 = ld9722810 + 2;
-            frame0.var_m8 = add9723811;
-            EAX_660_0542 = add9723811;
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_544;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_542_normal:
-    ld9722_normal540 = frame0.var_m8;
-    goto L_bb_543_normal;
-L_bb_543_normal:
-    add9723_normal541 = ld9722_normal540 + 2;
-    frame0.var_m8 = add9723_normal541;
-    EAX_660_0542 = add9723_normal541;
-    goto L_bb_544;
-L_bb_544:
-    EAX_661_0543 = EAX_660_0542;
-    goto L_bb_545;
-L_bb_538_phi_bb_545:
-    EAX_661_0543 = 0;
-    goto L_bb_545;
-L_bb_545:
-    if (((unsigned)EAX_661_0543 != 3)) {
-        goto L_bb_545_phi_bb_548;
-    } else {
-        goto L_bb_546;
-    }
-L_bb_546:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9734544 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_549;
-L_bb_547:
-    frame0.var_m8 = 100;
-    EAX_663_0545 = 100;
-    goto L_bb_548;
-L_bb_545_phi_bb_548:
-    EAX_663_0545 = EAX_661_0543;
-    goto L_bb_548;
-L_bb_548:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_663_0545;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9755546 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_549;
-L_bb_549:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7480U);
-    call9769547 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7480U));
-    frame0.var_m8 = 0;
-    ld9789548 = frame0.var_m10;
-    if (((unsigned)ld9789548 == 0)) {
-        goto L_bb_562;
-    } else {
-        goto L_bb_550;
-    }
-L_bb_550:
-    if (((unsigned)ld9789548 != 1)) {
-        goto L_bb_550_phi_bb_560;
-    } else {
-        goto L_bb_551;
-    }
-L_bb_551:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_552;
-L_bb_552:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_553;
-L_bb_553:
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_557;
-        #endif
-        __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_555_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup989:
-                goto seh_cleanup990;
-seh_cleanup990:
-                ld9822830 = frame0.var_m8;
-                goto seh_cleanup991;
-seh_cleanup991:
-                frame0.var_m8 = (ld9822830 + 2);
-                EBP_139_0550 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_557;
-                #endif
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_555_normal:
-        neverd_seh_normal = 0;
-        ld9822_normal549 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_556_normal;
-L_bb_556_normal:
-        frame0.var_m8 = (ld9822_normal549 + 2);
-        EBP_139_0550 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-        goto L_bb_557;
-L_bb_557:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_559_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-            frame0.var_m8 += 5;
-        }
-    }
-L_bb_559_local_unwind:
-    frame0.var_m8 += 5;
-    goto L_bb_558;
-L_bb_558:
-    ld9848551 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_139_0550 + 0x6C))));
-    EAX_678_0552 = ld9848551;
-    goto L_bb_560;
-L_bb_550_phi_bb_560:
-    EAX_678_0552 = 0;
-    goto L_bb_560;
-L_bb_560:
-    if (((unsigned)EAX_678_0552 != 8)) {
-        goto L_bb_560_phi_bb_563;
-    } else {
-        goto L_bb_561;
-    }
-L_bb_561:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call9867553 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_564;
-L_bb_562:
-    frame0.var_m8 = 100;
-    EAX_680_0554 = 100;
-    goto L_bb_563;
-L_bb_560_phi_bb_563:
-    EAX_680_0554 = EAX_678_0552;
-    goto L_bb_563;
-L_bb_563:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_680_0554;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call9888555 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_564;
-L_bb_564:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7490U);
-    call9902556 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7490U));
-    frame0.var_m8 = 0;
-    ld9922557 = frame0.var_m10;
-    if (((unsigned)ld9922557 == 0)) {
-        goto L_bb_577;
-    } else {
-        goto L_bb_565;
-    }
-L_bb_565:
-    if (((unsigned)ld9922557 != 1)) {
-        goto L_bb_565_phi_bb_575;
-    } else {
-        goto L_bb_566;
-    }
-L_bb_566:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_567;
-L_bb_567:
-    neverd_seh_normal = 0;
-    #if defined(__clang__) && defined(_MSC_VER)
-    {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_574;
-    #endif
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_568;
-L_bb_568:
-        __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_571_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 2;
-            }
-        }
-L_bb_571_normal:
-        neverd_seh_normal = 0;
-        ld9976_normal558 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9976_normal558 + 2);
-        goto L_bb_569_finally_after;
-L_bb_569_finally_after:
-        ld9954559 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld9954559 + 4);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_572_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup995:
-            goto seh_cleanup996;
-seh_cleanup996:
-            ld9989812 = frame0.var_m8;
-            goto seh_cleanup997;
-seh_cleanup997:
-            add9990813 = ld9989812 + 5;
-            frame0.var_m8 = add9990813;
-            EAX_694_0562 = add9990813;
-            #if defined(__clang__) && defined(_MSC_VER)
-            __neverd_seh_restore(__neverd_seh_state, 1);
-            #else
-            goto L_bb_574;
-            #endif
-        }
-    }
-    #if defined(__clang__) && defined(_MSC_VER)
-    }
-    #endif
-L_bb_572_normal:
-    ld9989_normal560 = frame0.var_m8;
-    goto L_bb_573_normal;
-L_bb_573_normal:
-    add9990_normal561 = ld9989_normal560 + 5;
-    frame0.var_m8 = add9990_normal561;
-    EAX_694_0562 = add9990_normal561;
-    goto L_bb_574;
-L_bb_574:
-    EAX_695_0563 = EAX_694_0562;
-    goto L_bb_575;
-L_bb_565_phi_bb_575:
-    EAX_695_0563 = 0;
-    goto L_bb_575;
-L_bb_575:
-    if (((unsigned)EAX_695_0563 != 0xC)) {
-        goto L_bb_575_phi_bb_578;
-    } else {
-        goto L_bb_576;
-    }
-L_bb_576:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10001564 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_579;
-L_bb_577:
-    frame0.var_m8 = 100;
-    EAX_697_0565 = 100;
-    goto L_bb_578;
-L_bb_575_phi_bb_578:
-    EAX_697_0565 = EAX_695_0563;
-    goto L_bb_578;
-L_bb_578:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_697_0565;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10022566 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_579;
-L_bb_579:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74A0U);
-    call10036567 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74A0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_580;
-L_bb_580:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m30 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        call1005713894568 = sub_401000(0);
-        goto L_bb_580_seh_cont;
-L_bb_580_seh_cont:
-        frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1005713894568 != 0)) & 0x1))))) & 0x61) + 3);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_581;
-L_bb_581:
-        frame0.var_m30 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_584_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup999:
-            goto seh_cleanup1000;
-seh_cleanup1000:
-            ld10122814 = frame0.var_m8;
-            if (((unsigned)frame0.var_m30 != 0)) {
-                goto seh_cleanup1001;
-            } else {
-                goto seh_cleanup1003;
-            }
-seh_cleanup1001:
-            goto seh_cleanup1002;
-seh_cleanup1002:
-            goto seh_cleanup_done1004;
-seh_cleanup1003:
-            frame0.var_m8 = (ld10122814 + 5);
-            goto seh_cleanup1002;
-seh_cleanup_done1004:;
-        }
-    }
-L_bb_584_normal:
-    ld10122_normal569 = frame0.var_m8;
-    if (((unsigned)frame0.var_m30 != 0)) {
-        goto L_bb_581_finally_after;
-    } else {
-        goto L_bb_585_normal;
-    }
-L_bb_585_normal:
-    frame0.var_m8 = (ld10122_normal569 + 5);
-    goto L_bb_581_finally_after;
-L_bb_581_finally_after:
-    ld10094570 = frame0.var_m8;
-    goto L_bb_582;
-L_bb_582:
-    if (((unsigned)ld10094570 == 8)) {
-        goto L_bb_587;
-    } else {
-        goto L_bb_583;
-    }
-L_bb_583:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10094570;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10107571 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_588;
-L_bb_587:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10141572 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_588;
-L_bb_588:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74B0U);
-    call10154573 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74B0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_589;
-L_bb_589:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m34 = 1;
-        frame0.var_mC = 0;
-        ECX_450_0574 = 0;
-        EDI_15_0575 = 0;
-        ESI_58_0576 = 0;
-        EBX_39_0577 = 0;
-        EAX_713_0578 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_590;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1006:
-            goto seh_cleanup1007;
-seh_cleanup1007:
-            ld10282815 = frame0.var_m8;
-            if (((unsigned)frame0.var_m34 != 0)) {
-                goto seh_cleanup1008;
-            } else {
-                goto seh_cleanup1010;
-            }
-seh_cleanup1008:
-            goto seh_cleanup1009;
-seh_cleanup1009:
-            goto seh_cleanup_done1011;
-seh_cleanup1010:
-            frame0.var_m8 = (ld10282815 + 5);
-            goto seh_cleanup1009;
-seh_cleanup_done1011:;
-        }
-    }
-L_bb_590:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m20 = EAX_713_0578;
-        if ((10 <= (unsigned)EAX_713_0578)) {
-            goto L_bb_593;
-        } else {
-            goto L_bb_591;
-        }
-L_bb_591:
-        *(uint32_t*)((char*)&frame0 + 36) = ECX_450_0574;
-        call1019313895579 = sub_401000(ECX_450_0574);
-        goto L_bb_591_seh_cont;
-L_bb_591_seh_cont:
-        if (((unsigned)call1019313895579 != (unsigned)EBX_39_0577)) {
-            neverd_seh_normal = 1;
-            goto L_bb_597;
-        } else {
-            goto L_bb_592;
-        }
-L_bb_592:
-        frame0.var_m8 = (ESI_58_0576 + 3);
-        goto L_bb_593;
-L_bb_593:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_594;
-L_bb_594:
-        frame0.var_m34 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_598_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1013:
-            goto seh_cleanup1014;
-seh_cleanup1014:
-            ld10282815 = frame0.var_m8;
-            if (((unsigned)frame0.var_m34 != 0)) {
-                goto seh_cleanup1015;
-            } else {
-                goto seh_cleanup1017;
-            }
-seh_cleanup1015:
-            goto seh_cleanup1016;
-seh_cleanup1016:
-            goto seh_cleanup_done1018;
-seh_cleanup1017:
-            frame0.var_m8 = (ld10282815 + 5);
-            goto seh_cleanup1016;
-seh_cleanup_done1018:;
-        }
-    }
-L_bb_598_normal:
-    ld10282_normal580 = frame0.var_m8;
-    if (((unsigned)frame0.var_m34 != 0)) {
-        goto L_bb_594_finally_after;
-    } else {
-        goto L_bb_599_normal;
-    }
-L_bb_599_normal:
-    frame0.var_m8 = (ld10282_normal580 + 5);
-    goto L_bb_594_finally_after;
-L_bb_594_finally_after:
-    ld10231581 = frame0.var_m8;
-    goto L_bb_595;
-L_bb_595:
-    if (((unsigned)ld10231581 == 8)) {
-        goto L_bb_601;
-    } else {
-        goto L_bb_596;
-    }
-L_bb_596:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10231581;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10244582 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_602;
-L_bb_597:
-    neverd_seh_normal = 0;
-    __try {
-        add10254583 = EDI_15_0575 + 100;
-        frame0.var_m8 = add10254583;
-        ld10267584 = *((uint32_t volatile*)(&frame0.var_m20));
-        add10268585 = ld10267584 + 1;
-        frame0.var_mC = add10268585;
-        ECX_450_0574 = add10268585;
-        EDI_15_0575 = add10254583;
-        ESI_58_0576 = add10254583;
-        EBX_39_0577 = add10268585;
-        EAX_713_0578 = add10268585;
-        neverd_seh_normal = 1;
-        goto L_bb_590;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1019:
-            goto seh_cleanup1020;
-seh_cleanup1020:
-            ld10282815 = frame0.var_m8;
-            if (((unsigned)frame0.var_m34 != 0)) {
-                goto seh_cleanup1021;
-            } else {
-                goto seh_cleanup1023;
-            }
-seh_cleanup1021:
-            goto seh_cleanup1022;
-seh_cleanup1022:
-            goto seh_cleanup_done1024;
-seh_cleanup1023:
-            frame0.var_m8 = (ld10282815 + 5);
-            goto seh_cleanup1022;
-seh_cleanup_done1024:;
-        }
-    }
-L_bb_601:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10301586 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_602;
-L_bb_602:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74C0U);
-    call10314587 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74C0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_603;
-L_bb_603:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m38 = 1;
-        ld10339588 = *((uint32_t volatile*)(&frame0.var_m10));
-        frame0.var_m8 = 100;
-        if (((unsigned)ld10339588 != 1)) {
-            goto L_bb_605;
-        } else {
-            goto L_bb_604;
-        }
-L_bb_604:
-        frame0.var_m8 = 3;
-        goto L_bb_605;
-L_bb_605:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_606;
-L_bb_606:
-        frame0.var_m38 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_609_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1025:
-            goto seh_cleanup1026;
-seh_cleanup1026:
-            ld10398816 = frame0.var_m8;
-            if (((unsigned)frame0.var_m38 != 0)) {
-                goto seh_cleanup1027;
-            } else {
-                goto seh_cleanup1029;
-            }
-seh_cleanup1027:
-            goto seh_cleanup1028;
-seh_cleanup1028:
-            goto seh_cleanup_done1030;
-seh_cleanup1029:
-            frame0.var_m8 = (ld10398816 + 5);
-            goto seh_cleanup1028;
-seh_cleanup_done1030:;
-        }
-    }
-L_bb_609_normal:
-    ld10398_normal589 = frame0.var_m8;
-    if (((unsigned)frame0.var_m38 != 0)) {
-        goto L_bb_606_finally_after;
-    } else {
-        goto L_bb_610_normal;
-    }
-L_bb_610_normal:
-    frame0.var_m8 = (ld10398_normal589 + 5);
-    goto L_bb_606_finally_after;
-L_bb_606_finally_after:
-    ld10370590 = frame0.var_m8;
-    goto L_bb_607;
-L_bb_607:
-    if (((unsigned)ld10370590 == 8)) {
-        goto L_bb_612;
-    } else {
-        goto L_bb_608;
-    }
-L_bb_608:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10370590;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10383591 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_613;
-L_bb_612:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10417592 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_613;
-L_bb_613:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74D0U);
-    call10430593 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74D0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_614;
-L_bb_614:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m40 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_615;
-L_bb_615:
-        __try {
-            frame0.var_m3C = 1;
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            call1045613896594 = sub_401000(0);
-            goto L_bb_615_seh_cont;
-L_bb_615_seh_cont:
-            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1045613896594 != 0)) & 0x1))))) & 0x61) + 3);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_616;
-L_bb_616:
-            frame0.var_m3C = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_619_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1032:
-                goto seh_cleanup1033;
-seh_cleanup1033:
-                ld10519831 = frame0.var_m8;
-                if (((unsigned)frame0.var_m3C != 0)) {
-                    goto seh_cleanup1034;
+                v274 = stack_storage->var_m8 + 1;
+                stack_storage->var_m8 = v274;
+                v273 = v274;
+L_4021DB:
+                ;
+                if (v273 != 5) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v273;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
                 } else {
-                    goto seh_cleanup1036;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-seh_cleanup1034:
-                goto seh_cleanup1035;
-seh_cleanup1035:
-                goto seh_cleanup_done1037;
-seh_cleanup1036:
-                frame0.var_m8 = (ld10519831 + 5);
-                goto seh_cleanup1035;
-seh_cleanup_done1037:;
-            }
-        }
-L_bb_619_normal:
-        neverd_seh_normal = 0;
-        ld10519_normal595 = *((uint32_t volatile*)(&frame0.var_m8));
-        ld10525_normal596 = *((uint32_t volatile*)(&frame0.var_m3C));
-        if (((unsigned)ld10525_normal596 != 0)) {
-            goto L_bb_616_finally_after;
-        } else {
-            goto L_bb_620_normal;
-        }
-L_bb_620_normal:
-        frame0.var_m8 = (ld10519_normal595 + 5);
-        goto L_bb_616_finally_after;
-L_bb_616_finally_after:
-        ld10493597 = *((uint32_t volatile*)(&frame0.var_m8));
-        goto L_bb_617;
-L_bb_617:
-        *(uint32_t*)((char*)&frame0 + 36) = ld10493597;
-        call1050013897598 = sub_401000(ld10493597);
-        goto L_bb_617_seh_cont;
-L_bb_617_seh_cont:
-        if (((unsigned)call1050013897598 != (unsigned)ld10493597)) {
-            goto L_bb_622;
-        } else {
-            goto L_bb_618;
-        }
-L_bb_618:
-        ESI_63_0599 = (ld10493597 + 3);
-        goto L_bb_623;
-L_bb_622:
-        ESI_63_0599 = (ld10493597 + 100);
-        goto L_bb_623;
-L_bb_623:
-        frame0.var_m8 = ESI_63_0599;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_624;
-L_bb_624:
-        frame0.var_m40 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_627_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1039:
-            goto seh_cleanup1040;
-seh_cleanup1040:
-            ld10588817 = frame0.var_m8;
-            if (((unsigned)frame0.var_m40 != 0)) {
-                goto seh_cleanup1041;
-            } else {
-                goto seh_cleanup1043;
-            }
-seh_cleanup1041:
-            goto seh_cleanup1042;
-seh_cleanup1042:
-            goto seh_cleanup_done1044;
-seh_cleanup1043:
-            frame0.var_m8 = (ld10588817 + 5);
-            goto seh_cleanup1042;
-seh_cleanup_done1044:;
-        }
-    }
-L_bb_627_normal:
-    ld10588_normal600 = frame0.var_m8;
-    if (((unsigned)frame0.var_m40 != 0)) {
-        goto L_bb_624_finally_after;
-    } else {
-        goto L_bb_628_normal;
-    }
-L_bb_628_normal:
-    frame0.var_m8 = (ld10588_normal600 + 5);
-    goto L_bb_624_finally_after;
-L_bb_624_finally_after:
-    ld10560601 = frame0.var_m8;
-    goto L_bb_625;
-L_bb_625:
-    if (((unsigned)ld10560601 == 0x10)) {
-        goto L_bb_630;
-    } else {
-        goto L_bb_626;
-    }
-L_bb_626:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10560601;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10573602 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_631;
-L_bb_630:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10607603 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_631;
-L_bb_631:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74E0U);
-    call10620604 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74E0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_632;
-L_bb_632:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m48 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_633;
-L_bb_633:
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_642;
-        #endif
-        __try {
-            frame0.var_m44 = 1;
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            call1064613898605 = sub_401000(0);
-            goto L_bb_633_seh_cont;
-L_bb_633_seh_cont:
-            frame0.var_m8 = (((0 - (uint32_t)((uint8_t)((uint8_t)(((uint8_t)(((unsigned)call1064613898605 != 0)) & 0x1))))) & 0x61) + 3);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_634;
-L_bb_634:
-            frame0.var_m44 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_640_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1046:
-                goto seh_cleanup1047;
-seh_cleanup1047:
-                if (((unsigned)frame0.var_m44 != 0)) {
-                    goto seh_cleanup1048;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test25...";
+                sub_403CD0((int32_t)(uintptr_t)("    test25..."));
+                stack_storage->var_m8 = 0;
+                stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+                if (_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
+                    v286 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v286;
+                    v287 = v286;
+L_402274:
+                    ;
+                    if (v287 != 7) {
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v287;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                        goto L_402296;
+                    }
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    goto L_402296;
                 } else {
-                    goto seh_cleanup1049;
+                    __asm { fwait };
                 }
-seh_cleanup1048:
-                goto seh_cleanup_done1050;
-seh_cleanup1049:
-                frame0.var_m8 += 5;
-                neverd_seh_normal = 1;
+                __try {
+                    __asm { fwait };
+                    __try {
+                        __asm { fwait };
+                        __try {
+                            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                            *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+                            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+                            sub_4011B0((uintptr_t)&stack_storage->var_mDC, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+                            v293 = (uintptr_t)&stack_storage->var_mF0;
+                        } __finally {
+                            /* finally handler @ 0x40222F */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        }
+                    } __finally {
+                        /* finally handler @ 0x40224D */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                    }
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v297 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v297;
+                    v287 = v297;
+                    goto L_402274;
+                }
+                while (1) {
+                    __asm { fwait };
+                    __try {
+                        while (1) {
+                            __asm { fwait };
+                            __try {
+                                __asm { fwait };
+                                __try {
+                                    __asm { fwait };
+                                    __try {
+                                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                        v311 = v293 - 4;
+                                        *(int32_t *)(v293 - 4) = (uintptr_t)&stack_storage->var_m8;
+                                        sub_4011B0((uintptr_t)&stack_storage->var_mDC, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+                                        __asm { fwait };
+                                    } __finally {
+                                        /* finally handler @ 0x4022C8 */
+                                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                    }
+                                } __finally {
+                                    /* finally handler @ 0x403CAF */
+                                    stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+                                    *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+                                    _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
+                                }
+                            } __finally {
+                                /* finally handler @ 0x4022D0 */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                            }
+                        }
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        v318 = stack_storage->var_m8 + 1;
+                        stack_storage->var_m8 = v318;
+                        v307 = v318;
+                        goto L_402302;
+                    }
+L_402296:
+                    ;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test26...";
+                    sub_403CD0((int32_t)(uintptr_t)("    test26..."));
+                    stack_storage->var_m8 = 0;
+                    stack_storage->var_mF4 = (uint32_t)(uintptr_t)sub_406452;
+                    if (!_setjmp3((int32_t *)&stack_storage->var_mDC, 2, sub_406452, 0xFFFFFFFF)) {
+                        v293 = (uintptr_t)&stack_storage->var_mE8;
+                        continue;
+                    }
+                    break;
+                }
+                v306 = stack_storage->var_m8 + 1;
+                stack_storage->var_m8 = v306;
+                v307 = v306;
+L_402302:
+                ;
+                if (v307 != 8) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v307;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test27...";
+                sub_403CD0((int32_t)(uintptr_t)("    test27..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+                        sub_4012E0((void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+                        __asm { fwait };
+                    } __except (sub_401360(GetExceptionInformation(), (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8))) {
+                        stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                    }
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v324 = stack_storage->var_m8 + 3;
+                    stack_storage->var_m8 = v324;
+                    v325 = v324;
+                    goto L_4023A7;
+                }
+                v325 = (int32_t)stack_storage->var_m8;
+L_4023A7:
+                ;
+                if (v325 != 0x37) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v325;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test28...";
+                sub_403CD0((int32_t)(uintptr_t)("    test28..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m8 = 1;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)&stack_storage->var_m8;
+                    *(uint32_t *)&stack_storage->var_mF0 = 0x10000;
+                    stack_storage->var_mF4 = 0x7FFF0000;
+                    sub_4010A0(0x7FFF0000, 0x10000, (void*)(uintptr_t)((uintptr_t)&stack_storage->var_m8));
+                    __asm { fwait };
+                } __except (GetExceptionCode() == 0xC0000095) {
+                    v335 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v335;
+                    v336 = v335;
+                    goto L_402436;
+                }
+                v336 = (int32_t)stack_storage->var_m8;
+L_402436:
+                ;
+                if (v336 != 2) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v336;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test29...";
+                sub_403CD0((int32_t)(uintptr_t)("    test29..."));
+                *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"skipped\n";
+                sub_403CD0((int32_t)(uintptr_t)("skipped\n"));
+                stack_storage->var_mF4 = (uintptr_t)"    test30...";
+                sub_403CD0((int32_t)(uintptr_t)("    test30..."));
+                stack_storage->var_m8 = 0;
+                v344 = 0;
+                v345 = 0;
+                v346 = 0;
+                v347 = 0;
+                while (1) {
+                    stack_storage->var_mC = v345;
+                    if (v346 >= 10) {
+                        if (v344 != 0xF) {
+                            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v344;
+                            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                            sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                        } else {
+                            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                            sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                        }
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test31...";
+                        sub_403CD0((int32_t)(uintptr_t)("    test31..."));
+                        stack_storage->var_m8 = 0;
+                        v361 = 0;
+                        v362 = 0;
+                        v363 = 0;
+                        v364 = 0;
+                        while (1) {
+                            stack_storage->var_mC = v362;
+                            if (v363 >= 10) {
+                                if (v361 != 0x28) {
+                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v361;
+                                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                } else {
+                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                }
+                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test32...";
+                                sub_403CD0((int32_t)(uintptr_t)("    test32..."));
+                                stack_storage->var_m8 = 0;
+                                v374 = 0;
+                                v375 = 0;
+                                v376 = 0;
+                                v377 = 0;
+                                while (1) {
+                                    stack_storage->var_mC = v375;
+                                    if (v376 >= 10) {
+                                        if (v374 != 0x1E) {
+                                            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v374;
+                                            *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                            sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                        } else {
+                                            *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                            sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                        }
+                                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test33...";
+                                        sub_403CD0((int32_t)(uintptr_t)("    test33..."));
+                                        stack_storage->var_m8 = 0;
+                                        stack_storage->var_mC = 0;
+                                        v396 = 0;
+                                        v397 = 0;
+                                        v398 = 0;
+                                        while (1) {
+                                            if (v396 >= 10) {
+                                                if (v397 != 0x69) {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v397;
+                                                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                                } else {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                                }
+                                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test34...";
+                                                sub_403CD0((int32_t)(uintptr_t)("    test34..."));
+                                                v411 = 0;
+                                                v412 = 0;
+                                                v413 = 0;
+                                                v414 = 0;
+                                                while (1) {
+                                                    stack_storage->var_mC = v412;
+                                                    stack_storage->var_m8 = v411;
+                                                    if (v413 < 10) {
+                                                        __asm { fwait };
+                                                        #if defined(__clang__) && defined(_MSC_VER)
+                                                        {
+                                                            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                                                            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                                                            int __neverd_seh_state[16];
+                                                            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402755;
+                                                        #endif
+                                                        __try {
+                                                            if ((uint8_t)(v414 & 1) == 0) {
+                                                                stack_storage->var_m8 = v411 + 1;
+                                                            }
+                                                            __asm { fwait };
+                                                        } __finally {
+                                                            /* finally handler @ 0x402749 */
+                                                            t57_199 = stack_storage->var_m8;
+                                                            t57_200 = stack_storage->var_mC;
+                                                            #if defined(__clang__) && defined(_MSC_VER)
+                                                            __neverd_seh_restore(__neverd_seh_state, 1);
+                                                            #else
+                                                            goto L_402755;
+                                                            #endif
+                                                        }
+                                                        #if defined(__clang__) && defined(_MSC_VER)
+                                                        }
+                                                        #endif
+L_402755:
+                                                        ;
+                                                        v419 = t57_200 + 1;
+                                                        v411 = t57_199 + 2;
+                                                        v412 = v419;
+                                                        v413 = v419;
+                                                        v414 = v419;
+                                                        continue;
+                                                    }
+                                                    break;
+                                                }
+                                                if (v411 != 0x19) {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v411;
+                                                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                                } else {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                                }
+                                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test35...";
+                                                sub_403CD0((int32_t)(uintptr_t)("    test35..."));
+                                                stack_storage->var_m8 = 0;
+                                                stack_storage->var_mC = 0;
+                                                v423 = 0;
+                                                v424 = 0;
+                                                v425 = 0;
+                                                while (1) {
+                                                    if (v423 < 10) {
+                                                        __asm { fwait };
+                                                        __try {
+                                                            __asm { fwait };
+                                                            #if defined(__clang__) && defined(_MSC_VER)
+                                                            {
+                                                                extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                                                                extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                                                                int __neverd_seh_state[16];
+                                                                if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_4027D2;
+                                                            #endif
+                                                            __try {
+                                                                if ((uint8_t)(v425 & 1) == 0) {
+                                                                    stack_storage->var_m8 = v424 + 1;
+                                                                }
+                                                                __asm { fwait };
+                                                            } __finally {
+                                                                /* finally handler @ 0x4027C4 */
+                                                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                                                                #if defined(__clang__) && defined(_MSC_VER)
+                                                                __neverd_seh_restore(__neverd_seh_state, 1);
+                                                                #else
+                                                                goto L_4027D2;
+                                                                #endif
+                                                            }
+                                                            #if defined(__clang__) && defined(_MSC_VER)
+                                                            }
+                                                            #endif
+L_4027D2:
+                                                            __asm { fwait };
+                                                            goto L_4027DF;
+                                                        } __finally {
+                                                            /* finally handler @ 0x4027E4 */
+                                                            stack_storage->var_m8 = stack_storage->var_m8 + 5;
+                                                        }
+L_4027DF:
+                                                        ;
+                                                        v431 = stack_storage->var_mC + 1;
+                                                        stack_storage->var_mC = v431;
+                                                        v423 = v431;
+                                                        v424 = (int32_t)stack_storage->var_m8;
+                                                        v425 = v431;
+                                                        continue;
+                                                    }
+                                                    break;
+                                                }
+                                                if (v424 != 0x4B) {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v424;
+                                                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                                } else {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                                }
+                                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test36...";
+                                                sub_403CD0((int32_t)(uintptr_t)("    test36..."));
+                                                stack_storage->var_mC = 0;
+                                                v435 = 0;
+                                                v436 = 0;
+                                                v437 = 0;
+                                                while (1) {
+                                                    stack_storage->var_m8 = v436;
+                                                    if (v435 < 10) {
+                                                        __asm { fwait };
+                                                        #if defined(__clang__) && defined(_MSC_VER)
+                                                        {
+                                                            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                                                            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                                                            int __neverd_seh_state[16];
+                                                            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_40288D;
+                                                        #endif
+                                                        __try {
+                                                            __asm { fwait };
+                                                            __try {
+                                                                if ((uint8_t)(v437 & 1) == 0) {
+                                                                    stack_storage->var_m8 = v436 + 1;
+                                                                }
+                                                                __asm { fwait };
+                                                            } __finally {
+                                                                /* finally handler @ 0x40287A */
+                                                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                                                            }
+                                                            stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                                                            __asm { fwait };
+                                                        } __finally {
+                                                            /* finally handler @ 0x402884 */
+                                                            t57_209 = stack_storage->var_m8;
+                                                            #if defined(__clang__) && defined(_MSC_VER)
+                                                            __neverd_seh_restore(__neverd_seh_state, 1);
+                                                            #else
+                                                            goto L_40288D;
+                                                            #endif
+                                                        }
+                                                        #if defined(__clang__) && defined(_MSC_VER)
+                                                        }
+                                                        #endif
+L_40288D:
+                                                        ;
+                                                        v444 = stack_storage->var_mC + 1;
+                                                        stack_storage->var_mC = v444;
+                                                        v435 = v444;
+                                                        v436 = t57_209 + 5;
+                                                        v437 = v444;
+                                                        continue;
+                                                    }
+                                                    break;
+                                                }
+                                                if (v436 != 0x73) {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v436;
+                                                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                                                } else {
+                                                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                                                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                                                }
+                                                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test37...";
+                                                sub_403CD0((int32_t)(uintptr_t)("    test37..."));
+                                                v448 = 0;
+                                                v449 = 0;
+                                                v450 = 0;
+                                                v451 = 0;
+                                                v452 = 0;
+                                                while (1) {
+                                                    stack_storage->var_mC = v450;
+                                                    stack_storage->var_m8 = v448;
+                                                    if (v451 < 10) {
+                                                        __asm { fwait };
+                                                        __try {
+                                                            if (v452 & 1) {
+                                                                __asm { fwait };
+                                                                goto L_4028F1;
+                                                            }
+                                                            t57_213 = v449 + 1;
+                                                            stack_storage->var_m8 = t57_213;
+                                                            __asm { fwait };
+                                                            v455 = t57_213;
+                                                            v456 = v450;
+                                                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                                            v455 = stack_storage->var_m8 + 0x28;
+                                                            v456 = (int32_t)stack_storage->var_mC;
+                                                        }
+                                                        v458 = v455 + 2;
+                                                        v459 = v456 + 1;
+                                                        v448 = v458;
+                                                        v449 = v458;
+                                                        v450 = v459;
+                                                        v451 = v459;
+                                                        v452 = v459;
+                                                        continue;
+                                                    }
+                                                    break;
+                                                }
+                                                v460 = v448;
+                                                goto L_4028F4;
+                                            }
+                                            __asm { fwait };
+                                            __try {
+                                                __asm { fwait };
+                                                __try {
+                                                    if ((uint8_t)(v398 & 1) == 0) {
+                                                        __asm { fwait };
+                                                        goto L_402699;
+                                                    }
+                                                    stack_storage->var_m8 = v397 + 1;
+                                                    __asm { fwait };
+                                                } __finally {
+                                                    /* finally handler @ 0x4026D3 */
+                                                    stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                                                }
+                                                stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                                                __asm { fwait };
+                                            } __finally {
+                                                /* finally handler @ 0x4026DD */
+                                                stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                                            }
+                                            v405 = stack_storage->var_m8 + 5;
+                                            stack_storage->var_m8 = v405;
+                                            v406 = v405;
+L_4026C8:
+                                            ;
+                                            v407 = stack_storage->var_mC + 1;
+                                            stack_storage->var_mC = v407;
+                                            v396 = v407;
+                                            v397 = v406;
+                                            v398 = v407;
+                                        }
+                                    }
+                                    __asm { fwait };
+                                    __try {
+                                        __asm { fwait };
+                                        __try {
+                                            if ((uint8_t)(v377 & 1) == 0) {
+                                                __asm { fwait };
+                                                goto L_4025C9;
+                                            }
+                                            v380 = v374 + 1;
+                                            stack_storage->var_m8 = v380;
+                                            __asm { fwait };
+                                            v381 = v380;
+                                            v382 = v375;
+                                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                            v384 = stack_storage->var_m8 + 10;
+                                            stack_storage->var_m8 = v384;
+                                            v381 = v384;
+                                            v382 = (int32_t)stack_storage->var_mC;
+                                        }
+                                        v385 = v381 + 2;
+                                        stack_storage->var_m8 = v385;
+                                        __asm { fwait };
+                                        v386 = v385;
+                                        v387 = v382;
+                                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                        v386 = stack_storage->var_m8 + 0x14;
+                                        v387 = (int32_t)stack_storage->var_mC;
+                                    }
+                                    v389 = v386 + 3;
+                                    stack_storage->var_m8 = v389;
+                                    v390 = v389;
+                                    v391 = v387;
+L_402627:
+                                    ;
+                                    v392 = v391 + 1;
+                                    v374 = v390;
+                                    v375 = v392;
+                                    v376 = v392;
+                                    v377 = v392;
+                                }
+                            }
+                            __asm { fwait };
+                            __try {
+                                if ((uint8_t)(v364 & 1) == 0) {
+                                    __asm { fwait };
+                                    goto L_402538;
+                                }
+                                stack_storage->var_m8 = v361 + 1;
+                                __asm { fwait };
+                            } __finally {
+                                /* finally handler @ 0x40255B */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                            }
+                            v368 = stack_storage->var_m8 + 3;
+                            stack_storage->var_m8 = v368;
+                            v369 = v368;
+L_402554:
+                            v370 = v362 + 1;
+                            v361 = v369;
+                            v362 = v370;
+                            v363 = v370;
+                            v364 = v370;
+                        }
+                    }
+                    __asm { fwait };
+                    __try {
+                        if ((uint8_t)(v347 & 1) == 0) {
+                            __asm { fwait };
+                            goto L_4024A1;
+                        }
+                        v350 = v344 + 1;
+                        stack_storage->var_m8 = v350;
+                        __asm { fwait };
+                        v351 = v350;
+                        v352 = v345;
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        v351 = stack_storage->var_m8 + 0x28;
+                        v352 = (int32_t)stack_storage->var_mC;
+                    }
+                    v354 = v351 + 2;
+                    stack_storage->var_m8 = v354;
+                    v355 = v354;
+                    v356 = v352;
+L_4024D3:
+                    ;
+                    v357 = v356 + 1;
+                    v344 = v355;
+                    v345 = v357;
+                    v346 = v357;
+                    v347 = v357;
+                }
+L_4024A1:
+                ;
+                v355 = (int32_t)stack_storage->var_m8;
+                v356 = v345;
+                goto L_4024D3;
+L_402538:
+                ;
+                v369 = (int32_t)stack_storage->var_m8;
+                goto L_402554;
+L_4025C9:
+                ;
+                v390 = (int32_t)stack_storage->var_m8;
+                v391 = v375;
+                goto L_402627;
+L_402699:
+                ;
+                v406 = (int32_t)stack_storage->var_m8;
+                goto L_4026C8;
+L_4028F1:
+                ;
+                v460 = (int32_t)stack_storage->var_m8;
+L_4028F4:
+                ;
+                if (v460 != 3) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v460;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test38...";
+                sub_403CD0((int32_t)(uintptr_t)("    test38..."));
+                v464 = 0;
+                v465 = 0;
+                v466 = 0;
+                v467 = 0;
+                v468 = 0;
+                while (1) {
+                    stack_storage->var_mC = v466;
+                    stack_storage->var_m8 = v464;
+                    if (v467 < 10) {
+                        __asm { fwait };
+                        __try {
+                            if (v468 & 1) {
+                                __asm { fwait };
+                                goto L_402989;
+                            }
+                            stack_storage->var_m8 = v465 + 1;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x4029C0 */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                        }
+                        v470 = stack_storage->var_m8;
+                        v472 = stack_storage->var_mC + 1;
+                        v464 = v470 + 3;
+                        v465 = v470 + 3;
+                        v466 = v472;
+                        v467 = v472;
+                        v468 = v472;
+                        continue;
+                    }
+                    v473 = v464;
+                    goto L_40298C;
+                }
+L_402989:
+                ;
+                v473 = (int32_t)stack_storage->var_m8;
+L_40298C:
+                ;
+                if (v473 != 8) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v473;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test39...";
+                sub_403CD0((int32_t)(uintptr_t)("    test39..."));
+                v478 = 0;
+                v479 = 0;
+                v480 = 0;
+                v481 = 0;
+                while (1) {
+                    stack_storage->var_mC = v479;
+                    stack_storage->var_m8 = v478;
+                    if (v480 < 10) {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            __try {
+                                if (v481 & 1) {
+                                    __asm { fwait };
+                                    goto L_402A15;
+                                }
+                                v484 = v478 + 1;
+                                stack_storage->var_m8 = v484;
+                                __asm { fwait };
+                                v485 = v484;
+                                v486 = v479;
+                            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                v488 = stack_storage->var_m8 + 10;
+                                stack_storage->var_m8 = v488;
+                                v485 = v488;
+                                v486 = (int32_t)stack_storage->var_mC;
+                            }
+                            v489 = v485 + 2;
+                            stack_storage->var_m8 = v489;
+                            __asm { fwait };
+                            v490 = v489;
+                            v491 = v486;
+                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                            v490 = stack_storage->var_m8 + 0x14;
+                            v491 = (int32_t)stack_storage->var_mC;
+                        }
+                        v493 = v491 + 1;
+                        v478 = v490 + 3;
+                        v479 = v493;
+                        v480 = v493;
+                        v481 = v493;
+                        continue;
+                    }
+                    v494 = v478;
+                    goto L_402A18;
+                }
+L_402A15:
+                ;
+                v494 = (int32_t)stack_storage->var_m8;
+L_402A18:
+                ;
+                if (v494 != 6) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v494;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test40...";
+                sub_403CD0((int32_t)(uintptr_t)("    test40..."));
+                stack_storage->var_mC = 0;
+                v498 = 0;
+                v499 = 0;
+                v500 = 0;
+                v501 = 0;
+                while (1) {
+                    stack_storage->var_m8 = v500;
+                    if (v498 < 10) {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            __try {
+                                if (v501 & 1) {
+                                    __asm { fwait };
+                                    goto L_402ADC;
+                                }
+                                stack_storage->var_m8 = v499 + 1;
+                                __asm { fwait };
+                            } __finally {
+                                /* finally handler @ 0x402B2A */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                            }
+                            stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x402B34 */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                        }
+                        v505 = stack_storage->var_m8;
+                        v506 = stack_storage->var_mC + 1;
+                        stack_storage->var_mC = v506;
+                        v498 = v506;
+                        v499 = v505 + 5;
+                        v500 = v505 + 5;
+                        v501 = v506;
+                        continue;
+                    }
+                    v507 = v500;
+                    goto L_402ADF;
+                }
+L_402ADC:
+                ;
+                v507 = (int32_t)stack_storage->var_m8;
+L_402ADF:
+                ;
+                if (v507 != 0x15) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v507;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test41...";
+                sub_403CD0((int32_t)(uintptr_t)("    test41..."));
+                stack_storage->var_m8 = 0;
+                stack_storage->var_mC = 0;
+                __asm { fwait };
                 #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_642;
+                {
+                    extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                    extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                    int __neverd_seh_state[16];
+                    if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402B80;
                 #endif
-seh_cleanup_done1050:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_640_normal:
-        neverd_seh_normal = 0;
-        ld10743_normal606 = *((uint32_t volatile*)(&frame0.var_m44));
-        if (((unsigned)ld10743_normal606 != 0)) {
-            goto L_bb_635;
-        } else {
-            goto L_bb_641_normal;
-        }
-L_bb_641_normal:
-        ld10751_normal607 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10751_normal607 + 5);
-        neverd_seh_normal = 1;
-        goto L_bb_642;
-L_bb_635:
-        ld10684608 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10684608 + 100);
-        neverd_seh_normal = 1;
-        goto L_bb_636;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1053:
-            goto seh_cleanup1054;
-seh_cleanup1054:
-            ld10765818 = frame0.var_m8;
-            if (((unsigned)frame0.var_m48 != 0)) {
-                goto seh_cleanup1055;
-            } else {
-                goto seh_cleanup1057;
-            }
-seh_cleanup1055:
-            goto seh_cleanup1056;
-seh_cleanup1056:
-            goto seh_cleanup_done1058;
-seh_cleanup1057:
-            frame0.var_m8 = (ld10765818 + 5);
-            goto seh_cleanup1056;
-seh_cleanup_done1058:;
-        }
-    }
-L_bb_636:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_637;
-L_bb_637:
-        frame0.var_m48 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_644_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1060:
-            goto seh_cleanup1061;
-seh_cleanup1061:
-            ld10765818 = frame0.var_m8;
-            if (((unsigned)frame0.var_m48 != 0)) {
-                goto seh_cleanup1062;
-            } else {
-                goto seh_cleanup1064;
-            }
-seh_cleanup1062:
-            goto seh_cleanup1063;
-seh_cleanup1063:
-            goto seh_cleanup_done1065;
-seh_cleanup1064:
-            frame0.var_m8 = (ld10765818 + 5);
-            goto seh_cleanup1063;
-seh_cleanup_done1065:;
-        }
-    }
-L_bb_644_normal:
-    ld10765_normal609 = frame0.var_m8;
-    if (((unsigned)frame0.var_m48 != 0)) {
-        goto L_bb_637_finally_after;
-    } else {
-        goto L_bb_645_normal;
-    }
-L_bb_645_normal:
-    frame0.var_m8 = (ld10765_normal609 + 5);
-    goto L_bb_637_finally_after;
-L_bb_637_finally_after:
-    ld10714610 = frame0.var_m8;
-    goto L_bb_638;
-L_bb_638:
-    if (((unsigned)ld10714610 == 0xD)) {
-        goto L_bb_647;
-    } else {
-        goto L_bb_639;
-    }
-L_bb_639:
-    *(uint32_t *)((char*)&frame0 + 36) = ld10714610;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10727611 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_648;
-L_bb_642:
-    neverd_seh_normal = 0;
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_636;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1066:
-            goto seh_cleanup1067;
-seh_cleanup1067:
-            ld10765818 = frame0.var_m8;
-            if (((unsigned)frame0.var_m48 != 0)) {
-                goto seh_cleanup1068;
-            } else {
-                goto seh_cleanup1070;
-            }
-seh_cleanup1068:
-            goto seh_cleanup1069;
-seh_cleanup1069:
-            goto seh_cleanup_done1071;
-seh_cleanup1070:
-            frame0.var_m8 = (ld10765818 + 5);
-            goto seh_cleanup1069;
-seh_cleanup_done1071:;
-        }
-    }
-L_bb_647:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10784612 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_648;
-L_bb_648:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74F0U);
-    call10797613 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x74F0U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_649;
-L_bb_649:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld10832614 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld10837615 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld10842616 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld10832614, ld10837615, (const uintptr_t *)(uintptr_t)(ld10842616));
-        goto L_bb_649_seh_cont;
-L_bb_649_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_650;
-    } __except ((int32_t)sub_4014C0_seh_filter_4207630((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_652;
-    }
-L_bb_650:
-    ld10867618 = frame0.var_m8;
-    EAX_781_0622 = ld10867618;
-    goto L_bb_656;
-L_bb_652:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_653;
-L_bb_653:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m4C = 1;
-        ld10886619 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld10886619 + 3);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_654;
-L_bb_654:
-        frame0.var_m4C = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_658_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1072:
-            goto seh_cleanup1073;
-seh_cleanup1073:
-            ld10941819 = frame0.var_m8;
-            if (((unsigned)frame0.var_m4C != 0)) {
-                goto seh_cleanup1074;
-            } else {
-                goto seh_cleanup1076;
-            }
-seh_cleanup1074:
-            goto seh_cleanup1075;
-seh_cleanup1075:
-            goto seh_cleanup_done1077;
-seh_cleanup1076:
-            frame0.var_m8 = (ld10941819 + 5);
-            goto seh_cleanup1075;
-seh_cleanup_done1077:;
-        }
-    }
-L_bb_658_normal:
-    ld10941_normal620 = frame0.var_m8;
-    if (((unsigned)frame0.var_m4C != 0)) {
-        goto L_bb_654_finally_after;
-    } else {
-        goto L_bb_659_normal;
-    }
-L_bb_659_normal:
-    frame0.var_m8 = (ld10941_normal620 + 5);
-    goto L_bb_654_finally_after;
-L_bb_654_finally_after:
-    ld10911621 = frame0.var_m8;
-    goto L_bb_655;
-L_bb_655:
-    EAX_781_0622 = ld10911621;
-    goto L_bb_656;
-L_bb_656:
-    if (((unsigned)EAX_781_0622 == 9)) {
-        goto L_bb_661;
-    } else {
-        goto L_bb_657;
-    }
-L_bb_657:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_781_0622;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call10926623 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_662;
-L_bb_661:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call10960624 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_662;
-L_bb_662:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7500U);
-    call10973625 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7500U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_663;
-L_bb_663:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m50 = 1;
-        frame0.var_m8 = 1;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_664;
-L_bb_664:
-        frame0.var_m50 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_667_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1079:
-            goto seh_cleanup1080;
-seh_cleanup1080:
-            if (((unsigned)frame0.var_m50 != 0)) {
-                goto seh_cleanup1081;
-            } else {
-                goto seh_cleanup1083;
-            }
-seh_cleanup1081:
-            goto seh_cleanup1082;
-seh_cleanup1082:
-            goto seh_cleanup_done1090;
-seh_cleanup1083:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            seh_inner_normal857 = 0;
-            __try {
-                frame0.var_m54 = 1;
-                ld11055821 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld11055821 + 3);
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                seh_inner_normal857 = 1;
-            } __finally {
-                if (!seh_inner_normal857) {
-seh_cleanup1092:
-                    goto seh_cleanup1093;
-seh_cleanup1093:
-                    ld11086_nested820 = frame0.var_m8;
-                    if (((unsigned)frame0.var_m54 != 0)) {
-                        goto seh_cleanup1094;
+                __try {
+                    __asm { fwait };
+                } __finally {
+                    /* finally handler @ 0x402B77 */
+                    v513 = stack_storage->var_m8 + 2;
+                    stack_storage->var_m8 = v513;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_402B80;
+                    #endif
+                }
+                #if defined(__clang__) && defined(_MSC_VER)
+                }
+                #endif
+L_402B80:
+                ;
+                if (v513 != 2) {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v513;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test42...";
+                sub_403CD0((int32_t)(uintptr_t)("    test42..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    {
+                        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                        int __neverd_seh_state[16];
+                        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402BFA;
+                    #endif
+                    __try {
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x402BEC */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                        #if defined(__clang__) && defined(_MSC_VER)
+                        __neverd_seh_restore(__neverd_seh_state, 1);
+                        #else
+                        goto L_402BFA;
+                        #endif
+                    }
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    }
+                    #endif
+L_402BFA:
+                    __asm { fwait };
+                    goto L_402C07;
+                } __finally {
+                    /* finally handler @ 0x402C1F */
+                    stack_storage->var_m8 = stack_storage->var_m8 + 5;
+                }
+L_402C07:
+                ;
+                v519 = (int32_t)stack_storage->var_m8;
+                if (v519 != 7) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v519;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test43...";
+                sub_403CD0((int32_t)(uintptr_t)("    test43..."));
+                stack_storage->var_m8 = 0;
+                stack_storage->var_mC = 0;
+                __asm { fwait };
+                #if defined(__clang__) && defined(_MSC_VER)
+                {
+                    extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                    extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                    int __neverd_seh_state[16];
+                    if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402CA0;
+                #endif
+                __try {
+                    __asm { fwait };
+                    __try {
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x402C8D */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                    }
+                    stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                    __asm { fwait };
+                } __finally {
+                    /* finally handler @ 0x402C97 */
+                    v528 = stack_storage->var_m8 + 5;
+                    stack_storage->var_m8 = v528;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_402CA0;
+                    #endif
+                }
+                #if defined(__clang__) && defined(_MSC_VER)
+                }
+                #endif
+L_402CA0:
+                ;
+                if (v528 != 0xB) {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v528;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test44...";
+                sub_403CD0((int32_t)(uintptr_t)("    test44..."));
+                stack_storage->var_m8 = 0;
+                stack_storage->var_mC = 1;
+                t57_246 = stack_storage->var_m10;
+                if (t57_246) {
+                    if (t57_246 != 1) {
+                        v532 = 0;
                     } else {
-                        goto seh_cleanup1096;
-                    }
-seh_cleanup1094:
-                    goto seh_cleanup1095;
-seh_cleanup1095:
-                    goto seh_cleanup_done1097;
-seh_cleanup1096:
-                    frame0.var_m8 = (ld11086_nested820 + 5);
-                    goto seh_cleanup1095;
-seh_cleanup_done1097:;
-                }
-            }
-            goto seh_cleanup1084;
-seh_cleanup1084:
-            frame0.var_m54 = 0;
-            goto seh_cleanup1085;
-seh_cleanup1085:
-            ld11086_normal822 = frame0.var_m8;
-            if (((unsigned)frame0.var_m54 != 0)) {
-                goto seh_cleanup1086;
-            } else {
-                goto seh_cleanup1089;
-            }
-seh_cleanup1086:
-            goto seh_cleanup1087;
-seh_cleanup1087:
-            goto seh_cleanup1088;
-seh_cleanup1088:
-            goto seh_cleanup1082;
-seh_cleanup1089:
-            frame0.var_m8 = (ld11086_normal822 + 5);
-            goto seh_cleanup1087;
-seh_cleanup_done1090:;
-        }
-    }
-L_bb_667_normal:
-    if (((unsigned)frame0.var_m50 != 0)) {
-        goto L_bb_664_finally_after;
-    } else {
-        goto L_bb_668_normal;
-    }
-L_bb_668_normal:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_669_normal;
-L_bb_669_normal:
-    neverd_seh_normal = 0;
-    __try {
-        frame0.var_m54 = 1;
-        ld11055_normal626 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11055_normal626 + 3);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_670_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup1100:
-            goto seh_cleanup1101;
-seh_cleanup1101:
-            ld11086823 = frame0.var_m8;
-            if (((unsigned)frame0.var_m54 != 0)) {
-                goto seh_cleanup1102;
-            } else {
-                goto seh_cleanup1104;
-            }
-seh_cleanup1102:
-            goto seh_cleanup1103;
-seh_cleanup1103:
-            goto seh_cleanup_done1105;
-seh_cleanup1104:
-            frame0.var_m8 = (ld11086823 + 5);
-            goto seh_cleanup1103;
-seh_cleanup_done1105:;
-        }
-    }
-L_bb_670_normal:
-    frame0.var_m54 = 0;
-    goto L_bb_671_normal_normal;
-L_bb_671_normal_normal:
-    ld11086_normal_normal627 = frame0.var_m8;
-    if (((unsigned)frame0.var_m54 != 0)) {
-        goto L_bb_664_finally_after;
-    } else {
-        goto L_bb_672_normal_normal;
-    }
-L_bb_672_normal_normal:
-    frame0.var_m8 = (ld11086_normal_normal627 + 5);
-    goto L_bb_664_finally_after;
-L_bb_664_finally_after:
-    ld11014628 = frame0.var_m8;
-    goto L_bb_665;
-L_bb_665:
-    if (((unsigned)ld11014628 == 9)) {
-        goto L_bb_676;
-    } else {
-        goto L_bb_666;
-    }
-L_bb_666:
-    *(uint32_t *)((char*)&frame0 + 36) = ld11014628;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call11027629 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_677;
-L_bb_676:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call11111630 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_677;
-L_bb_677:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7510U);
-    call11124631 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7510U));
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U);
-    call11137632 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U));
-    frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7520U);
-    call11150633 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7520U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_678;
-L_bb_678:
-    __try {
-        frame0.var_m8 = 1;
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld11185634 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11190635 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11195636 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11185634, ld11190635, (const uintptr_t *)(uintptr_t)(ld11195636));
-        goto L_bb_678_seh_cont;
-L_bb_678_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_679;
-    } __except ((int32_t)sub_4014C0_seh_filter_4207981((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_681;
-    }
-L_bb_679:
-    ld11220638 = frame0.var_m8;
-    EAX_814_0647 = ld11220638;
-    goto L_bb_687;
-L_bb_681:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_682;
-L_bb_682:
-    __try {
-        ld11235639 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11235639 + 3);
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld11258640 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11263641 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11268642 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11258640, ld11263641, (const uintptr_t *)(uintptr_t)(ld11268642));
-        goto L_bb_682_seh_cont;
-L_bb_682_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_683;
-    } __except ((int32_t)sub_4014C0_seh_filter_4208030((void *)GetExceptionInformation(), &frame0)) {
-        goto L_bb_685;
-    }
-L_bb_683:
-    ld11293644 = frame0.var_m8;
-    EAX_813_0646 = ld11293644;
-    goto L_bb_686;
-L_bb_685:
-    add11307645 = frame0.var_m8 + 5;
-    frame0.var_m8 += 5;
-    EAX_813_0646 = add11307645;
-    goto L_bb_686;
-L_bb_686:
-    EAX_814_0647 = EAX_813_0646;
-    goto L_bb_687;
-L_bb_687:
-    if (((unsigned)EAX_814_0647 == 9)) {
-        goto L_bb_689;
-    } else {
-        goto L_bb_688;
-    }
-L_bb_688:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_814_0647;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call11327648 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_690;
-L_bb_689:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call11340649 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_690;
-L_bb_690:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7530U);
-    call11353650 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7530U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_691;
-L_bb_691:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_692;
-L_bb_692:
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_696;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_694;
-        }
-L_bb_694:
-        ld11373651 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11373651 + 1);
-        goto L_bb_696;
-L_bb_696:
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld11397652 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11402653 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11407654 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11397652, ld11402653, (const uintptr_t *)(uintptr_t)(ld11407654));
-        goto L_bb_696_seh_cont;
-L_bb_696_seh_cont:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_697;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_699;
-    }
-L_bb_697:
-    ld11431656 = frame0.var_m8;
-    EAX_826_0658 = ld11431656;
-    goto L_bb_700;
-L_bb_699:
-    add11438657 = frame0.var_m8 + 3;
-    frame0.var_m8 += 3;
-    EAX_826_0658 = add11438657;
-    goto L_bb_700;
-L_bb_700:
-    if (((unsigned)EAX_826_0658 == 3)) {
-        goto L_bb_702;
-    } else {
-        goto L_bb_701;
-    }
-L_bb_701:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_826_0658;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call11458659 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_703;
-L_bb_702:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call11471660 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_703;
-L_bb_703:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7540U);
-    call11484661 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7540U));
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U);
-    call11497662 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U));
-    frame0.var_mF4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7550U);
-    call11510663 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7550U));
-    frame0.var_mF8 = 0;
-    frame0.var_mFC = 0;
-    frame0.var_m100 = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    ld11532664 = 0;
-    for (unsigned image_byte894 = 0; image_byte894 < 4; ++image_byte894)
-        ((uint8_t*)&ld11532664)[image_byte894] = ((volatile uint8_t*)(unk_400000 + 28876))[image_byte894];
-    call11537665 = _controlfp_s(((char*)&frame0 + 244), 0, 0);
-    frame0.var_m104 = 0x8001F;
-    and11556666 = (*(uint32_t *)((char*)&frame0 + 244)) & -5;
-    frame0.var_m108 = and11556666;
-    frame0.var_m10C = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    call11575667 = _controlfp_s(((char*)&frame0 + 244), and11556666, 0x8001F);
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_704;
-L_bb_704:
-    __try {
-        memptr11594668 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
-        *(uint64_t*)memptr11594668 = 0x7E444ECD0D33972B;
-        call1160413903669 = sub_401010(0xD33972B, 0x7E444ECD);
-        goto L_bb_704_seh_cont;
-L_bb_704_seh_cont:
-        x87_narrow670 = neverd_x87_narrow64((long double)call1160413903669);
-        v671 = 0;
-        { double bitcast_source895 = x87_narrow670;
-            __builtin_memcpy(&v671, &bitcast_source895, 8);
-        }
-        *(uint64_t*)((char*)&frame0 + 116) = v671;
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_705;
-L_bb_705:
-        __try {
-            memptr11626672 = (void*)(uint64_t)((uint32_t)((uint32_t)(uintptr_t)(((char*)&frame0 + 32))));
-            *(uint64_t*)memptr11626672 = 0x3FF0000000000000;
-            call1163613904673 = sub_401010(0, 0x3FF00000);
-            goto L_bb_705_seh_cont;
-L_bb_705_seh_cont:
-            x87_narrow11649674 = neverd_x87_narrow64((long double)call1163613904673);
-            v675 = 0;
-            { double bitcast_source896 = x87_narrow11649674;
-                __builtin_memcpy(&v675, &bitcast_source896, 8);
-            }
-            *(uint64_t*)((char*)&frame0 + 116) = v675;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_seh_try_end_95_1;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_707;
-        }
-L_bb_707:
-        ld11660676 = *((uint32_t volatile*)(&frame0.var_m8));
-        add11662677 = ld11660676 + 3;
-        frame0.var_m8 = add11662677;
-        goto L_bb_708;
-L_bb_708:
-        ld11668678 = 0;
-        for (unsigned image_byte897 = 0; image_byte897 < 4; ++image_byte897)
-            ((uint8_t*)&ld11668678)[image_byte897] = ((volatile uint8_t*)(unk_400000 + 28876))[image_byte897];
-        EDI_24_0679 = ld11668678;
-        ESI_75_0680 = add11662677;
-        goto L_bb_709;
-L_seh_try_end_95_1:
-        __try {
-            EDI_24_0679 = ld11532664;
-            ESI_75_0680 = 0;
-            goto L_bb_709;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_707;
-        }
-L_bb_709:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_94_2;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_711;
-    }
-L_bb_711:
-    add11677681 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    goto L_bb_712;
-L_bb_712:
-    ld11683682 = 0;
-    for (unsigned image_byte898 = 0; image_byte898 < 4; ++image_byte898)
-        ((uint8_t*)&ld11683682)[image_byte898] = ((volatile uint8_t*)(unk_400000 + 28876))[image_byte898];
-    EDI_26_0683 = ld11683682;
-    ESI_78_0684 = add11677681;
-    goto L_bb_713;
-L_seh_try_end_94_2:
-    __try {
-        EDI_26_0683 = EDI_24_0679;
-        ESI_78_0684 = ESI_75_0680;
-        goto L_bb_713;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_711;
-    }
-L_bb_713:
-    if (((unsigned)ESI_78_0684 == 1)) {
-        goto L_bb_715;
-    } else {
-        goto L_bb_714;
-    }
-L_bb_714:
-    *(uint32_t *)((char*)&frame0 + 36) = ESI_78_0684;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call11698685 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_716;
-L_bb_715:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call11711686 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_716;
-L_bb_716:
-    *(uint32_t *)((char*)&frame0 + 36) = 0x8001F;
-    ld11728687 = *(uint32_t *)((char*)&frame0 + 244);
-    *(uint32_t *)((char*)&frame0 + 32) = ld11728687;
-    frame0.var_mF4 = (uint32_t)(uintptr_t)(((char*)&frame0 + 244));
-    call11746688 = ((uint32_t (*)(uint32_t, uint32_t, uint32_t))(EDI_26_0683))((uint32_t)(uintptr_t)(((char*)&frame0 + 244)), ld11728687, 0x8001F);
-    frame0.var_mF8 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7560U);
-    call11759689 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7560U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_717;
-L_bb_717:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_718;
-L_bb_718:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_721_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 3;
-                *(uint32_t *)((char*)&frame0 + 36) = 0;
-                *(uint32_t *)((char*)&frame0 + 32) = 0;
-                frame0.var_mF4 = 0;
-                frame0.var_mF8 = -1073741675;
-                ld11828832 = *(uint32_t *)((char*)&frame0 + 32);
-                ld11833833 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld11828832, (const uintptr_t *)(uintptr_t)(ld11833833));
-            }
-        }
-L_bb_721_normal:
-        ld11801_normal690 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11801_normal690 + 3);
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld11823_normal691 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld11828_normal692 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld11833_normal693 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld11823_normal691, ld11828_normal692, (const uintptr_t *)(uintptr_t)(ld11833_normal693));
-        goto L_bb_719_finally_after;
-L_bb_719_finally_after:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_720;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_723;
-    }
-L_bb_720:
-    ld11794695 = frame0.var_m8;
-    EAX_860_0697 = ld11794695;
-    goto L_bb_724;
-L_bb_723:
-    add11859696 = frame0.var_m8 + 6;
-    frame0.var_m8 += 6;
-    EAX_860_0697 = add11859696;
-    goto L_bb_724;
-L_bb_724:
-    if (((unsigned)EAX_860_0697 == 10)) {
-        goto L_bb_726;
-    } else {
-        goto L_bb_725;
-    }
-L_bb_725:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_860_0697;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call11879698 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_727;
-L_bb_726:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call11892699 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_727;
-L_bb_727:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7570U);
-    call11905700 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7570U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_728;
-L_bb_728:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_729;
-L_bb_729:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 1;
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            *(uint32_t*)((char*)&frame0 + 32) = 0;
-            frame0.var_mF4 = 0;
-            frame0.var_mF8 = -1073741675;
-            ld11939701 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld11944702 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld11949703 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld11939701, ld11944702, (const uintptr_t *)(uintptr_t)(ld11949703));
-            goto L_bb_729_seh_cont;
-L_bb_729_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_733_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 3;
-                *(uint32_t *)((char*)&frame0 + 36) = 0;
-                *(uint32_t *)((char*)&frame0 + 32) = 0;
-                frame0.var_mF4 = 0;
-                frame0.var_mF8 = -1073741675;
-                ld12018835 = *(uint32_t *)((char*)&frame0 + 32);
-                ld12023836 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld12018835, (const uintptr_t *)(uintptr_t)(ld12023836));
-            }
-        }
-L_bb_733_normal:
-        ld11991_normal705 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld11991_normal705 + 3);
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld12013_normal706 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld12018_normal707 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld12023_normal708 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld12013_normal706, ld12018_normal707, (const uintptr_t *)(uintptr_t)(ld12023_normal708));
-        goto L_bb_731;
-L_bb_731:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_732;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_735;
-    }
-L_bb_732:
-    ld11984710 = frame0.var_m8;
-    EAX_872_0712 = ld11984710;
-    goto L_bb_736;
-L_bb_735:
-    add12049711 = frame0.var_m8 + 6;
-    frame0.var_m8 += 6;
-    EAX_872_0712 = add12049711;
-    goto L_bb_736;
-L_bb_736:
-    if (((unsigned)EAX_872_0712 == 10)) {
-        goto L_bb_738;
-    } else {
-        goto L_bb_737;
-    }
-L_bb_737:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_872_0712;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call12069713 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_739;
-L_bb_738:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call12082714 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_739;
-L_bb_739:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7580U);
-    call12095715 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7580U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_740;
-L_bb_740:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_741;
-L_bb_741:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 1;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_742;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 3;
-                ld12155838 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12166839 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m18))) = (ld12166839 + ld12155838);
-                frame0.var_m8 += 13;
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_745;
-    }
-L_bb_742:
-    ld12118716 = frame0.var_m18;
-    goto L_bb_743_normal;
-L_bb_743_normal:
-    __try {
-        ld12139_normal717 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12139_normal717 + 3);
-        ld12151_normal718 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12155_normal719 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12151_normal718))));
-        ld12161_normal720 = *((uint32_t volatile*)(&frame0.var_m18));
-        ld12166_normal721 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12161_normal720))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ld12161_normal720)) = (ld12166_normal721 + ld12155_normal719);
-        ld12177_normal722 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12177_normal722 + 0xD);
-        goto L_bb_742_finally_after;
-L_bb_742_finally_after:
-        ld12133723 = *((uint32_t volatile*)(&frame0.var_m8));
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_100_3;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_745;
-    }
-L_bb_745:
-    add12191724 = frame0.var_m8 + 6;
-    frame0.var_m8 += 6;
-    goto L_bb_746;
-L_bb_746:
-    ld12202725 = frame0.var_m18;
-    ESI_84_0726 = ld12202725;
-    EAX_889_0727 = add12191724;
-    goto L_bb_747;
-L_seh_try_end_100_3:
-    __try {
-        ESI_84_0726 = ld12118716;
-        EAX_889_0727 = ld12133723;
-        goto L_bb_747;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_745;
-    }
-L_bb_747:
-    if (((unsigned)EAX_889_0727 == 10)) {
-        goto L_bb_749;
-    } else {
-        goto L_bb_748;
-    }
-L_bb_748:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_889_0727;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call12217728 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_750;
-L_bb_749:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call12230729 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_750;
-L_bb_750:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7590U);
-    call12243730 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7590U));
-    frame0.var_m8 = 0;
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_751;
-L_bb_751:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_752;
-L_bb_752:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 1;
-            ld12267731 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld12271732 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12267731))));
-            ld12275733 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_84_0726))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_84_0726)) = (ld12275733 + ld12271732);
-            ld12286734 = *((uint32_t volatile*)(&frame0.var_m8));
-            frame0.var_m8 = (ld12286734 + 0xD);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_754_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                ld12313840 = frame0.var_m18;
-                frame0.var_m8 += 3;
-                ld12335841 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12340842 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12313840)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12313840))) = (ld12340842 + ld12335841);
-                frame0.var_m8 += 13;
-            }
-        }
-L_bb_754_normal:
-        ld12319_normal735 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12319_normal735 + 3);
-        ld12331_normal736 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12335_normal737 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12331_normal736))));
-        ld12340_normal738 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_84_0726))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_84_0726)) = (ld12340_normal738 + ld12335_normal737);
-        ld12351_normal739 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12351_normal739 + 0xD);
-        goto L_bb_753_finally_after;
-L_bb_753_finally_after:
-        ld12307740 = *((uint32_t volatile*)(&frame0.var_m8));
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_seh_try_end_102_3;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_756;
-    }
-L_bb_756:
-    add12365741 = frame0.var_m8 + 6;
-    frame0.var_m8 += 6;
-    goto L_bb_757;
-L_bb_757:
-    ld12376742 = frame0.var_m18;
-    ESI_87_0743 = ld12376742;
-    EAX_909_0744 = add12365741;
-    goto L_bb_758;
-L_seh_try_end_102_3:
-    __try {
-        ESI_87_0743 = ESI_84_0726;
-        EAX_909_0744 = ld12307740;
-        goto L_bb_758;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_756;
-    }
-L_bb_758:
-    if (((unsigned)EAX_909_0744 == 10)) {
-        goto L_bb_760;
-    } else {
-        goto L_bb_759;
-    }
-L_bb_759:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_909_0744;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call12391745 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_761;
-L_bb_760:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call12404746 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_761;
-L_bb_761:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75A0U);
-    call12417747 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75A0U));
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_762;
-L_bb_762:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_763;
-L_bb_763:
-        neverd_seh_normal = 0;
-        __try {
-            ld12433748 = *((uint32_t volatile*)(&frame0.var_m14));
-            ld12437749 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12433748))));
-            ld12441750 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_87_0743))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_87_0743)) = (ld12441750 + ld12437749);
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_766_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1118:
-                goto seh_cleanup1119;
-seh_cleanup1119:
-                ld12470844 = frame0.var_m18;
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                seh_inner_normal858 = 0;
-                __try {
-                    frame0.var_m8 = 0;
-                    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                    seh_inner_normal858 = 1;
-                } __finally {
-                    if (!seh_inner_normal858) {
-seh_cleanup1127:
-                        goto seh_cleanup1128;
-seh_cleanup1128:
-                        ld12529_nested843 = frame0.var_m8;
-                        if (((unsigned)ld12529_nested843 == 0)) {
-                            goto seh_cleanup1129;
-                        } else {
-                            goto seh_cleanup1131;
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                            v534 = stack_storage->var_m8 + 0x2A;
+                            stack_storage->var_m8 = v534;
+                            v532 = v534;
+                            goto L_402D18;
                         }
-seh_cleanup1129:
-                        goto seh_cleanup1130;
-seh_cleanup1130:
-                        goto seh_cleanup_done1132;
-seh_cleanup1131:
-                        frame0.var_m8 = (ld12529_nested843 + 1);
-                        goto seh_cleanup1130;
-seh_cleanup_done1132:;
+                        v532 = (int32_t)stack_storage->var_m8;
                     }
-                }
-                goto seh_cleanup1120;
-seh_cleanup1120:
-                goto seh_cleanup1121;
-seh_cleanup1121:
-                ld12529_normal847 = frame0.var_m8;
-                if (((unsigned)ld12529_normal847 == 0)) {
-                    goto seh_cleanup1122;
+L_402D18:
+                    ;
+                    if (v532 == 0) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v536 = v532;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v536;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
                 } else {
-                    goto seh_cleanup1125;
+                    stack_storage->var_m8 = 100;
+                    v536 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v536;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
                 }
-seh_cleanup1122:
-                goto seh_cleanup1123;
-seh_cleanup1123:
-                goto seh_cleanup1124;
-seh_cleanup1124:
-                frame0.var_m8 += 1;
-                ld12505845 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(frame0.var_m14)));
-                ld12510846 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12470844)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(ld12470844))) = (ld12510846 + ld12505845);
-                goto seh_cleanup_done1126;
-seh_cleanup1125:
-                frame0.var_m8 = (ld12529_normal847 + 1);
-                goto seh_cleanup1123;
-seh_cleanup_done1126:;
-            }
-        }
-L_bb_766_normal:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_767_normal;
-L_bb_767_normal:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 0;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_769_normal_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1135:
-                goto seh_cleanup1136;
-seh_cleanup1136:
-                ld12529848 = frame0.var_m8;
-                if (((unsigned)ld12529848 == 0)) {
-                    goto seh_cleanup1137;
-                } else {
-                    goto seh_cleanup1139;
-                }
-seh_cleanup1137:
-                goto seh_cleanup1138;
-seh_cleanup1138:
-                goto seh_cleanup_done1140;
-seh_cleanup1139:
-                frame0.var_m8 = (ld12529848 + 1);
-                goto seh_cleanup1138;
-seh_cleanup_done1140:;
-            }
-        }
-L_bb_768_finally_after_normal:
-        ld12489_normal751 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12489_normal751 + 1);
-        ld12501_normal752 = *((uint32_t volatile*)(&frame0.var_m14));
-        ld12505_normal753 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ld12501_normal752))));
-        ld12510_normal754 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(ESI_87_0743))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(ESI_87_0743)) = (ld12510_normal754 + ld12505_normal753);
-        goto L_bb_764_finally_after;
-L_bb_769_normal_normal:
-        ld12523_normal_normal755 = *((uint32_t volatile*)(&frame0.var_m18));
-        ld12529_normal_normal756 = *((uint32_t volatile*)(&frame0.var_m8));
-        if (((unsigned)ld12529_normal_normal756 == 0)) {
-            goto L_bb_768_finally_after_normal;
-        } else {
-            goto L_bb_770_normal_normal;
-        }
-L_bb_770_normal_normal:
-        frame0.var_m8 = (ld12529_normal_normal756 + 1);
-        goto L_bb_768_finally_after_normal;
-L_bb_764_finally_after:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_765;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_773;
-    }
-L_bb_765:
-    ld12463757 = frame0.var_m8;
-    EAX_930_0759 = ld12463757;
-    goto L_bb_774;
-L_bb_773:
-    add12550758 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_930_0759 = add12550758;
-    goto L_bb_774;
-L_bb_774:
-    if (((unsigned)EAX_930_0759 == 2)) {
-        goto L_bb_776;
-    } else {
-        goto L_bb_775;
-    }
-L_bb_775:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_930_0759;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call12570760 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_777;
-L_bb_776:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call12583761 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_777;
-L_bb_777:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75B0U);
-    call12596762 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75B0U));
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_778;
-L_bb_778:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_779;
-L_bb_779:
-        neverd_seh_normal = 0;
-        __try {
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            *(uint32_t*)((char*)&frame0 + 32) = 0;
-            frame0.var_mF4 = 0;
-            frame0.var_mF8 = -1073741675;
-            ld12623763 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld12628764 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld12633765 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld12623763, ld12628764, (const uintptr_t *)(uintptr_t)(ld12633765));
-            goto L_bb_779_seh_cont;
-L_bb_779_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_783_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1141:
-                goto seh_cleanup1142;
-seh_cleanup1142:
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                seh_inner_normal859 = 0;
-                __try {
-                    frame0.var_m8 = 0;
-                    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                    seh_inner_normal859 = 1;
-                } __finally {
-                    if (!seh_inner_normal859) {
-seh_cleanup1151:
-                        goto seh_cleanup1152;
-seh_cleanup1152:
-                        ld12744_nested849 = frame0.var_m8;
-                        if (((unsigned)ld12744_nested849 == 0)) {
-                            goto seh_cleanup1153;
-                        } else {
-                            goto seh_cleanup1155;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test45...";
+                sub_403CD0((int32_t)(uintptr_t)("    test45..."));
+                stack_storage->var_m8 = 0;
+                t57_250 = stack_storage->var_m10;
+                if (t57_250) {
+                    if (t57_250 != 1) {
+                        v540 = 0;
+                    } else {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            goto L_402D76;
+                        } __finally {
+                            /* finally handler @ 0x402D7B */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 2;
                         }
-seh_cleanup1153:
-                        goto seh_cleanup1154;
-seh_cleanup1154:
-                        goto seh_cleanup_done1156;
-seh_cleanup1155:
-                        frame0.var_m8 = (ld12744_nested849 + 1);
-                        goto seh_cleanup1154;
-seh_cleanup_done1156:;
+L_402D76:
+                        ;
+                        v540 = (int32_t)stack_storage->var_m8;
                     }
-                }
-                goto seh_cleanup1143;
-seh_cleanup1143:
-                goto seh_cleanup1144;
-seh_cleanup1144:
-                ld12744_normal853 = frame0.var_m8;
-                if (((unsigned)ld12744_normal853 == 0)) {
-                    goto seh_cleanup1145;
+                    if (v540 == 2) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v543 = v540;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v543;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
                 } else {
-                    goto seh_cleanup1149;
+                    stack_storage->var_m8 = 100;
+                    v543 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v543;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
                 }
-seh_cleanup1145:
-                goto seh_cleanup1146;
-seh_cleanup1146:
-                goto seh_cleanup1147;
-seh_cleanup1147:
-                frame0.var_m8 += 1;
-                *(uint32_t *)((char*)&frame0 + 36) = 0;
-                *(uint32_t *)((char*)&frame0 + 32) = 0;
-                frame0.var_mF4 = 0;
-                frame0.var_mF8 = -1073741675;
-                ld12714850 = *(uint32_t *)((char*)&frame0 + 32);
-                ld12719851 = *(uint32_t *)((char*)&frame0 + 36);
-                RaiseException(-1073741675, frame0.var_mF4, ld12714850, (const uintptr_t *)(uintptr_t)(ld12719851));
-                goto seh_cleanup1148;
-seh_cleanup1148:
-                goto seh_cleanup_done1150;
-seh_cleanup1149:
-                frame0.var_m8 = (ld12744_normal853 + 1);
-                goto seh_cleanup1146;
-seh_cleanup_done1150:;
-            }
-        }
-L_bb_783_normal:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_784_normal;
-L_bb_784_normal:
-        neverd_seh_normal = 0;
-        __try {
-            frame0.var_m8 = 0;
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_786_normal_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup1159:
-                goto seh_cleanup1160;
-seh_cleanup1160:
-                ld12744854 = frame0.var_m8;
-                if (((unsigned)ld12744854 == 0)) {
-                    goto seh_cleanup1161;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test46...";
+                sub_403CD0((int32_t)(uintptr_t)("    test46..."));
+                stack_storage->var_m8 = 0;
+                t57_253 = stack_storage->var_m10;
+                if (t57_253) {
+                    if (t57_253 != 1) {
+                        v546 = 0;
+                        goto L_402E2E;
+                    }
+                    __asm { fwait };
+                    __try {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                            v548 = stack_storage->var_m8 + 10;
+                            stack_storage->var_m8 = v548;
+                            v549 = v548 + 2;
+                            stack_storage->var_m8 = v549;
+                            __asm { fwait };
+                            v550 = v549;
+                            goto L_402E21;
+                        }
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        v550 = stack_storage->var_m8 + 0x14;
+                        v551 = v550 + 3;
+                        stack_storage->var_m8 = v551;
+                        v546 = v551;
+                        goto L_402E2E;
+                    }
+                    v546 = (int32_t)stack_storage->var_m8;
+                    goto L_402E2E;
                 } else {
-                    goto seh_cleanup1163;
+                    stack_storage->var_m8 = 100;
+                    v553 = 100;
+                    goto L_402E49;
                 }
-seh_cleanup1161:
-                goto seh_cleanup1162;
-seh_cleanup1162:
-                goto seh_cleanup_done1164;
-seh_cleanup1163:
-                frame0.var_m8 = (ld12744854 + 1);
-                goto seh_cleanup1162;
-seh_cleanup_done1164:;
-            }
-        }
-L_bb_785_finally_after_normal:
-        ld12687_normal767 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld12687_normal767 + 1);
-        *(uint32_t*)((char*)&frame0 + 36) = 0;
-        *(uint32_t*)((char*)&frame0 + 32) = 0;
-        frame0.var_mF4 = 0;
-        frame0.var_mF8 = -1073741675;
-        ld12709_normal768 = *((uint32_t volatile*)(&frame0.var_mF4));
-        ld12714_normal769 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-        ld12719_normal770 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-        RaiseException(-1073741675, ld12709_normal768, ld12714_normal769, (const uintptr_t *)(uintptr_t)(ld12719_normal770));
-        goto L_bb_781;
-L_bb_786_normal_normal:
-        ld12744_normal_normal772 = *((uint32_t volatile*)(&frame0.var_m8));
-        if (((unsigned)ld12744_normal_normal772 == 0)) {
-            goto L_bb_785_finally_after_normal;
-        } else {
-            goto L_bb_787_normal_normal;
-        }
-L_bb_787_normal_normal:
-        frame0.var_m8 = (ld12744_normal_normal772 + 1);
-        goto L_bb_785_finally_after_normal;
-L_bb_781:
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_782;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_790;
-    }
-L_bb_782:
-    ld12667773 = frame0.var_m8;
-    EAX_949_0775 = ld12667773;
-    goto L_bb_791;
-L_bb_790:
-    add12765774 = frame0.var_m8 + 1;
-    frame0.var_m8 += 1;
-    EAX_949_0775 = add12765774;
-    goto L_bb_791;
-L_bb_791:
-    if (((unsigned)EAX_949_0775 == 2)) {
-        goto L_bb_793;
-    } else {
-        goto L_bb_792;
-    }
-L_bb_792:
-    *(uint32_t *)((char*)&frame0 + 36) = EAX_949_0775;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    call12785776 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U));
-    goto L_bb_794;
-L_bb_793:
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    call12798777 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U));
-    goto L_bb_794;
-L_bb_794:
-    call12809778 = sub_4046B0();
-    call12819779 = sub_404B40();
-    *(uint32_t *)((char*)&frame0 + 36) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75C0U);
-    call12831780 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75C0U));
-    goto L_bb_795;
-L_bb_795:
-    return 0;
-L_bb_796:
-    ld12871781 = *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))) = (ld12871781 + 1);
-    *(uint32_t *)((char*)&frame0 + 36) = 1;
-    add12882782 = EBP_57_0221 + -104;
-    *(uint32_t *)((char*)&frame0 + 32) = add12882782;
-    _longjmpex((int32_t *)(uintptr_t)(add12882782), 1);
-    __builtin_unreachable();
-L_bb_797:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_798;
-L_bb_798:
-    neverd_seh_normal = 0;
-    __try {
-        ld12897783 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))) = (ld12897783 + 1);
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        neverd_seh_normal = 1;
-        goto L_bb_800_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-            ld12920801 = frame0.var_m8;
-            frame0.var_m8 = (ld12920801 + 1);
-            *(uint32_t *)((char*)&frame0 + 36) = 1;
-            *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-            _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-            __builtin_unreachable();
-        }
-    }
-L_bb_800_normal:
-    ld12920_normal784 = frame0.var_m8;
-    goto L_bb_801_normal;
-L_bb_801_normal:
-    frame0.var_m8 = (ld12920_normal784 + 1);
-    *(uint32_t *)((char*)&frame0 + 36) = 1;
-    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-    _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-    __builtin_unreachable();
-L_bb_803:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_804;
-L_bb_804:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_805;
-L_bb_805:
-        neverd_seh_normal = 0;
-        __try {
-            ld12962785 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C)))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_57_0221 + 0x6C))) = (ld12962785 + 1);
-            *(uint32_t*)((char*)&frame0 + 36) = 0;
-            *(uint32_t*)((char*)&frame0 + 32) = 0;
-            frame0.var_mF4 = 0;
-            frame0.var_mF8 = -1073741675;
-            ld12984786 = *((uint32_t volatile*)(&frame0.var_mF4));
-            ld12989787 = *((uint32_t volatile*)(((char*)&frame0 + 32)));
-            ld12994788 = *((uint32_t volatile*)(((char*)&frame0 + 36)));
-            RaiseException(-1073741675, ld12984786, ld12989787, (const uintptr_t *)(uintptr_t)(ld12994788));
-            goto L_bb_805_seh_cont;
-L_bb_805_seh_cont:
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            neverd_seh_normal = 1;
-            goto L_bb_807_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-                *(uint32_t *)((char*)&frame0 + 36) = 1;
-                *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-                _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-                __builtin_unreachable();
-            }
-        }
-L_bb_807_normal:
-        ld13030_normal790 = *((uint32_t volatile*)(&frame0.var_m8));
-        frame0.var_m8 = (ld13030_normal790 + 1);
-        *(uint32_t*)((char*)&frame0 + 36) = 1;
-        *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-        _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-        __builtin_unreachable();
-L_bb_807_normal_seh_cont:
-        __builtin_unreachable();
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_218;
-    }
-L_bb_810:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_bb_811;
-L_bb_811:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_812;
-L_bb_812:
-        neverd_seh_normal = 0;
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_813;
-L_bb_813:
-            __try {
-                ld13081791 = *((uint32_t volatile*)(&frame0.var_m8));
-                frame0.var_m8 = (ld13081791 + 1);
-                *(uint32_t*)((char*)&frame0 + 36) = (uint32_t)(uintptr_t)(&frame0.var_m8);
-                *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-                sub_4011B0((uint32_t)(uintptr_t)(((char*)&frame0 + 52)), (uint32_t)(uintptr_t)(&frame0.var_m8));
-                neverd_seh_normal = 1;
-                goto L_bb_814_seh_level_38;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    frame0.var_m8 += 1;
+L_402E21:
+                ;
+                v551 = v550 + 3;
+                stack_storage->var_m8 = v551;
+                v546 = v551;
+L_402E2E:
+                ;
+                if (v546 == 0) {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                } else {
+                    v553 = v546;
+L_402E49:
+                    ;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v553;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
                 }
-            }
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_246;
-    }
-L_bb_814:
-    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-    goto L_seh_try_begin_39_1;
-L_bb_814_seh_level_38:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                neverd_seh_normal = 1;
-                goto L_seh_try_begin_39_0;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    frame0.var_m8 += 1;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test47...";
+                sub_403CD0((int32_t)(uintptr_t)("    test47..."));
+                stack_storage->var_m8 = 0;
+                t57_260 = stack_storage->var_m10;
+                if (t57_260) {
+                    if (t57_260 != 1) {
+                        v557 = 0;
+                    } else {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            __try {
+                                __asm { fwait };
+                                goto L_402E94;
+                            } __finally {
+                                /* finally handler @ 0x402E99 */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                            }
+                        } __finally {
+                            /* finally handler @ 0x402ED0 */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                        }
+L_402E94:
+                        ;
+                        v557 = (int32_t)stack_storage->var_m8;
+                    }
+                    if (v557 == 6) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v561 = v557;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v561;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
+                } else {
+                    stack_storage->var_m8 = 100;
+                    v561 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v561;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
                 }
-            }
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
-            }
-        }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_246;
-    }
-L_seh_try_begin_39_0:
-    EBP_201_0793 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    ESP_912_0794 = (uint32_t)(uintptr_t)(((char*)&frame0 + 32));
-    goto L_bb_815;
-L_seh_try_begin_39_1:
-    EBP_201_0793 = (uint32_t)(uintptr_t)(((char*)&frame0 + 156));
-    ESP_912_0794 = (uint32_t)(uintptr_t)(((char*)&frame0 + 40));
-    goto L_bb_815;
-L_bb_815:
-    __try {
-        
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-        goto L_bb_816;
-L_bb_816:
-        neverd_seh_normal = 0;
-        __try {
-            
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-            goto L_bb_817;
-L_bb_817:
-            __try {
-                
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                goto L_bb_818;
-L_bb_818:
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test48...";
+                sub_403CD0((int32_t)(uintptr_t)("    test48..."));
+                stack_storage->var_m8 = 0;
+                t57_263 = stack_storage->var_m10;
+                if (t57_263) {
+                    if (t57_263 != 1) {
+                        v564 = 0;
+                    } else {
+                        __asm { fwait };
+                        #if defined(__clang__) && defined(_MSC_VER)
+                        {
+                            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                            int __neverd_seh_state[16];
+                            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402F39;
+                        #endif
+                        __try {
+                            stack_storage->var_m8 = 1;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x402F2D */
+                            v566 = stack_storage->var_m8 + 2;
+                            stack_storage->var_m8 = v566;
+                            v564 = v566;
+                            #if defined(__clang__) && defined(_MSC_VER)
+                            __neverd_seh_restore(__neverd_seh_state, 1);
+                            #else
+                            goto L_402F39;
+                            #endif
+                        }
+                        #if defined(__clang__) && defined(_MSC_VER)
+                        }
+                        #endif
+                    }
+L_402F39:
+                    ;
+                    if (v564 == 3) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v568 = v564;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v568;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
+                } else {
+                    stack_storage->var_m8 = 100;
+                    v568 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v568;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test49...";
+                sub_403CD0((int32_t)(uintptr_t)("    test49..."));
+                stack_storage->var_m8 = 0;
+                t57_268 = stack_storage->var_m10;
+                if (t57_268) {
+                    if (t57_268 != 1) {
+                        v572 = 0;
+                    } else {
+                        __asm { fwait };
+                        __try {
+                            __asm { fwait };
+                            #if defined(__clang__) && defined(_MSC_VER)
+                            {
+                                extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                                extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                                int __neverd_seh_state[16];
+                                if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_402FB6;
+                            #endif
+                            __try {
+                                stack_storage->var_m8 = 1;
+                                __asm { fwait };
+                            } __finally {
+                                /* finally handler @ 0x402FA8 */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                                #if defined(__clang__) && defined(_MSC_VER)
+                                __neverd_seh_restore(__neverd_seh_state, 1);
+                                #else
+                                goto L_402FB6;
+                                #endif
+                            }
+                            #if defined(__clang__) && defined(_MSC_VER)
+                            }
+                            #endif
+L_402FB6:
+                            __asm { fwait };
+                            goto L_402FC3;
+                        } __finally {
+                            /* finally handler @ 0x402FC8 */
+                            stack_storage->var_m8 = stack_storage->var_m8 + 5;
+                        }
+L_402FC3:
+                        ;
+                        v572 = (int32_t)stack_storage->var_m8;
+                    }
+                    if (v572 == 8) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v576 = v572;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v576;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
+                } else {
+                    stack_storage->var_m8 = 100;
+                    v576 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v576;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test50...";
+                sub_403CD0((int32_t)(uintptr_t)("    test50..."));
+                stack_storage->var_m8 = 0;
+                t57_274 = stack_storage->var_m10;
+                if (t57_274) {
+                    if (t57_274 != 1) {
+                        v580 = 0;
+                    } else {
+                        __asm { fwait };
+                        #if defined(__clang__) && defined(_MSC_VER)
+                        {
+                            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                            int __neverd_seh_state[16];
+                            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_403070;
+                        #endif
+                        __try {
+                            __asm { fwait };
+                            __try {
+                                stack_storage->var_m8 = 1;
+                                __asm { fwait };
+                            } __finally {
+                                /* finally handler @ 0x40305A */
+                                stack_storage->var_m8 = stack_storage->var_m8 + 2;
+                            }
+                            stack_storage->var_m8 = stack_storage->var_m8 + 4;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x403064 */
+                            v584 = stack_storage->var_m8 + 5;
+                            stack_storage->var_m8 = v584;
+                            v580 = v584;
+                            #if defined(__clang__) && defined(_MSC_VER)
+                            __neverd_seh_restore(__neverd_seh_state, 1);
+                            #else
+                            goto L_403070;
+                            #endif
+                        }
+                        #if defined(__clang__) && defined(_MSC_VER)
+                        }
+                        #endif
+                    }
+L_403070:
+                    ;
+                    if (v580 == 0xC) {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                    } else {
+                        v586 = v580;
+                        *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v586;
+                        *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                    }
+                } else {
+                    stack_storage->var_m8 = 100;
+                    v586 = 100;
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v586;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test51...";
+                sub_403CD0((int32_t)(uintptr_t)("    test51..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
                 __try {
-                    ld13123795 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)((EBP_201_0793 + 0x6C)))));
-                    *(uint32_t*)(void*)(uint64_t)((uint32_t)((EBP_201_0793 + 0x6C))) = (ld13123795 + 1);
-                    add13131796 = EBP_201_0793 + 0x6C;
-                    sub13133797 = ESP_912_0794 - 4;
-                    *(uint32_t*)(void*)sub13133797 = add13131796;
-                    add13137798 = EBP_201_0793 + -104;
-                    *(uint32_t*)(void*)(sub13133797 - 4) = add13137798;
-                    call1315013913799 = sub_4011B0(add13137798, add13131796);
-                    goto L_bb_818_seh_cont;
-L_bb_818_seh_cont:
-                    
-#if __has_builtin(__builtin_ia32_fwait)
-__builtin_ia32_fwait();
-#else
-__asm__ volatile("fwait" ::: "memory");
-#endif
-                    neverd_seh_normal = 1;
-                    goto L_bb_821_normal;
+                    stack_storage->var_m30 = 1;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                    v591 = sub_401000(0);
+                    stack_storage->var_m8 = (0 - (uint32_t)(v591 != 0) & 0x61) + 3;
+                    __asm { fwait };
+                    stack_storage->var_m30 = 0;
                 } __finally {
-                    if (!neverd_seh_normal) {
-                        frame0.var_m8 += 1;
+                    /* finally handler @ 0x4030FD */
+                    t57_286 = stack_storage->var_m8;
+                    if (stack_storage->var_m30 == 0) {
+                        stack_storage->var_m8 = t57_286 + 5;
                     }
                 }
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld13176856 = frame0.var_m8;
-                    frame0.var_m8 = (ld13176856 + 1);
-                    *(uint32_t *)((char*)&frame0 + 36) = 1;
-                    *(uint32_t *)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-                    _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-                    __builtin_unreachable();
+                v594 = (int32_t)stack_storage->var_m8;
+                if (v594 != 8) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v594;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-            }
-L_bb_821_normal:
-            neverd_seh_normal = 0;
-            frame0.var_m8 = (call1315013913799 + 1);
-            *(uint32_t*)((char*)&frame0 + 36) = 1;
-            *(uint32_t*)((char*)&frame0 + 32) = (uint32_t)(uintptr_t)(((char*)&frame0 + 52));
-            _longjmpex((int32_t *)(uintptr_t)(((char*)&frame0 + 52)), 1);
-            __builtin_unreachable();
-L_bb_821_normal_seh_cont:
-            neverd_seh_normal = 0;
-            __builtin_unreachable();
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m8 += 1;
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test52...";
+                sub_403CD0((int32_t)(uintptr_t)("    test52..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m34 = 1;
+                    stack_storage->var_mC = 0;
+                    v598 = 0;
+                    v599 = 0;
+                    v600 = 0;
+                    v601 = 0;
+                    v602 = 0;
+                    while (1) {
+                        stack_storage->var_m20 = v598;
+                        if (v598 < 10) {
+                            *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v602;
+                            v603 = sub_401000(v602);
+                            if (v603 == v599) {
+                                stack_storage->var_m8 = v600 + 3;
+                                __asm { fwait };
+                                stack_storage->var_m34 = 0;
+                                __leave;
+                            }
+                        } else {
+                            __asm { fwait };
+                            stack_storage->var_m34 = 0;
+                            __leave;
+                        }
+                        t57_280 = v601 + 100;
+                        stack_storage->var_m8 = t57_280;
+                        v605 = stack_storage->var_m20 + 1;
+                        stack_storage->var_mC = v605;
+                        v598 = v605;
+                        v599 = v605;
+                        v600 = t57_280;
+                        v601 = t57_280;
+                        v602 = v605;
+                    }
+                } __finally {
+                    /* finally handler @ 0x4031A7 */
+                    t57_288 = stack_storage->var_m8;
+                    if (stack_storage->var_m34 == 0) {
+                        stack_storage->var_m8 = t57_288 + 5;
+                    }
+                }
+                v607 = (int32_t)stack_storage->var_m8;
+                if (v607 != 8) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v607;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test53...";
+                sub_403CD0((int32_t)(uintptr_t)("    test53..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m38 = 1;
+                    stack_storage->var_m8 = 100;
+                    if (stack_storage->var_m10 == 1) {
+                        stack_storage->var_m8 = 3;
+                    }
+                    __asm { fwait };
+                    stack_storage->var_m38 = 0;
+                } __finally {
+                    /* finally handler @ 0x403226 */
+                    t57_290 = stack_storage->var_m8;
+                    if (stack_storage->var_m38 == 0) {
+                        stack_storage->var_m8 = t57_290 + 5;
+                    }
+                }
+                v613 = (int32_t)stack_storage->var_m8;
+                if (v613 != 8) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v613;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test54...";
+                sub_403CD0((int32_t)(uintptr_t)("    test54..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m40 = 1;
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m3C = 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        v619 = sub_401000(0);
+                        stack_storage->var_m8 = (0 - (uint32_t)(v619 != 0) & 0x61) + 3;
+                        __asm { fwait };
+                        stack_storage->var_m3C = 0;
+                    } __finally {
+                        /* finally handler @ 0x4032B2 */
+                        t57_292 = stack_storage->var_m8;
+                        if (stack_storage->var_m3C == 0) {
+                            stack_storage->var_m8 = t57_292 + 5;
+                        }
+                    }
+                    v621 = stack_storage->var_m8;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v621;
+                    v622 = sub_401000(v621);
+                    if (v622 == v621) {
+                        v624 = v621 + 3;
+                    } else {
+                        v624 = v621 + 100;
+                    }
+                    stack_storage->var_m8 = v624;
+                    __asm { fwait };
+                    stack_storage->var_m40 = 0;
+                } __finally {
+                    /* finally handler @ 0x4032F1 */
+                    t57_294 = stack_storage->var_m8;
+                    if (stack_storage->var_m40 == 0) {
+                        stack_storage->var_m8 = t57_294 + 5;
+                    }
+                }
+                v626 = (int32_t)stack_storage->var_m8;
+                if (v626 != 0x10) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v626;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test55...";
+                sub_403CD0((int32_t)(uintptr_t)("    test55..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m48 = 1;
+                    __asm { fwait };
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    {
+                        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+                        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+                        int __neverd_seh_state[16];
+                        if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_4033A5;
+                    #endif
+                    __try {
+                        stack_storage->var_m44 = 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        v630 = sub_401000(0);
+                        stack_storage->var_m8 = (0 - (uint32_t)(v630 != 0) & 0x61) + 3;
+                        __asm { fwait };
+                        stack_storage->var_m44 = 0;
+                    } __finally {
+                        /* finally handler @ 0x403398 */
+                        if (stack_storage->var_m44 == 0) {
+                            stack_storage->var_m8 = stack_storage->var_m8 + 5;
+                            #if defined(__clang__) && defined(_MSC_VER)
+                            __neverd_seh_restore(__neverd_seh_state, 1);
+                            #else
+                            goto L_4033A5;
+                            #endif
+                        }
+                    }
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    }
+                    #endif
+                    stack_storage->var_m8 = stack_storage->var_m8 + 100;
+                    while (1) {
+                        __asm { fwait };
+                        stack_storage->var_m48 = 0;
+                        __leave;
+L_4033A5:
+                        __asm { fwait };
+                    }
+                } __finally {
+                    /* finally handler @ 0x4033B0 */
+                    t57_300 = stack_storage->var_m8;
+                    if (stack_storage->var_m48 == 0) {
+                        stack_storage->var_m8 = t57_300 + 5;
+                    }
+                }
+                v635 = (int32_t)stack_storage->var_m8;
+                if (v635 != 0xD) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v635;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test56...";
+                sub_403CD0((int32_t)(uintptr_t)("    test56..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m8 = 1;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                    *(uint32_t *)&stack_storage->var_mF0 = 0;
+                    stack_storage->var_mF4 = 0;
+                    stack_storage->var_mF8 = 0xC0000095;
+                    RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    __asm { fwait };
+                } __except ((int32_t)stack_storage->var_m8) {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m4C = 1;
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        __asm { fwait };
+                        stack_storage->var_m4C = 0;
+                    } __finally {
+                        /* finally handler @ 0x403458 */
+                        t57_306 = stack_storage->var_m8;
+                        if (stack_storage->var_m4C == 0) {
+                            stack_storage->var_m8 = t57_306 + 5;
+                        }
+                    }
+                    v648 = (int32_t)stack_storage->var_m8;
+                    goto L_403443;
+                }
+                v648 = (int32_t)stack_storage->var_m8;
+L_403443:
+                ;
+                if (v648 != 9) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v648;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test57...";
+                sub_403CD0((int32_t)(uintptr_t)("    test57..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m50 = 1;
+                    stack_storage->var_m8 = 1;
+                    __asm { fwait };
+                    stack_storage->var_m50 = 0;
+                } __finally {
+                    /* finally handler @ 0x4034C8 */
+                    if (stack_storage->var_m50 == 0) {
+                        __asm { fwait };
+                        __try {
+                            stack_storage->var_m54 = 1;
+                            stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                            __asm { fwait };
+                            stack_storage->var_m54 = 0;
+                        } __finally {
+                            /* finally handler @ 0x4034F7 */
+                            t57_311 = stack_storage->var_m8;
+                            if (stack_storage->var_m54 == 0) {
+                                stack_storage->var_m8 = t57_311 + 5;
+                            }
+                        }
+#if defined(__clang__) && defined(_MSC_VER)
+                        __asm__ __volatile__("" ::: "memory");
+#endif
+                    }
+                }
+                v657 = (int32_t)stack_storage->var_m8;
+                if (v657 != 9) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v657;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test58...";
+                sub_403CD0((int32_t)(uintptr_t)("    test58..."));
+                *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"skipped\n";
+                sub_403CD0((int32_t)(uintptr_t)("skipped\n"));
+                stack_storage->var_mF4 = (uintptr_t)"    test59...";
+                sub_403CD0((int32_t)(uintptr_t)("    test59..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    stack_storage->var_m8 = 1;
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                    *(uint32_t *)&stack_storage->var_mF0 = 0;
+                    stack_storage->var_mF4 = 0;
+                    stack_storage->var_mF8 = 0xC0000095;
+                    RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    __asm { fwait };
+                } __except ((int32_t)stack_storage->var_m8) {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        stack_storage->var_mF8 = 0xC0000095;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                        __asm { fwait };
+                    } __except (stack_storage->var_m8 - 3) {
+                        v678 = stack_storage->var_m8 + 5;
+                        stack_storage->var_m8 = v678;
+                        v679 = v678;
+                        goto L_4035B8;
+                    }
+                    v679 = (int32_t)stack_storage->var_m8;
+L_4035B8:
+                    ;
+                    v680 = v679;
+                    goto L_4035BF;
+                }
+                v680 = (int32_t)stack_storage->var_m8;
+L_4035BF:
+                ;
+                if (v680 != 9) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v680;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test60...";
+                sub_403CD0((int32_t)(uintptr_t)("    test60..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        __asm { fwait };
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                    }
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                    *(uint32_t *)&stack_storage->var_mF0 = 0;
+                    stack_storage->var_mF4 = 0;
+                    stack_storage->var_mF8 = 0xC0000095;
+                    RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v692 = stack_storage->var_m8 + 3;
+                    stack_storage->var_m8 = v692;
+                    v693 = v692;
+                    goto L_403652;
+                }
+                v693 = (int32_t)stack_storage->var_m8;
+L_403652:
+                ;
+                if (v693 != 3) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v693;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test61...";
+                sub_403CD0((int32_t)(uintptr_t)("    test61..."));
+                *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"skipped\n";
+                sub_403CD0((int32_t)(uintptr_t)("skipped\n"));
+                stack_storage->var_mF4 = (uintptr_t)"    test62...";
+                sub_403CD0((int32_t)(uintptr_t)("    test62..."));
+                stack_storage->var_mF8 = 0;
+                stack_storage->var_mFC = 0;
+                stack_storage->var_m100 = (uintptr_t)&stack_storage->var_m1C;
+                t57_326 = *(int32_t *)(uintptr_t)(&g_407000_bytes.b[204]);
+                _controlfp_s((uint32_t *)&stack_storage->var_m1C, 0, 0);
+                stack_storage->var_m104 = 0x8001F;
+                t57_327 = stack_storage->var_m1C;
+                stack_storage->var_m108 = t57_327 & 0xFFFFFFFB;
+                stack_storage->var_m10C = (uintptr_t)&stack_storage->var_m1C;
+                ((uint32_t (*)())(uintptr_t)(t57_326))((uintptr_t)&stack_storage->var_m1C, t57_327 & 0xFFFFFFFB, 0x8001F);
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    t193 = 0x7E444ECD0D33972B;
+                    stack_storage->var_mF0 = t193;
+                    v712 = __builtin_bit_cast(unsigned _BitInt(80), (long double)(sub_401010((int32_t)t193, (int32_t)((uint64_t)t193 >> 32))));
+                    *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(__builtin_bit_cast(long double, (unsigned _BitInt(80))(v712)))));
+                    __asm { fwait };
+                    __try {
+                        t193_2 = 0x3FF0000000000000;
+                        stack_storage->var_mF0 = t193_2;
+                        v713 = __builtin_bit_cast(unsigned _BitInt(80), (long double)(sub_401010((int32_t)t193_2, (int32_t)((uint64_t)t193_2 >> 32))));
+                        *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(__builtin_bit_cast(long double, (unsigned _BitInt(80))(v713)))));
+                        __asm { fwait };
+                        v714 = 0;
+                        v715 = t57_326;
+                    } __except (EXCEPTION_EXECUTE_HANDLER) {
+                        v717 = stack_storage->var_m8 + 3;
+                        stack_storage->var_m8 = v717;
+                        t57_331 = *(int32_t *)(uintptr_t)(&g_407000_bytes.b[204]);
+                        v714 = v717;
+                        v715 = t57_331;
+                    }
+                    __asm { fwait };
+                    v718 = v714;
+                    v719 = v715;
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v721 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v721;
+                    t57_334 = *(int32_t *)(uintptr_t)(&g_407000_bytes.b[204]);
+                    v718 = v721;
+                    v719 = t57_334;
+                }
+                if (v718 != 1) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v718;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0x8001F;
+                t57_335 = stack_storage->var_m1C;
+                *(int32_t *)&stack_storage->var_mF0 = t57_335;
+                stack_storage->var_mF4 = (uintptr_t)&stack_storage->var_m1C;
+                ((uint32_t (*)())(uintptr_t)(v719))((uintptr_t)&stack_storage->var_m1C, t57_335, 0x8001F);
+                stack_storage->var_mF8 = (uintptr_t)"    test63...";
+                sub_403CD0((int32_t)(uintptr_t)("    test63..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = 1;
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x4037C8 */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    }
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v737 = stack_storage->var_m8 + 6;
+                    stack_storage->var_m8 = v737;
+                    v738 = v737;
+                    goto L_4037FC;
+                }
+                v738 = (int32_t)stack_storage->var_m8;
+L_4037FC:
+                ;
+                if (v738 != 10) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v738;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test64...";
+                sub_403CD0((int32_t)(uintptr_t)("    test64..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        stack_storage->var_mF8 = 0xC0000095;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x403874 */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    }
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v757 = stack_storage->var_m8 + 6;
+                    stack_storage->var_m8 = v757;
+                    v758 = v757;
+                    goto L_4038A3;
+                }
+                v758 = (int32_t)stack_storage->var_m8;
+L_4038A3:
+                ;
+                if (v758 != 10) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v758;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test65...";
+                sub_403CD0((int32_t)(uintptr_t)("    test65..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = 1;
+                        __asm { fwait };
+                        t221 = stack_storage->var_m18;
+                    } __finally {
+                        /* finally handler @ 0x403908 */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        t57_347 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+                        t57_348 = stack_storage->var_m18;
+                        t57_349 = *(uint32_t *)((uint32_t)t57_348);
+                        *(int32_t *)((uint32_t)t57_348) = t57_349 + t57_347;
+                        stack_storage->var_m8 = stack_storage->var_m8 + 0xD;
+                    }
+                    v765 = (int32_t)stack_storage->var_m8;
+                    __asm { fwait };
+                    v766 = v765;
+                    v767 = t221;
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v769 = stack_storage->var_m8 + 6;
+                    stack_storage->var_m8 = v769;
+                    v766 = v769;
+                    v767 = stack_storage->var_m18;
+                }
+                if (v766 != 10) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v766;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test66...";
+                sub_403CD0((int32_t)(uintptr_t)("    test66..."));
+                stack_storage->var_m8 = 0;
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = 1;
+                        t57_355 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+                        t57_356 = *(uint32_t *)((uint32_t)v767);
+                        *(int32_t *)((uint32_t)v767) = t57_356 + t57_355;
+                        stack_storage->var_m8 = stack_storage->var_m8 + 0xD;
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x4039B5 */
+                        t57_358 = stack_storage->var_m18;
+                        stack_storage->var_m8 = stack_storage->var_m8 + 3;
+                        t57_361 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+                        t57_362 = *(uint32_t *)((uint32_t)t57_358);
+                        *(int32_t *)((uint32_t)t57_358) = t57_362 + t57_361;
+                        stack_storage->var_m8 = stack_storage->var_m8 + 0xD;
+                    }
+                    v776 = (int32_t)stack_storage->var_m8;
+                    __asm { fwait };
+                    v777 = v776;
+                    v778 = v767;
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v780 = stack_storage->var_m8 + 6;
+                    stack_storage->var_m8 = v780;
+                    v777 = v780;
+                    v778 = stack_storage->var_m18;
+                }
+                if (v777 != 10) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v777;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test67...";
+                sub_403CD0((int32_t)(uintptr_t)("    test67..."));
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        t57_368 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+                        t57_369 = *(uint32_t *)((uint32_t)v778);
+                        *(int32_t *)((uint32_t)v778) = t57_369 + t57_368;
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x403A4E */
+                        t57_371 = stack_storage->var_m18;
+                        __asm { fwait };
+                        __try {
+                            stack_storage->var_m8 = 0;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x403A77 */
+                            t57_376 = stack_storage->var_m8;
+                            if (t57_376) {
+                                stack_storage->var_m8 = t57_376 + 1;
+                            }
+                        }
+#if defined(__clang__) && defined(_MSC_VER)
+                        __asm__ __volatile__("" ::: "memory");
+#endif
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        t57_373 = *(uint32_t *)((uint32_t)(stack_storage->var_m14));
+                        t57_374 = *(uint32_t *)((uint32_t)t57_371);
+                        *(int32_t *)((uint32_t)t57_371) = t57_374 + t57_373;
+                    }
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v790 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v790;
+                    v791 = v790;
+                    goto L_403A9D;
+                }
+                v791 = (int32_t)stack_storage->var_m8;
+L_403A9D:
+                ;
+                if (v791 != 2) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v791;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"    test68...";
+                sub_403CD0((int32_t)(uintptr_t)("    test68..."));
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        stack_storage->var_mF8 = 0xC0000095;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x403B07 */
+                        __asm { fwait };
+                        __try {
+                            stack_storage->var_m8 = 0;
+                            __asm { fwait };
+                        } __finally {
+                            /* finally handler @ 0x403B37 */
+                            t57_380 = stack_storage->var_m8;
+                            if (t57_380) {
+                                stack_storage->var_m8 = t57_380 + 1;
+                            }
+                        }
+#if defined(__clang__) && defined(_MSC_VER)
+                        __asm__ __volatile__("" ::: "memory");
+#endif
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                    }
+                    __asm { fwait };
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v811 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v811;
+                    v812 = v811;
+                    goto L_403B5A;
+                }
+                v812 = (int32_t)stack_storage->var_m8;
+L_403B5A:
+                ;
+                if (v812 != 2) {
+                    *(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = v812;
+                    *(uint32_t *)&stack_storage->var_mF0 = (uintptr_t)"failed, count = %d\n";
+                    sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+                } else {
+                    *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"succeeded\n";
+                    sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+                }
+                sub_4046B0();
+                sub_404B40();
+                *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = (uintptr_t)"End of exception test\n";
+                sub_403CD0((int32_t)(uintptr_t)("End of exception test\n"));
+                return 0;
+L_403BF7:
+                __asm { fwait };
+                __try {
+                    __asm { fwait };
+                    __try {
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 0;
+                        *(uint32_t *)&stack_storage->var_mF0 = 0;
+                        stack_storage->var_mF4 = 0;
+                        stack_storage->var_mF8 = 0xC0000095;
+                        RaiseException(0xC0000095, stack_storage->var_mF4, *(int32_t *)&stack_storage->var_mF0, (void*)(uintptr_t)(const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_mF0 + 4));
+                        __asm { fwait };
+                    } __finally {
+                        /* finally handler @ 0x403C28 */
+                        stack_storage->var_m8 = stack_storage->var_m8 + 1;
+                        *(uint32_t *)((uint8_t *)&stack_storage->var_mF0 + 4) = 1;
+                        *(int32_t *)&stack_storage->var_mF0 = (uintptr_t)&stack_storage->var_mDC;
+                        _longjmpex((int32_t *)&stack_storage->var_mDC, 1);
+                    }
+                } __except (EXCEPTION_EXECUTE_HANDLER) {
+                    v248 = stack_storage->var_m8 + 1;
+                    stack_storage->var_m8 = v248;
+                    v249 = v248;
+                    continue;
+                }
+                break;
             }
         }
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_256;
     }
+    goto L_403BF7;
 }
 
-uint32_t sub_403CD0(uint32_t arg0) { if(!arg0)ExitProcess(49);
- int r=printf("%s",(const char*)arg0);fflush(0);return r;}
+/* neverd.entry: 0x403CD0 */
+int32_t sub_403CD0(int32_t arg0) {if (!arg0) ExitProcess(49); int n = printf("%s",(const char*)arg0); fflush(0); return n;}
 
-uint32_t sub_403CF0() {
-    uint32_t call0;
-
-    call0 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75E8U));
+/* neverd.entry: 0x403CF0 */
+int32_t sub_403CF0(void) {
+    sub_403CD0((int32_t)(uintptr_t)("filter entered..."));
     return 1;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x403D10 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x403D10, 0x403DB9) */
-void sub_403D10(uint32_t arg0, uint32_t arg1) {
-    void* memptr1007;
-    uint32_t ld1010;
-    uint32_t ld115_normal1;
-    void* memptr121_normal8;
-    uint32_t ld122_normal2;
-    uint32_t ld127_normal3;
-    uint32_t ld135_normal4;
-    uint32_t ld1619;
-    void* memptr16910;
-    void* memptr12111;
-    uint32_t ld12212;
-    void* memptr13413;
-    uint32_t arg0_filter14;
-    _Alignas(16) struct {
-        uint8_t gap0[16];
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-L_frame_setup:
-    arg0_filter14 = arg0;
-    __try {
-L_seh_try_begin_1_0:
-        __try {
-L_bb_3:
-            frame0.var_m20 = 1;
-            memptr1007 = (void*)arg1;
-            ld1010 = *((uint32_t volatile*)(memptr1007));
-            *(uint32_t*)memptr1007 = (ld1010 + 1);
-            frame0.var_m20 = 0;
-        } __finally {
-            if (AbnormalTermination()) {
-                if (!(frame0.var_m20)) {
-                    goto L_bb_9;
-                }
-                memptr12111 = (void*)arg0;
-                ld12212 = *(uint32_t *)memptr12111;
-                if ((unsigned)ld12212 == 1) {
-                    goto L_bb_7;
-                } else {
-                    goto L_bb_8;
-                }
-L_bb_8:
-                memptr13413 = (void*)arg1;
-                *(uint32_t *)memptr13413 += 1;
-L_bb_9:
-                goto seh_finally_end17; /* __finally */
-L_bb_7:
-                *(uint32_t *)memptr12111 = (ld12212 + 1);
-                /* __finally */
-seh_finally_end17:;
-            }
-        }
-        ld115_normal1 = *((uint32_t volatile*)(&frame0.var_m20));
-        if (!(ld115_normal1)) {
-            goto L_bb_4_finally_after;
-        }
-        memptr121_normal8 = (void*)arg0;
-        ld122_normal2 = *((uint32_t volatile*)(memptr121_normal8));
-        if ((unsigned)ld122_normal2 == 1) {
-            ld127_normal3 = *((uint32_t volatile*)(memptr121_normal8));
-            *(uint32_t*)memptr121_normal8 = (ld127_normal3 + 1);
-        } else {
-            ld135_normal4 = *((uint32_t volatile*)(memptr1007));
-            *(uint32_t*)memptr1007 = (ld135_normal4 + 1);
-        }
-L_bb_4_finally_after:
-    } __except ((int32_t)sub_403D10_seh_filter_4210046((void *)GetExceptionInformation(), &arg0_filter14, &frame0)) {
-L_bb_13:
-        ld1619 = *(uint32_t *)((void*)arg0);
-        if ((unsigned)ld1619 != 2) {
-            memptr16910 = (void*)arg1;
-            *(uint32_t *)memptr16910 += 1;
-        }
-        goto L_bb_15;
-    }
-L_bb_15:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x403DC0, 0x403E63) */
-void sub_403DC0(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld964;
-    uint32_t ld112_normal5;
-    uint32_t ld119_normal6;
-    uint32_t ld127_normal8;
-    uint32_t ld1519;
-    uint32_t ld11910;
-    uint32_t ld12712;
-    uint32_t arg0_filter13;
-    _Alignas(16) struct {
-        uint8_t gap0[16];
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter13 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_15;
-        #endif
-        __try {
-            frame0.var_m20 = 1;
-            ld964 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld964 + 1);
-            goto L_bb_4;
-L_bb_4:
-            frame0.var_m20 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_5_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup14:
-                goto seh_cleanup15;
-seh_cleanup15:
-                if (((unsigned)frame0.var_m20 == 0)) {
-                    goto seh_cleanup16;
-                } else {
-                    goto seh_cleanup18;
-                }
-seh_cleanup16:
-                goto seh_cleanup17;
-seh_cleanup17:
-                goto seh_cleanup_done23;
-seh_cleanup18:
-                ld11910 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                if (((unsigned)ld11910 != 2)) {
-                    goto seh_cleanup19;
-                } else {
-                    goto seh_cleanup20;
-                }
-seh_cleanup19:
-                ld12712 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld12712 + 1);
-                goto seh_cleanup17;
-seh_cleanup20:
-                sub_403CF0();
-                goto seh_cleanup21;
-seh_cleanup21:
-                goto seh_cleanup22;
-seh_cleanup22:
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_15;
-                #endif
-seh_cleanup_done23:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_5_normal:
-        ld112_normal5 = *((uint32_t volatile*)(&frame0.var_m20));
-        if (((unsigned)ld112_normal5 == 0)) {
-            goto L_bb_15;
-        } else {
-            goto L_bb_6_normal;
-        }
-L_bb_6_normal:
-        ld119_normal6 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld119_normal6 != 2)) {
-            goto L_bb_8_normal;
-        } else {
-            goto L_bb_7_normal;
-        }
-L_bb_7_normal:
-        sub_403CF0();
-        goto L_bb_15;
-L_bb_8_normal:
-        ld127_normal8 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld127_normal8 + 1);
-        goto L_bb_15;
-    } __except ((int32_t)sub_403DC0_seh_filter_4210226((void *)GetExceptionInformation(), &arg0_filter13, &frame0)) {
-        goto L_bb_11;
-    }
-L_bb_11:
-    ld1519 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld1519 + 1);
-    goto L_bb_15;
-L_bb_15:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x403E70, 0x403F6D) */
-void sub_403E70(uint32_t arg0, uint32_t arg1) {
-    void* memptr1394;
-    uint32_t ld1405;
-    uint32_t ld161_normal6;
-    void* memptr167_normal7;
-    uint32_t ld168_normal8;
-    uint32_t ld173_normal9;
-    uint32_t ld211_normal10;
-    uint32_t ld221_normal11;
-    void* memptr229_normal12;
-    uint32_t ld230_normal13;
-    uint8_t ne231_normal_not14;
-    void* memptr229_normal_memptr13915;
-    uint32_t ld244_normal16;
-    uint32_t ld221_local_unwind17;
-    void* memptr229_local_unwind18;
-    uint32_t ld230_local_unwind19;
-    uint32_t ld236_local_unwind20;
-    void* memptr243_local_unwind21;
-    uint32_t ld244_local_unwind22;
-    void* memptr26923;
-    void* memptr22924;
-    uint32_t ld23025;
-    void* memptr24326;
-    void* memptr16727;
-    uint32_t ld16828;
-    void* memptr21029;
-    uint32_t arg0_filter30;
-    _Alignas(16) struct {
-        uint8_t gap0[28];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap24[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter30 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            #if defined(__clang__) && defined(_MSC_VER)
-            {
-                extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-                extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-                int __neverd_seh_state[16];
-                if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_15_local_unwind;
-            #endif
-            __try {
-                frame0.var_m24 = 1;
-                frame0.var_m20 = 1;
-                memptr1394 = (void*)arg1;
-                ld1405 = *((uint32_t volatile*)(memptr1394));
-                *(uint32_t*)memptr1394 = (ld1405 + 1);
-                frame0.var_m20 = 0;
-                neverd_seh_normal = 1;
-                goto L_bb_7_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-seh_cleanup31:
-                    if (((unsigned)frame0.var_m20 == 0)) {
-                        goto seh_cleanup32;
-                    } else {
-                        goto seh_cleanup33;
-                    }
-seh_cleanup32:
-                    goto seh_cleanup_done36;
-seh_cleanup33:
-                    memptr16727 = (void*)arg0;
-                    ld16828 = *(uint32_t *)memptr16727;
-                    if (((unsigned)ld16828 == 3)) {
-                        goto seh_cleanup34;
-                    } else {
-                        goto seh_cleanup35;
-                    }
-seh_cleanup34:
-                    *(uint32_t *)memptr16727 = (ld16828 + 3);
-                    neverd_seh_normal = 1;
-                    #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
-                    #else
-                    goto L_bb_15_local_unwind;
-                    #endif
-seh_cleanup35:
-                    memptr21029 = (void*)arg1;
-                    *(uint32_t *)memptr21029 += 1;
-                    goto seh_cleanup32;
-seh_cleanup_done36:;
-                }
-            }
-            #if defined(__clang__) && defined(_MSC_VER)
-            }
-            #endif
-L_bb_7_normal:
-            neverd_seh_normal = 0;
-            ld161_normal6 = *((uint32_t volatile*)(&frame0.var_m20));
-            if (((unsigned)ld161_normal6 == 0)) {
-                goto L_bb_5_finally_after;
-            } else {
-                goto L_bb_8_normal;
-            }
-L_bb_8_normal:
-            memptr167_normal7 = (void*)arg0;
-            ld168_normal8 = *((uint32_t volatile*)(memptr167_normal7));
-            if (((unsigned)ld168_normal8 == 3)) {
-                goto L_bb_9_normal;
-            } else {
-                goto L_bb_13_normal;
-            }
-L_bb_9_normal:
-            ld173_normal9 = *((uint32_t volatile*)(memptr167_normal7));
-            *(uint32_t*)memptr167_normal7 = (ld173_normal9 + 3);
-            neverd_seh_normal = 1;
-            goto L_bb_15_local_unwind;
-L_bb_13_normal:
-            ld211_normal10 = *((uint32_t volatile*)(memptr1394));
-            *(uint32_t*)memptr1394 = (ld211_normal10 + 1);
-            goto L_bb_5_finally_after;
-L_bb_5_finally_after:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_15_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup38:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup39;
-                } else {
-                    goto seh_cleanup40;
-                }
-seh_cleanup39:
-                goto seh_cleanup_done43;
-seh_cleanup40:
-                memptr22924 = (void*)arg0;
-                ld23025 = *(uint32_t *)memptr22924;
-                if (((unsigned)ld23025 == 6)) {
-                    goto seh_cleanup41;
-                } else {
-                    goto seh_cleanup42;
-                }
-seh_cleanup41:
-                *(uint32_t *)memptr22924 = (ld23025 + 3);
-                goto seh_cleanup_done43;
-seh_cleanup42:
-                memptr24326 = (void*)arg1;
-                *(uint32_t *)memptr24326 += 1;
-                goto seh_cleanup39;
-seh_cleanup_done43:;
-            }
-        }
-L_bb_15_normal:
-        ld221_normal11 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld221_normal11 == 0)) {
-            goto L_common_ret;
-        } else {
-            goto L_bb_16_normal;
-        }
-L_bb_16_normal:
-        memptr229_normal12 = (void*)arg0;
-        ld230_normal13 = *((uint32_t volatile*)(memptr229_normal12));
-        ne231_normal_not14 = (unsigned)ld230_normal13 == 6;
-        memptr229_normal_memptr13915 = ne231_normal_not14 ? memptr229_normal12 : memptr1394;
-        ld244_normal16 = *((uint32_t volatile*)(memptr229_normal_memptr13915));
-        *(uint32_t*)memptr229_normal_memptr13915 = (ld244_normal16 + (ne231_normal_not14 ? 3 : 1));
-        goto L_common_ret;
-L_bb_15_local_unwind:
-        ld221_local_unwind17 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld221_local_unwind17 == 0)) {
-            goto L_common_ret;
-        } else {
-            goto L_bb_16_local_unwind;
-        }
-L_bb_16_local_unwind:
-        memptr229_local_unwind18 = (void*)arg0;
-        ld230_local_unwind19 = *((uint32_t volatile*)(memptr229_local_unwind18));
-        if (((unsigned)ld230_local_unwind19 == 6)) {
-            goto L_bb_17_local_unwind;
-        } else {
-            goto L_bb_18_local_unwind;
-        }
-L_bb_17_local_unwind:
-        ld236_local_unwind20 = *((uint32_t volatile*)(memptr229_local_unwind18));
-        *(uint32_t*)memptr229_local_unwind18 = (ld236_local_unwind20 + 3);
-        goto L_common_ret;
-L_bb_18_local_unwind:
-        memptr243_local_unwind21 = (void*)arg1;
-        ld244_local_unwind22 = *((uint32_t volatile*)(memptr243_local_unwind21));
-        *(uint32_t*)memptr243_local_unwind21 = (ld244_local_unwind22 + 1);
-        goto L_common_ret;
-    } __except ((int32_t)sub_403E70_seh_filter_4210489((void *)GetExceptionInformation(), &arg0_filter30, &frame0)) {
-        goto L_bb_23;
-    }
-L_common_ret:
-    return;
-L_bb_23:
-    memptr26923 = (void*)arg1;
-    *(uint32_t *)memptr26923 += 1;
-    goto L_common_ret;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x403F70, 0x40406F) */
-void sub_403F70(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld1442;
-    uint32_t ld165_normal3;
-    uint32_t ld172_normal4;
-    uint32_t ld177_normal5;
-    uint32_t ld215_normal6;
-    uint32_t ld226_normal7;
-    uint32_t ld235_normal8;
-    uint32_t ld241_normal9;
-    uint32_t ld252_normal11;
-    uint32_t ld226_local_unwind12;
-    uint32_t ld235_local_unwind13;
-    uint32_t ld241_local_unwind14;
-    uint32_t ld252_local_unwind16;
-    uint32_t ld27617;
-    uint32_t ld23518;
-    uint32_t ld24119;
-    uint32_t ld25221;
-    uint32_t ld17222;
-    uint32_t ld17723;
-    uint32_t ld21524;
-    uint32_t arg0_filter25;
-    _Alignas(16) struct {
-        uint8_t gap0[28];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap24[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter25 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            #if defined(__clang__) && defined(_MSC_VER)
-            {
-                extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-                extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-                int __neverd_seh_state[16];
-                if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_15_local_unwind;
-            #endif
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_4;
-L_bb_4:
-                frame0.var_m20 = 1;
-                ld1442 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld1442 + 1);
-                goto L_bb_5;
-L_bb_5:
-                frame0.var_m20 = 0;
-                neverd_seh_normal = 1;
-                goto L_bb_7_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-seh_cleanup26:
-                    goto seh_cleanup27;
-seh_cleanup27:
-                    if (((unsigned)frame0.var_m20 == 0)) {
-                        goto seh_cleanup28;
-                    } else {
-                        goto seh_cleanup29;
-                    }
-seh_cleanup28:
-                    goto seh_cleanup_done32;
-seh_cleanup29:
-                    ld17222 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                    if (((unsigned)ld17222 != 4)) {
-                        goto seh_cleanup30;
-                    } else {
-                        goto seh_cleanup31;
-                    }
-seh_cleanup30:
-                    ld21524 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld21524 + 1);
-                    goto seh_cleanup28;
-seh_cleanup31:
-                    ld17723 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld17723 + 4);
-                    neverd_seh_normal = 1;
-                    #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
-                    #else
-                    goto L_bb_15_local_unwind;
-                    #endif
-seh_cleanup_done32:;
-                }
-            }
-            #if defined(__clang__) && defined(_MSC_VER)
-            }
-            #endif
-L_bb_7_normal:
-            neverd_seh_normal = 0;
-            ld165_normal3 = *((uint32_t volatile*)(&frame0.var_m20));
-            if (((unsigned)ld165_normal3 == 0)) {
-                goto L_bb_6;
-            } else {
-                goto L_bb_8_normal;
-            }
-L_bb_8_normal:
-            ld172_normal4 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-            if (((unsigned)ld172_normal4 != 4)) {
-                goto L_bb_13_normal;
-            } else {
-                goto L_bb_9_normal;
-            }
-L_bb_9_normal:
-            ld177_normal5 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld177_normal5 + 4);
-            neverd_seh_normal = 1;
-            goto L_bb_15_local_unwind;
-L_bb_13_normal:
-            ld215_normal6 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld215_normal6 + 1);
-            goto L_bb_6;
-L_bb_6:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_15_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup34:
-                goto seh_cleanup35;
-seh_cleanup35:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup36;
-                } else {
-                    goto seh_cleanup37;
-                }
-seh_cleanup36:
-                goto seh_cleanup_done41;
-seh_cleanup37:
-                ld23518 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                if (((unsigned)ld23518 != 8)) {
-                    goto seh_cleanup38;
-                } else {
-                    goto seh_cleanup39;
-                }
-seh_cleanup38:
-                ld25221 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld25221 + 1);
-                goto seh_cleanup36;
-seh_cleanup39:
-                ld24119 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld24119 + 4);
-                sub_403CF0();
-                goto seh_cleanup40;
-seh_cleanup40:
-                goto seh_cleanup_done41;
-seh_cleanup_done41:;
-            }
-        }
-L_bb_15_normal:
-        ld226_normal7 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld226_normal7 == 0)) {
-            goto L_bb_24;
-        } else {
-            goto L_bb_16_normal;
-        }
-L_bb_16_normal:
-        ld235_normal8 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld235_normal8 != 8)) {
-            goto L_bb_18_normal;
-        } else {
-            goto L_bb_17_normal;
-        }
-L_bb_17_normal:
-        ld241_normal9 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld241_normal9 + 4);
-        sub_403CF0();
-        goto L_bb_24;
-L_bb_18_normal:
-        ld252_normal11 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld252_normal11 + 1);
-        goto L_bb_24;
-L_bb_15_local_unwind:
-        ld226_local_unwind12 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld226_local_unwind12 == 0)) {
-            goto L_bb_12;
-        } else {
-            goto L_bb_16_local_unwind;
-        }
-L_bb_16_local_unwind:
-        ld235_local_unwind13 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld235_local_unwind13 != 8)) {
-            goto L_bb_18_local_unwind;
-        } else {
-            goto L_bb_17_local_unwind;
-        }
-L_bb_17_local_unwind:
-        ld241_local_unwind14 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld241_local_unwind14 + 4);
-        sub_403CF0();
-        goto L_bb_12;
-L_bb_18_local_unwind:
-        ld252_local_unwind16 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld252_local_unwind16 + 1);
-        goto L_bb_12;
-    } __except ((int32_t)sub_403F70_seh_filter_4210750((void *)GetExceptionInformation(), &arg0_filter25, &frame0)) {
-        goto L_bb_21;
-    }
-L_bb_12:
-    return;
-L_bb_21:
-    ld27617 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld27617 + 1);
-    goto L_bb_24;
-L_bb_24:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404070, 0x40414E) */
-void sub_404070(uint32_t arg0, uint32_t arg1) {
-    void* memptr1212;
-    uint32_t ld1223;
-    uint32_t ld143_normal4;
-    void* memptr149_normal5;
-    uint32_t ld150_normal6;
-    uint8_t ne_normal_not7;
-    void* memptr149_normal_memptr1218;
-    uint32_t ld163_normal9;
-    uint32_t ld173_normal10;
-    void* memptr181_normal11;
-    uint32_t ld182_normal12;
-    uint32_t ld188_normal13;
-    uint32_t ld196_normal14;
-    void* memptr22115;
-    void* memptr18116;
-    uint32_t ld18217;
-    void* memptr19518;
-    void* memptr14919;
-    uint32_t ld15020;
-    void* memptr16221;
-    uint32_t arg0_filter22;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter22 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_23;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                frame0.var_m20 = 1;
-                memptr1212 = (void*)arg1;
-                ld1223 = *((uint32_t volatile*)(memptr1212));
-                *(uint32_t*)memptr1212 = (ld1223 + 1);
-                frame0.var_m20 = 0;
-                neverd_seh_normal = 1;
-                goto L_bb_7_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-seh_cleanup23:
-                    if (((unsigned)frame0.var_m20 == 0)) {
-                        goto seh_cleanup24;
-                    } else {
-                        goto seh_cleanup25;
-                    }
-seh_cleanup24:
-                    goto seh_cleanup_done28;
-seh_cleanup25:
-                    memptr14919 = (void*)arg0;
-                    ld15020 = *(uint32_t *)memptr14919;
-                    if (((unsigned)ld15020 == 5)) {
-                        goto seh_cleanup26;
-                    } else {
-                        goto seh_cleanup27;
-                    }
-seh_cleanup26:
-                    *(uint32_t *)memptr14919 = (ld15020 + 5);
-                    goto seh_cleanup_done28;
-seh_cleanup27:
-                    memptr16221 = (void*)arg1;
-                    *(uint32_t *)memptr16221 += 1;
-                    goto seh_cleanup24;
-seh_cleanup_done28:;
-                }
-            }
-L_bb_7_normal:
-            neverd_seh_normal = 0;
-            ld143_normal4 = *((uint32_t volatile*)(&frame0.var_m20));
-            if (((unsigned)ld143_normal4 == 0)) {
-                goto L_bb_5_finally_after;
-            } else {
-                goto L_bb_8_normal;
-            }
-L_bb_8_normal:
-            memptr149_normal5 = (void*)arg0;
-            ld150_normal6 = *((uint32_t volatile*)(memptr149_normal5));
-            ne_normal_not7 = (unsigned)ld150_normal6 == 5;
-            memptr149_normal_memptr1218 = ne_normal_not7 ? memptr149_normal5 : memptr1212;
-            ld163_normal9 = *((uint32_t volatile*)(memptr149_normal_memptr1218));
-            *(uint32_t*)memptr149_normal_memptr1218 = (ld163_normal9 + (ne_normal_not7 ? 5 : 1));
-            goto L_bb_5_finally_after;
-L_bb_5_finally_after:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_12_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup30:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup31;
-                } else {
-                    goto seh_cleanup32;
-                }
-seh_cleanup31:
-                goto seh_cleanup_done35;
-seh_cleanup32:
-                memptr18116 = (void*)arg0;
-                ld18217 = *(uint32_t *)memptr18116;
-                if (((unsigned)ld18217 == 10)) {
-                    goto seh_cleanup33;
-                } else {
-                    goto seh_cleanup34;
-                }
-seh_cleanup33:
-                *(uint32_t *)memptr18116 = 0xF;
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_23;
-                #endif
-seh_cleanup34:
-                memptr19518 = (void*)arg1;
-                *(uint32_t *)memptr19518 += 1;
-                goto seh_cleanup31;
-seh_cleanup_done35:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_12_normal:
-        ld173_normal10 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld173_normal10 == 0)) {
-            goto L_bb_23;
-        } else {
-            goto L_bb_13_normal;
-        }
-L_bb_13_normal:
-        memptr181_normal11 = (void*)arg0;
-        ld182_normal12 = *((uint32_t volatile*)(memptr181_normal11));
-        if (((unsigned)ld182_normal12 == 10)) {
-            goto L_bb_14_normal;
-        } else {
-            goto L_bb_15_normal;
-        }
-L_bb_14_normal:
-        ld188_normal13 = *((uint32_t volatile*)(memptr181_normal11));
-        *(uint32_t*)memptr181_normal11 = (ld188_normal13 + 5);
-        goto L_bb_23;
-L_bb_15_normal:
-        ld196_normal14 = *((uint32_t volatile*)(memptr1212));
-        *(uint32_t*)memptr1212 = (ld196_normal14 + 1);
-        goto L_bb_23;
-    } __except ((int32_t)sub_404070_seh_filter_4210969((void *)GetExceptionInformation(), &arg0_filter22, &frame0)) {
-        goto L_bb_21;
-    }
-L_bb_21:
-    memptr22115 = (void*)arg1;
-    *(uint32_t *)memptr22115 += 1;
-    goto L_bb_23;
-L_bb_23:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404150, 0x40422F) */
-void sub_404150(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld1252;
-    uint32_t ld146_normal3;
-    uint32_t ld153_normal4;
-    uint32_t ld158_normal5;
-    uint32_t ld166_normal6;
-    uint32_t ld177_normal7;
-    uint32_t ld186_normal8;
-    uint32_t ld192_normal9;
-    uint32_t ld203_normal11;
-    uint32_t ld22712;
-    uint32_t ld18613;
-    uint32_t ld19214;
-    uint32_t ld20316;
-    uint32_t ld15317;
-    uint32_t ld15818;
-    uint32_t ld16619;
-    uint32_t arg0_filter20;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter20 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_22;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_4;
-L_bb_4:
-                frame0.var_m20 = 1;
-                ld1252 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld1252 + 1);
-                goto L_bb_5;
-L_bb_5:
-                frame0.var_m20 = 0;
-                neverd_seh_normal = 1;
-                goto L_bb_7_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-seh_cleanup21:
-                    goto seh_cleanup22;
-seh_cleanup22:
-                    if (((unsigned)frame0.var_m20 == 0)) {
-                        goto seh_cleanup23;
-                    } else {
-                        goto seh_cleanup24;
-                    }
-seh_cleanup23:
-                    goto seh_cleanup_done27;
-seh_cleanup24:
-                    ld15317 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                    if (((unsigned)ld15317 != 6)) {
-                        goto seh_cleanup25;
-                    } else {
-                        goto seh_cleanup26;
-                    }
-seh_cleanup25:
-                    ld16619 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld16619 + 1);
-                    goto seh_cleanup23;
-seh_cleanup26:
-                    ld15818 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld15818 + 6);
-                    goto seh_cleanup_done27;
-seh_cleanup_done27:;
-                }
-            }
-L_bb_7_normal:
-            neverd_seh_normal = 0;
-            ld146_normal3 = *((uint32_t volatile*)(&frame0.var_m20));
-            if (((unsigned)ld146_normal3 == 0)) {
-                goto L_bb_6;
-            } else {
-                goto L_bb_8_normal;
-            }
-L_bb_8_normal:
-            ld153_normal4 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-            if (((unsigned)ld153_normal4 != 6)) {
-                goto L_bb_10_normal;
-            } else {
-                goto L_bb_9_normal;
-            }
-L_bb_9_normal:
-            ld158_normal5 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld158_normal5 + 6);
-            goto L_bb_6;
-L_bb_10_normal:
-            ld166_normal6 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld166_normal6 + 1);
-            goto L_bb_6;
-L_bb_6:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_12_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup29:
-                goto seh_cleanup30;
-seh_cleanup30:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup31;
-                } else {
-                    goto seh_cleanup32;
-                }
-seh_cleanup31:
-                goto seh_cleanup_done37;
-seh_cleanup32:
-                ld18613 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                if (((unsigned)ld18613 != 0xC)) {
-                    goto seh_cleanup33;
-                } else {
-                    goto seh_cleanup34;
-                }
-seh_cleanup33:
-                ld20316 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld20316 + 1);
-                goto seh_cleanup31;
-seh_cleanup34:
-                ld19214 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld19214 + 6);
-                sub_403CF0();
-                goto seh_cleanup35;
-seh_cleanup35:
-                goto seh_cleanup36;
-seh_cleanup36:
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_22;
-                #endif
-seh_cleanup_done37:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_12_normal:
-        ld177_normal7 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld177_normal7 == 0)) {
-            goto L_bb_22;
-        } else {
-            goto L_bb_13_normal;
-        }
-L_bb_13_normal:
-        ld186_normal8 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld186_normal8 != 0xC)) {
-            goto L_bb_15_normal;
-        } else {
-            goto L_bb_14_normal;
-        }
-L_bb_14_normal:
-        ld192_normal9 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld192_normal9 + 6);
-        sub_403CF0();
-        goto L_bb_22;
-L_bb_15_normal:
-        ld203_normal11 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld203_normal11 + 1);
-        goto L_bb_22;
-    } __except ((int32_t)sub_404150_seh_filter_4211198((void *)GetExceptionInformation(), &arg0_filter20, &frame0)) {
-        goto L_bb_18;
-    }
-L_bb_18:
-    ld22712 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld22712 + 1);
-    goto L_bb_22;
-L_bb_22:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404230, 0x404344) */
-void sub_404230(uint32_t arg0, uint32_t arg1) {
-    void* memptr1452;
-    uint32_t ld1463;
-    uint32_t ld160_normal4;
-    void* memptr166_normal5;
-    uint32_t ld167_normal6;
-    uint32_t ld172_normal7;
-    uint32_t ld180_normal8;
-    void* memptr2119;
-    uint32_t ld21210;
-    uint32_t ld231_normal11;
-    void* memptr239_normal12;
-    uint32_t ld240_normal13;
-    uint32_t ld246_normal14;
-    void* memptr253_normal15;
-    uint32_t ld254_normal16;
-    void* memptr27917;
-    void* memptr23918;
-    uint32_t ld24019;
-    void* memptr25320;
-    void* memptr16621;
-    uint32_t ld16722;
-    void* memptr17923;
-    uint32_t arg0_filter31924;
-    uint32_t arg0_filter25;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter31924 = arg0;
-    arg0_filter25 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_28;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_5;
-L_bb_5:
-                __try {
-                    frame0.var_m20 = 1;
-                    memptr1452 = (void*)arg1;
-                    ld1463 = *((uint32_t volatile*)(memptr1452));
-                    *(uint32_t*)memptr1452 = (ld1463 + 1);
-                    frame0.var_m20 = 0;
-                    neverd_seh_normal = 1;
-                    goto L_bb_7_normal;
-                } __finally {
-                    if (!neverd_seh_normal) {
-seh_cleanup26:
-                        if (((unsigned)frame0.var_m20 == 0)) {
-                            goto seh_cleanup27;
-                        } else {
-                            goto seh_cleanup28;
-                        }
-seh_cleanup27:
-                        goto seh_cleanup_done31;
-seh_cleanup28:
-                        memptr16621 = (void*)arg0;
-                        ld16722 = *(uint32_t *)memptr16621;
-                        if (((unsigned)ld16722 == 7)) {
-                            goto seh_cleanup29;
-                        } else {
-                            goto seh_cleanup30;
-                        }
-seh_cleanup29:
-                        *(uint32_t *)memptr16621 = (ld16722 + 7);
-                        memptr17923 = (void*)arg1;
-                        *(uint32_t *)memptr17923 += 1;
-                        goto seh_cleanup_done31;
-seh_cleanup30:
-                        *(uint32_t *)memptr16621 = (ld16722 + 10);
-                        goto seh_cleanup27;
-seh_cleanup_done31:;
-                    }
-                }
-L_bb_7_normal:
-                neverd_seh_normal = 0;
-                ld160_normal4 = *((uint32_t volatile*)(&frame0.var_m20));
-                if (((unsigned)ld160_normal4 == 0)) {
-                    goto L_bb_15;
-                } else {
-                    goto L_bb_8_normal;
-                }
-L_bb_8_normal:
-                memptr166_normal5 = (void*)arg0;
-                ld167_normal6 = *((uint32_t volatile*)(memptr166_normal5));
-                ld172_normal7 = *((uint32_t volatile*)(memptr166_normal5));
-                if (((unsigned)ld167_normal6 == 7)) {
-                    goto L_bb_9_normal;
-                } else {
-                    goto L_bb_10_normal;
-                }
-L_bb_9_normal:
-                *(uint32_t*)memptr166_normal5 = (ld172_normal7 + 7);
-                ld180_normal8 = *((uint32_t volatile*)(memptr1452));
-                *(uint32_t*)memptr1452 = (ld180_normal8 + 1);
-                goto L_bb_15;
-L_bb_10_normal:
-                *(uint32_t*)memptr166_normal5 = (ld172_normal7 + 10);
-                goto L_bb_15;
-            } __except ((int32_t)sub_404230_seh_filter_4211388((void *)GetExceptionInformation(), &arg0_filter25, &frame0)) {
-                goto L_bb_13;
-            }
-L_bb_13:
-            memptr2119 = (void*)arg1;
-            ld21210 = *((uint32_t volatile*)(memptr2119));
-            *(uint32_t*)memptr2119 = (ld21210 + 1);
-            goto L_bb_15;
-L_bb_15:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_17_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup33:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup34;
-                } else {
-                    goto seh_cleanup35;
-                }
-seh_cleanup34:
-                goto seh_cleanup_done38;
-seh_cleanup35:
-                memptr23918 = (void*)arg0;
-                ld24019 = *(uint32_t *)memptr23918;
-                if (((unsigned)ld24019 == 0x1C)) {
-                    goto seh_cleanup36;
-                } else {
-                    goto seh_cleanup37;
-                }
-seh_cleanup36:
-                *(uint32_t *)memptr23918 = (ld24019 + 7);
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_28;
-                #endif
-seh_cleanup37:
-                memptr25320 = (void*)arg1;
-                *(uint32_t *)memptr25320 += 1;
-                goto seh_cleanup34;
-seh_cleanup_done38:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_17_normal:
-        ld231_normal11 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld231_normal11 == 0)) {
-            goto L_bb_28;
-        } else {
-            goto L_bb_18_normal;
-        }
-L_bb_18_normal:
-        memptr239_normal12 = (void*)arg0;
-        ld240_normal13 = *((uint32_t volatile*)(memptr239_normal12));
-        if (((unsigned)ld240_normal13 == 0x1C)) {
-            goto L_bb_19_normal;
-        } else {
-            goto L_bb_20_normal;
-        }
-L_bb_19_normal:
-        ld246_normal14 = *((uint32_t volatile*)(memptr239_normal12));
-        *(uint32_t*)memptr239_normal12 = (ld246_normal14 + 7);
-        goto L_bb_28;
-L_bb_20_normal:
-        memptr253_normal15 = (void*)arg1;
-        ld254_normal16 = *((uint32_t volatile*)(memptr253_normal15));
-        *(uint32_t*)memptr253_normal15 = (ld254_normal16 + 1);
-        goto L_bb_28;
-    } __except ((int32_t)sub_404230_seh_filter_4211471((void *)GetExceptionInformation(), &arg0_filter31924, &frame0)) {
-        goto L_bb_26;
-    }
-L_bb_26:
-    memptr27917 = (void*)arg1;
-    *(uint32_t *)memptr27917 += 1;
-    goto L_bb_28;
-L_bb_28:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404350, 0x404465) */
-void sub_404350(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld1492;
-    uint32_t ld163_normal3;
-    uint32_t ld170_normal4;
-    uint32_t ld175_normal5;
-    uint32_t ld183_normal6;
-    uint32_t ld191_normal7;
-    uint32_t ld2158;
-    uint32_t ld235_normal9;
-    uint32_t ld244_normal10;
-    uint32_t ld250_normal11;
-    uint32_t ld261_normal13;
-    uint32_t ld28614;
-    uint32_t ld24415;
-    uint32_t ld25016;
-    uint32_t ld26118;
-    uint32_t ld17019;
-    uint32_t ld17520;
-    uint32_t ld18321;
-    uint32_t ld19122;
-    uint32_t arg0_filter32523;
-    uint32_t arg0_filter24;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter32523 = arg0;
-    arg0_filter24 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_27;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_5;
-L_bb_5:
-                __try {
-                    frame0.var_m20 = 1;
-                    ld1492 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                    *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld1492 + 1);
-                    goto L_bb_6;
-L_bb_6:
-                    frame0.var_m20 = 0;
-                    neverd_seh_normal = 1;
-                    goto L_bb_7_normal;
-                } __finally {
-                    if (!neverd_seh_normal) {
-seh_cleanup25:
-                        goto seh_cleanup26;
-seh_cleanup26:
-                        if (((unsigned)frame0.var_m20 == 0)) {
-                            goto seh_cleanup27;
-                        } else {
-                            goto seh_cleanup28;
-                        }
-seh_cleanup27:
-                        goto seh_cleanup_done31;
-seh_cleanup28:
-                        ld17019 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        if (((unsigned)ld17019 != 8)) {
-                            goto seh_cleanup29;
-                        } else {
-                            goto seh_cleanup30;
-                        }
-seh_cleanup29:
-                        ld19122 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld19122 + 10);
-                        goto seh_cleanup27;
-seh_cleanup30:
-                        ld17520 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld17520 + 8);
-                        ld18321 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld18321 + 1);
-                        goto seh_cleanup_done31;
-seh_cleanup_done31:;
-                    }
-                }
-L_bb_7_normal:
-                neverd_seh_normal = 0;
-                ld163_normal3 = *((uint32_t volatile*)(&frame0.var_m20));
-                if (((unsigned)ld163_normal3 == 0)) {
-                    goto L_bb_16;
-                } else {
-                    goto L_bb_8_normal;
-                }
-L_bb_8_normal:
-                ld170_normal4 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                if (((unsigned)ld170_normal4 != 8)) {
-                    goto L_bb_10_normal;
-                } else {
-                    goto L_bb_9_normal;
-                }
-L_bb_9_normal:
-                ld175_normal5 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld175_normal5 + 8);
-                ld183_normal6 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld183_normal6 + 1);
-                goto L_bb_16;
-L_bb_10_normal:
-                ld191_normal7 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld191_normal7 + 10);
-                goto L_bb_16;
-            } __except ((int32_t)sub_404350_seh_filter_4211676((void *)GetExceptionInformation(), &arg0_filter24, &frame0)) {
-                goto L_bb_13;
-            }
-L_bb_13:
-            ld2158 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld2158 + 1);
-            goto L_bb_16;
-L_bb_16:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_17_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup33:
-                goto seh_cleanup34;
-seh_cleanup34:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup35;
-                } else {
-                    goto seh_cleanup36;
-                }
-seh_cleanup35:
-                goto seh_cleanup_done41;
-seh_cleanup36:
-                ld24415 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                if (((unsigned)ld24415 != 0x20)) {
-                    goto seh_cleanup37;
-                } else {
-                    goto seh_cleanup38;
-                }
-seh_cleanup37:
-                ld26118 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld26118 + 1);
-                goto seh_cleanup35;
-seh_cleanup38:
-                ld25016 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld25016 + 8);
-                sub_403CF0();
-                goto seh_cleanup39;
-seh_cleanup39:
-                goto seh_cleanup40;
-seh_cleanup40:
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_27;
-                #endif
-seh_cleanup_done41:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_17_normal:
-        ld235_normal9 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld235_normal9 == 0)) {
-            goto L_bb_27;
-        } else {
-            goto L_bb_18_normal;
-        }
-L_bb_18_normal:
-        ld244_normal10 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld244_normal10 != 0x20)) {
-            goto L_bb_20_normal;
-        } else {
-            goto L_bb_19_normal;
-        }
-L_bb_19_normal:
-        ld250_normal11 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld250_normal11 + 8);
-        sub_403CF0();
-        goto L_bb_27;
-L_bb_20_normal:
-        ld261_normal13 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld261_normal13 + 1);
-        goto L_bb_27;
-    } __except ((int32_t)sub_404350_seh_filter_4211764((void *)GetExceptionInformation(), &arg0_filter32523, &frame0)) {
-        goto L_bb_23;
-    }
-L_bb_23:
-    ld28614 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld28614 + 1);
-    goto L_bb_27;
-L_bb_27:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404470, 0x404583) */
-void sub_404470(uint32_t arg0, uint32_t arg1) {
-    void* memptr1452;
-    uint32_t ld1463;
-    uint32_t ld160_normal4;
-    void* memptr166_normal5;
-    uint32_t ld167_normal6;
-    uint32_t ld172_normal7;
-    uint32_t ld180_normal8;
-    void* memptr2139;
-    uint32_t ld21410;
-    uint32_t ld233_normal11;
-    void* memptr241_normal12;
-    uint32_t ld242_normal13;
-    uint32_t ld248_normal14;
-    void* memptr255_normal15;
-    uint32_t ld256_normal16;
-    void* memptr27917;
-    void* memptr24118;
-    uint32_t ld24219;
-    void* memptr25520;
-    void* memptr16621;
-    uint32_t ld16722;
-    void* memptr17923;
-    uint32_t arg0_filter31824;
-    uint32_t arg0_filter25;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter31824 = arg0;
-    arg0_filter25 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_27;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_5;
-L_bb_5:
-                __try {
-                    frame0.var_m20 = 1;
-                    memptr1452 = (void*)arg1;
-                    ld1463 = *((uint32_t volatile*)(memptr1452));
-                    *(uint32_t*)memptr1452 = (ld1463 + 1);
-                    frame0.var_m20 = 0;
-                    neverd_seh_normal = 1;
-                    goto L_bb_7_normal;
-                } __finally {
-                    if (!neverd_seh_normal) {
-seh_cleanup26:
-                        if (((unsigned)frame0.var_m20 == 0)) {
-                            goto seh_cleanup27;
-                        } else {
-                            goto seh_cleanup28;
-                        }
-seh_cleanup27:
-                        goto seh_cleanup_done31;
-seh_cleanup28:
-                        memptr16621 = (void*)arg0;
-                        ld16722 = *(uint32_t *)memptr16621;
-                        if (((unsigned)ld16722 == 9)) {
-                            goto seh_cleanup29;
-                        } else {
-                            goto seh_cleanup30;
-                        }
-seh_cleanup29:
-                        *(uint32_t *)memptr16621 = (ld16722 + 9);
-                        memptr17923 = (void*)arg1;
-                        *(uint32_t *)memptr17923 += 1;
-                        goto seh_cleanup_done31;
-seh_cleanup30:
-                        *(uint32_t *)memptr16621 = (ld16722 + 10);
-                        goto seh_cleanup27;
-seh_cleanup_done31:;
-                    }
-                }
-L_bb_7_normal:
-                neverd_seh_normal = 0;
-                ld160_normal4 = *((uint32_t volatile*)(&frame0.var_m20));
-                if (((unsigned)ld160_normal4 == 0)) {
-                    goto L_bb_17;
-                } else {
-                    goto L_bb_8_normal;
-                }
-L_bb_8_normal:
-                memptr166_normal5 = (void*)arg0;
-                ld167_normal6 = *((uint32_t volatile*)(memptr166_normal5));
-                ld172_normal7 = *((uint32_t volatile*)(memptr166_normal5));
-                if (((unsigned)ld167_normal6 == 9)) {
-                    goto L_bb_9_normal;
-                } else {
-                    goto L_bb_10_normal;
-                }
-L_bb_9_normal:
-                *(uint32_t*)memptr166_normal5 = (ld172_normal7 + 9);
-                ld180_normal8 = *((uint32_t volatile*)(memptr1452));
-                *(uint32_t*)memptr1452 = (ld180_normal8 + 1);
-                goto L_bb_17;
-L_bb_10_normal:
-                *(uint32_t*)memptr166_normal5 = (ld172_normal7 + 10);
-                goto L_bb_17;
-            } __except ((int32_t)sub_404470_seh_filter_4211964((void *)GetExceptionInformation(), &arg0_filter25, &frame0)) {
-                goto L_bb_15;
-            }
-L_bb_15:
-            memptr2139 = (void*)arg1;
-            ld21410 = *((uint32_t volatile*)(memptr2139));
-            *(uint32_t*)memptr2139 = (ld21410 + 1);
-            goto L_bb_17;
-L_bb_17:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_19_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup33:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup34;
-                } else {
-                    goto seh_cleanup35;
-                }
-seh_cleanup34:
-                goto seh_cleanup_done38;
-seh_cleanup35:
-                memptr24118 = (void*)arg0;
-                ld24219 = *(uint32_t *)memptr24118;
-                if (((unsigned)ld24219 == 0x24)) {
-                    goto seh_cleanup36;
-                } else {
-                    goto seh_cleanup37;
-                }
-seh_cleanup36:
-                *(uint32_t *)memptr24118 = 0x2D;
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_27;
-                #endif
-seh_cleanup37:
-                memptr25520 = (void*)arg1;
-                *(uint32_t *)memptr25520 += 1;
-                goto seh_cleanup34;
-seh_cleanup_done38:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_19_normal:
-        ld233_normal11 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld233_normal11 == 0)) {
-            goto L_bb_27;
-        } else {
-            goto L_bb_20_normal;
-        }
-L_bb_20_normal:
-        memptr241_normal12 = (void*)arg0;
-        ld242_normal13 = *((uint32_t volatile*)(memptr241_normal12));
-        if (((unsigned)ld242_normal13 == 0x24)) {
-            goto L_bb_21_normal;
-        } else {
-            goto L_bb_22_normal;
-        }
-L_bb_21_normal:
-        ld248_normal14 = *((uint32_t volatile*)(memptr241_normal12));
-        *(uint32_t*)memptr241_normal12 = (ld248_normal14 + 9);
-        goto L_bb_27;
-L_bb_22_normal:
-        memptr255_normal15 = (void*)arg1;
-        ld256_normal16 = *((uint32_t volatile*)(memptr255_normal15));
-        *(uint32_t*)memptr255_normal15 = (ld256_normal16 + 1);
-        goto L_bb_27;
-    } __except ((int32_t)sub_404470_seh_filter_4212050((void *)GetExceptionInformation(), &arg0_filter31824, &frame0)) {
-        goto L_bb_25;
-    }
-L_bb_25:
-    memptr27917 = (void*)arg1;
-    *(uint32_t *)memptr27917 += 1;
-    goto L_bb_27;
-L_bb_27:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404590, 0x4046A5) */
-void sub_404590(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld1534;
-    uint32_t ld169_normal5;
-    uint32_t ld176_normal6;
-    uint32_t ld181_normal7;
-    uint32_t ld192_normal9;
-    uint32_t ld200_normal10;
-    uint32_t ld22411;
-    uint32_t ld244_normal12;
-    uint32_t ld253_normal13;
-    uint32_t ld259_normal14;
-    uint32_t ld267_normal15;
-    uint32_t ld29216;
-    uint32_t ld25317;
-    uint32_t ld25918;
-    uint32_t ld26719;
-    uint32_t ld17620;
-    uint32_t ld18121;
-    uint32_t ld19223;
-    uint32_t ld20024;
-    uint32_t arg0_filter33025;
-    uint32_t arg0_filter26;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m24;
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter33025 = arg0;
-    arg0_filter26 = arg0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        #if defined(__clang__) && defined(_MSC_VER)
-        {
-            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-            int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_bb_27;
-        #endif
-        __try {
-            __try {
-                frame0.var_m24 = 1;
-                goto L_bb_5;
-L_bb_5:
-                __try {
-                    frame0.var_m20 = 1;
-                    ld1534 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                    *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld1534 + 1);
-                    goto L_bb_6;
-L_bb_6:
-                    frame0.var_m20 = 0;
-                    neverd_seh_normal = 1;
-                    goto L_bb_7_normal;
-                } __finally {
-                    if (!neverd_seh_normal) {
-seh_cleanup27:
-                        goto seh_cleanup28;
-seh_cleanup28:
-                        if (((unsigned)frame0.var_m20 == 0)) {
-                            goto seh_cleanup29;
-                        } else {
-                            goto seh_cleanup30;
-                        }
-seh_cleanup29:
-                        goto seh_cleanup_done34;
-seh_cleanup30:
-                        ld17620 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        if (((unsigned)ld17620 != 10)) {
-                            goto seh_cleanup31;
-                        } else {
-                            goto seh_cleanup32;
-                        }
-seh_cleanup31:
-                        ld20024 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld20024 + 10);
-                        goto seh_cleanup29;
-seh_cleanup32:
-                        ld18121 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld18121 + 10);
-                        sub_403CF0();
-                        goto seh_cleanup33;
-seh_cleanup33:
-                        ld19223 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                        *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld19223 + 1);
-                        goto seh_cleanup_done34;
-seh_cleanup_done34:;
-                    }
-                }
-L_bb_7_normal:
-                neverd_seh_normal = 0;
-                ld169_normal5 = *((uint32_t volatile*)(&frame0.var_m20));
-                if (((unsigned)ld169_normal5 == 0)) {
-                    goto L_bb_16;
-                } else {
-                    goto L_bb_8_normal;
-                }
-L_bb_8_normal:
-                ld176_normal6 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                if (((unsigned)ld176_normal6 != 10)) {
-                    goto L_bb_10_normal;
-                } else {
-                    goto L_bb_9_normal;
-                }
-L_bb_9_normal:
-                ld181_normal7 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld181_normal7 + 10);
-                sub_403CF0();
-                goto L_bb_9_normal_seh_cont;
-L_bb_9_normal_seh_cont:
-                ld192_normal9 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld192_normal9 + 1);
-                goto L_bb_16;
-L_bb_10_normal:
-                ld200_normal10 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld200_normal10 + 10);
-                goto L_bb_16;
-            } __except ((int32_t)sub_404590_seh_filter_4212257((void *)GetExceptionInformation(), &arg0_filter26, &frame0)) {
-                goto L_bb_13;
-            }
-L_bb_13:
-            ld22411 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld22411 + 1);
-            goto L_bb_16;
-L_bb_16:
-            frame0.var_m24 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_17_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-seh_cleanup36:
-                goto seh_cleanup37;
-seh_cleanup37:
-                if (((unsigned)frame0.var_m24 == 0)) {
-                    goto seh_cleanup38;
-                } else {
-                    goto seh_cleanup39;
-                }
-seh_cleanup38:
-                goto seh_cleanup_done42;
-seh_cleanup39:
-                ld25317 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                if (((unsigned)ld25317 != 0x28)) {
-                    goto seh_cleanup40;
-                } else {
-                    goto seh_cleanup41;
-                }
-seh_cleanup40:
-                ld26719 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld26719 + 1);
-                goto seh_cleanup38;
-seh_cleanup41:
-                ld25918 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0)));
-                *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg0))) = (ld25918 + 10);
-                #if defined(__clang__) && defined(_MSC_VER)
-                __neverd_seh_restore(__neverd_seh_state, 1);
-                #else
-                goto L_bb_27;
-                #endif
-seh_cleanup_done42:;
-            }
-        }
-        #if defined(__clang__) && defined(_MSC_VER)
-        }
-        #endif
-L_bb_17_normal:
-        ld244_normal12 = *((uint32_t volatile*)(&frame0.var_m24));
-        if (((unsigned)ld244_normal12 == 0)) {
-            goto L_bb_27;
-        } else {
-            goto L_bb_18_normal;
-        }
-L_bb_18_normal:
-        ld253_normal13 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        if (((unsigned)ld253_normal13 != 0x28)) {
-            goto L_bb_20_normal;
-        } else {
-            goto L_bb_19_normal;
-        }
-L_bb_19_normal:
-        ld259_normal14 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg0))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg0)) = (ld259_normal14 + 10);
-        goto L_bb_27;
-L_bb_20_normal:
-        ld267_normal15 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-        *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld267_normal15 + 1);
-        goto L_bb_27;
-    } __except ((int32_t)sub_404590_seh_filter_4212340((void *)GetExceptionInformation(), &arg0_filter33025, &frame0)) {
-        goto L_bb_23;
-    }
-L_bb_23:
-    ld29216 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld29216 + 1);
-    goto L_bb_27;
-L_bb_27:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4046B0, 0x404B38) */
-uint32_t sub_4046B0() {
-    uint32_t call0;
-    uint32_t call3952;
-    uint32_t ld4063;
-    uint32_t _sink4;
-    uint32_t call4245;
-    uint32_t call4316;
-    uint32_t call4608;
-    uint32_t ld4719;
-    uint32_t _sink7810;
-    uint32_t call49111;
-    uint32_t call49812;
-    uint32_t call52714;
-    uint32_t ld53815;
-    uint32_t _sink7916;
-    uint32_t call55817;
-    uint32_t call56518;
-    uint32_t call59420;
-    uint32_t ld60521;
-    uint32_t _sink8022;
-    uint32_t call62523;
-    uint32_t call63224;
-    uint32_t call66126;
-    uint32_t ld67227;
-    uint32_t _sink8128;
-    uint32_t call69229;
-    uint32_t call69930;
-    uint32_t call72832;
-    uint32_t ld73933;
-    uint32_t _sink8234;
-    uint32_t call75935;
-    uint32_t call76636;
-    uint32_t call79538;
-    uint32_t ld80639;
-    uint32_t _sink8340;
-    uint32_t call82641;
-    uint32_t call83342;
-    uint32_t call86244;
-    uint32_t ld87345;
-    uint32_t _sink8446;
-    uint32_t call89347;
-    uint32_t call90048;
-    uint32_t call92950;
-    uint32_t ld94051;
-    uint32_t _sink8552;
-    uint32_t call96053;
-    uint32_t call96754;
-    uint32_t call99656;
-    uint32_t ld100757;
-    uint32_t _sink8658;
-    uint32_t call105159;
-    _Alignas(16) struct {
-        uint8_t gap0[12];
-        uint32_t var_m34;
-        uint32_t var_m30;
-        uint8_t gap14[12];
-        uint32_t var_m20;
-        uint8_t gap24[108];
-    } frame0;
-
-L_frame_setup:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75FCU);
-    call0 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x75FCU));
-    frame0.var_m20 = 0;
-    goto L_bb_2;
-L_bb_2:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_403D10((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_5;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_4;
-    }
-L_bb_4:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call3952 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_5;
-L_bb_5:
-    ld4063 = frame0.var_m20;
-    if (((unsigned)ld4063 == 2)) {
-        goto L_bb_8;
-    } else {
-        goto L_bb_7;
-    }
-L_bb_7:
-    frame0.var_m30 = ld4063;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_9;
-L_bb_8:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink4 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_9;
-L_bb_9:
-    call4245 = sub_403CD0(_sink4);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7624U);
-    call4316 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7624U));
-    frame0.var_m20 = 0;
-    goto L_bb_10;
-L_bb_10:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_403DC0((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_14;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_12;
-    }
-L_bb_12:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call4608 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_14;
-L_bb_14:
-    ld4719 = frame0.var_m20;
-    if (((unsigned)ld4719 == 2)) {
-        goto L_bb_16;
-    } else {
-        goto L_bb_15;
-    }
-L_bb_15:
-    frame0.var_m30 = ld4719;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink7810 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_17;
-L_bb_16:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink7810 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_17;
-L_bb_17:
-    call49111 = sub_403CD0(_sink7810);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7634U);
-    call49812 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7634U));
-    frame0.var_m20 = 0;
-    goto L_bb_18;
-L_bb_18:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_403E70((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_22;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_20;
-    }
-L_bb_20:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call52714 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_22;
-L_bb_22:
-    ld53815 = frame0.var_m20;
-    if (((unsigned)ld53815 == 9)) {
-        goto L_bb_24;
-    } else {
-        goto L_bb_23;
-    }
-L_bb_23:
-    frame0.var_m30 = ld53815;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink7916 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_25;
-L_bb_24:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink7916 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_25;
-L_bb_25:
-    call55817 = sub_403CD0(_sink7916);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7644U);
-    call56518 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7644U));
-    frame0.var_m20 = 0;
-    goto L_bb_26;
-L_bb_26:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_403F70((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_30;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_28;
-    }
-L_bb_28:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call59420 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_30;
-L_bb_30:
-    ld60521 = frame0.var_m20;
-    if (((unsigned)ld60521 == 0xC)) {
-        goto L_bb_32;
-    } else {
-        goto L_bb_31;
-    }
-L_bb_31:
-    frame0.var_m30 = ld60521;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8022 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_33;
-L_bb_32:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8022 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_33;
-L_bb_33:
-    call62523 = sub_403CD0(_sink8022);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7654U);
-    call63224 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7654U));
-    frame0.var_m20 = 0;
-    goto L_bb_34;
-L_bb_34:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404070((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_38;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_36;
-    }
-L_bb_36:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call66126 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_38;
-L_bb_38:
-    ld67227 = frame0.var_m20;
-    if (((unsigned)ld67227 == 0xF)) {
-        goto L_bb_40;
-    } else {
-        goto L_bb_39;
-    }
-L_bb_39:
-    frame0.var_m30 = ld67227;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8128 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_41;
-L_bb_40:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8128 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_41;
-L_bb_41:
-    call69229 = sub_403CD0(_sink8128);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7664U);
-    call69930 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7664U));
-    frame0.var_m20 = 0;
-    goto L_bb_42;
-L_bb_42:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404150((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_46;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_44;
-    }
-L_bb_44:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call72832 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_46;
-L_bb_46:
-    ld73933 = frame0.var_m20;
-    if (((unsigned)ld73933 == 0x12)) {
-        goto L_bb_48;
-    } else {
-        goto L_bb_47;
-    }
-L_bb_47:
-    frame0.var_m30 = ld73933;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8234 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_49;
-L_bb_48:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8234 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_49;
-L_bb_49:
-    call75935 = sub_403CD0(_sink8234);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7674U);
-    call76636 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7674U));
-    frame0.var_m20 = 0;
-    goto L_bb_50;
-L_bb_50:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404230((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_54;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_52;
-    }
-L_bb_52:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call79538 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_54;
-L_bb_54:
-    ld80639 = frame0.var_m20;
-    if (((unsigned)ld80639 == 0x23)) {
-        goto L_bb_56;
-    } else {
-        goto L_bb_55;
-    }
-L_bb_55:
-    frame0.var_m30 = ld80639;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8340 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_57;
-L_bb_56:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8340 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_57;
-L_bb_57:
-    call82641 = sub_403CD0(_sink8340);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7684U);
-    call83342 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7684U));
-    frame0.var_m20 = 0;
-    goto L_bb_58;
-L_bb_58:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404350((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_62;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_60;
-    }
-L_bb_60:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call86244 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_62;
-L_bb_62:
-    ld87345 = frame0.var_m20;
-    if (((unsigned)ld87345 == 0x28)) {
-        goto L_bb_64;
-    } else {
-        goto L_bb_63;
-    }
-L_bb_63:
-    frame0.var_m30 = ld87345;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8446 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_65;
-L_bb_64:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8446 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_65;
-L_bb_65:
-    call89347 = sub_403CD0(_sink8446);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7694U);
-    call90048 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7694U));
-    frame0.var_m20 = 0;
-    goto L_bb_66;
-L_bb_66:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404470((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_70;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_68;
-    }
-L_bb_68:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call92950 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_70;
-L_bb_70:
-    ld94051 = frame0.var_m20;
-    if (((unsigned)ld94051 == 0x2D)) {
-        goto L_bb_72;
-    } else {
-        goto L_bb_71;
-    }
-L_bb_71:
-    frame0.var_m30 = ld94051;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8552 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_bb_73;
-L_bb_72:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8552 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_bb_73;
-L_bb_73:
-    call96053 = sub_403CD0(_sink8552);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76A4U);
-    call96754 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76A4U));
-    frame0.var_m20 = 0;
-    goto L_bb_74;
-L_bb_74:
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404590((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-        goto L_bb_78;
-    } __except (EXCEPTION_EXECUTE_HANDLER) {
-        goto L_bb_76;
-    }
-L_bb_76:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU);
-    call99656 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x760CU));
-    goto L_bb_78;
-L_bb_78:
-    ld100757 = frame0.var_m20;
-    if (((unsigned)ld100757 == 0x32)) {
-        goto L_bb_81;
-    } else {
-        goto L_bb_79;
-    }
-L_bb_79:
-    frame0.var_m30 = ld100757;
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    _sink8658 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7154U);
-    goto L_common_ret;
-L_common_ret:
-    call105159 = sub_403CD0(_sink8658);
-    return call105159;
-L_bb_81:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    _sink8658 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7168U);
-    goto L_common_ret;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404B40, 0x404DC1) */
-uint32_t sub_404B40() {
-    uint32_t call7;
-    uint32_t ld2889;
-    uint32_t add30210;
-    uint32_t ECX_6_011;
-    uint32_t sel0;
-    uint32_t call31612;
-    uint32_t call32213;
-    uint32_t call32514;
-    uint32_t sel3311;
-    uint32_t call33915;
-    uint32_t call34516;
-    uint32_t sel3752;
-    uint32_t call38318;
-    uint32_t call38919;
-    uint32_t call40720;
-    uint32_t sel4213;
-    uint32_t call42921;
-    uint32_t call43522;
-    uint32_t call43823;
-    uint32_t sel4454;
-    uint32_t call45324;
-    uint32_t call45925;
-    uint32_t sel4915;
-    uint32_t call49927;
-    uint32_t call50528;
-    uint32_t call52329;
-    uint32_t sel5396;
-    uint32_t call54630;
-    uint32_t call55231;
-    uint32_t ld58033;
-    uint32_t _sink34;
-    uint32_t call59935;
-    uint32_t call60536;
-    uint32_t call61137;
-    uint32_t call61738;
-    uint32_t ld64540;
-    uint32_t _sink6341;
-    uint32_t call66542;
-    uint32_t call67143;
-    uint32_t call67744;
-    uint32_t call68345;
-    uint32_t call70146;
-    uint32_t ld71147;
-    uint32_t _sink6448;
-    uint32_t call75649;
-    _Alignas(16) struct {
-        uint8_t gap0[4];
-        uint32_t var_m6C;
-        uint32_t var_m68;
-        uint32_t var_m64;
-        uint32_t var_m60;
-        uint32_t var_m5C;
-        uint32_t var_m58;
-        uint32_t var_m54;
-        uint32_t var_m50;
-        uint32_t var_m4C;
-        uint32_t var_m48;
-        uint32_t var_m44;
-        uint32_t var_m40;
-        uint32_t var_m3C;
-        uint32_t var_m38;
-        uint32_t var_m34;
-        uint32_t var_m30;
-        uint8_t gap44[12];
-        uint64_t var_m20;
-        uint8_t gap58[104];
-    } frame0;
-
-L_frame_setup:
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76E0U);
-    call7 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76E0U));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    __try {
-        frame0.var_m30 = 0;
-        frame0.var_m34 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-        sub_404DD0((uint32_t)(uintptr_t)(&frame0.var_m20), 0);
-L_bb_2_seh_cont:
-    } __except ((int32_t)sub_404B40_seh_filter_4213659((void *)GetExceptionInformation(), &frame0)) {
-L_bb_5:
-        add30210 = *(uint32_t *)&frame0.var_m20 + 1;
-        *(uint32_t *)&frame0.var_m20 += 1;
-        ECX_6_011 = add30210;
-        goto L_bb_6;
-    }
-    ld2889 = *(uint32_t *)&frame0.var_m20;
-    ECX_6_011 = ld2889;
-    goto L_bb_6;
-L_bb_6:
-    sel0 = ((unsigned)ECX_6_011 == 3) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m30 = sel0;
-    call31612 = sub_403CD0(sel0);
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x770CU);
-    call32213 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x770CU));
-    call32514 = sub_404E80();
-    sel3311 = ((unsigned)call32514 == 0) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m38 = sel3311;
-    call33915 = sub_403CD0(sel3311);
-    frame0.var_m3C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x771CU);
-    call34516 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x771CU));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m40 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    sub_404F50((uint32_t)(uintptr_t)(&frame0.var_m20));
-    sel3752 = ((unsigned)*(uint32_t *)&frame0.var_m20 == 1) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m44 = sel3752;
-    call38318 = sub_403CD0(sel3752);
-    frame0.var_m48 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x772CU);
-    call38919 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x772CU));
-    *(uint32_t *)&frame0.var_m20 = 1;
-    frame0.var_m4C = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    call40720 = sub_405640((uint32_t)(uintptr_t)(&frame0.var_m20));
-    sel4213 = ((unsigned)*(uint32_t *)&frame0.var_m20 == 0) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m50 = sel4213;
-    call42921 = sub_403CD0(sel4213);
-    frame0.var_m54 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x773CU);
-    call43522 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x773CU));
-    call43823 = sub_404FD0();
-    sel4454 = ((unsigned)call43823 == 0) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m58 = sel4454;
-    call45324 = sub_403CD0(sel4454);
-    frame0.var_m5C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x774CU);
-    call45925 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x774CU));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m60 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    sub_4050B0((uint32_t)(uintptr_t)(&frame0.var_m20));
-    sel4915 = ((unsigned)*(uint32_t *)&frame0.var_m20 == 2) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m64 = sel4915;
-    call49927 = sub_403CD0(sel4915);
-    frame0.var_m68 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x775CU);
-    call50528 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x775CU));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m6C = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    call52329 = sub_405170((uint32_t)(uintptr_t)(&frame0.var_m20));
-    sel5396 = ((unsigned)*(uint32_t *)&frame0.var_m20 == 7) ? (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU) : (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7704U);
-    frame0.var_m30 = sel5396;
-    call54630 = sub_403CD0(sel5396);
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x776CU);
-    call55231 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x776CU));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m38 = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    sub_4052E0((uint32_t)(uintptr_t)(&frame0.var_m20));
-    ld58033 = *(uint32_t *)&frame0.var_m20;
-    if ((unsigned)ld58033 == 4) {
-        frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-        _sink34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-    } else {
-        frame0.var_m30 = ld58033;
-        frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-        _sink34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-    }
-    call59935 = sub_403CD0(_sink34);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7788U);
-    call60536 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7788U));
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U);
-    call61137 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U));
-    frame0.var_m38 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7798U);
-    call61738 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7798U));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m3C = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    sub_4053F0((uint32_t)(uintptr_t)(&frame0.var_m20));
-    ld64540 = *(uint32_t *)&frame0.var_m20;
-    if ((unsigned)ld64540 == 6) {
-        frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-        _sink6341 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-    } else {
-        frame0.var_m30 = ld64540;
-        frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-        _sink6341 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-    }
-    call66542 = sub_403CD0(_sink6341);
-    frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x77A8U);
-    call67143 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x77A8U));
-    frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U);
-    call67744 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x7344U));
-    frame0.var_m38 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x77B8U);
-    call68345 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x77B8U));
-    *(uint32_t *)&frame0.var_m20 = 0;
-    frame0.var_m3C = (uint32_t)(uintptr_t)(&frame0.var_m20);
-    call70146 = sub_405750((uint32_t)(uintptr_t)(&frame0.var_m20));
-    ld71147 = *(uint32_t *)&frame0.var_m20;
-    if (!(ld71147)) {
-        frame0.var_m30 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-        _sink6448 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76FCU);
-    } else {
-        frame0.var_m30 = ld71147;
-        frame0.var_m34 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-        _sink6448 = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x777CU);
-    }
-    call75649 = sub_403CD0(_sink6448);
-    return call75649;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404DD0, 0x404E7D) */
-void sub_404DD0(uint32_t arg0, uint32_t arg1) {
-    uint32_t ld802;
-    uint32_t ld95_normal4;
-    uint32_t ld958;
-    uint32_t arg0_filter9;
-    _Alignas(16) struct {
-        uint8_t gap0[4];
-        uint32_t var_m2C;
-        uint8_t gap8[120];
-    } frame0;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter9 = arg0;
-    goto L_bb_4;
-L_bb_4:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                ld802 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-                *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld802 + 1);
-                neverd_seh_normal = 1;
-                goto L_bb_7_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    frame0.var_m2C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76B4U);
-                    sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76B4U));
-                    ld958 = *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1)));
-                    *(uint32_t *)((void*)(uint64_t)((uint32_t)(arg1))) = (ld958 + 1);
-                }
-            }
-L_bb_7_normal:
-            neverd_seh_normal = 0;
-            frame0.var_m2C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76B4U);
-            sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76B4U));
-            goto L_bb_7_normal_seh_cont;
-L_bb_7_normal_seh_cont:
-            ld95_normal4 = *((uint32_t volatile*)((void*)(uint64_t)((uint32_t)(arg1))));
-            *(uint32_t*)(void*)(uint64_t)((uint32_t)(arg1)) = (ld95_normal4 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_8_normal;
-        } __finally {
-            if (!neverd_seh_normal) {
-                frame0.var_m2C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76C4U);
-                sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76C4U));
-            }
-        }
-L_bb_8_normal:
-        frame0.var_m2C = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76C4U);
-        sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76C4U));
-        goto L_bb_13;
-    } __except ((int32_t)sub_404DD0_seh_filter_4214349((void *)GetExceptionInformation(), &arg0_filter9, &frame0)) {
-        goto L_bb_13;
-    }
-L_bb_13:
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404E80, 0x404F44) */
-uint32_t sub_404E80() {
-    uint32_t EAX_3_00;
-    uint32_t common_ret_op1;
-    uint32_t ld1192;
-    uint32_t EAX_3_0_be3;
-
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    { uint32_t image_bits4 = 1;
-        for (unsigned image_byte5 = 0; image_byte5 < 4; ++image_byte5)
-            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte5] = ((const uint8_t*)&image_bits4)[image_byte5];
-    }
-    EAX_3_00 = 1;
-    goto L_bb_2;
-L_bb_2:
-    neverd_seh_normal = 0;
-    __try {
-        if (((unsigned)EAX_3_00 == 0)) {
-            neverd_seh_normal = 1;
-            goto L_seh_try_end_0_4;
-        } else {
-            goto L_bb_4;
-        }
-L_bb_4:
-        __try {
-            switch (EAX_3_00) {
-            case 10:
-                neverd_seh_normal = 1;
-                goto L_bb_13_local_unwind;
-            case 1:
-                neverd_seh_normal = 1;
-                goto L_bb_13_local_unwind156;
-            default:
-                neverd_seh_normal = 1;
-                goto L_bb_13_normal;
-            }
-        } __finally {
-            if (!neverd_seh_normal) {
-                { uint32_t image_bits15 = 0;
-                    for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
-                        ((volatile uint8_t*)(unk_400000 + 37908))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
-                }
-            }
-        }
-L_bb_13_local_unwind:
-        neverd_seh_normal = 0;
-        { uint32_t image_bits6 = 0;
-            for (unsigned image_byte7 = 0; image_byte7 < 4; ++image_byte7)
-                ((volatile uint8_t*)(unk_400000 + 37908))[image_byte7] = ((const uint8_t*)&image_bits6)[image_byte7];
-        }
-        common_ret_op1 = 1;
-        neverd_seh_normal = 1;
-        goto L_common_ret;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits17 = 10;
-                for (unsigned image_byte18 = 0; image_byte18 < 4; ++image_byte18)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte18] = ((const uint8_t*)&image_bits17)[image_byte18];
-            }
-        }
-    }
-L_common_ret:
-    { uint32_t image_bits8 = 10;
-        for (unsigned image_byte9 = 0; image_byte9 < 4; ++image_byte9)
-            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte9] = ((const uint8_t*)&image_bits8)[image_byte9];
-    }
-    return common_ret_op1;
-L_bb_13_local_unwind156:
-    neverd_seh_normal = 0;
-    __try {
-        { uint32_t image_bits10 = 0;
-            for (unsigned image_byte11 = 0; image_byte11 < 4; ++image_byte11)
-                ((volatile uint8_t*)(unk_400000 + 37908))[image_byte11] = ((const uint8_t*)&image_bits10)[image_byte11];
-        }
-        ld1192 = 0;
-        for (unsigned image_byte12 = 0; image_byte12 < 4; ++image_byte12)
-            ((uint8_t*)&ld1192)[image_byte12] = ((volatile uint8_t*)(unk_400000 + 37908))[image_byte12];
-        EAX_3_0_be3 = ld1192;
-        neverd_seh_normal = 1;
-        goto L_bb_2_backedge;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits19 = 10;
-                for (unsigned image_byte20 = 0; image_byte20 < 4; ++image_byte20)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte20] = ((const uint8_t*)&image_bits19)[image_byte20];
-            }
-        }
-    }
-L_bb_2_backedge:
-    neverd_seh_normal = 0;
-    __try {
-        EAX_3_00 = EAX_3_0_be3;
-        neverd_seh_normal = 1;
-        goto L_bb_2;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits21 = 10;
-                for (unsigned image_byte22 = 0; image_byte22 < 4; ++image_byte22)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte22] = ((const uint8_t*)&image_bits21)[image_byte22];
-            }
-        }
-    }
-L_bb_13_normal:
-    neverd_seh_normal = 0;
-    __try {
-        { uint32_t image_bits13 = 0;
-            for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
-                ((volatile uint8_t*)(unk_400000 + 37908))[image_byte14] = ((const uint8_t*)&image_bits13)[image_byte14];
-        }
-        EAX_3_0_be3 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_2_backedge;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits23 = 10;
-                for (unsigned image_byte24 = 0; image_byte24 < 4; ++image_byte24)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte24] = ((const uint8_t*)&image_bits23)[image_byte24];
-            }
-        }
-    }
-L_seh_try_end_0_4:
-    neverd_seh_normal = 0;
-    __try {
-        common_ret_op1 = 0;
-        neverd_seh_normal = 1;
-        goto L_common_ret;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits25 = 10;
-                for (unsigned image_byte26 = 0; image_byte26 < 4; ++image_byte26)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte26] = ((const uint8_t*)&image_bits25)[image_byte26];
-            }
-        }
-    }
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404F50, 0x404FC8) */
-void sub_404F50(uint32_t arg0) {
-    uint32_t ld690;
-    void* memptr108_normal1;
-    void* memptr1082;
+ * code=[0x403D10, 0x403DB9)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4082D8, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x403D26, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x403D7E, handler=0x403D91
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x403D65
+ * registration.state_store[0]: store=0x403D36, end=0x403D3D, level=0, width=4
+ * registration.state_store[1]: store=0x403D3D, end=0x403D44, level=1, width=4
+ * registration.state_store[2]: store=0x403D50, end=0x403D57, level=0, width=4
+ * registration.state_store[3]: store=0x403DA1, end=0x403DA8, level=-1, width=4
+ */
+void sub_403D10(void* arg0, void* arg1) {
     uint32_t var_m20;
-    uint32_t var_m8;
+    uint32_t t17_16;
+    uint32_t t17_2;
+    uint32_t t17_7;
+    uint32_t t17_8;
 
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    var_m20 = 0;
-    goto L_bb_3;
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            ld690 = *((uint32_t volatile*)(&var_m20));
-            *(volatile uint8_t*)((void*)ld690) = (uint8_t)(ld690);
-            var_m8 = ld690;
-            neverd_seh_normal = 1;
-            goto L_bb_10_normal;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_10_normal;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr1082 = (void*)arg0;
-            *(uint32_t *)memptr1082 += 1;
-        }
-    }
-L_bb_10_normal:
-    memptr108_normal1 = (void*)arg0;
-    *(uint32_t *)memptr108_normal1 += 1;
-    return;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x404FD0, 0x4050A9) */
-uint32_t sub_404FD0() {
-    uint32_t EAX_3_00;
-    uint32_t common_ret_op1;
-    uint32_t ld1222;
-    uint32_t EAX_3_0_be3;
-
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    { uint32_t image_bits4 = 1;
-        for (unsigned image_byte5 = 0; image_byte5 < 4; ++image_byte5)
-            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte5] = ((const uint8_t*)&image_bits4)[image_byte5];
-    }
-    goto L_bb_2;
-L_bb_2:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            EAX_3_00 = 1;
-            neverd_seh_normal = 1;
-            goto L_bb_3;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_17;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits15 = 10;
-                for (unsigned image_byte16 = 0; image_byte16 < 4; ++image_byte16)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte16] = ((const uint8_t*)&image_bits15)[image_byte16];
-            }
-        }
-    }
-L_bb_3:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            if (((unsigned)EAX_3_00 == 0)) {
-                neverd_seh_normal = 1;
-                goto L_bb_17;
-            } else {
-                goto L_bb_5;
-            }
-L_bb_5:
-            __try {
-                switch (EAX_3_00) {
-                case 10:
-                    neverd_seh_normal = 1;
-                    goto L_bb_14_local_unwind;
-                case 1:
-                    neverd_seh_normal = 1;
-                    goto L_bb_14_local_unwind170;
-                default:
-                    neverd_seh_normal = 1;
-                    goto L_bb_14_normal;
-                }
-            } __finally {
-                if (!neverd_seh_normal) {
-                    { uint32_t image_bits17 = 0;
-                        for (unsigned image_byte18 = 0; image_byte18 < 4; ++image_byte18)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte18] = ((const uint8_t*)&image_bits17)[image_byte18];
-                    }
-                }
-            }
-L_bb_14_local_unwind:
-            neverd_seh_normal = 0;
-            { uint32_t image_bits6 = 0;
-                for (unsigned image_byte7 = 0; image_byte7 < 4; ++image_byte7)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte7] = ((const uint8_t*)&image_bits6)[image_byte7];
-            }
-            goto L_seh_try_end_0_3;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_17;
-        }
-L_seh_try_end_0_3:
-        common_ret_op1 = 1;
-        neverd_seh_normal = 1;
-        goto L_common_ret;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits19 = 10;
-                for (unsigned image_byte20 = 0; image_byte20 < 4; ++image_byte20)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte20] = ((const uint8_t*)&image_bits19)[image_byte20];
-            }
-        }
-    }
-L_common_ret:
-    { uint32_t image_bits8 = 10;
-        for (unsigned image_byte9 = 0; image_byte9 < 4; ++image_byte9)
-            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte9] = ((const uint8_t*)&image_bits8)[image_byte9];
-    }
-    return common_ret_op1;
-L_bb_14_local_unwind170:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            { uint32_t image_bits10 = 0;
-                for (unsigned image_byte11 = 0; image_byte11 < 4; ++image_byte11)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte11] = ((const uint8_t*)&image_bits10)[image_byte11];
-            }
-            ld1222 = 0;
-            for (unsigned image_byte12 = 0; image_byte12 < 4; ++image_byte12)
-                ((uint8_t*)&ld1222)[image_byte12] = ((volatile uint8_t*)(unk_400000 + 37908))[image_byte12];
-            EAX_3_0_be3 = ld1222;
-            neverd_seh_normal = 1;
-            goto L_bb_3_backedge;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_17;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits21 = 10;
-                for (unsigned image_byte22 = 0; image_byte22 < 4; ++image_byte22)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte22] = ((const uint8_t*)&image_bits21)[image_byte22];
-            }
-        }
-    }
-L_bb_3_backedge:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            EAX_3_00 = EAX_3_0_be3;
-            neverd_seh_normal = 1;
-            goto L_bb_3;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_17;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits23 = 10;
-                for (unsigned image_byte24 = 0; image_byte24 < 4; ++image_byte24)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte24] = ((const uint8_t*)&image_bits23)[image_byte24];
-            }
-        }
-    }
-L_bb_14_normal:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            { uint32_t image_bits13 = 0;
-                for (unsigned image_byte14 = 0; image_byte14 < 4; ++image_byte14)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte14] = ((const uint8_t*)&image_bits13)[image_byte14];
-            }
-            EAX_3_0_be3 = 0;
-            neverd_seh_normal = 1;
-            goto L_bb_3_backedge;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_17;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits25 = 10;
-                for (unsigned image_byte26 = 0; image_byte26 < 4; ++image_byte26)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte26] = ((const uint8_t*)&image_bits25)[image_byte26];
-            }
-        }
-    }
-L_bb_17:
-    neverd_seh_normal = 0;
-    __try {
-        common_ret_op1 = 0;
-        neverd_seh_normal = 1;
-        goto L_common_ret;
-    } __finally {
-        if (!neverd_seh_normal) {
-            { uint32_t image_bits27 = 10;
-                for (unsigned image_byte28 = 0; image_byte28 < 4; ++image_byte28)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte28] = ((const uint8_t*)&image_bits27)[image_byte28];
-            }
-        }
-    }
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4050B0, 0x405162) */
-
-#ifndef __NEVERD_SEH_LOAD32
-#define __NEVERD_SEH_LOAD32
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-__attribute__((noinline)) static uint32_t __neverd_seh_load32(volatile uint32_t *p) {
-    return *p;
-}
-#else
-#define __neverd_seh_load32(p) (*(p))
-#endif
-#endif
-void sub_4050B0(uint32_t arg0) {
-    uint32_t ld914;
-    void* memptr123_local_unwind5;
-    uint32_t ld124_local_unwind6;
-    void* memptr123_local_unwind_sink117;
-    uint32_t ld171_local_unwind8;
-    void* memptr1709;
-    void* memptr12310;
-    uint32_t var_m20;
-
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    goto L_bb_2;
-L_bb_2:
-    neverd_seh_normal = 0;
     __try {
         __try {
             var_m20 = 1;
-            ld914 = *((uint32_t volatile*)(((void*)0)));
-            *(uint32_t*)((void*)0) = (ld914 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_12;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            goto L_bb_6;
-        }
-L_bb_6:
-        __try {
-            neverd_seh_normal = 1;
-            goto L_bb_10_local_unwind;
+            t17_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_2 + 1;
+            var_m20 = 0;
         } __finally {
-            if (!neverd_seh_normal) {
-                memptr12310 = (void*)arg0;
-                *(uint32_t *)memptr12310 += 1;
-            }
-        }
-L_bb_10_local_unwind:
-        neverd_seh_normal = 0;
-        memptr123_local_unwind5 = (void*)arg0;
-        ld124_local_unwind6 = __neverd_seh_load32((uint32_t volatile*)(memptr123_local_unwind5));
-        *(uint32_t*)memptr123_local_unwind5 = (ld124_local_unwind6 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_14_local_unwind;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup13:
-            if (((unsigned)var_m20 == 0)) {
-                goto seh_cleanup14;
-            } else {
-                goto seh_cleanup15;
-            }
-seh_cleanup14:
-            goto seh_cleanup_done16;
-seh_cleanup15:
-            memptr1709 = (void*)arg0;
-            *(uint32_t *)memptr1709 += 1;
-            goto seh_cleanup14;
-seh_cleanup_done16:;
-        }
-    }
-L_bb_14_local_unwind:
-    if (((unsigned)var_m20 == 0)) {
-        goto L_common_ret;
-    } else {
-        memptr123_local_unwind_sink117 = memptr123_local_unwind5;
-        goto L_common_ret_sink_split;
-    }
-L_common_ret_sink_split:
-    ld171_local_unwind8 = *(uint32_t *)memptr123_local_unwind_sink117;
-    *(uint32_t *)memptr123_local_unwind_sink117 = (ld171_local_unwind8 + 1);
-    goto L_common_ret;
-L_common_ret:
-    return;
-L_bb_12:
-    neverd_seh_normal = 0;
-    __try {
-        var_m20 = 0;
-        neverd_seh_normal = 1;
-        goto L_bb_14_normal;
-    } __finally {
-        if (!neverd_seh_normal) {
-seh_cleanup18:
-            if (((unsigned)var_m20 == 0)) {
-                goto seh_cleanup19;
-            } else {
-                goto seh_cleanup20;
-            }
-seh_cleanup19:
-            goto seh_cleanup_done21;
-seh_cleanup20:
-            memptr1709 = (void*)arg0;
-            *(uint32_t *)memptr1709 += 1;
-            goto seh_cleanup19;
-seh_cleanup_done21:;
-        }
-    }
-L_bb_14_normal:
-    if (((unsigned)var_m20 == 0)) {
-        goto L_common_ret;
-    } else {
-        goto L_bb_15_normal;
-    }
-L_bb_15_normal:
-    memptr123_local_unwind_sink117 = (void*)arg0;
-    goto L_common_ret_sink_split;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x405170, 0x4052E0) */
-
-#ifndef __NEVERD_SEH_LOAD32
-#define __NEVERD_SEH_LOAD32
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-__attribute__((noinline)) static uint32_t __neverd_seh_load32(volatile uint32_t *p) {
-    return *p;
-}
-#else
-#define __neverd_seh_load32(p) (*(p))
-#endif
-#endif
-uint32_t sub_405170(uint32_t arg0) {
-    void* memptr1780;
-    void* memptr215_normal1;
-    void* memptr215_local_unwind3522;
-    uint32_t EAX_3_03;
-    uint32_t ld212_local_unwind4;
-    void* memptr215_local_unwind5;
-    uint32_t ld216_local_unwind6;
-    void* memptr224_local_unwind7;
-    uint32_t ld225_local_unwind8;
-    uint32_t ld258_local_unwind9;
-    uint32_t ld262_local_unwind10;
-    void* memptr270_local_unwind11;
-    uint32_t ld271_local_unwind12;
-    void* memptr305_normal_sink713;
-    uint32_t ld306_normal14;
-    uint32_t ld17915;
-    uint32_t ld18916;
-    uint32_t ld19217;
-    uint32_t ld212_local_unwind34718;
-    uint32_t ld216_local_unwind35319;
-    void* memptr224_local_unwind36520;
-    uint32_t ld225_local_unwind36621;
-    uint32_t ld20022;
-    uint32_t ld212_normal23;
-    uint32_t ld216_normal24;
-    void* memptr224_normal25;
-    uint32_t ld225_normal26;
-    void* memptr23527;
-    uint32_t ld23628;
-    uint32_t ld24529;
-    uint32_t ld258_normal30;
-    void* memptr261_normal31;
-    uint32_t ld262_normal32;
-    void* memptr270_normal33;
-    uint32_t ld271_normal34;
-    void* memptr28035;
-    uint32_t ld28136;
-    void* memptr29037;
-    uint32_t ld29138;
-    void* memptr30539;
-    uint32_t ld25840;
-    void* memptr26141;
-    void* memptr27042;
-    uint32_t ld21243;
-    void* memptr21544;
-    void* memptr22445;
-    uint32_t var_m20;
-
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    var_m20 = 0;
-    { uint32_t image_bits46 = 1;
-        for (unsigned image_byte47 = 0; image_byte47 < 4; ++image_byte47)
-            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte47] = ((const uint8_t*)&image_bits46)[image_byte47];
-    }
-    goto L_bb_4;
-L_bb_4:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                memptr1780 = (void*)arg0;
-                memptr215_normal1 = (void*)arg0;
-                memptr215_local_unwind3522 = (void*)arg0;
-                EAX_3_03 = 1;
-                neverd_seh_normal = 1;
-                goto L_bb_5;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld25840 = var_m20;
-                    { uint32_t image_bits60 = 10;
-                        for (unsigned image_byte61 = 0; image_byte61 < 4; ++image_byte61)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte61] = ((const uint8_t*)&image_bits60)[image_byte61];
-                    }
-                    memptr26141 = (void*)arg0;
-                    *(uint32_t *)memptr26141 += 1;
-                    memptr27042 = (void*)ld25840;
-                    *(uint32_t *)memptr27042 += 1;
-                }
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_32;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_5:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                if (((unsigned)EAX_3_03 == 0)) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_30_normal;
+            /* finally handler @ 0x403D65 */
+            if (var_m20) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 1) {
+                    t17_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_7 + 1;
                 } else {
-                    goto L_bb_8;
-                }
-L_bb_8:
-                __try {
-                    __try {
-                        if (((unsigned)EAX_3_03 == 10)) {
-                            neverd_seh_normal = 1;
-                            goto L_bb_24_local_unwind;
-                        } else {
-                            neverd_seh_normal = 1;
-                            goto L_bb_14;
-                        }
-                    } __finally {
-                        if (!neverd_seh_normal) {
-                            ld21243 = var_m20;
-                            { uint32_t image_bits62 = 0;
-                                for (unsigned image_byte63 = 0; image_byte63 < 4; ++image_byte63)
-                                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte63] = ((const uint8_t*)&image_bits62)[image_byte63];
-                            }
-                            memptr21544 = (void*)arg0;
-                            *(uint32_t *)memptr21544 += 1;
-                            memptr22445 = (void*)ld21243;
-                            *(uint32_t *)memptr22445 += 1;
-                        }
-                    }
-L_bb_24_local_unwind:
-                    neverd_seh_normal = 0;
-                    ld212_local_unwind4 = *((uint32_t volatile*)(&var_m20));
-                    { uint32_t image_bits48 = 0;
-                        for (unsigned image_byte49 = 0; image_byte49 < 4; ++image_byte49)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte49] = ((const uint8_t*)&image_bits48)[image_byte49];
-                    }
-                    memptr215_local_unwind5 = (void*)arg0;
-                    ld216_local_unwind6 = __neverd_seh_load32((uint32_t volatile*)(memptr215_local_unwind5));
-                    *(uint32_t*)memptr215_local_unwind5 = (ld216_local_unwind6 + 1);
-                    memptr224_local_unwind7 = (void*)ld212_local_unwind4;
-                    ld225_local_unwind8 = __neverd_seh_load32((uint32_t volatile*)(memptr224_local_unwind7));
-                    *(uint32_t*)memptr224_local_unwind7 = (ld225_local_unwind8 + 1);
-                    neverd_seh_normal = 1;
-                    goto L_bb_30_local_unwind;
-                } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_26;
-                }
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld25840 = var_m20;
-                    { uint32_t image_bits64 = 10;
-                        for (unsigned image_byte65 = 0; image_byte65 < 4; ++image_byte65)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte65] = ((const uint8_t*)&image_bits64)[image_byte65];
-                    }
-                    memptr26141 = (void*)arg0;
-                    *(uint32_t *)memptr26141 += 1;
-                    memptr27042 = (void*)ld25840;
-                    *(uint32_t *)memptr27042 += 1;
+                    t17_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_8 + 1;
                 }
             }
-L_bb_30_local_unwind:
-            neverd_seh_normal = 0;
-            ld258_local_unwind9 = *((uint32_t volatile*)(&var_m20));
-            { uint32_t image_bits50 = 10;
-                for (unsigned image_byte51 = 0; image_byte51 < 4; ++image_byte51)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte51] = ((const uint8_t*)&image_bits50)[image_byte51];
-            }
-            ld262_local_unwind10 = __neverd_seh_load32((uint32_t volatile*)(memptr215_local_unwind5));
-            *(uint32_t*)memptr215_local_unwind5 = (ld262_local_unwind10 + 1);
-            memptr270_local_unwind11 = (void*)ld258_local_unwind9;
-            ld271_local_unwind12 = __neverd_seh_load32((uint32_t volatile*)(memptr270_local_unwind11));
-            *(uint32_t*)memptr270_local_unwind11 = (ld271_local_unwind12 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_36_local_unwind;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_32;
         }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 1) ? (sub_403CF0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+        if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) != 2) {
+            t17_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_16 + 1;
         }
     }
-L_bb_36_local_unwind:
-    memptr305_normal_sink713 = memptr215_local_unwind5;
-    goto L_bb_11;
-L_bb_11:
-    ld306_normal14 = *(uint32_t *)memptr305_normal_sink713;
-    *(uint32_t *)memptr305_normal_sink713 = (ld306_normal14 + 1);
-    return 1;
-L_bb_14:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                __try {
-                    __try {
-                        __try {
-                            ld17915 = __neverd_seh_load32((uint32_t volatile*)(memptr1780));
-                            *(uint32_t*)memptr1780 = (ld17915 + 1);
-                            goto L_bb_18;
-                        } __except (EXCEPTION_EXECUTE_HANDLER) {
-                            goto L_bb_16;
-                        }
-L_bb_16:
-                        ld18916 = *((uint32_t volatile*)(&var_m20));
-                        goto L_bb_18;
-L_bb_18:
-                        ld19217 = 0;
-                        for (unsigned image_byte52 = 0; image_byte52 < 4; ++image_byte52)
-                            ((uint8_t*)&ld19217)[image_byte52] = ((volatile uint8_t*)(unk_400000 + 37908))[image_byte52];
-                        if (((unsigned)ld19217 == 1)) {
-                            neverd_seh_normal = 1;
-                            goto L_bb_24_local_unwind338;
-                        } else {
-                            neverd_seh_normal = 1;
-                            goto L_bb_24_normal;
-                        }
-                    } __finally {
-                        if (!neverd_seh_normal) {
-                            ld21243 = var_m20;
-                            { uint32_t image_bits66 = 0;
-                                for (unsigned image_byte67 = 0; image_byte67 < 4; ++image_byte67)
-                                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte67] = ((const uint8_t*)&image_bits66)[image_byte67];
-                            }
-                            memptr21544 = (void*)arg0;
-                            *(uint32_t *)memptr21544 += 1;
-                            memptr22445 = (void*)ld21243;
-                            *(uint32_t *)memptr22445 += 1;
-                        }
-                    }
-L_bb_24_local_unwind338:
-                    neverd_seh_normal = 0;
-                    ld212_local_unwind34718 = *((uint32_t volatile*)(&var_m20));
-                    { uint32_t image_bits53 = 0;
-                        for (unsigned image_byte54 = 0; image_byte54 < 4; ++image_byte54)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte54] = ((const uint8_t*)&image_bits53)[image_byte54];
-                    }
-                    ld216_local_unwind35319 = __neverd_seh_load32((uint32_t volatile*)(memptr215_local_unwind3522));
-                    *(uint32_t*)memptr215_local_unwind3522 = (ld216_local_unwind35319 + 1);
-                    memptr224_local_unwind36520 = (void*)ld212_local_unwind34718;
-                    ld225_local_unwind36621 = __neverd_seh_load32((uint32_t volatile*)(memptr224_local_unwind36520));
-                    *(uint32_t*)memptr224_local_unwind36520 = (ld225_local_unwind36621 + 1);
-                    goto L_bb_5_backedge;
-                } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_26;
-                }
-L_bb_5_backedge:
-                ld20022 = 0;
-                for (unsigned image_byte55 = 0; image_byte55 < 4; ++image_byte55)
-                    ((uint8_t*)&ld20022)[image_byte55] = ((volatile uint8_t*)(unk_400000 + 37908))[image_byte55];
-                EAX_3_03 = ld20022;
-                neverd_seh_normal = 1;
-                goto L_bb_5;
-L_bb_24_normal:
-                neverd_seh_normal = 0;
-                __try {
-                    ld212_normal23 = *((uint32_t volatile*)(&var_m20));
-                    { uint32_t image_bits56 = 0;
-                        for (unsigned image_byte57 = 0; image_byte57 < 4; ++image_byte57)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte57] = ((const uint8_t*)&image_bits56)[image_byte57];
-                    }
-                    ld216_normal24 = __neverd_seh_load32((uint32_t volatile*)(memptr215_normal1));
-                    *(uint32_t*)memptr215_normal1 = (ld216_normal24 + 1);
-                    memptr224_normal25 = (void*)ld212_normal23;
-                    ld225_normal26 = __neverd_seh_load32((uint32_t volatile*)(memptr224_normal25));
-                    *(uint32_t*)memptr224_normal25 = (ld225_normal26 + 1);
-                    goto L_bb_5_backedge;
-                } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_26;
-                }
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld25840 = var_m20;
-                    { uint32_t image_bits68 = 10;
-                        for (unsigned image_byte69 = 0; image_byte69 < 4; ++image_byte69)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte69] = ((const uint8_t*)&image_bits68)[image_byte69];
-                    }
-                    memptr26141 = (void*)arg0;
-                    *(uint32_t *)memptr26141 += 1;
-                    memptr27042 = (void*)ld25840;
-                    *(uint32_t *)memptr27042 += 1;
-                }
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_32;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_26:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                memptr23527 = (void*)arg0;
-                ld23628 = __neverd_seh_load32((uint32_t volatile*)(memptr23527));
-                *(uint32_t*)memptr23527 = (ld23628 + 1);
-                ld24529 = *((uint32_t volatile*)(&var_m20));
-                neverd_seh_normal = 1;
-                goto L_bb_30_normal;
-            } __finally {
-                if (!neverd_seh_normal) {
-                    ld25840 = var_m20;
-                    { uint32_t image_bits70 = 10;
-                        for (unsigned image_byte71 = 0; image_byte71 < 4; ++image_byte71)
-                            ((volatile uint8_t*)(unk_400000 + 37908))[image_byte71] = ((const uint8_t*)&image_bits70)[image_byte71];
-                    }
-                    memptr26141 = (void*)arg0;
-                    *(uint32_t *)memptr26141 += 1;
-                    memptr27042 = (void*)ld25840;
-                    *(uint32_t *)memptr27042 += 1;
-                }
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_32;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_30_normal:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            ld258_normal30 = *((uint32_t volatile*)(&var_m20));
-            { uint32_t image_bits58 = 10;
-                for (unsigned image_byte59 = 0; image_byte59 < 4; ++image_byte59)
-                    ((volatile uint8_t*)(unk_400000 + 37908))[image_byte59] = ((const uint8_t*)&image_bits58)[image_byte59];
-            }
-            memptr261_normal31 = (void*)arg0;
-            ld262_normal32 = __neverd_seh_load32((uint32_t volatile*)(memptr261_normal31));
-            *(uint32_t*)memptr261_normal31 = (ld262_normal32 + 1);
-            memptr270_normal33 = (void*)ld258_normal30;
-            ld271_normal34 = __neverd_seh_load32((uint32_t volatile*)(memptr270_normal33));
-            *(uint32_t*)memptr270_normal33 = (ld271_normal34 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_34;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_32;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_32:
-    neverd_seh_normal = 0;
-    __try {
-        memptr28035 = (void*)arg0;
-        ld28136 = __neverd_seh_load32((uint32_t volatile*)(memptr28035));
-        *(uint32_t*)memptr28035 = (ld28136 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_34;
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_34:
-    neverd_seh_normal = 0;
-    __try {
-        memptr29037 = (void*)arg0;
-        ld29138 = __neverd_seh_load32((uint32_t volatile*)(memptr29037));
-        *(uint32_t*)memptr29037 = (ld29138 + 1);
-        neverd_seh_normal = 1;
-        goto L_bb_35;
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr30539 = (void*)arg0;
-            *(uint32_t *)memptr30539 += 1;
-        }
-    }
-L_bb_35:
-    memptr305_normal_sink713 = (void*)arg0;
-    goto L_bb_11;
-}
-
-/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4052E0, 0x4053EE) */
-
-#ifndef __NEVERD_SEH_LOAD32
-#define __NEVERD_SEH_LOAD32
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-__attribute__((noinline)) static uint32_t __neverd_seh_load32(volatile uint32_t *p) {
-    return *p;
-}
-#else
-#define __neverd_seh_load32(p) (*(p))
-#endif
-#endif
-void sub_4052E0(uint32_t arg0) {
-    uint32_t ld852;
-    void* memptr116_local_unwind3;
-    uint32_t ld117_local_unwind4;
-    uint32_t ld127_local_unwind5;
-    uint32_t ld140_local_unwind6;
-    void* memptr126_normal7;
-    uint32_t ld127_normal8;
-    void* memptr139_normal9;
-    uint32_t ld140_normal10;
-    void* memptr153_normal11;
-    void* memptr15312;
-    void* memptr13913;
-    void* memptr12614;
-    void* memptr11615;
-
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    goto L_bb_7;
-L_bb_7:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            __try {
-                __try {
-                    __try {
-                        __try {
-                            ld852 = *((uint32_t volatile*)(((void*)0)));
-                            *(uint32_t*)((void*)0) = (ld852 + 1);
-                            neverd_seh_normal = 1;
-                            goto L_bb_18_normal;
-                        } __except (EXCEPTION_EXECUTE_HANDLER) {
-                            goto L_bb_10;
-                        }
-L_bb_10:
-                        __try {
-                            neverd_seh_normal = 1;
-                            goto L_bb_15_local_unwind;
-                        } __finally {
-                            if (!neverd_seh_normal) {
-                                memptr11615 = (void*)arg0;
-                                *(uint32_t *)memptr11615 += 1;
-                            }
-                        }
-L_bb_15_local_unwind:
-                        neverd_seh_normal = 0;
-                        memptr116_local_unwind3 = (void*)arg0;
-                        ld117_local_unwind4 = __neverd_seh_load32((uint32_t volatile*)(memptr116_local_unwind3));
-                        *(uint32_t*)memptr116_local_unwind3 = (ld117_local_unwind4 + 1);
-                        neverd_seh_normal = 1;
-                        goto L_bb_18_local_unwind;
-                    } __finally {
-                        if (!neverd_seh_normal) {
-                            memptr12614 = (void*)arg0;
-                            *(uint32_t *)memptr12614 += 1;
-                        }
-                    }
-L_bb_18_local_unwind:
-                    neverd_seh_normal = 0;
-                    ld127_local_unwind5 = __neverd_seh_load32((uint32_t volatile*)(memptr116_local_unwind3));
-                    *(uint32_t*)memptr116_local_unwind3 = (ld127_local_unwind5 + 1);
-                    neverd_seh_normal = 1;
-                    goto L_bb_24_local_unwind;
-                } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_24_normal;
-                }
-            } __finally {
-                if (!neverd_seh_normal) {
-                    memptr13913 = (void*)arg0;
-                    *(uint32_t *)memptr13913 += 1;
-                }
-            }
-L_bb_24_local_unwind:
-            neverd_seh_normal = 0;
-            ld140_local_unwind6 = __neverd_seh_load32((uint32_t volatile*)(memptr116_local_unwind3));
-            *(uint32_t*)memptr116_local_unwind3 = (ld140_local_unwind6 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_30_local_unwind;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_29;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr15312 = (void*)arg0;
-            *(uint32_t *)memptr15312 += 1;
-        }
-    }
-L_bb_30_local_unwind:
-    *(uint32_t *)memptr116_local_unwind3 += 1;
-    goto L_bb_13;
-L_bb_13:
     return;
-L_bb_18_normal:
-    neverd_seh_normal = 0;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x403DC0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x403DC0, 0x403E63)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4082F0, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x403DD6, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x403E32, handler=0x403E43
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x403E15
+ * registration.state_store[0]: store=0x403DE6, end=0x403DED, level=0, width=4
+ * registration.state_store[1]: store=0x403DED, end=0x403DF4, level=1, width=4
+ * registration.state_store[2]: store=0x403E00, end=0x403E07, level=0, width=4
+ * registration.state_store[3]: store=0x403E4B, end=0x403E52, level=-1, width=4
+ */
+void sub_403DC0(void* arg0, void* arg1) {
+    uint32_t var_m20;
+    uint32_t t17_13;
+    uint32_t t17_2;
+    uint32_t t17_7;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_403E48;
+        #endif
+        __try {
+            var_m20 = 1;
+            t17_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_2 + 1;
+            var_m20 = 0;
+        } __finally {
+            /* finally handler @ 0x403E15 */
+            if (var_m20) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
+                    sub_403CF0();
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_403E48;
+                    #endif
+                }
+                t17_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_7 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 2), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
+        t17_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_13 + 1;
+    }
+L_403E48:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x403E70 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x403E70, 0x403F6D)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408308, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x403E86, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x403F39, handler=0x403F4D
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x403F1F
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x403EE6
+ * registration.state_store[0]: store=0x403E96, end=0x403E9D, level=0, width=4
+ * registration.state_store[1]: store=0x403E9D, end=0x403EA4, level=1, width=4
+ * registration.state_store[2]: store=0x403EAB, end=0x403EB2, level=2, width=4
+ * registration.state_store[3]: store=0x403EBE, end=0x403EC5, level=1, width=4
+ * registration.state_store[4]: store=0x403ED1, end=0x403ED8, level=0, width=4
+ * registration.state_store[5]: store=0x403F55, end=0x403F5C, level=-1, width=4
+ */
+void sub_403E70(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t21_11;
+    uint32_t t21_16;
+    uint32_t t21_17;
+    uint32_t t21_2;
+    uint32_t t21_23;
+    uint32_t t21_7;
+
+    __try {
+        __try {
+            var_m24 = 1;
+            __try {
+                var_m20 = 1;
+                t21_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_2 + 1;
+                var_m20 = 0;
+            } __finally {
+                /* finally handler @ 0x403EE6 */
+                if (var_m20) {
+                    if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) {
+                        t21_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t21_7 + 3;
+                        return;
+                    }
+                    t21_11 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_11 + 1;
+                }
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x403F1F */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
+                    t21_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t21_16 + 3;
+                } else {
+                    t21_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_17 + 1;
+                }
+            }
+        }
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_403CF0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+        t21_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_23 + 1;
+    }
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x403F70 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x403F70, 0x40406F)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408330, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x403F86, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x40403E, handler=0x40404F
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x40401F
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x403FE6
+ * registration.state_store[0]: store=0x403F96, end=0x403F9D, level=0, width=4
+ * registration.state_store[1]: store=0x403F9D, end=0x403FA4, level=1, width=4
+ * registration.state_store[2]: store=0x403FAB, end=0x403FB2, level=2, width=4
+ * registration.state_store[3]: store=0x403FBE, end=0x403FC5, level=1, width=4
+ * registration.state_store[4]: store=0x403FD1, end=0x403FD8, level=0, width=4
+ * registration.state_store[5]: store=0x404057, end=0x40405E, level=-1, width=4
+ */
+void sub_403F70(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t21_11;
+    uint32_t t21_16;
+    uint32_t t21_17;
+    uint32_t t21_2;
+    uint32_t t21_24;
+    uint32_t t21_7;
+
+    __try {
+        __try {
+            var_m24 = 1;
+            __try {
+                var_m20 = 1;
+                t21_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_2 + 1;
+                var_m20 = 0;
+            } __finally {
+                /* finally handler @ 0x403FE6 */
+                if (var_m20) {
+                    if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
+                        t21_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t21_7 + 4;
+                        return;
+                    }
+                    t21_11 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_11 + 1;
+                }
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x40401F */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
+                    t21_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t21_16 + 4;
+                    sub_403CF0();
+                } else {
+                    t21_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_17 + 1;
+                }
+            }
+        }
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
+        t21_24 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_24 + 1;
+    }
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404070 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404070, 0x40414E)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408358, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404086, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404119, handler=0x40412E
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x4040FE
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x4040E6
+ * registration.state_store[0]: store=0x404096, end=0x40409D, level=0, width=4
+ * registration.state_store[1]: store=0x40409D, end=0x4040A4, level=1, width=4
+ * registration.state_store[2]: store=0x4040AB, end=0x4040B2, level=2, width=4
+ * registration.state_store[3]: store=0x4040BE, end=0x4040C5, level=1, width=4
+ * registration.state_store[4]: store=0x4040D1, end=0x4040D8, level=0, width=4
+ * registration.state_store[5]: store=0x404136, end=0x40413D, level=-1, width=4
+ */
+void sub_404070(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_13;
+    uint32_t t18_14;
+    uint32_t t18_19;
+    uint32_t t18_2;
+    uint32_t t18_7;
+    uint32_t t18_8;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404133;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                var_m20 = 1;
+                t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                var_m20 = 0;
+            } __finally {
+                /* finally handler @ 0x4040E6 */
+                if (var_m20) {
+                    if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) {
+                        t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 5;
+                    } else {
+                        t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                    }
+                }
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x4040FE */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
+                    t18_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_13 + 5;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_404133;
+                    #endif
+                }
+                t18_14 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 5), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) ? (sub_403CF0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+        t18_19 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_19 + 1;
+    }
+L_404133:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404150 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404150, 0x40422F)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408380, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404166, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x4041FE, handler=0x40420F
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x4041DE
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x4041C6
+ * registration.state_store[0]: store=0x404176, end=0x40417D, level=0, width=4
+ * registration.state_store[1]: store=0x40417D, end=0x404184, level=1, width=4
+ * registration.state_store[2]: store=0x40418B, end=0x404192, level=2, width=4
+ * registration.state_store[3]: store=0x40419E, end=0x4041A5, level=1, width=4
+ * registration.state_store[4]: store=0x4041B1, end=0x4041B8, level=0, width=4
+ * registration.state_store[5]: store=0x404217, end=0x40421E, level=-1, width=4
+ */
+void sub_404150(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_13;
+    uint32_t t18_14;
+    uint32_t t18_2;
+    uint32_t t18_20;
+    uint32_t t18_7;
+    uint32_t t18_8;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404214;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                var_m20 = 1;
+                t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                var_m20 = 0;
+            } __finally {
+                /* finally handler @ 0x4041C6 */
+                if (var_m20) {
+                    if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
+                        t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 6;
+                    } else {
+                        t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                    }
+                }
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x4041DE */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0xC) {
+                    t18_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_13 + 6;
+                    sub_403CF0();
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_404214;
+                    #endif
+                }
+                t18_14 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 6), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
+        t18_20 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_20 + 1;
+    }
+L_404214:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404230 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404230, 0x404344)
+ * highir.structured_regions=4, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4083A8, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404246, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x40430F, handler=0x404324
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x4042F4
+ * registration.scope[2]: except, enclosing=1, filter=0x4042BC, handler=0x4042CD
+ * registration.scope[3]: finally, enclosing=2, filter=0x0, handler=0x4042A1
+ * registration.state_store[0]: store=0x404256, end=0x40425D, level=0, width=4
+ * registration.state_store[1]: store=0x40425D, end=0x404264, level=1, width=4
+ * registration.state_store[2]: store=0x40426B, end=0x404272, level=2, width=4
+ * registration.state_store[3]: store=0x404272, end=0x404279, level=3, width=4
+ * registration.state_store[4]: store=0x404285, end=0x40428C, level=2, width=4
+ * registration.state_store[5]: store=0x404298, end=0x40429F, level=1, width=4
+ * registration.state_store[6]: store=0x4042D5, end=0x4042DC, level=1, width=4
+ * registration.state_store[7]: store=0x4042DF, end=0x4042E6, level=0, width=4
+ * registration.state_store[8]: store=0x40432C, end=0x404333, level=-1, width=4
+ */
+void sub_404230(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_16;
+    uint32_t t18_2;
+    uint32_t t18_22;
+    uint32_t t18_23;
+    uint32_t t18_28;
+    uint32_t t18_7;
+    uint32_t t18_8;
+    uint32_t t18_9;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404329;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                __try {
+                    var_m20 = 1;
+                    t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                    var_m20 = 0;
+                } __finally {
+                    /* finally handler @ 0x4042A1 */
+                    if (var_m20) {
+                        if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 7) {
+                            t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 7;
+                            t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                        } else {
+                            t18_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_9 + 10;
+                        }
+                    }
+                }
+            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 7) {
+                t18_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_16 + 1;
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x4042F4 */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) {
+                    t18_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_22 + 7;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_404329;
+                    #endif
+                }
+                t18_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_23 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) ? (sub_403CF0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+        t18_28 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_28 + 1;
+    }
+L_404329:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404350 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404350, 0x404465)
+ * highir.structured_regions=4, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4083D8, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404366, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404434, handler=0x404445
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x404414
+ * registration.scope[2]: except, enclosing=1, filter=0x4043DC, handler=0x4043ED
+ * registration.scope[3]: finally, enclosing=2, filter=0x0, handler=0x4043C1
+ * registration.state_store[0]: store=0x404376, end=0x40437D, level=0, width=4
+ * registration.state_store[1]: store=0x40437D, end=0x404384, level=1, width=4
+ * registration.state_store[2]: store=0x40438B, end=0x404392, level=2, width=4
+ * registration.state_store[3]: store=0x404392, end=0x404399, level=3, width=4
+ * registration.state_store[4]: store=0x4043A5, end=0x4043AC, level=2, width=4
+ * registration.state_store[5]: store=0x4043B8, end=0x4043BF, level=1, width=4
+ * registration.state_store[6]: store=0x4043F5, end=0x4043FC, level=1, width=4
+ * registration.state_store[7]: store=0x4043FF, end=0x404406, level=0, width=4
+ * registration.state_store[8]: store=0x40444D, end=0x404454, level=-1, width=4
+ */
+void sub_404350(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_16;
+    uint32_t t18_2;
+    uint32_t t18_22;
+    uint32_t t18_23;
+    uint32_t t18_29;
+    uint32_t t18_7;
+    uint32_t t18_8;
+    uint32_t t18_9;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_40444A;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                __try {
+                    var_m20 = 1;
+                    t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                    var_m20 = 0;
+                } __finally {
+                    /* finally handler @ 0x4043C1 */
+                    if (var_m20) {
+                        if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
+                            t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 8;
+                            t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                        } else {
+                            t18_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_9 + 10;
+                        }
+                    }
+                }
+            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
+                t18_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_16 + 1;
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x404414 */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
+                    t18_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_22 + 8;
+                    sub_403CF0();
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_40444A;
+                    #endif
+                }
+                t18_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_23 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
+        t18_29 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_29 + 1;
+    }
+L_40444A:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404470 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404470, 0x404583)
+ * highir.structured_regions=4, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408408, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404486, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404552, handler=0x404563
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x404537
+ * registration.scope[2]: except, enclosing=1, filter=0x4044FC, handler=0x404510
+ * registration.scope[3]: finally, enclosing=2, filter=0x0, handler=0x4044E1
+ * registration.state_store[0]: store=0x404496, end=0x40449D, level=0, width=4
+ * registration.state_store[1]: store=0x40449D, end=0x4044A4, level=1, width=4
+ * registration.state_store[2]: store=0x4044AB, end=0x4044B2, level=2, width=4
+ * registration.state_store[3]: store=0x4044B2, end=0x4044B9, level=3, width=4
+ * registration.state_store[4]: store=0x4044C5, end=0x4044CC, level=2, width=4
+ * registration.state_store[5]: store=0x4044D8, end=0x4044DF, level=1, width=4
+ * registration.state_store[6]: store=0x404518, end=0x40451F, level=1, width=4
+ * registration.state_store[7]: store=0x404522, end=0x404529, level=0, width=4
+ * registration.state_store[8]: store=0x40456B, end=0x404572, level=-1, width=4
+ */
+void sub_404470(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_15;
+    uint32_t t18_2;
+    uint32_t t18_21;
+    uint32_t t18_22;
+    uint32_t t18_28;
+    uint32_t t18_7;
+    uint32_t t18_8;
+    uint32_t t18_9;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404568;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                __try {
+                    var_m20 = 1;
+                    t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                    var_m20 = 0;
+                } __finally {
+                    /* finally handler @ 0x4044E1 */
+                    if (var_m20) {
+                        if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 9) {
+                            t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 9;
+                            t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                        } else {
+                            t18_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_9 + 10;
+                        }
+                    }
+                }
+            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 9) ? (sub_403CF0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+                t18_15 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_15 + 1;
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x404537 */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
+                    t18_21 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_21 + 9;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_404568;
+                    #endif
+                }
+                t18_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_22 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
+        t18_28 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_28 + 1;
+    }
+L_404568:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404590 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404590, 0x4046A5)
+ * highir.structured_regions=4, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408438, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4045A6, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404674, handler=0x404685
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x404659
+ * registration.scope[2]: except, enclosing=1, filter=0x404621, handler=0x404632
+ * registration.scope[3]: finally, enclosing=2, filter=0x0, handler=0x404601
+ * registration.state_store[0]: store=0x4045B6, end=0x4045BD, level=0, width=4
+ * registration.state_store[1]: store=0x4045BD, end=0x4045C4, level=1, width=4
+ * registration.state_store[2]: store=0x4045CB, end=0x4045D2, level=2, width=4
+ * registration.state_store[3]: store=0x4045D2, end=0x4045D9, level=3, width=4
+ * registration.state_store[4]: store=0x4045E5, end=0x4045EC, level=2, width=4
+ * registration.state_store[5]: store=0x4045F8, end=0x4045FF, level=1, width=4
+ * registration.state_store[6]: store=0x40463A, end=0x404641, level=1, width=4
+ * registration.state_store[7]: store=0x404644, end=0x40464B, level=0, width=4
+ * registration.state_store[8]: store=0x40468D, end=0x404694, level=-1, width=4
+ */
+void sub_404590(void* arg0, void* arg1) {
+    uint32_t var_m24;
+    uint32_t var_m20;
+    uint32_t t18_16;
+    uint32_t t18_2;
+    uint32_t t18_22;
+    uint32_t t18_23;
+    uint32_t t18_29;
+    uint32_t t18_7;
+    uint32_t t18_8;
+    uint32_t t18_9;
+
+    __try {
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_40468A;
+        #endif
+        __try {
+            var_m24 = 1;
+            __try {
+                __try {
+                    var_m20 = 1;
+                    t18_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
+                    var_m20 = 0;
+                } __finally {
+                    /* finally handler @ 0x404601 */
+                    if (var_m20) {
+                        if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
+                            t18_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_7 + 10;
+                            sub_403CF0();
+                            t18_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_8 + 1;
+                        } else {
+                            t18_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_9 + 10;
+                        }
+                    }
+                }
+            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
+                t18_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_16 + 1;
+            }
+            var_m24 = 0;
+        } __finally {
+            /* finally handler @ 0x404659 */
+            if (var_m24) {
+                if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
+                    t18_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_22 + 10;
+                    #if defined(__clang__) && defined(_MSC_VER)
+                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    #else
+                    goto L_40468A;
+                    #endif
+                }
+                t18_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_23 + 1;
+            }
+        }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
+        t18_29 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_29 + 1;
+    }
+L_40468A:
+    ;
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4046B0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x4046B0, 0x404B38)
+ * highir.structured_regions=10, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408468, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4046C6, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404701, handler=0x404707
+ * registration.scope[1]: except, enclosing=-1, filter=0x40476E, handler=0x404774
+ * registration.scope[2]: except, enclosing=-1, filter=0x4047DB, handler=0x4047E1
+ * registration.scope[3]: except, enclosing=-1, filter=0x404848, handler=0x40484E
+ * registration.scope[4]: except, enclosing=-1, filter=0x4048B5, handler=0x4048BB
+ * registration.scope[5]: except, enclosing=-1, filter=0x404922, handler=0x404928
+ * registration.scope[6]: except, enclosing=-1, filter=0x40498F, handler=0x404995
+ * registration.scope[7]: except, enclosing=-1, filter=0x4049FC, handler=0x404A02
+ * registration.scope[8]: except, enclosing=-1, filter=0x404A69, handler=0x404A6F
+ * registration.scope[9]: except, enclosing=-1, filter=0x404AD6, handler=0x404ADC
+ * registration.state_store[0]: store=0x4046EA, end=0x4046F1, level=0, width=4
+ * registration.state_store[1]: store=0x404717, end=0x40471E, level=-1, width=4
+ * registration.state_store[2]: store=0x404757, end=0x40475E, level=1, width=4
+ * registration.state_store[3]: store=0x404784, end=0x40478B, level=-1, width=4
+ * registration.state_store[4]: store=0x4047C4, end=0x4047CB, level=2, width=4
+ * registration.state_store[5]: store=0x4047F1, end=0x4047F8, level=-1, width=4
+ * registration.state_store[6]: store=0x404831, end=0x404838, level=3, width=4
+ * registration.state_store[7]: store=0x40485E, end=0x404865, level=-1, width=4
+ * registration.state_store[8]: store=0x40489E, end=0x4048A5, level=4, width=4
+ * registration.state_store[9]: store=0x4048CB, end=0x4048D2, level=-1, width=4
+ * registration.state_store[10]: store=0x40490B, end=0x404912, level=5, width=4
+ * registration.state_store[11]: store=0x404938, end=0x40493F, level=-1, width=4
+ * registration.state_store[12]: store=0x404978, end=0x40497F, level=6, width=4
+ * registration.state_store[13]: store=0x4049A5, end=0x4049AC, level=-1, width=4
+ * registration.state_store[14]: store=0x4049E5, end=0x4049EC, level=7, width=4
+ * registration.state_store[15]: store=0x404A12, end=0x404A19, level=-1, width=4
+ * registration.state_store[16]: store=0x404A52, end=0x404A59, level=8, width=4
+ * registration.state_store[17]: store=0x404A7F, end=0x404A86, level=-1, width=4
+ * registration.state_store[18]: store=0x404ABF, end=0x404AC6, level=9, width=4
+ * registration.state_store[19]: store=0x404AEC, end=0x404AF3, level=-1, width=4
+ */
+int32_t sub_4046B0(void) {
+    _Alignas(16) struct frame_4046B0 {
+        uint8_t gap0[16];
+        uint8_t var_m30[4];
+        uint8_t var_m2C[12];
+        int32_t var_m20;
+        uint8_t gap24[8];
+        int32_t var_m14;
+        uint8_t gap30[32];
+    } stack_storage;
+    sub_403CD0((int32_t)(uintptr_t)("    test69..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_403D10((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 2) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test70..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_403DC0((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 2) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test71..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_403E70((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 9) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test72..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_403F70((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0xC) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test73..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404070((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0xF) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test74..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404150((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0x12) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test75..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404230((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0x23) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test76..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404350((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0x28) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test77..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404470((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0x2D) {
+        sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test78..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404590((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        sub_403CD0((int32_t)(uintptr_t)("unexpected exception..."));
+    }
+    if (stack_storage.var_m20 != 0x32) {
+        return sub_403CD0((int32_t)(uintptr_t)("failed, count = %d\n"));
+    }
+    return sub_403CD0((int32_t)(uintptr_t)("succeeded\n"));
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404B40 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404B40, 0x404DC1)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408688, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404B56, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404B9B, handler=0x404BAE
+ * registration.state_store[0]: store=0x404B7A, end=0x404B81, level=0, width=4
+ * registration.state_store[1]: store=0x404B8F, end=0x404B96, level=-1, width=4
+ * registration.state_store[2]: store=0x404BB8, end=0x404BBF, level=-1, width=4
+ */
+int32_t sub_404B40(void) {
+    _Alignas(16) struct frame_404B40 {
+        uint8_t gap0[64];
+        uint8_t var_m30[16];
+        uint32_t var_m20;
+        uint8_t gap54[8];
+        int32_t var_m14;
+        uint8_t gap60[32];
+    } stack_storage;
+    int32_t v14;
+    int32_t v31;
+    uint32_t v7;
+    int32_t v8;
+
+    sub_403CD0((int32_t)(uintptr_t)("    test79..."));
+    stack_storage.var_m20 = 0;
+    __try {
+        sub_404DD0((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20), (void*)(uintptr_t)(0));
+    } __except (sub_403CD0((int32_t)(uintptr_t)("filter 2...")), EXCEPTION_EXECUTE_HANDLER) {
+        v7 = stack_storage.var_m20 + 1;
+        stack_storage.var_m20 = v7;
+        v8 = v7;
+        goto L_404BBF;
+    }
+    v8 = (int32_t)stack_storage.var_m20;
+L_404BBF:
+    ;
+    sub_403CD0((v8 != 3 ? (int32_t)"failed\n" : (int32_t)"passed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test80..."));
+    v14 = sub_404E80();
+    sub_403CD0((v14 ? (int32_t)"failed\n" : (int32_t)"passed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test81..."));
+    stack_storage.var_m20 = 0;
+    sub_404F50((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    sub_403CD0(((int32_t)stack_storage.var_m20 == 1 ? (int32_t)"passed\n" : (int32_t)"failed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test82..."));
+    stack_storage.var_m20 = 1;
+    sub_405640((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    sub_403CD0(((int32_t)stack_storage.var_m20 == 0 ? (int32_t)"passed\n" : (int32_t)"failed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test83..."));
+    v31 = sub_404FD0();
+    sub_403CD0((v31 ? (int32_t)"failed\n" : (int32_t)"passed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test84..."));
+    stack_storage.var_m20 = 0;
+    sub_4050B0((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    sub_403CD0(((int32_t)stack_storage.var_m20 == 2 ? (int32_t)"passed\n" : (int32_t)"failed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test85..."));
+    stack_storage.var_m20 = 0;
+    sub_405170((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    sub_403CD0(((int32_t)stack_storage.var_m20 == 7 ? (int32_t)"passed\n" : (int32_t)"failed\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test86..."));
+    stack_storage.var_m20 = 0;
+    sub_4052E0((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    if ((int32_t)stack_storage.var_m20 == 4) {
+        sub_403CD0((int32_t)(uintptr_t)("passed\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("failed %d\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test87..."));
+    sub_403CD0((int32_t)(uintptr_t)("skipped\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test88..."));
+    stack_storage.var_m20 = 0;
+    sub_4053F0((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    if ((int32_t)stack_storage.var_m20 == 6) {
+        sub_403CD0((int32_t)(uintptr_t)("passed\n"));
+    } else {
+        sub_403CD0((int32_t)(uintptr_t)("failed %d\n"));
+    }
+    sub_403CD0((int32_t)(uintptr_t)("    test89..."));
+    sub_403CD0((int32_t)(uintptr_t)("skipped\n"));
+    sub_403CD0((int32_t)(uintptr_t)("    test90..."));
+    stack_storage.var_m20 = 0;
+    sub_405750((void*)(uintptr_t)((uintptr_t)&stack_storage.var_m20));
+    if ((int32_t)stack_storage.var_m20) {
+        return sub_403CD0((int32_t)(uintptr_t)("failed %d\n"));
+    }
+    return sub_403CD0((int32_t)(uintptr_t)("passed\n"));
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404DD0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404DD0, 0x404E7D)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4084E0, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404DE6, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x404E4D, handler=0x404E62
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x404E3D
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x404E2A
+ * registration.state_store[0]: store=0x404DF6, end=0x404DFD, level=0, width=4
+ * registration.state_store[1]: store=0x404DFD, end=0x404E04, level=1, width=4
+ * registration.state_store[2]: store=0x404E04, end=0x404E0B, level=2, width=4
+ * registration.state_store[3]: store=0x404E10, end=0x404E17, level=1, width=4
+ * registration.state_store[4]: store=0x404E1C, end=0x404E23, level=0, width=4
+ * registration.state_store[5]: store=0x404E65, end=0x404E6C, level=-1, width=4
+ */
+void sub_404DD0(void* arg0, void* arg1) {
+    uint32_t t17_2;
+    uint32_t t17_4;
+
+    __try {
+        __try {
+            __try {
+                t17_2 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_2 + 1;
+            } __finally {
+                /* finally handler @ 0x404E2A */
+                sub_403CD0((int32_t)(uintptr_t)("finally 1..."));
+                t17_4 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_4 + 1;
+            }
+        } __finally {
+            /* finally handler @ 0x404E3D */
+            sub_403CD0((int32_t)(uintptr_t)("finally 2..."));
+        }
+    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), sub_403CD0((int32_t)(uintptr_t)("filter 1...")), EXCEPTION_CONTINUE_SEARCH) {
+    }
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404E80 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404E80, 0x404F44)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408508, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404E96, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x404F39
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x404F10
+ * registration.state_store[0]: store=0x404EAD, end=0x404EB4, level=0, width=4
+ * registration.state_store[1]: store=0x404EB8, end=0x404EBF, level=1, width=4
+ * registration.state_store[2]: store=0x404F02, end=0x404F09, level=0, width=4
+ * registration.state_store[3]: store=0x404F1A, end=0x404F21, level=-1, width=4
+ */
+int32_t sub_404E80(void) {
+    int32_t t19_4;
+    int32_t v2;
+
+    *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 1;
+    v2 = 1;
+    __try {
+        while (1) {
+            while (1) {
+                if (v2) {
+                    __try {
+                        if (v2 == 10) {
+                            return 1;
+                        }
+                        if (v2 == 1) {
+                            goto L_404EFB;
+                        }
+                    } __finally {
+                        /* finally handler @ 0x404F10 */
+                        *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 0;
+                    }
+                    v2 = 0;
+                    continue;
+                }
+                __leave;
+            }
+L_404EFB:
+            ;
+            t19_4 = *(int32_t *)(uintptr_t)(&g_409000_bytes.b[1044]);
+            v2 = t19_4;
+        }
+    } __finally {
+        /* finally handler @ 0x404F39 */
+        *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 10;
+    }
+    return 0;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404F50 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404F50, 0x404FC8)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408520, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404F66, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x404FC2
+ * registration.scope[1]: except, enclosing=0, filter=0x404F95, handler=0x404F9B
+ * registration.state_store[0]: store=0x404F7D, end=0x404F84, level=0, width=4
+ * registration.state_store[1]: store=0x404F84, end=0x404F8B, level=1, width=4
+ * registration.state_store[2]: store=0x404F9E, end=0x404FA5, level=0, width=4
+ * registration.state_store[3]: store=0x404FA5, end=0x404FAC, level=-1, width=4
+ */
+void sub_404F50(void* arg0) {
+    uint32_t var_m20;
+    int32_t t15_1;
+    uint32_t t15_5;
+
+    var_m20 = 0;
+    __try {
+        __try {
+            t15_1 = var_m20;
+            *(int8_t *)((uint32_t)t15_1) = t15_1;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    } __finally {
+        /* finally handler @ 0x404FC2 */
+        t15_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t15_5 + 1;
+    }
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x404FD0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x404FD0, 0x4050A9)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408538, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x404FE6, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x40509E
+ * registration.scope[1]: except, enclosing=0, filter=0x40506F, handler=0x405075
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x405065
+ * registration.state_store[0]: store=0x405000, end=0x405007, level=0, width=4
+ * registration.state_store[1]: store=0x40500E, end=0x405015, level=2, width=4
+ * registration.state_store[2]: store=0x405057, end=0x40505E, level=1, width=4
+ * registration.state_store[3]: store=0x405078, end=0x40507F, level=0, width=4
+ * registration.state_store[4]: store=0x40507F, end=0x405086, level=-1, width=4
+ */
+int32_t sub_404FD0(void) {
+    int32_t t19_4;
+    int32_t v1;
+
+    *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 1;
+    v1 = 1;
+    __try {
+        __try {
+            while (1) {
+                while (1) {
+                    if (v1) {
+                        while (1) {
+                            __try {
+                                if (v1 != 1) {
+                                    goto L_40505E;
+                                } else {
+                                    goto L_405050;
+                                }
+                            } __finally {
+                                /* finally handler @ 0x405065 */
+                                *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 0;
+                            }
+                        }
+                    } else {
+                        __leave;
+                    }
+L_405050:
+                    ;
+                    t19_4 = *(int32_t *)(uintptr_t)(&g_409000_bytes.b[1044]);
+                    v1 = t19_4;
+                }
+L_40505E:
+                ;
+                v1 = 0;
+            }
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+        }
+    } __finally {
+        /* finally handler @ 0x40509E */
+        *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 10;
+    }
+    return 0;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4050B0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x4050B0, 0x405162)
+ * highir.structured_regions=3, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408560, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4050C6, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x405156
+ * registration.scope[1]: except, enclosing=0, filter=0x4050F6, handler=0x4050FC
+ * registration.scope[2]: finally, enclosing=0, filter=0x0, handler=0x405125
+ * registration.state_store[0]: store=0x4050D8, end=0x4050DB, level=0, width=4
+ * registration.state_store[1]: store=0x4050E2, end=0x4050E9, level=1, width=4
+ * registration.state_store[2]: store=0x4050FF, end=0x405106, level=2, width=4
+ * registration.state_store[3]: store=0x40512B, end=0x405132, level=0, width=4
+ * registration.state_store[4]: store=0x405132, end=0x405139, level=-1, width=4
+ */
+void sub_4050B0(void* arg0) {
+    uint32_t var_m20;
+    uint32_t t20_1;
+    uint32_t t20_11;
+    uint32_t t20_8;
+
+    __try {
+        var_m20 = 1;
+        __try {
+            t20_1 = *(uint32_t *)0;
+            *(int32_t *)0 = t20_1 + 1;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            __try {
+                return;
+            } __finally {
+                /* finally handler @ 0x405125 */
+                t20_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t20_8 + 1;
+            }
+        }
+        var_m20 = 0;
+    } __finally {
+        /* finally handler @ 0x405156 */
+        if (var_m20) {
+            t20_11 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t20_11 + 1;
+        }
+    }
+    return;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x405170 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x405170, 0x4052E0)
+ * highir.structured_regions=6, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408588, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x405186, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x4052DA
+ * registration.scope[1]: except, enclosing=0, filter=0x4052B2, handler=0x4052B8
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x405298
+ * registration.scope[3]: except, enclosing=2, filter=0x405272, handler=0x405278
+ * registration.scope[4]: finally, enclosing=3, filter=0x0, handler=0x40525A
+ * registration.scope[5]: except, enclosing=4, filter=0x405206, handler=0x40520C
+ * registration.state_store[0]: store=0x4051AB, end=0x4051B2, level=2, width=4
+ * registration.state_store[1]: store=0x4051BD, end=0x4051C4, level=3, width=4
+ * registration.state_store[2]: store=0x4051C4, end=0x4051CB, level=4, width=4
+ * registration.state_store[3]: store=0x4051F4, end=0x4051FB, level=5, width=4
+ * registration.state_store[4]: store=0x4051FD, end=0x405204, level=4, width=4
+ * registration.state_store[5]: store=0x40520F, end=0x405216, level=4, width=4
+ * registration.state_store[6]: store=0x40523D, end=0x405244, level=3, width=4
+ * registration.state_store[7]: store=0x405249, end=0x405250, level=2, width=4
+ * registration.state_store[8]: store=0x405280, end=0x405287, level=2, width=4
+ * registration.state_store[9]: store=0x40528A, end=0x405291, level=1, width=4
+ * registration.state_store[10]: store=0x4052C0, end=0x4052C7, level=0, width=4
+ * registration.state_store[11]: store=0x4052C9, end=0x4052D0, level=-1, width=4
+ */
+int32_t sub_405170(void* arg0) {
+    uint32_t var_m20;
+    int32_t t18_10;
+    int32_t t18_11;
+    int32_t t18_13;
+    uint32_t t18_14;
+    uint32_t t18_15;
+    uint32_t t18_18;
+    int32_t t18_21;
+    uint32_t t18_22;
+    uint32_t t18_23;
+    uint32_t t18_26;
+    uint32_t t18_27;
+    uint32_t t18_29;
+    uint32_t t18_3;
+    int32_t v1;
+    int32_t v2;
+    int32_t v3;
+    int32_t v4;
+    int32_t v5;
+
+    var_m20 = 0;
+    *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 1;
+    __try {
+        __try {
+            __try {
+                v1 = 1;
+                v2 = (uintptr_t)arg0;
+                while (1) {
+                    while (1) {
+                        if (v1) {
+                            __try {
+                                __try {
+                                    if (v1 != 10) {
+                                        __try {
+                                            t18_3 = *(uint32_t *)((uint32_t)v2);
+                                            *(int32_t *)((uint32_t)v2) = t18_3 + 1;
+                                            v3 = v2;
+                                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                            v3 = (uintptr_t)arg0;
+                                        }
+                                    } else {
+                                        return 1;
+                                    }
+                                    if (*(int32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) == 1) {
+                                        goto L_405233;
+                                    }
+                                } __finally {
+                                    /* finally handler @ 0x40525A */
+                                    t18_13 = var_m20;
+                                    *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 0;
+                                    t18_14 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_14 + 1;
+                                    t18_15 = *(uint32_t *)((uint32_t)t18_13);
+                                    *(int32_t *)((uint32_t)t18_13) = t18_15 + 1;
+                                }
+                            } __except (EXCEPTION_EXECUTE_HANDLER) {
+                                t18_18 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                                *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_18 + 1;
+                                v4 = (uintptr_t)arg0;
+                                __leave;
+                            }
+                            t18_11 = *(int32_t *)(uintptr_t)(&g_409000_bytes.b[1044]);
+                            v1 = t18_11;
+                            v2 = v3;
+                            continue;
+                        }
+                        v4 = v2;
+                        __leave;
+                    }
+L_405233:
+                    ;
+                    t18_10 = *(int32_t *)(uintptr_t)(&g_409000_bytes.b[1044]);
+                    v1 = t18_10;
+                    v2 = v3;
+                }
+            } __finally {
+                /* finally handler @ 0x405298 */
+                t18_21 = var_m20;
+                *(uint32_t *)(uintptr_t)(&g_409000_bytes.b[1044]) = 10;
+                t18_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_22 + 1;
+                t18_23 = *(uint32_t *)((uint32_t)t18_21);
+                *(int32_t *)((uint32_t)t18_21) = t18_23 + 1;
+            }
+            v5 = v4;
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            t18_26 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+            *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_26 + 1;
+            v5 = (uintptr_t)arg0;
+        }
+        t18_27 = *(uint32_t *)((uint32_t)v5);
+        *(int32_t *)((uint32_t)v5) = t18_27 + 1;
+    } __finally {
+        /* finally handler @ 0x4052DA */
+        t18_29 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t18_29 + 1;
+    }
+    return 1;
+}
+
+/* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4052E0 */
+/* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
+ * code=[0x4052E0, 0x4053EE)
+ * highir.structured_regions=7, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x4085D0, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x4052F6, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x4053E8
+ * registration.scope[1]: except, enclosing=0, filter=0x4053C4, handler=0x4053CA
+ * registration.scope[2]: finally, enclosing=1, filter=0x0, handler=0x4053BE
+ * registration.scope[3]: except, enclosing=2, filter=0x405396, handler=0x40539C
+ * registration.scope[4]: finally, enclosing=3, filter=0x0, handler=0x405390
+ * registration.scope[5]: except, enclosing=4, filter=0x40533F, handler=0x405345
+ * registration.scope[6]: finally, enclosing=4, filter=0x0, handler=0x40536E
+ * registration.state_store[0]: store=0x405308, end=0x40530B, level=0, width=4
+ * registration.state_store[1]: store=0x40530B, end=0x405312, level=1, width=4
+ * registration.state_store[2]: store=0x405312, end=0x405319, level=2, width=4
+ * registration.state_store[3]: store=0x405319, end=0x405320, level=3, width=4
+ * registration.state_store[4]: store=0x405320, end=0x405327, level=4, width=4
+ * registration.state_store[5]: store=0x405327, end=0x40532E, level=5, width=4
+ * registration.state_store[6]: store=0x405333, end=0x40533A, level=4, width=4
+ * registration.state_store[7]: store=0x405348, end=0x40534F, level=6, width=4
+ * registration.state_store[8]: store=0x405374, end=0x40537B, level=4, width=4
+ * registration.state_store[9]: store=0x40537B, end=0x405382, level=3, width=4
+ * registration.state_store[10]: store=0x405387, end=0x40538E, level=2, width=4
+ * registration.state_store[11]: store=0x40539F, end=0x4053A6, level=2, width=4
+ * registration.state_store[12]: store=0x4053A9, end=0x4053B0, level=1, width=4
+ * registration.state_store[13]: store=0x4053B5, end=0x4053BC, level=0, width=4
+ * registration.state_store[14]: store=0x4053CD, end=0x4053D4, level=0, width=4
+ * registration.state_store[15]: store=0x4053D7, end=0x4053DE, level=-1, width=4
+ */
+void sub_4052E0(void* arg0) {
+    uint32_t t17_1;
+    uint32_t t17_13;
+    uint32_t t17_17;
+    uint32_t t17_7;
+    uint32_t t17_9;
+
     __try {
         __try {
             __try {
                 __try {
-                    memptr126_normal7 = (void*)arg0;
-                    ld127_normal8 = __neverd_seh_load32((uint32_t volatile*)(memptr126_normal7));
-                    *(uint32_t*)memptr126_normal7 = (ld127_normal8 + 1);
-                    neverd_seh_normal = 1;
-                    goto L_bb_24_normal;
+                    __try {
+                        __try {
+                            t17_1 = *(uint32_t *)0;
+                            *(int32_t *)0 = t17_1 + 1;
+                        } __except (EXCEPTION_EXECUTE_HANDLER) {
+                            __try {
+                                goto L_40535A;
+                            } __finally {
+                                /* finally handler @ 0x40536E */
+                                t17_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                                *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_7 + 1;
+                            }
+                        }
+                    } __finally {
+                        /* finally handler @ 0x405390 */
+                        t17_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_9 + 1;
+                    }
                 } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_24_normal;
                 }
             } __finally {
-                if (!neverd_seh_normal) {
-                    memptr13913 = (void*)arg0;
-                    *(uint32_t *)memptr13913 += 1;
-                }
+                /* finally handler @ 0x4053BE */
+                t17_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+                *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_13 + 1;
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_29;
         }
     } __finally {
-        if (!neverd_seh_normal) {
-            memptr15312 = (void*)arg0;
-            *(uint32_t *)memptr15312 += 1;
-        }
+        /* finally handler @ 0x4053E8 */
+        t17_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t17_17 + 1;
     }
-L_bb_24_normal:
-    neverd_seh_normal = 0;
-    __try {
-        __try {
-            memptr139_normal9 = (void*)arg0;
-            ld140_normal10 = __neverd_seh_load32((uint32_t volatile*)(memptr139_normal9));
-            *(uint32_t*)memptr139_normal9 = (ld140_normal10 + 1);
-            neverd_seh_normal = 1;
-            goto L_bb_29;
-        } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_29;
-        }
-    } __finally {
-        if (!neverd_seh_normal) {
-            memptr15312 = (void*)arg0;
-            *(uint32_t *)memptr15312 += 1;
-        }
-    }
-L_bb_29:
-    memptr153_normal11 = (void*)arg0;
-    *(uint32_t *)memptr153_normal11 += 1;
-    goto L_bb_13;
+    goto L_40535D;
+L_40535A:
+    ;
+L_40535D:
+    ;
+    return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x4053F0 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x4053F0, 0x405543) */
+ * code=[0x4053F0, 0x405543)
+ * highir.structured_regions=8, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408628, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x405406, remove=0x0
+ * registration.scope[0]: finally, enclosing=-1, filter=0x0, handler=0x40553D
+ * registration.scope[1]: except, enclosing=0, filter=0x405510, handler=0x405516
+ * registration.scope[2]: except, enclosing=1, filter=0x4054FE, handler=0x405504
+ * registration.scope[3]: except, enclosing=2, filter=0x4054EC, handler=0x4054F2
+ * registration.scope[4]: except, enclosing=3, filter=0x4054D8, handler=0x4054E0
+ * registration.scope[5]: except, enclosing=4, filter=0x4054C4, handler=0x4054CC
+ * registration.scope[6]: except, enclosing=5, filter=0x4054A3, handler=0x4054AE
+ * registration.scope[7]: except, enclosing=6, filter=0x405483, handler=0x405497
+ * registration.state_store[0]: store=0x40541E, end=0x405425, level=1, width=4
+ * registration.state_store[1]: store=0x405425, end=0x40542C, level=2, width=4
+ * registration.state_store[2]: store=0x40542C, end=0x405433, level=3, width=4
+ * registration.state_store[3]: store=0x405433, end=0x40543A, level=4, width=4
+ * registration.state_store[4]: store=0x40543A, end=0x405441, level=5, width=4
+ * registration.state_store[5]: store=0x405441, end=0x405448, level=6, width=4
+ * registration.state_store[6]: store=0x405448, end=0x40544F, level=7, width=4
+ * registration.state_store[7]: store=0x405454, end=0x40545B, level=6, width=4
+ * registration.state_store[8]: store=0x40545B, end=0x405462, level=5, width=4
+ * registration.state_store[9]: store=0x405462, end=0x405469, level=4, width=4
+ * registration.state_store[10]: store=0x405469, end=0x405470, level=3, width=4
+ * registration.state_store[11]: store=0x405470, end=0x405477, level=2, width=4
+ * registration.state_store[12]: store=0x405477, end=0x40547E, level=1, width=4
+ * registration.state_store[13]: store=0x40549A, end=0x4054A1, level=6, width=4
+ * registration.state_store[14]: store=0x4054BB, end=0x4054C2, level=5, width=4
+ * registration.state_store[15]: store=0x4054CF, end=0x4054D6, level=4, width=4
+ * registration.state_store[16]: store=0x4054E3, end=0x4054EA, level=3, width=4
+ * registration.state_store[17]: store=0x4054F5, end=0x4054FC, level=2, width=4
+ * registration.state_store[18]: store=0x405507, end=0x40550E, level=1, width=4
+ * registration.state_store[19]: store=0x405519, end=0x405520, level=0, width=4
+ * registration.state_store[20]: store=0x405520, end=0x405527, level=-1, width=4
+ */
+void sub_4053F0(void* arg0) {
+    uint32_t var_m20;
+    uint32_t t16_1;
+    int32_t t16_11;
+    uint32_t t16_12;
+    uint32_t t16_24;
 
-#ifndef __NEVERD_SEH_LOAD32
-#define __NEVERD_SEH_LOAD32
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-__attribute__((noinline)) static uint32_t __neverd_seh_load32(volatile uint32_t *p) {
-    return *p;
-}
-#else
-#define __neverd_seh_load32(p) (*(p))
-#endif
-#endif
-void sub_4053F0(uint32_t arg0) {
-    uint32_t ld990;
-    uint32_t ld1361;
-    void* memptr1402;
-    uint32_t ld1413;
-    void* memptr192_normal4;
-    void* memptr1925;
-    uint32_t arg0_filter2236;
-    uint32_t arg0_filter2227;
-    uint32_t arg0_filter2218;
-    uint32_t arg0_filter9;
-    struct __neverd_frame0 {
-        uint8_t gap0[16];
-        uint32_t var_m20;
-        uint8_t gap14[108];
-    };
-#if defined(__clang__) && defined(_MSC_VER)
-    uint8_t __neverd_frame[sizeof(struct __neverd_frame0) + 15];
-    struct __neverd_frame0 *const frame0 = (struct __neverd_frame0 *)(((uintptr_t)__neverd_frame + 15) & ~(uintptr_t)15);
-#else
-    _Alignas(16) struct __neverd_frame0 __neverd_frame;
-    struct __neverd_frame0 *const frame0 = &__neverd_frame;
-#endif
-
-#if defined(__clang__) && defined(_MSC_VER)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
-    volatile unsigned char neverd_seh_normal;
-L_frame_setup:
-    arg0_filter2236 = arg0;
-    arg0_filter2227 = arg0;
-    arg0_filter2218 = arg0;
-    arg0_filter9 = arg0;
-    frame0->var_m20 = 0;
-    goto L_bb_9;
-L_bb_9:
-    neverd_seh_normal = 0;
+    var_m20 = 0;
     __try {
         __try {
             __try {
@@ -12178,904 +5920,388 @@ L_bb_9:
                         __try {
                             __try {
                                 __try {
-                                    ld990 = *((uint32_t volatile*)(((void*)0)));
-                                    *(uint32_t*)((void*)0) = (ld990 + 1);
-                                    neverd_seh_normal = 1;
-                                    goto L_bb_39;
-                                } __except ((int32_t)sub_4053F0_seh_filter_4215939((void *)GetExceptionInformation(), &arg0_filter9, &(*frame0))) {
-                                    neverd_seh_normal = 1;
-                                    goto L_bb_39;
+                                    t16_1 = *(uint32_t *)0;
+                                    *(int32_t *)0 = t16_1 + 1;
+                                } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 1) ? (*(int32_t *)var_m20) : (EXCEPTION_CONTINUE_SEARCH)) {
                                 }
-                            } __except ((int32_t)sub_4053F0_seh_filter_4215971((void *)GetExceptionInformation(), &arg0_filter2218, &(*frame0))) {
-                                goto L_bb_21;
+                            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), EXCEPTION_EXECUTE_HANDLER) {
+                                t16_11 = var_m20;
+                                t16_12 = *(uint32_t *)((uint32_t)t16_11);
+                                *(int32_t *)((uint32_t)t16_11) = t16_12 + 2;
                             }
-L_bb_21:
-                            ld1361 = *((uint32_t volatile*)(&frame0->var_m20));
-                            memptr1402 = (void*)ld1361;
-                            ld1413 = __neverd_seh_load32((uint32_t volatile*)(memptr1402));
-                            *(uint32_t*)memptr1402 = (ld1413 + 2);
-                            neverd_seh_normal = 1;
-                            goto L_bb_39;
-                        } __except ((int32_t)sub_4053F0_seh_filter_4216004((void *)GetExceptionInformation(), &arg0_filter2227, &(*frame0))) {
-                            neverd_seh_normal = 1;
-                            goto L_bb_39;
+                        } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), EXCEPTION_CONTINUE_SEARCH) {
                         }
-                    } __except ((int32_t)sub_4053F0_seh_filter_4216024((void *)GetExceptionInformation(), &arg0_filter2236, &(*frame0))) {
-                        neverd_seh_normal = 1;
-                        goto L_bb_39;
+                    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 1), EXCEPTION_CONTINUE_SEARCH) {
                     }
                 } __except (EXCEPTION_EXECUTE_HANDLER) {
-                    neverd_seh_normal = 1;
-                    goto L_bb_39;
                 }
             } __except (EXCEPTION_EXECUTE_HANDLER) {
-                neverd_seh_normal = 1;
-                goto L_bb_39;
             }
         } __except (EXCEPTION_EXECUTE_HANDLER) {
-            neverd_seh_normal = 1;
-            goto L_bb_39;
         }
     } __finally {
-        if (!neverd_seh_normal) {
-            memptr1925 = (void*)arg0;
-            *(uint32_t *)memptr1925 += 1;
-        }
+        /* finally handler @ 0x40553D */
+        t16_24 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
+        *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t16_24 + 1;
     }
-L_bb_39:
-    memptr192_normal4 = (void*)arg0;
-    *(uint32_t *)memptr192_normal4 += 1;
     return;
 }
 
-uint32_t sub_405550(uint32_t arg0, uint32_t arg1);
+/* neverd.entry: 0x405550 */
+int32_t sub_405550(void* arg0, int32_t arg1);
 
-void sub_405570();
+/* neverd.entry: 0x405570 */
+void sub_405570(void);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x405580 */
 /* neverd.exception: encoding=x86-cxx-funcinfo, status=complete, personality=__CxxFrameHandler3
  * code=[0x405580, 0x405640)
+ * highir.structured_regions=0, fallback_regions=2
+ * registration.handler=0x4065C5, scope_table=0x4086C0, frame_offset=-12, try_level_offset=-4, entry_level=-1, install=0x405591, remove=0x0
+ * registration.state_store[0]: store=0x4055A5, end=0x4055AC, level=0, width=4
+ * registration.state_store[1]: store=0x4055DE, end=0x4055E5, level=-1, width=4
+ * registration.state_store[2]: store=0x405605, end=0x405609, level=1, width=1
  * cxx.format=fh3, states=2, try_blocks=0, ip_states=0
  * cxx.unwind[0]: to_state=-1, kind=direct, action=0x4065B0
  * cxx.unwind[1]: to_state=0, kind=direct, action=0x4065B8
  */
-uint32_t sub_405580();
+int32_t sub_405580(void);
 
-void sub_405620();
+/* neverd.entry: 0x405620 */
+_Noreturn void sub_405620(void);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x405640 */
 /* neverd.exception: encoding=x86-scope-table-eh3, status=complete, personality=_except_handler3
- * code=[0x405640, 0x405761) */
-uint32_t sub_405640(uint32_t arg0) {extern void Test82(long *); Test82((long *)arg0);return 0;}
+ * code=[0x405640, 0x405761)
+ * highir.structured_regions=2, fallback_regions=0
+ * registration.handler=0x406446, scope_table=0x408698, frame_offset=-16, try_level_offset=-4, entry_level=-1, install=0x405656, remove=0x0
+ * registration.scope[0]: except, enclosing=-1, filter=0x405704, handler=0x40570A
+ * registration.scope[1]: finally, enclosing=0, filter=0x0, handler=0x405680
+ * registration.state_store[0]: store=0x40566D, end=0x405674, level=0, width=4
+ * registration.state_store[1]: store=0x405674, end=0x40567B, level=1, width=4
+ * registration.state_store[2]: store=0x4056FB, end=0x405702, level=-1, width=4
+ * registration.state_store[3]: store=0x40570D, end=0x405714, level=-1, width=4
+ */
+int32_t sub_405640(void* arg0) {extern void Test82(long *); Test82((long *)arg0);return 0;}
 
-uint32_t sub_405750(uint32_t arg0) {extern void Test90(long *); Test90((long *)arg0);return 0;}
+/* neverd.entry: 0x405750 */
+int32_t sub_405750(void* arg0) {extern void Test90(long *); Test90((long *)arg0);return 0;}
 
-uint32_t sub_405761(uint32_t arg0, uint32_t arg1);
+/* neverd.entry: 0x405761 */
+int32_t sub_405761(void* arg0, int32_t arg1);
 
-uint32_t sub_405784();
+/* neverd.entry: 0x405784 */
+int32_t sub_405784(void);
 
-uint32_t sub_40582F();
+/* neverd.entry: 0x40582F */
+int32_t sub_40582F(void);
 
-uint32_t sub_405837();
+/* neverd.entry: 0x405837 */
+int32_t sub_405837(void);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x405849 */
 /* neverd.exception: encoding=x86-scope-table-eh4, status=complete, personality=_except_handler4
- * code=[0x405849, 0x4059CE) */
+ * code=[0x405849, 0x4059CE)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x405FB5, scope_table=0x408718, frame_offset=-16, try_level_offset=-4, entry_level=-2, install=0x405850, remove=0x0
+ * registration.scope[0]: except, enclosing=-2, filter=0x405973, handler=0x405987
+ * registration.state_store[0]: store=0x40586A, end=0x405871, level=0, width=4
+ * registration.state_store[1]: store=0x4058A8, end=0x4058AF, level=-2, width=4
+ * registration.state_store[2]: store=0x405968, end=0x40596F, level=-2, width=4
+ * registration.state_store[3]: store=0x40599E, end=0x4059A5, level=-2, width=4
+ */
 #if !defined(__i386__) || !defined(_WIN32)
 
 #endif
-__attribute__((naked)) uint32_t sub_405849();
-static uint32_t __fastcall neverd_startup_sub_405849(uint32_t neverd_startup_reg) __asm__("neverd_startup_sub_405849");
-static __attribute__((used, noinline)) uint32_t __fastcall neverd_startup_sub_405849(uint32_t neverd_startup_reg);
+__attribute__((naked)) int32_t sub_405849(void);
+static int32_t __fastcall neverd_startup_sub_405849(uint32_t neverd_startup_reg) __asm__("neverd_startup_sub_405849");
+static __attribute__((used, noinline)) int32_t __fastcall neverd_startup_sub_405849(uint32_t neverd_startup_reg);
 
-uint32_t sub_4059CE();
+/* neverd.entry: 0x4059CE */
+int32_t sub_4059CE(void);
 
-void sub_4059D8(uint32_t arg0);
+/* neverd.entry: 0x4059D8 */
+void sub_4059D8(int32_t arg0);
 
-uint32_t sub_4059E6(uint32_t arg0, uint32_t arg1);
+/* neverd.entry: 0x4059E6 */
+int32_t sub_4059E6(void* arg0, int32_t arg1);
 
-uint32_t sub_405A28();
+/* neverd.entry: 0x405A28 */
+int32_t sub_405A28(void);
 
-uint8_t sub_405A5A(uint32_t arg0);
+/* neverd.entry: 0x405A5A */
+int8_t sub_405A5A(int32_t arg0);
 
-uint8_t sub_405A93(uint32_t arg0);
+/* neverd.entry: 0x405A93 */
+int8_t sub_405A93(int32_t arg0);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
+/* neverd.entry: 0x405B1A */
 /* neverd.exception: encoding=x86-scope-table-eh4, status=complete, personality=_except_handler4
- * code=[0x405B1A, 0x405BB1) */
-uint8_t sub_405B1A(uint32_t arg0);
+ * code=[0x405B1A, 0x405BB1)
+ * highir.structured_regions=1, fallback_regions=0
+ * registration.handler=0x405FB5, scope_table=0x408738, frame_offset=-16, try_level_offset=-4, entry_level=-2, install=0x405B21, remove=0x0
+ * registration.scope[0]: except, enclosing=-2, filter=0x405B82, handler=0x405B95
+ * registration.state_store[0]: store=0x405B26, end=0x405B2D, level=0, width=4
+ * registration.state_store[1]: store=0x405B77, end=0x405B7E, level=-2, width=4
+ * registration.state_store[2]: store=0x405B98, end=0x405B9F, level=-2, width=4
+ */
+int8_t sub_405B1A(int32_t arg0);
 
-uint32_t sub_405BB1(uint32_t arg0);
+/* neverd.entry: 0x405BB1 */
+int32_t sub_405BB1(int32_t arg0);
 
-uint8_t sub_405BCE(uint32_t arg0, uint32_t arg1);
+/* neverd.entry: 0x405BCE */
+int8_t sub_405BCE(int32_t arg0, int32_t arg1);
 
-uint32_t sub_405BF6(uint32_t arg0);
+/* neverd.entry: 0x405BF6 */
+int32_t sub_405BF6(int32_t arg0);
 
-uint32_t sub_405C24(uint32_t arg0);
+/* neverd.entry: 0x405C24 */
+int32_t sub_405C24(int32_t arg0);
 
-uint32_t sub_405C39();
+/* neverd.entry: 0x405C39 */
+int32_t sub_405C39(void);
 
-void sub_405C86();
+/* neverd.entry: 0x405C86 */
+void sub_405C86(void);
 
-uint32_t sub_405CD1();
+/* neverd.entry: 0x405CD1 */
+int32_t sub_405CD1(void);
 
-uint32_t sub_405CD4();
+/* neverd.entry: 0x405CD4 */
+int32_t sub_405CD4(void);
 
-uint32_t sub_405CD8();
+/* neverd.entry: 0x405CD8 */
+int32_t sub_405CD8(void);
 
-void sub_405CDE();
+/* neverd.entry: 0x405CDE */
+void sub_405CDE(void);
 
-uint8_t sub_405CEA();
+/* neverd.entry: 0x405CEA */
+int8_t sub_405CEA(void);
 
-uint32_t sub_405CED();
+/* neverd.entry: 0x405CED */
+int32_t sub_405CED(void);
 
-void sub_405D0E();
+/* neverd.entry: 0x405D0E */
+void sub_405D0E(void);
 
-uint32_t sub_405D11();
+/* neverd.entry: 0x405D11 */
+int32_t sub_405D11(void);
 
-uint32_t sub_405D17();
+/* neverd.entry: 0x405D17 */
+int32_t sub_405D17(void);
 
-uint32_t sub_405D34();
+/* neverd.entry: 0x405D34 */
+int32_t sub_405D34(void);
 
-uint32_t sub_405D40();
+/* neverd.entry: 0x405D40 */
+int32_t sub_405D40(void);
 
-uint32_t sub_405D46();
+/* neverd.entry: 0x405D46 */
+int32_t sub_405D46(void);
 
-extern uint8_t unk_400000[];
+/* neverd.entry: 0x405D4C */
 #if !defined(__i386__) || !defined(_WIN32)
 
 #endif
-__attribute__((naked)) uint32_t sub_405D4C(uint32_t arg0);
+__attribute__((naked)) int32_t sub_405D4C(int32_t arg0);
 
-uint32_t sub_405E61();
+/* neverd.entry: 0x405E61 */
+int32_t sub_405E61(void);
 
-uint32_t sub_405E66();
+/* neverd.entry: 0x405E66 */
+int32_t sub_405E66(void);
 
-uint32_t sub_405EA8();
+/* neverd.entry: 0x405EA8 */
+int32_t sub_405EA8(void);
 
-uint32_t sub_405EB4(uint32_t arg0);
+/* neverd.entry: 0x405EB4 */
+int32_t sub_405EB4(void* arg0);
 
-void sub_405F0A();
+/* neverd.entry: 0x405F0A */
+void sub_405F0A(void);
 
-void sub_405F15();
+/* neverd.entry: 0x405F15 */
+void sub_405F15(void);
 
-void sub_405F41();
+/* neverd.entry: 0x405F41 */
+void sub_405F41(void);
 
+/* neverd.entry: 0x405F70 */
 #if !defined(__i386__) || !defined(_WIN32)
 
 #endif
 __attribute__((used,naked)) static void neverd_cookie4_sub_405F70(void);
 __attribute__((used,naked)) static uint32_t neverd_handler4_sub_405F70(uint32_t record, uint32_t frame, uint32_t context, uint32_t dispatcher);
-__attribute__((naked)) uint32_t sub_405F70(uint32_t arg0, uint32_t arg1);
+__attribute__((naked)) int32_t sub_405F70(int32_t arg0, int32_t arg1);
 
-uint32_t sub_405FB5(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3, uint32_t arg31);
+/* neverd.entry: 0x405FB5 */
+int32_t sub_405FB5(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3, int32_t arg4);
 
-void sub_405FE4(uint32_t arg0);
+/* neverd.entry: 0x405FE4 */
+void sub_405FE4(int32_t arg0);
 
-uint32_t sub_405FE9();
+/* neverd.entry: 0x405FE9 */
+__attribute__((target("xsave")))
+int32_t sub_405FE9(void);
 
-uint32_t sub_406303();
+/* neverd.entry: 0x406303 */
+int32_t sub_406303(void);
 
-void sub_40630F(uint32_t arg0);
+/* neverd.entry: 0x40630F */
+void sub_40630F(int32_t arg0);
 
-uint32_t sub_40631D(uint32_t arg0);
+/* neverd.entry: 0x40631D */
+int32_t sub_40631D(int32_t arg0);
 
+/* neverd.entry: 0x406345 */
 #if !defined(__i386__) || !defined(_WIN32)
 
 #endif
 __attribute__((used,noinline,cdecl)) static uint32_t neverd_context_sub_406345(const uint32_t *saved);
-__attribute__((naked)) uint32_t sub_406345(void);
+__attribute__((naked)) int32_t sub_406345(void);
 
-uint32_t sub_40652A(uint32_t arg0, uint32_t arg1);
+/* neverd.entry: 0x406440 */
+_Noreturn void sub_406440(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x406446 */
+int32_t sub_406446(void);
+
+/* neverd.entry: 0x40644C */
+int32_t sub_40644C(void);
+
+/* neverd.entry: 0x406452 */
+int32_t sub_406452(void) {
+    return (int32_t)_seh_longjmp_unwind();
+}
+
+/* neverd.entry: 0x406458 */
+/* sub_406458 jumps to the import _setjmp3 through _imp___setjmp3,
+   which receives every argument passed here, the variadic ones too.
+   C cannot pass those on: the stub is the import, and a call to it
+   is a call to _setjmp3. */
+
+/* neverd.entry: 0x40645E */
+_Noreturn void sub_40645E(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x406464 */
+int32_t sub_406464(int32_t arg0, int32_t arg1, int32_t arg2, int32_t arg3);
+
+/* neverd.entry: 0x40646A */
+int32_t sub_40646A(void);
+
+/* neverd.entry: 0x406470 */
+int32_t sub_406470(void);
+
+/* neverd.entry: 0x406476 */
+int32_t sub_406476(void);
+
+/* neverd.entry: 0x40647C */
+int32_t sub_40647C(int32_t arg0, int32_t arg1, int32_t arg2);
+
+/* neverd.entry: 0x406482 */
+int32_t sub_406482(void);
+
+/* neverd.entry: 0x406488 */
+int32_t sub_406488(int32_t arg0, int32_t arg1, int32_t arg2);
+
+/* neverd.entry: 0x40648E */
+neverd_xmm_libm_sse2_exp_precise __attribute__((vectorcall)) sub_40648E(neverd_xmm_libm_sse2_exp_precise value);
+
+/* neverd.entry: 0x406494 */
+neverd_xmm_libm_sse2_log_precise __attribute__((vectorcall)) sub_406494(neverd_xmm_libm_sse2_log_precise value);
+
+/* neverd.entry: 0x40649A */
+int32_t sub_40649A(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x4064A0 */
+void sub_4064A0(int32_t arg0);
+
+/* neverd.entry: 0x4064A6 */
+void sub_4064A6(int32_t arg0);
+
+/* neverd.entry: 0x4064AC */
+int32_t sub_4064AC(int32_t arg0);
+
+/* neverd.entry: 0x4064B2 */
+int32_t sub_4064B2(void);
+
+/* neverd.entry: 0x4064B8 */
+int32_t sub_4064B8(void);
+
+/* neverd.entry: 0x4064BE */
+void sub_4064BE(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x4064C4 */
+int32_t sub_4064C4(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x4064CA */
+_Noreturn void sub_4064CA(int32_t arg0);
+
+/* neverd.entry: 0x4064D0 */
+_Noreturn void sub_4064D0(int32_t arg0);
+
+/* neverd.entry: 0x4064D6 */
+int32_t sub_4064D6(int32_t arg0);
+
+/* neverd.entry: 0x4064DC */
+int32_t sub_4064DC(void);
+
+/* neverd.entry: 0x4064E2 */
+int32_t sub_4064E2(void);
+
+/* neverd.entry: 0x4064E8 */
+void sub_4064E8(void);
+
+/* neverd.entry: 0x4064EE */
+void sub_4064EE(void);
+
+/* neverd.entry: 0x4064F4 */
+void sub_4064F4(int32_t arg0);
+
+/* neverd.entry: 0x4064FA */
+int32_t sub_4064FA(int32_t arg0);
+
+/* neverd.entry: 0x406500 */
+int32_t sub_406500(int32_t arg0);
+
+/* neverd.entry: 0x406506 */
+int32_t sub_406506(void);
+
+/* neverd.entry: 0x40650C */
+int32_t sub_40650C(int32_t arg0);
+
+/* neverd.entry: 0x406512 */
+int32_t sub_406512(int32_t arg0, int32_t arg1);
+
+/* neverd.entry: 0x406518 */
+int32_t sub_406518(int32_t arg0);
+
+/* neverd.entry: 0x40651E */
+_Noreturn void sub_40651E(void);
+
+/* neverd.entry: 0x406524 */
+void sub_406524(int32_t arg0);
+
+/* neverd.entry: 0x40652A */
+int32_t sub_40652A(int32_t arg0, int32_t arg1);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-void sub_4065B0();
+/* neverd.entry: 0x4065B0 */
+void sub_4065B0(void);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-void sub_4065B8();
+/* neverd.entry: 0x4065B8 */
+void sub_4065B8(void);
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
-uint32_t sub_4065C5(uint32_t arg0, uint32_t arg1, uint32_t arg2, uint32_t arg3);
+/* neverd.entry: 0x4065C5 */
+int32_t sub_4065C5(int32_t arg0, int32_t arg1, int32_t arg2, int32_t arg3);
 
-/* sub_401240.seh_filter.4199075 */
-static uint32_t sub_401240_seh_filter_4199075(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    uint32_t ld121_filter1;
-    uint32_t ld125_filter2;
-    uint32_t ld129_filter3;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value4 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value4, 4);
-    }
-    ld121_filter1 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x30U) + -24));
-    ld125_filter2 = *(uint32_t *)((void*)ld121_filter1);
-    ld129_filter3 = *(uint32_t *)((void*)ld125_filter2);
-    return (uint32_t)(((uint8_t)(((unsigned)ld129_filter3 == (unsigned)arg0_value0)) & 0x1));
-}
-
-/* sub_4012E0.seh_filter.4199206 */
-static uint32_t sub_4012E0_seh_filter_4199206(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    uint32_t ld121_filter1;
-    uint32_t call130_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x28U)), &memory_value3, 4);
-    }
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x40U) + -44)) = arg0_value0;
-    ld121_filter1 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x40U) + -24));
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x40U) + -48)) = ld121_filter1;
-    call130_filter2 = sub_401390(ld121_filter1, arg0_value0);
-    return call130_filter2;
-}
-
-/* sub_4014C0.seh_filter.4199838 */
-static uint32_t sub_4014C0_seh_filter_4199838(void* exception_pointers, void* frame) {
-    uint32_t ld3733_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld3733_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3733_filter0;
-}
-
-/* sub_4014C0.seh_filter.4199958 */
-static uint32_t sub_4014C0_seh_filter_4199958(void* exception_pointers, void* frame) {
-    uint32_t ld3860_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld3860_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3860_filter0;
-}
-
-/* sub_4014C0.seh_filter.4200078 */
-static uint32_t sub_4014C0_seh_filter_4200078(void* exception_pointers, void* frame) {
-    uint32_t ld3989_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld3989_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld3989_filter0;
-}
-
-/* sub_4014C0.seh_filter.4200180 */
-static uint32_t sub_4014C0_seh_filter_4200180(void* exception_pointers, void* frame) {
-    uint32_t ld4083_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld4083_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4083_filter0;
-}
-
-/* sub_4014C0.seh_filter.4200339 */
-static uint32_t sub_4014C0_seh_filter_4200339(void* exception_pointers, void* frame) {
-    uint32_t ld4253_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld4253_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4253_filter0;
-}
-
-/* sub_4014C0.seh_filter.4200499 */
-static uint32_t sub_4014C0_seh_filter_4200499(void* exception_pointers, void* frame) {
-    uint32_t ld4395_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld4395_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld4395_filter0;
-}
-
-/* sub_4014C0.seh_filter.4200624 */
-static uint32_t sub_4014C0_seh_filter_4200624(void* exception_pointers, void* frame) {
-    uint32_t ld4494_filter0;
-    uint32_t ld4498_filter1;
-    uint32_t ld4502_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld4494_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4498_filter1 = *(uint32_t *)((void*)ld4494_filter0);
-    ld4502_filter2 = *(uint32_t *)((void*)ld4498_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -88)) = ld4502_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4502_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4200761 */
-static uint32_t sub_4014C0_seh_filter_4200761(void* exception_pointers, void* frame) {
-    uint32_t ld4622_filter0;
-    uint32_t ld4626_filter1;
-    uint32_t ld4630_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld4622_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4626_filter1 = *(uint32_t *)((void*)ld4622_filter0);
-    ld4630_filter2 = *(uint32_t *)((void*)ld4626_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -92)) = ld4630_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4630_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4200892 */
-static uint32_t sub_4014C0_seh_filter_4200892(void* exception_pointers, void* frame) {
-    uint32_t ld4746_filter0;
-    uint32_t ld4750_filter1;
-    uint32_t ld4754_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld4746_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4750_filter1 = *(uint32_t *)((void*)ld4746_filter0);
-    ld4754_filter2 = *(uint32_t *)((void*)ld4750_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -96)) = ld4754_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4754_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201021 */
-static uint32_t sub_4014C0_seh_filter_4201021(void* exception_pointers, void* frame) {
-    uint32_t ld4878_filter0;
-    uint32_t ld4882_filter1;
-    uint32_t ld4886_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld4878_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4882_filter1 = *(uint32_t *)((void*)ld4878_filter0);
-    ld4886_filter2 = *(uint32_t *)((void*)ld4882_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -100)) = ld4886_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4886_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201151 */
-static uint32_t sub_4014C0_seh_filter_4201151(void* exception_pointers, void* frame) {
-    uint32_t ld4991_filter0;
-    uint32_t ld4995_filter1;
-    uint32_t ld4999_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld4991_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld4995_filter1 = *(uint32_t *)((void*)ld4991_filter0);
-    ld4999_filter2 = *(uint32_t *)((void*)ld4995_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -104)) = ld4999_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld4999_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201210 */
-static uint32_t sub_4014C0_seh_filter_4201210(void* exception_pointers, void* frame) {
-    uint32_t ld5052_filter0;
-    uint32_t ld5056_filter1;
-    uint32_t ld5060_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld5052_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5056_filter1 = *(uint32_t *)((void*)ld5052_filter0);
-    ld5060_filter2 = *(uint32_t *)((void*)ld5056_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -108)) = ld5060_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5060_filter2 == 0)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201383 */
-static uint32_t sub_4014C0_seh_filter_4201383(void* exception_pointers, void* frame) {
-    uint32_t ld5221_filter0;
-    uint32_t ld5225_filter1;
-    uint32_t ld5229_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld5221_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5225_filter1 = *(uint32_t *)((void*)ld5221_filter0);
-    ld5229_filter2 = *(uint32_t *)((void*)ld5225_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -112)) = ld5229_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5229_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201442 */
-static uint32_t sub_4014C0_seh_filter_4201442(void* exception_pointers, void* frame) {
-    uint32_t ld5282_filter0;
-    uint32_t ld5286_filter1;
-    uint32_t ld5290_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld5282_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5286_filter1 = *(uint32_t *)((void*)ld5282_filter0);
-    ld5290_filter2 = *(uint32_t *)((void*)ld5286_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -116)) = ld5290_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5290_filter2 == 0)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4201646 */
-static uint32_t sub_4014C0_seh_filter_4201646(void* exception_pointers, void* frame) {
-    uint32_t ld5472_filter0;
-    uint32_t ld5476_filter1;
-    uint32_t ld5480_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld5472_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld5476_filter1 = *(uint32_t *)((void*)ld5472_filter0);
-    ld5480_filter2 = *(uint32_t *)((void*)ld5476_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -144)) = ld5480_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld5480_filter2 == (unsigned)-1073741819)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4203358 */
-static uint32_t sub_4014C0_seh_filter_4203358(void* exception_pointers, void* frame) {
-    uint32_t v0;
-    uint32_t add7166_filter1;
-    uint32_t ld7177_filter2;
-    uint32_t call7188_filter3;
-
-    { void* memory_value4 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value4, 4);
-    }
-    v0 = (uint32_t)(void*)((uint8_t*)(frame) + 0x110U);
-    add7166_filter1 = v0 + -8;
-    *(uint32_t *)((void*)(v0 + -236)) = add7166_filter1;
-    ld7177_filter2 = *(uint32_t *)((void*)(v0 + -136));
-    *(uint32_t *)((void*)(v0 + -240)) = ld7177_filter2;
-    call7188_filter3 = sub_401360(ld7177_filter2, add7166_filter1);
-    return call7188_filter3;
-}
-
-/* sub_4014C0.seh_filter.4203535 */
-static uint32_t sub_4014C0_seh_filter_4203535(void* exception_pointers, void* frame) {
-    uint32_t ld7325_filter0;
-    uint32_t ld7329_filter1;
-    uint32_t ld7333_filter2;
-
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value3, 4);
-    }
-    ld7325_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -136));
-    ld7329_filter1 = *(uint32_t *)((void*)ld7325_filter0);
-    ld7333_filter2 = *(uint32_t *)((void*)ld7329_filter1);
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -148)) = ld7333_filter2;
-    return (uint32_t)(((uint8_t)(((unsigned)ld7333_filter2 == (unsigned)-1073741675)) & 0x1));
-}
-
-/* sub_4014C0.seh_filter.4207630 */
-static uint32_t sub_4014C0_seh_filter_4207630(void* exception_pointers, void* frame) {
-    uint32_t ld10873_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld10873_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld10873_filter0;
-}
-
-/* sub_4014C0.seh_filter.4207981 */
-static uint32_t sub_4014C0_seh_filter_4207981(void* exception_pointers, void* frame) {
-    uint32_t ld11226_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld11226_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return ld11226_filter0;
-}
-
-/* sub_4014C0.seh_filter.4208030 */
-static uint32_t sub_4014C0_seh_filter_4208030(void* exception_pointers, void* frame) {
-    uint32_t ld11299_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x88U)), &memory_value1, 4);
-    }
-    ld11299_filter0 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x110U) + -8));
-    return (ld11299_filter0 + -3);
-}
-
-/* sub_403D10.seh_filter.4210046 */
-static uint32_t sub_403D10_seh_filter_4210046(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr143_filter1;
-    uint32_t ld144_filter2;
-    uint32_t common_ret_op3;
-    uint32_t call155_filter4;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value5 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value5, 4);
-    }
-    memptr143_filter1 = (void*)arg0_value0;
-    ld144_filter2 = *(uint32_t *)memptr143_filter1;
-    *(uint32_t *)memptr143_filter1 = (ld144_filter2 + 1);
-    if (!(ld144_filter2)) {
-        call155_filter4 = sub_403CF0();
-        common_ret_op3 = call155_filter4;
-    } else {
-        common_ret_op3 = 0;
-        goto L_common_ret;
-    }
-L_common_ret:
-    return common_ret_op3;
-}
-
-/* sub_403DC0.seh_filter.4210226 */
-static uint32_t sub_403DC0_seh_filter_4210226(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr134_filter1;
-    uint32_t ld135_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr134_filter1 = (void*)arg0_value0;
-    ld135_filter2 = *(uint32_t *)memptr134_filter1;
-    *(uint32_t *)memptr134_filter1 = (ld135_filter2 + 2);
-    return (uint32_t)(((uint8_t)(((unsigned)ld135_filter2 == 0)) & 0x1));
-}
-
-/* sub_403E70.seh_filter.4210489 */
-static uint32_t sub_403E70_seh_filter_4210489(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr252_filter1;
-    uint32_t ld253_filter2;
-    uint32_t common_ret_op3;
-    uint32_t call264_filter4;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value5 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x28U)), &memory_value5, 4);
-    }
-    memptr252_filter1 = (void*)arg0_value0;
-    ld253_filter2 = *(uint32_t *)memptr252_filter1;
-    *(uint32_t *)memptr252_filter1 = (ld253_filter2 + 3);
-    if (!(ld253_filter2)) {
-        call264_filter4 = sub_403CF0();
-        common_ret_op3 = call264_filter4;
-    } else {
-        common_ret_op3 = 0;
-        goto L_common_ret;
-    }
-L_common_ret:
-    return common_ret_op3;
-}
-
-/* sub_403F70.seh_filter.4210750 */
-static uint32_t sub_403F70_seh_filter_4210750(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr259_filter1;
-    uint32_t ld260_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x28U)), &memory_value3, 4);
-    }
-    memptr259_filter1 = (void*)arg0_value0;
-    ld260_filter2 = *(uint32_t *)memptr259_filter1;
-    *(uint32_t *)memptr259_filter1 = (ld260_filter2 + 4);
-    return (uint32_t)(((uint8_t)(((unsigned)ld260_filter2 == 0)) & 0x1));
-}
-
-/* sub_404070.seh_filter.4210969 */
-static uint32_t sub_404070_seh_filter_4210969(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr204_filter1;
-    uint32_t ld205_filter2;
-    uint32_t call216_filter3;
-    uint32_t EAX_9_04;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value5 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value5, 4);
-    }
-    memptr204_filter1 = (void*)arg0_value0;
-    ld205_filter2 = *(uint32_t *)memptr204_filter1;
-    *(uint32_t *)memptr204_filter1 = (ld205_filter2 + 5);
-    if (!(ld205_filter2)) {
-        goto L_bb_18_filter;
-    } else {
-        EAX_9_04 = 0;
-        goto L_bb_20_filter;
-    }
-L_bb_18_filter:
-    call216_filter3 = sub_403CF0();
-    EAX_9_04 = call216_filter3;
-L_bb_20_filter:
-    return EAX_9_04;
-}
-
-/* sub_404150.seh_filter.4211198 */
-static uint32_t sub_404150_seh_filter_4211198(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr210_filter1;
-    uint32_t ld211_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr210_filter1 = (void*)arg0_value0;
-    ld211_filter2 = *(uint32_t *)memptr210_filter1;
-    *(uint32_t *)memptr210_filter1 = (ld211_filter2 + 6);
-    return (uint32_t)(((uint8_t)(((unsigned)ld211_filter2 == 0)) & 0x1));
-}
-
-/* sub_404230.seh_filter.4211388 */
-static uint32_t sub_404230_seh_filter_4211388(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr195_filter1;
-    uint32_t ld196_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr195_filter1 = (void*)arg0_value0;
-    ld196_filter2 = *(uint32_t *)memptr195_filter1;
-    *(uint32_t *)memptr195_filter1 = (ld196_filter2 + 7);
-    return (uint32_t)(((uint8_t)(((unsigned)ld196_filter2 == 0)) & 0x1));
-}
-
-/* sub_404230.seh_filter.4211471 */
-static uint32_t sub_404230_seh_filter_4211471(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr262_filter1;
-    uint32_t add264_filter2;
-    uint32_t call274_filter3;
-    uint32_t EAX_14_04;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value5 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value5, 4);
-    }
-    memptr262_filter1 = (void*)arg0_value0;
-    add264_filter2 = (*(uint32_t *)memptr262_filter1 += 7);
-    if ((unsigned)add264_filter2 == 0x1C) {
-        goto L_bb_23_filter;
-    } else {
-        EAX_14_04 = 0;
-        goto L_bb_25_filter;
-    }
-L_bb_23_filter:
-    call274_filter3 = sub_403CF0();
-    EAX_14_04 = call274_filter3;
-L_bb_25_filter:
-    return EAX_14_04;
-}
-
-/* sub_404350.seh_filter.4211676 */
-static uint32_t sub_404350_seh_filter_4211676(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr198_filter1;
-    uint32_t ld199_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr198_filter1 = (void*)arg0_value0;
-    ld199_filter2 = *(uint32_t *)memptr198_filter1;
-    *(uint32_t *)memptr198_filter1 = (ld199_filter2 + 8);
-    return (uint32_t)(((uint8_t)(((unsigned)ld199_filter2 == 0)) & 0x1));
-}
-
-/* sub_404350.seh_filter.4211764 */
-static uint32_t sub_404350_seh_filter_4211764(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr268_filter1;
-    uint32_t ld269_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr268_filter1 = (void*)arg0_value0;
-    ld269_filter2 = *(uint32_t *)memptr268_filter1;
-    *(uint32_t *)memptr268_filter1 = (ld269_filter2 + 8);
-    return (uint32_t)(((uint8_t)(((unsigned)ld269_filter2 == 0x18)) & 0x1));
-}
-
-/* sub_404470.seh_filter.4211964 */
-static uint32_t sub_404470_seh_filter_4211964(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr196_filter1;
-    uint32_t ld197_filter2;
-    uint32_t common_ret_op3;
-    uint32_t call208_filter4;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value5 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value5, 4);
-    }
-    memptr196_filter1 = (void*)arg0_value0;
-    ld197_filter2 = *(uint32_t *)memptr196_filter1;
-    *(uint32_t *)memptr196_filter1 = (ld197_filter2 + 9);
-    if (!(ld197_filter2)) {
-        call208_filter4 = sub_403CF0();
-        common_ret_op3 = call208_filter4;
-    } else {
-        common_ret_op3 = 0;
-        goto L_common_ret;
-    }
-L_common_ret:
-    return common_ret_op3;
-}
-
-/* sub_404470.seh_filter.4212050 */
-static uint32_t sub_404470_seh_filter_4212050(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr263_filter1;
-    uint32_t ld264_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr263_filter1 = (void*)arg0_value0;
-    ld264_filter2 = *(uint32_t *)memptr263_filter1;
-    *(uint32_t *)memptr263_filter1 = (ld264_filter2 + 9);
-    return (uint32_t)(((uint8_t)(((unsigned)ld264_filter2 == 0x1B)) & 0x1));
-}
-
-/* sub_404590.seh_filter.4212257 */
-static uint32_t sub_404590_seh_filter_4212257(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr207_filter1;
-    uint32_t ld208_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr207_filter1 = (void*)arg0_value0;
-    ld208_filter2 = *(uint32_t *)memptr207_filter1;
-    *(uint32_t *)memptr207_filter1 = (ld208_filter2 + 10);
-    return (uint32_t)(((uint8_t)(((unsigned)ld208_filter2 == 0)) & 0x1));
-}
-
-/* sub_404590.seh_filter.4212340 */
-static uint32_t sub_404590_seh_filter_4212340(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr274_filter1;
-    uint32_t ld275_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr274_filter1 = (void*)arg0_value0;
-    ld275_filter2 = *(uint32_t *)memptr274_filter1;
-    *(uint32_t *)memptr274_filter1 = (ld275_filter2 + 10);
-    return (uint32_t)(((uint8_t)(((unsigned)ld275_filter2 == 0x1E)) & 0x1));
-}
-
-/* sub_404B40.seh_filter.4213659 */
-static uint32_t sub_404B40_seh_filter_4213659(void* exception_pointers, void* frame) {
-    uint32_t call291_filter0;
-
-    { void* memory_value1 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x58U)), &memory_value1, 4);
-    }
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x70U) + -48)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76F0U);
-    call291_filter0 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76F0U));
-    return 1;
-}
-
-/* sub_404DD0.seh_filter.4214349 */
-static uint32_t sub_404DD0_seh_filter_4214349(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr110_filter1;
-    uint32_t call118_filter2;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value3 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value3, 4);
-    }
-    memptr110_filter1 = (void*)arg0_value0;
-    *(uint32_t *)memptr110_filter1 += 1;
-    *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x30U) + -44)) = (uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76D4U);
-    call118_filter2 = sub_403CD0((uint32_t)(void*)(void*)(uintptr_t)((uint32_t)(uintptr_t)(unk_400000) + 0x76D4U));
-    return 0;
-}
-
-/* sub_4053F0.seh_filter.4215939 */
-static uint32_t sub_4053F0_seh_filter_4215939(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr104_filter1;
-    uint32_t ld105_filter2;
-    uint32_t ld118_filter3;
-    uint32_t ld122_filter4;
-    uint32_t EAX_7_05;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value6 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value6, 4);
-    }
-    memptr104_filter1 = (void*)arg0_value0;
-    ld105_filter2 = *(uint32_t *)memptr104_filter1;
-    *(uint32_t *)memptr104_filter1 = (ld105_filter2 + 1);
-    if (!(ld105_filter2)) {
-        goto L_bb_16_filter;
-    } else {
-        EAX_7_05 = 0;
-        goto L_bb_18_filter;
-    }
-L_bb_16_filter:
-    ld118_filter3 = *(uint32_t *)((void*)((uint32_t)(void*)((uint8_t*)(frame) + 0x30U) + -32));
-    ld122_filter4 = *(uint32_t *)((void*)ld118_filter3);
-    EAX_7_05 = ld122_filter4;
-L_bb_18_filter:
-    return EAX_7_05;
-}
-
-/* sub_4053F0.seh_filter.4215971 */
-static uint32_t sub_4053F0_seh_filter_4215971(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr125_filter1;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value2 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value2, 4);
-    }
-    memptr125_filter1 = (void*)arg0_value0;
-    *(uint32_t *)memptr125_filter1 += 1;
-    return 1;
-}
-
-/* sub_4053F0.seh_filter.4216004 */
-static uint32_t sub_4053F0_seh_filter_4216004(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr149_filter1;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value2 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value2, 4);
-    }
-    memptr149_filter1 = (void*)arg0_value0;
-    *(uint32_t *)memptr149_filter1 += 1;
-    return 0;
-}
-
-/* sub_4053F0.seh_filter.4216024 */
-static uint32_t sub_4053F0_seh_filter_4216024(void* exception_pointers, void* arg0, void* frame) {
-    uint32_t arg0_value0;
-    void* memptr157_filter1;
-
-    arg0_value0 = *(uint32_t *)arg0;
-    { void* memory_value2 = exception_pointers;
-        __builtin_memcpy((void *)(uintptr_t)((void*)((uint8_t*)(frame) + 0x18U)), &memory_value2, 4);
-    }
-    memptr157_filter1 = (void*)arg0_value0;
-    *(uint32_t *)memptr157_filter1 += 1;
-    return 0;
-}
-
-/* sub_405849.seh_filter.4217203 */
-static uint32_t sub_405849_seh_filter_4217203(void* exception_pointers, void* frame);
-
-/* sub_405B1A.seh_filter.4217730 */
-static uint32_t sub_405B1A_seh_filter_4217730(void* exception_pointers, void* frame);
-
-
-uint8_t unk_400000[46932]={
-#include "image.inc"
-};
 int _fltused;
-void mainCRTStartup(void) { *(uint32_t*)(unk_400000+28876)=(uint32_t)&_controlfp_s; printf("enter\n");fflush(0);unsigned val=sub_4014C0();printf("done %x\n",val);fflush(0);ExitProcess(0); }
+void mainCRTStartup(void) { g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s; unsigned val=sub_4014C0();fflush(0);ExitProcess(val); }

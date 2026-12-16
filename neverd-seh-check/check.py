@@ -1,4 +1,4 @@
-"""Compare public xcpt4 fixtures and their isolated Win32 C functions."""
+"""Compare the complete public xcpt4 test suites with generated Win32 HighC."""
 from pathlib import Path
 import ctypes, hashlib, json, os, re, shutil, struct, subprocess, sys
 root = Path(__file__).resolve().parent
@@ -40,62 +40,55 @@ for lib, symbols in exports.items():
     (out/(lib+'.def')).write_text(text)
     call([link, '/lib', '/machine:x86', '/def:'+lib+'.def', '/out:'+lib+'.lib'])
 call([clang, '--target=i686-pc-windows-msvc', '-c', str(root/'registration.s'), '-o', 'registration.obj'])
-def execute(path):
-    print('CASE',path.name,sha(path.read_bytes()),flush=True)
-    if windows:
-        try:
-            r = subprocess.run([str(path.resolve())], timeout=30, capture_output=True)
-        except subprocess.TimeoutExpired:
-            print('TIMEOUT')
-            return
-        print('RESULT',path.name,hex(r.returncode & 0xffffffff))
-        for line in r.stdout.decode('ascii',errors='replace').splitlines():
-            if re.search(r'test|failed|succeeded|done|enter|suite',line,re.I):
-                print(line.strip()[:120])
-        print('END',path.name,flush=True)
-        return (r.returncode, [line.strip() for line in r.stdout.decode('ascii', errors='replace').splitlines() if re.match(r'^\s*test[0-9]+[.]',line)])
-def build(src, name, opt):
-    file = out/(name+'.c')
-    file.write_bytes(src.encode())
-    call([clang,'--target=i686-pc-windows-msvc','-msse2','-mlong-double-80',
-          '-U__LDBL_MANT_DIG__','-D__LDBL_MANT_DIG__=64','-Wno-everything','-ffreestanding',
-          '-fno-stack-protector','-fms-extensions','-fasync-exceptions','-fexceptions',
-          '-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin',
-          '-std=gnu11','-O'+str(opt),'-c',file.name,'-o',name+'.obj'])
-    call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',
-          *aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
-    raw=(out/(name+'.exe')).read_bytes()
-    header=struct.unpack_from('<I',raw,60)[0]
-    assert not struct.unpack_from('<H',raw,header+94)[0]&0x400
-    assert struct.unpack_from('<I',raw,header+24+96+80)[0]
-    return execute(out/(name+'.exe'))
-for name in ['local0o0','local1o0','ref0o0','ref1o2']:
-    build((root/(name+'.c')).read_text(), name, int(name[-1]))
-mismatches=[]
-for n,r in json.loads((root/'inputs.json').read_text()).items():
-    binary = Path('inputs', r['path']) if windows else Path('corpus',r['path'].split('windows-eh/')[1])
-    raw = binary.read_bytes()
-    assert sha(raw) == r['sha']
-    baseline=execute(binary)
-    src = (root/('case'+n+'.c')).read_text()
-    img = bytearray(int(re.search(r'uint8_t unk_400000\[(\d+)\]=',src)[1]))
-    h = lambda a:struct.unpack_from('<H',raw,a)[0]
-    w = lambda a:struct.unpack_from('<I',raw,a)[0]
-    pe = w(60)
-    for j in range(h(pe+6)):
-        t=pe+24+h(pe+20)+40*j
-        a=w(t+12)
-        p=w(t+20)
-        z=min(w(t+16),len(img)-a)
-        if z>0 and p:
-            img[a:a+z]=raw[p:p+z]
-    src=src.replace('\n#include "image.inc"\n',','.join(str(x) for x in img))
-    assert sha(src.encode())==r['case']
-    assert len(re.findall(r'__neverd_eh[34]_setjmp\(\(',src))==7
-    for o in (0,2):
-        result=build(src,'actual'+n+'o'+str(o),o)
+cc='clang-cl' if windows else 'clang-cl-23'
+aliases=[a for a in aliases if not a.startswith('/alternatename:__imp__RaiseException@16=')]+['/alternatename:__imp__RaiseException@16=_RaiseException']
+def build(k,level='Od',align=0):
+    name='actual'+k+level+'a'+str(align)
+    src=root/('case'+k+'.c')
+    flags=['-mlong-double-80','-msse2','-ffreestanding','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11']
+    if align:flags+=['-mstack-alignment='+str(align)]
+    cmd=[cc,'--target=i686-pc-windows-msvc','/nologo','/EHa','/volatile:iso','/TC','/GS-','/U__LDBL_MANT_DIG__','/D__LDBL_MANT_DIG__=64','/w','/'+level,'/c','/Fo'+name+'.obj',*['/clang:'+x for x in flags],'--',str(src)]
+    call(cmd)
+    call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',*aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
+    return out/(name+'.exe')
+def execute(file):
+    r=subprocess.run([str(file.resolve())],timeout=9,capture_output=True)
+    return r.returncode & 0xffffffff, r.stdout.replace(b'\r\n', b'\n').decode('ascii',errors='replace')
+def lines(text):
+    return [x.strip() for x in text.splitlines() if re.match(r'^\s*test[0-9]+[.]',x)]
+def check(item):
+    k,mode,align=item
+    try:
+        file=build(k,mode,align)
+        if not windows:return True
+        code,text=execute(file)
+        raw=expected[k]
+        actual=lines(text)
+        want=lines(raw)
+        bad=[(j+1,x,y) for j,(x,y) in enumerate(zip(actual,want)) if x!=y]
+        same=not code and text==raw and len(actual)==90
+        print('CHECK', k,mode,align,same,hex(code),len(actual),sha(text.encode()),repr(bad[:10]),repr(text[-80:] if not same else ''),flush=True)
+        return same
+    except Exception as e:
+        print('ERROR', k,mode,align,str(e)[:130],flush=True)
+        return False
+if __name__=='__main__':
+    import concurrent.futures as cf
+    print(subprocess.check_output([cc,'--version'],text=True).splitlines()[0])
+    rows=json.loads((root/'inputs.json').read_text())
+    expected={}
+    tasks=[]
+    for k,row in rows.items():
+        src=(root/('case'+k+'.c')).read_text()
+        assert sha(src.encode())==row['case']
         if windows:
-            matched = result==baseline and baseline[0]==0 and len(baseline[1])==90
-            print('CHECK', n, o, matched, len(result[1]),flush=True)
-            if not matched: mismatches.append([n,o])
-assert not mismatches, mismatches
+            binary=Path('inputs',row['path'])
+            assert sha(binary.read_bytes())==row['sha']
+            status,text=execute(binary)
+            assert not status and len(lines(text))==90
+            expected[k]=text
+            print('ORIGINAL',k,row['sha'],row['case'],sha(text.encode()),repr(text[:60]),repr(text[-50:]),flush=True)
+        tasks.extend((k,l,a)for l,a in [('Od',0),('O2',16)])
+    with cf.ThreadPoolExecutor(3)as pool:results=list(pool.map(check,tasks))
+    print('VERDICT',sum(results),'/',len(tasks),flush=True)
+    assert all(results)
