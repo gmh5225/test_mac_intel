@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
           fetch-depth: 32
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -32,6 +32,8 @@ jobs:
         run: |
           mkdir results
           git rev-parse HEAD > results/source-revision.txt
+          git submodule update --init --depth 1 third_party/monty
+          git submodule status third_party/monty > results/monty.txt
       - name: Verify the original history window and provenance regressions
         if: matrix.check == 'provenance'
         shell: bash

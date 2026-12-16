@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: af8f83eaa409312cc2a6f0609cfe0b14452af85f
+          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir results
           git rev-parse HEAD > results/source.txt
-          git submodule update --init --depth 1 third_party/capstone signatures
+          git submodule update --init --depth 1 third_party/capstone signatures third_party/monty
           git submodule status >> results/source.txt
           sudo apt-get update
           sudo apt-get install -y clang-18 lld-18 cmake ninja-build zstd libgl1-mesa-dev \
@@ -70,7 +70,7 @@ jobs:
           test -x "$NEVERD_HARNESS_TEST_WORKER"
           test -x "$NEVERD_HARNESS_TEST_MCP"
           timeout 150s build-qt/bin/NeverDHarnessModelTests \
-            nativeWorkerReadsWithTheSameToolInBothModes builtinsUseTheNativeToolLoop \
+            nativeWorkerReadsWithTheSameToolInBothModes nativeWorkerAnswersNameFilesNotFolders builtinsUseTheNativeToolLoop \
             searchKeepsPathsRelativeThroughALinkedParent -o results/native.xml,xml -o -,txt
       - name: Test settings with synthetic entries in a disposable Linux keyring
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -97,6 +97,7 @@ jobs:
           from xml.etree import ElementTree as ET
           for stem, expected in [
               ("native", {"nativeWorkerReadsWithTheSameToolInBothModes": 3,
+                          "nativeWorkerAnswersNameFilesNotFolders": 1,
                           "builtinsUseTheNativeToolLoop": 3,
                           "searchKeepsPathsRelativeThroughALinkedParent": 1}),
               ("settings", {"nativeCredentialsRoundTrip": 1, "modelSettingsWaitForCredentialCommitAndReload": 1}),
