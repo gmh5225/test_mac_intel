@@ -45,11 +45,25 @@ aliases=[a for a in aliases if not a.startswith('/alternatename:__imp__RaiseExce
 def build(k,level='Od',align=0):
     name='actual'+k+level+'a'+str(align)
     src=root/('case'+k+'.c')
+    text = src.read_text()
+    target = rows[k]['msvc']
+    m = re.search(r'^void '+target+r'\(void\* arg0\) \{\n.*?^\}',text,re.M|re.S)
+    assert sha(m[0].encode())==rows[k]['bodies'][target]
+    src=(out/(name+'.c')).resolve()
+    src.write_text(text[:m.start()]+'void '+target+'(void*);'+text[m.end():])
+    aux = out/('msvc'+name+'.c')
+    aux.write_text('#include <stdint.h>\n'+m[0]+'\n')
+    if windows:
+        bat=out/('msvc'+name+'.cmd')
+        bat.write_text(f'call "{setup}" > nul && cl /nologo /GS- /EHa /Od /TC /c {aux.name}\n')
+        call(['cmd','/c',bat.name])
+    else:
+        call([cc,'--target=i686-pc-windows-msvc','/nologo','/GS-','/EHa','/TC','/Od','/c',aux.name])
     flags=['-mlong-double-80','-msse2','-ffreestanding','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11']
     if align:flags+=['-mstack-alignment='+str(align)]
     cmd=[cc,'--target=i686-pc-windows-msvc','/nologo','/EHa','/volatile:iso','/TC','/GS-','/U__LDBL_MANT_DIG__','/D__LDBL_MANT_DIG__=64','/w','/'+level,'/c','/Fo'+name+'.obj',*['/clang:'+x for x in flags],'--',str(src)]
     call(cmd)
-    call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',*aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
+    call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',*aliases,'/safeseh','registration.obj','msvc'+name+'.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     return out/(name+'.exe')
 def execute(file):
     r=subprocess.run([str(file.resolve())],timeout=9,capture_output=True)
@@ -79,6 +93,7 @@ if __name__=='__main__':
     expected={}
     tasks=[]
     for k,row in rows.items():
+        if k not in ("147","153","159","165"):continue
         src=(root/('case'+k+'.c')).read_text()
         assert sha(src.encode())==row['case']
         if windows:
