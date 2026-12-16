@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: b28a59671e5da68eb5ee146a11c9ea69da12867c
+          ref: 7f68c42bd49715be1d6ddee0164d5658419f26b0
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
@@ -95,6 +95,18 @@ jobs:
           mkdir -p build-source-eh/evidence
           git rev-parse HEAD > build-source-eh/evidence/source.txt
           git submodule status | grep -E '^[ +]' >> build-source-eh/evidence/source.txt
+      - name: Verify missing-symbol diagnostics in the MSVC source harness
+        if: runner.os == 'Windows'
+        run: |
+          build-source-eh/bin/NeverDMsvcSourceEHTests.exe \
+            --gtest_filter='MsvcLinkDiagnostics.*' \
+            --gtest_output=xml:build-source-eh/evidence/link-diagnostics.xml
+          python - <<'PYTHON'
+          import xml.etree.ElementTree as ET
+          tests = ET.parse("build-source-eh/evidence/link-diagnostics.xml").findall(".//testcase")
+          if len(tests) != 1 or tests[0].get("name") != "ReadsMissingSymbolsWithAndWithoutAReference" or tests[0].get("result") != "completed":
+              raise SystemExit("Expected the link diagnostic test to run")
+          PYTHON
       - name: Compare native C++ and Rust exception traces
         env:
           NEVERD_TEST_MSVC_EH_FAILURES: ${{ github.workspace }}/build-source-eh/evidence/msvc
