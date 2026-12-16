@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: a18faa075f7ae899b9be144f012915d8b84c795a
+          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
           fetch-depth: 32
           persist-credentials: false
 
@@ -740,6 +740,30 @@ jobs:
           PYTHON: ${{ matrix.python }}
           TEST_PROFILE: ${{ matrix.test_profile }}
 
+      # The CLI, the typed C entry point and the JSON one are three surfaces
+      # over one implementation, and nothing that tests any of them alone would
+      # notice them drifting apart.  This needs the built tool and library, so
+      # it runs here rather than with the source checks.
+      - name: Check the simplifier's surfaces agree
+        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
+        shell: bash
+        run: |
+          "$PYTHON" -m unittest scripts.tests.test_simplify_surfaces -v
+        env:
+          NEVERD_BUILD_DIR: build-ci
+          PYTHON: ${{ matrix.python }}
+          PYTHONPATH: pluginsdk/python
+
+      - name: Audit configured and executable capability evidence
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        shell: bash
+        run: |
+          "$PYTHON" scripts/check_capabilities.py \
+            --build-dir build-ci --build-config Release \
+            --ctest-inventory build-ci/ctest-inventory.json
+        env:
+          PYTHON: ${{ matrix.python }}
+
       - name: Preserve completed focused test passes
         id: reused_tests
         if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
@@ -831,27 +855,3 @@ jobs:
           name: fork-build-${{ matrix.test_profile }}
           path: build-ci/neverd-*.json
           if-no-files-found: ignore
-
-      - name: Audit configured and executable capability evidence
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
-        shell: bash
-        run: |
-          "$PYTHON" scripts/check_capabilities.py \
-            --build-dir build-ci --build-config Release \
-            --ctest-inventory build-ci/ctest-inventory.json
-        env:
-          PYTHON: ${{ matrix.python }}
-
-      # The CLI, the typed C entry point and the JSON one are three surfaces
-      # over one implementation, and nothing that tests any of them alone would
-      # notice them drifting apart.  This needs the built tool and library, so
-      # it runs here rather than with the source checks.
-      - name: Check the simplifier's surfaces agree
-        if: ${{ !cancelled() && steps.default_build.outcome == 'success' }}
-        shell: bash
-        run: |
-          "$PYTHON" -m unittest scripts.tests.test_simplify_surfaces -v
-        env:
-          NEVERD_BUILD_DIR: build-ci
-          PYTHON: ${{ matrix.python }}
-          PYTHONPATH: pluginsdk/python
