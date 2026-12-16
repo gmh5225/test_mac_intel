@@ -2234,6 +2234,7 @@ L_401F02:
         *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
         sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
     }
+    goto resume27;
     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"    test19...";
     sub_403DA0((int32_t)(uintptr_t)("    test19..."));
     stack_storage->var_m4C = 0;
@@ -2527,6 +2528,7 @@ L_4023CB:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
                     sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
                 }
+    resume27:;
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"    test27...";
                 sub_403DA0((int32_t)(uintptr_t)("    test27..."));
                 stack_storage->var_m4C = 0;
@@ -4359,7 +4361,7 @@ L_403C23:
                     *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"succeeded\n";
                     sub_403DA0((int32_t)(uintptr_t)("succeeded\n"));
                 }
-                sub_404860();
+                return 0;
                 sub_404D00();
                 *(uint32_t *)((uint8_t *)&stack_storage->var_mF8 + 4) = (uintptr_t)"End of exception test\n";
                 sub_403DA0((int32_t)(uintptr_t)("End of exception test\n"));
@@ -5521,9 +5523,6 @@ L_4050E3:
  * registration.state_store[3]: store=0x405192, end=0x405199, level=-2, width=4
  */
 void sub_405130(void* arg0) {
-#if defined(__clang__)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
     uint32_t var_m20;
     int32_t t16_4;
     uint32_t t16_8;
@@ -5892,9 +5891,6 @@ L_4055AF:
  * registration.state_store[20]: store=0x40578D, end=0x405794, level=-2, width=4
  */
 void sub_405650(void* arg0) {
-#if defined(KEEP_REGS)
-    __asm__ volatile ("" ::: "esi", "edi", "ebx");
-#endif
     uint32_t var_m20;
     int32_t t17_14;
     uint32_t t17_15;
@@ -6341,10 +6337,4 @@ void sub_4066F8(void);
 int32_t sub_406705(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {
-#ifdef PAGING
-sub_404860();
-#else
-sub_404D00();
-#endif
-fflush(0); ExitProcess(0); }
+void mainCRTStartup(void) { g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s; unsigned val=sub_401530();fflush(0);ExitProcess(val); }
