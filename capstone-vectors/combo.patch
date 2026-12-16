@@ -1,0 +1,39 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index d196ab1c131144b55d7ff7935414a1e525ec8c81..be2e1d604c21f672759a4ac0a00a69a64d3264d3 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -112,14 +112,14 @@ legacy16Register(char *out, const struct X86SimpleRegister *r, bool att)
+ static inline __attribute__((always_inline)) void
+ legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
+ {
+-	if (length <= 2) {
+-		if (length == 2)
+-			memcpy(insn->bytes, code, 2);
+-		else
++	if (length < 4) {
++		if (length == 1)
+ 			insn->bytes[0] = code[0];
+-	} else if (length == 3) {
+-		memcpy(insn->bytes, code, 2);
+-		insn->bytes[2] = code[2];
++		else {
++			memcpy(insn->bytes, code, 2);
++			if (length == 3)
++				insn->bytes[2] = code[2];
++		}
+ 	} else if (length < 8) {
+ 		memcpy(insn->bytes, code, 4);
+ 		memcpy(insn->bytes + length - 4, code + length - 4, 4);
+@@ -741,8 +741,10 @@ static inline uint32_t legacy16Extent(const uint8_t *code, size_t size,
+ 	unsigned tail = modrm & 3;
+ 	if (addr32 && !addressBytes(code, size, off + 1, &tail))
+ 		return 0;
+-	const unsigned length = off + tail + (plan & 15);
+-	return length <= size ? (plan & ~31u) | length : 0;
++	/* Only the extent tag is removed. The verified fixed length
++	 * plus prefixes and address bytes fits in the low five bits. */
++	const unsigned extra = off + tail;
++	return extra + (plan & 15) <= size ? (plan & ~0x10u) + extra : 0;
+ }
+ 
+ /* The address override, escape map and special opcodes need additional

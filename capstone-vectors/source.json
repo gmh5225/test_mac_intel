@@ -1,13 +1,50 @@
 {
   "base": {
-    "commit": "af2df4ca0c752ed50732bddced923ba320db61c6",
-    "tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9",
-    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "from_tree": "168a1a9d485457f285e439f26aeda3d126cfbcd9"
+    "commit": "84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49",
+    "tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "from_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "prior": {
+    "commit": "14e3e5e3f58d927216ca23643547e0ab001ffeeb",
+    "tree": "b5f04f162e8549f956ba1565eda27f31729db4af",
+    "from_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
+    "sha256": "9a95521048cc85b31ecbdb9b38f36742d8628519d13df3cf7fc8df3aca9b0925"
+  },
+  "exact": {
+    "commit": "d638d8f0b2a98c5a913d7087adc7e9aed3433193",
+    "tree": "9ce2581b86843044356468ffeb40dabecf093c71",
+    "from_tree": "b5f04f162e8549f956ba1565eda27f31729db4af",
+    "sha256": "e9d95853d811739e6bd0f992a16c6ccc172a2294c7c59f14e6764741fd02ec5c"
+  },
+  "pair": {
+    "commit": "85cd752419de95b7d3095a952d87284ab3f4940c",
+    "tree": "eb5bf61098a3d1cd64b7097cc3d4fa671fb7a214",
+    "from_tree": "9ce2581b86843044356468ffeb40dabecf093c71",
+    "sha256": "ebadac4a6c32becfab1abb95731458e906274c29af7b085bef35c9e87daaf8f1"
+  },
+  "extent": {
+    "commit": "dac5cdeedc86f282a83dafcefd037f9c3fd59f73",
+    "tree": "cb9926d223f9c262d3cff54b30ff172b750f4fa1",
+    "from_tree": "eb5bf61098a3d1cd64b7097cc3d4fa671fb7a214",
+    "sha256": "96d00c5ec8ffd3214a20baef89445bbcd979094d83fa7ce9b5c5544034d7923d"
+  },
+  "direct": {
+    "commit": "3b045e2b38f990f26f974411dc7b75392c892ab0",
+    "tree": "c4f675bbc423e77a31082dd7fa91162c0aa7a91f",
+    "from_tree": "cb9926d223f9c262d3cff54b30ff172b750f4fa1",
+    "sha256": "d41791741d21323e4d8a09b270c2cbe0b36ed97b1be30d6f396ba9f484ee48f2"
+  },
+  "combo": {
+    "commit": "268fb69594dc47cae72eb893dab56fe7ebb73cc5",
+    "tree": "f67f5a89ae7bedc96523db416f9eb5c1b02d4b1e",
+    "from_tree": "c4f675bbc423e77a31082dd7fa91162c0aa7a91f",
+    "sha256": "ee1318d8419a28acc435a2d3a463a670e5d47c8bf71a03e11c63a890e3d75dc3"
   },
   "entry": {
-    "commit": "06b9af580bc2b2b6bb04c8efea6485aca48b2791",
-    "tree": "4d32acec8254c6c4e88be289f9c487b472df55e1",
-    "sha256": "7a77f728d0a22ae44cefea5b8d50762d9f57a6f5d800f09e8ab95c52f8d2a18c"
+    "commit": "3149d772fa75c330f8cbdba520ad5ddfa0335462",
+    "tree": "9145f7fb77827d494623673d18daf38f1c62c297",
+    "from_tree": "f67f5a89ae7bedc96523db416f9eb5c1b02d4b1e",
+    "sha256": "0827c3d57d63f0282f7550b4b93a2eaf24f93ca225938a4d88e36021a5abde1a"
   }
 }

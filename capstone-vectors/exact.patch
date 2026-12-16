@@ -1,0 +1,20 @@
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index 845fb2458127d684bd4d3c28064b3d9d0a2476e6..297bf13566fb0cd612fb4463cce77656573b431e 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -120,8 +120,13 @@ legacy16Copy(cs_insn *insn, const uint8_t *code, unsigned length)
+ 			if (length == 3)
+ 				insn->bytes[2] = code[2];
+ 		}
+-	} else
+-		copy_insn_bytes(insn, code, true);
++	} else if (length < 8) {
++		memcpy(insn->bytes, code, 4);
++		memcpy(insn->bytes + length - 4, code + length - 4, 4);
++	} else {
++		memcpy(insn->bytes, code, 8);
++		memcpy(insn->bytes + length - 8, code + length - 8, 8);
++	}
+ }
+ 
+ static inline __attribute__((always_inline)) void
