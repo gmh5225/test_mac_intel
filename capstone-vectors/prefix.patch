@@ -1,18 +1,56 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 111f33e12a951e4c3d3b19a89138be0d71fe6f86..2483ae69e7fdc3396b8c23a42a84a8d32cc0407e 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12595,11 +12595,8 @@ static void repair_avx_broadcast(cs_x86_op *memory, const SStream *assembly)
- {
- 	x86_avx_bcast broadcast = X86_AVX_BCAST_INVALID;
- 	const char *p = assembly->buffer;
--	while ((p = strchr(p, '{')) != NULL) {
--		++p;
--		if (strncmp(p, "1to", 3) != 0)
--			continue;
--		p += 3;
-+	while ((p = strstr(p, "{1to")) != NULL) {
-+		p += 4;
- 		/* A custom formatter can emit several decorators. Preserve the
- 		 * largest recognized broadcast anywhere in the original text. */
- 		switch (*p) {
+diff --git a/arch/X86/X86Legacy16Output.h b/arch/X86/X86Legacy16Output.h
+index a8b1076fce6cb1b9ee761e322ab95bf8103407f4..c62e12cee3a1bf5d6fa98c03ce4beae7480c88e5 100644
+--- a/arch/X86/X86Legacy16Output.h
++++ b/arch/X86/X86Legacy16Output.h
+@@ -508,10 +508,16 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 	const struct Legacy16Plans *plans = &legacy16_plans[att];
+ 	unsigned lead = 0, segment = 0;
+ 	uint8_t opcode = code[0];
+-	/* Size prefixes have dedicated maps. A leading string operation or
+-	 * segment override belongs to the unprojected part of map zero. */
+ 	bool op32 = false, addr32 = false;
+-	if ((opcode & 0xfe) != 0x66 && !plans->primary[0][opcode]) {
++	unsigned plan;
++	/* A single operand override selects a constant bank and offset.
++	 * Keep combined and segment overrides on the full prefix path. */
++	if (opcode == 0x66 && size > 1 && code[1] != 0x67) {
++		lead = 1;
++		op32 = true;
++		opcode = code[1];
++		plan = plans->primary[1][opcode];
++	} else if (!(plan = plans->primary[0][opcode])) {
+ 		if ((opcode & 0xfe) == 0xa4 ||
+ 		    (opcode == 0xf3 && size > 1 && (code[1] & 0xfe) == 0xa4))
+ 			return legacy16String(code, insn, detail,
+@@ -523,20 +529,21 @@ legacy16Read(const uint8_t *code, size_t size, cs_insn *insn, cs_detail *detail,
+ 						   1 + ((opcode >> 3) & 3);
+ 			opcode = code[++lead];
+ 		}
+-	}
+-	if ((opcode & 0xfe) == 0x66) {
+-		if (size <= ++lead)
+-			return false;
+-		addr32 = opcode == 0x67;
+-		op32 = !addr32;
+-		if (code[lead] == (opcode ^ 1)) {
++		if ((opcode & 0xfe) == 0x66) {
+ 			if (size <= ++lead)
+ 				return false;
+-			op32 = addr32 = true;
++			addr32 = opcode == 0x67;
++			op32 = !addr32;
++			if (code[lead] == (opcode ^ 1)) {
++				if (size <= ++lead)
++					return false;
++				op32 = addr32 = true;
++			}
++			opcode = code[lead];
+ 		}
+-		opcode = code[lead];
++		if (lead)
++			plan = plans->primary[op32][opcode];
+ 	}
+-	unsigned plan = plans->primary[op32][opcode];
+ 	const bool escaped = opcode == 0x0f;
+ 	const bool segment_move = (opcode == 0x8c || opcode == 0x8e);
+ 	const unsigned at = lead + 1 + escaped;
