@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
+          ref: 7f68c42bd49715be1d6ddee0164d5658419f26b0
           fetch-depth: 32
           persist-credentials: false
 
@@ -224,9 +224,9 @@ jobs:
           names = sorted(t["name"] for t in items)
           if len(names) != 86 or hashlib.sha256("\n".join(names).encode()).hexdigest() != "0dd2130569fcd368f88c49b991a24db564c4de2ce4ce6bc739f1927ec670f8d2":
               raise SystemExit("Unexpected integration inventory")
-          pattern = "Fixtures/SafetyIntegration.MapOnlyIdentityAfterDecliningNativeDebug/"
+          pattern = "Fixtures/SafetyIntegration.ExitVerdictTallyIsConsistent/"
           family = [name for name in names if name.startswith(pattern)]
-          target = pattern + "PE_x86_64"
+          target = pattern + "Mach_O_aarch64"
           if len(family) != 6 or target not in family:
               raise SystemExit("Expected all six fixture formats")
           props = next(t["properties"] for t in items if t["name"] == target)
