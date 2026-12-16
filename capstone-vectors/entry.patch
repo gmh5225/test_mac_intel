@@ -1,100 +1,157 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 50b5c019a7fea383eec982cd5b456f17a24c4dce..7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,6 +16,10 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* Preserve the original frame-record extent with DW_CFA_nop. */
-+	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
-+#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -144,6 +148,15 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memcpy(insn->bytes, &header, sizeof(header));
- 	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
- 	const unsigned name_size = (form->mnemonic & 31) - 1;
-+#if defined(__x86_64__) && !X86_ATT32_INDEXED
-+	/* The pool permits a 16-byte read at every mnemonic. The sliding
-+	 * mask keeps the name and clears its tab and any following bytes. */
-+	const __m128i chars = _mm_loadu_si128((const __m128i_u *)mnemonic);
-+	const __m128i mask = _mm_loadu_si128(
-+		(const __m128i_u *)(att32_mnemonic_mask + 16 - name_size));
-+	_mm_storeu_si128((__m128i_u *)insn->mnemonic, _mm_and_si128(chars, mask));
-+	memset(insn->mnemonic + 16, 0, sizeof(insn->mnemonic) - 16);
-+#else
- 	/* The generated pool permits a 16-byte read from every name. Clear
- 	 * the tab and following bytes in the last word before storing it. */
- 	const unsigned tail_offset = name_size > 8 ? 8 : 0;
-@@ -154,6 +167,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 	memset(insn->mnemonic + sizeof(head), 0, sizeof(insn->mnemonic) - sizeof(head));
- 	memcpy(insn->mnemonic, &head, sizeof(head));
- 	memcpy(insn->mnemonic + tail_offset, &tail, sizeof(tail));
-+#endif
- #if !X86_ATT32_INDEXED && defined(__x86_64__)
- 	if (!memory)
- 		return writeATT32SimdRegisters(handle, insn, header, plan, count, vvvv);
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 3fd3e60d306adead26545f09584122bbb702ae46..ab9b660c341947990f9c5204e12618e8d5acf6c7 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -8,6 +8,10 @@
- #include "X86InstPrinter.h"
- #include "X86InstPrinterCommon.h"
- 
-+#ifdef __x86_64__
-+#include <emmintrin.h>
-+#endif
-+
- #define GET_REGINFO_ENUM
- #include "X86GenRegisterInfo.inc"
- 
-@@ -556,8 +560,8 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
- 	const bool three = count == 3;
- 	char *out = insn->op_str;
- 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
--	const unsigned text_size = three ? 19 : 12;
--	memset(out + text_size, 0, sizeof(insn->op_str) - text_size);
-+	/* The third register overwrites the beginning of the zero tail. */
-+	memset(out + 12, 0, sizeof(insn->op_str) - 12);
- 	memcpy(out, input->text, sizeof(input->text));
- 	memcpy(out + 5, ", ", 2);
- 	out += 7;
-@@ -652,6 +656,22 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
- #pragma clang section rodata = ""
- #endif
- 
-+#ifdef __x86_64__
-+static const uint8_t att32_mnemonic_mask[32]
-+	__attribute__((section(".cs_x86_att_record_mask_rodata"), aligned(1))) = {
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+	0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
-+};
-+#endif
-+
-+#ifdef __x86_64__
-+/* The mixed image keeps the surrounding backend entries at these offsets. */
-+__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 50, 1, 0x90\n"
-+	".popsection");
-+#endif
-+
- #define X86_ATT32_INDEXED 0
- #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
- #define X86_ATT32_RECORD X86_decodeATT32Record
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index b28e33a3aa7a5f40f9fc199e73b153d9d1798583..cf82bf536e23067b99217b7b81f0ebd77ecaf769 100644
+index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..076a0841a74ea15b3a1124d8cae8b365f1603d6d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
-@@ -36,6 +36,7 @@ SECTIONS
-     *(.cs_riscv_register_append_text)
-     *(.cs_x86_att_forms_text)
-     *(.cs_x86_att_record_text)
-+    *(.cs_x86_att_record_mask_rodata)
+@@ -434,5 +434,9 @@ SECTIONS
+     *(.cs_x86_legacy16_rodata)
+     *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
    }
-   .cs_x86_operand_access_rodata ALIGN(CONSTANT(COMMONPAGESIZE)) :
-   {
++  .cs_x86_amd64_vex :
++  {
++    *(.cs_x86_amd64_vex_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..a1c459c750e2b3debbe127748715bf43075cfd43 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -90,6 +90,17 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      bool wide);
+ 
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* The Intel AMD64 iterator checked the live options and hooks. */
++CAPSTONE_INTERNAL bool
++X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
++			  uint16_t *insn_size,
++			  const struct X86SimpleRegister *regs, bool wide);
++
++CAPSTONE_INTERNAL bool
++X86_writeAdmittedMemory64(const uint8_t *code, size_t size, unsigned prefix,
++			  cs_insn *insn, uint16_t *length,
++			  const struct X86SimpleRegister *regs);
++
+ CAPSTONE_INTERNAL bool
+ X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
+ 			      uint16_t *length,
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..7f928a15c16563cb94f561cec46f794cd1cfebc2 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -128,6 +128,12 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
+ #define X86_FIXED_INDIRECT writeIndirect64
+ #endif
+ 
++#ifdef X86_MIXED_PUBLIC_AMD64_TEXT
++#define X86_WRITE_VECTOR64 X86_writeAdmittedVector64
++#else
++#define X86_WRITE_VECTOR64 X86_writeVectorOutput
++#endif
++
+ /* Only the bare VEX2 opcode plan enters here. Packed base-relative
+  * loads and stores share their address and detail construction with SSE. */
+ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+@@ -168,8 +174,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+ 					      size, true))
+ 			return true;
+ 	}
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
+-				     x86_simple_registers[3], true);
++	return X86_WRITE_VECTOR64(code, size, insn, insn_size,
++				  x86_simple_registers[3], true);
+ }
+ 
+ #ifdef X86_MIXED_PUBLIC_AMD64_TEXT
+@@ -389,8 +395,8 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+ 	}
+ 	if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
+ 		return writeRoundedRegisters(code, insn, insn_size);
+-	return X86_writeVectorOutput(code, size, insn, insn_size,
+-				     x86_simple_registers[3], true);
++	return X86_WRITE_VECTOR64(code, size, insn, insn_size,
++				  x86_simple_registers[3], true);
+ }
+ #undef X86_DIRECT_VECTOR_ENTRY
+ #endif
+@@ -398,6 +404,7 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+ #if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
+ #define CS_DECODE_FIXED_TEXT_ITERATOR
+ #endif
++#undef X86_WRITE_VECTOR64
+ #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
+ #define CS_DECODE_TRY_OUTPUT tryOutput64
+ #include "../../cs_disasm_internal.h"
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index aade13d6ac5c1a913787136d16e0219de9c82fb2..f29c6e0f343f9467fa02e964218624af2a93c3d0 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -482,5 +482,35 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
+ 	return true;
+ }
+ 
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* This entry receives only bare EVEX and VEX. Register records and RIP
++ * loads retain their shared writers. Indexed FMA and VMOVAPS precede
++ * the base and SIB records just as they do in the general iterator. */
++CAPSTONE_INTERNAL
++	__attribute__((nouwtable, section(".cs_x86_amd64_vex_text"))) bool
++	X86_writeAdmittedVector64(const uint8_t *code, size_t size,
++				  cs_insn *insn, uint16_t *length,
++				  const struct X86SimpleRegister *regs,
++				  bool wide)
++{
++	(void)wide;
++	if (code[0] == 0x62)
++		return writeEvexOutput(code, size, insn, length, regs);
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	if (size < prefix + 2)
++		return false;
++	const unsigned modrm = code[prefix + 1];
++	if (modrm >= 0xc0)
++		return writeVexRegisterOutput(code, size, insn, length, prefix);
++	if (prefix == 2 && (modrm & 0xc7) == 5 &&
++	    (code[2] == 0x10 || code[2] == 0x28 || code[2] == 0x6f))
++		return writeVexRipLoad(code, size, insn, length);
++	if ((modrm & 7) == 4 &&
++	    (prefix == 2 ? code[2] == 0x28 : (code[1] & 31) == 2))
++		return writeVexIndexedOutput(code, size, insn, length, regs);
++	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
++					 regs);
++}
++#endif
+ #endif
+ #endif
+diff --git a/arch/X86/X86Vex3MemoryOutput.c b/arch/X86/X86Vex3MemoryOutput.c
+index 50657bae99a1232ce1d2d65a53b8768a0031db61..2a86da199dd035b7ca4cecfd6e1f56c446dc635d 100644
+--- a/arch/X86/X86Vex3MemoryOutput.c
++++ b/arch/X86/X86Vex3MemoryOutput.c
+@@ -174,3 +174,29 @@ X86_writeVexOutputMiss(cs_struct *handle, const uint8_t *code, size_t size,
+ 	return X86_writeVexRegisterImmediate(handle, code, size, insn, insn_size,
+ 					     regs, wide);
+ }
++
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* The AMD64 iterator has checked all live output options and the memory
++ * ModR/M. SIB transfers are defined only in map 0F. */
++CAPSTONE_INTERNAL
++	__attribute__((nouwtable, section(".cs_x86_amd64_vex_text"))) bool
++	X86_writeAdmittedMemory64(const uint8_t *code, size_t size,
++				  unsigned prefix, cs_insn *insn,
++				  uint16_t *length,
++				  const struct X86SimpleRegister *regs)
++{
++	if (prefix == 2) {
++		if ((code[3] & 7) == 4)
++			return size >= 5 &&
++			       writeVexSibTransfer(code, size, 2, insn, length,
++						   regs);
++		return writeVexBaseMemory(code, size, 2, insn, length, regs);
++	}
++	if ((code[1] & 31) == 1 && code[3] == 0x28)
++		return writeVexIndexedOutput(code, size, insn, length, regs);
++	if ((code[4] & 7) == 4)
++		return (code[1] & 31) == 1 && size >= 6 &&
++		       writeVexSibTransfer(code, size, 3, insn, length, regs);
++	return writeVexBaseMemory(code, size, 3, insn, length, regs);
++}
++#endif
