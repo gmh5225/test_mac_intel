@@ -47,7 +47,11 @@ int main(int argc,char **argv) {
 	} else if (!strcmp(name,"ppc64el")) {
 		arch=CS_ARCH_PPC; modes={CS_MODE_32,CS_MODE_64};
 	} else return 2;
-	Api a(argv[1]),b(argv[2]);std::ifstream input(argv[3],std::ios::binary);
+	if (arch == CS_ARCH_PPC || arch == CS_ARCH_ARM || arch == CS_ARCH_AARCH64) {
+        details.push_back(CS_OPT_ON | CS_OPT_DETAIL_REAL);
+        details.push_back(CS_OPT_ON | CS_OPT_DETAIL_ALIAS);
+    }
+    Api a(argv[1]),b(argv[2]);std::ifstream input(argv[3],std::ios::binary);
 	std::vector<uint8_t> raw{std::istreambuf_iterator<char>(input),{}};
 	if(raw.empty())return 3;
 	unsigned long records=0,invalid=0,reads=0;
