@@ -1,0 +1,150 @@
+name: NeverD Python SDK with configured fixtures
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-sdk-fixtures.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  sdk:
+    name: Linux SDK with process and driver test inputs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: aa29c21d381a0d544b422ddbed92ae6aa54428d5
+          persist-credentials: false
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Record the exact SDK and dependencies
+        run: |
+          mkdir -p build-ci/evidence
+          git submodule update --init --depth 1 signatures third_party/capstone third_party/unicorn \
+            third_party/highway third_party/simdutf third_party/simdjson third_party/mimalloc third_party/oneTBB
+          git rev-parse HEAD > build-ci/evidence/source.txt
+          git submodule status >> build-ci/evidence/source.txt
+
+      - name: Install Linux dependencies
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross strace zstd
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
+      - name: Build the pinned WDK fixtures for Linux emulation and SDK checks
+        shell: bash
+        run: |
+          python3 -m unittest scripts.tests.test_build_wdk_driver_fixtures
+          python3 scripts/build_wdk_driver_fixtures.py \
+            --output "$RUNNER_TEMP/driver-fixtures" --cache "$RUNNER_TEMP/driver-packages"
+          cp "$RUNNER_TEMP/driver-fixtures/build-manifest.json" build-ci/evidence/wdk.json
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+
+          root = Path(os.environ["RUNNER_TEMP"]) / "driver-fixtures"
+          builds = json.loads((root / "build-manifest.json").read_bytes())["builds"]
+          if len({b["cache_variable"] for b in builds}) != 68:
+              raise SystemExit("Incomplete WDK corpus")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for entry in builds:
+                  name = entry["cache_variable"]
+                  image = Path(entry["image"])
+                  if not re.fullmatch(r"NEVERD_[A-Z0-9_]+_FIXTURE", name) or image != root / (name.lower() + ".sys"):
+                      raise ValueError(name)
+                  if hashlib.sha256(image.read_bytes()).hexdigest() != entry["image_sha256"]:
+                      raise ValueError(image)
+                  print(name.replace("NEVERD_", "NEVERD_TEST_", 1) + "=" + str(image), file=env)
+          PY
+
+      - name: Build the SDK and its test inputs from the same checkout
+        run: |
+          cmake -S . -B build-ci -G Ninja -C "$RUNNER_TEMP/driver-fixtures/fixtures.cmake" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF \
+            -DNEVERD_ENABLE_CPU_EMULATION=ON -DNEVERD_ENABLE_DRIVER_EMULATION=ON \
+            -DPython3_EXECUTABLE="$(command -v python3)"
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target neverd neverd_shared copy_sigs NeverDProcessFixtures NeverDAndroidFixtures \
+              NeverDDriverFixtures NeverDDarwinFixtures NeverDDarwinDylibFixtures \
+              NeverDDarwinAddendFixtures NeverDDarwinCallbackFixtures NeverDDarwinExitFixtures \
+              NeverDDarwinGuardFixtures
+
+      - name: Check all SDK cases including nested results
+        run: |
+          root="$PWD/build-ci/unittests/emulation"
+          export NEVERD_TEST_PROCESS_FIXTURES="$root/process-fixtures"
+          export NEVERD_TEST_DARWIN_FIXTURES="$root/darwin-fixtures"
+          export NEVERD_TEST_ANDROID_FIXTURES="$root/android-fixtures"
+          export NEVERD_TEST_DRIVER_DATA_FIXTURE="$root/fixtures/driver_data.sys"
+          export NEVERD_TEST_DRIVER_FILESYSTEM_FIXTURE="$root/fixtures/driver_filesystem_provider.sys"
+          test -s "$NEVERD_TEST_DRIVER_DATA_FIXTURE"
+          test -s "$NEVERD_TEST_DRIVER_FILESYSTEM_FIXTURE"
+          test -s "$NEVERD_TEST_WDM_USER_MAPPING_CFG_FIXTURE"
+          test -s "$NEVERD_TEST_ANDROID_FIXTURES/relr.so"
+          ctest --test-dir build-ci --build-config Release \
+            -R '^(NeverDPythonSDKUnitTests|NeverDSimplifySurfaceAgreement)$' \
+            --no-tests=error --output-on-failure --test-output-size-passed 1048576 \
+            --test-output-size-failed 1048576 --output-junit "$PWD/build-ci/evidence/sdk.xml"
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import xml.etree.ElementTree as ET
+          from scripts.check_capabilities import parse_python_unittest_result
+
+          folder = Path("build-ci/evidence")
+          doc = ET.parse(folder / "sdk.xml")
+          reports = {t.get("name"): t.findtext("system-out") for t in doc.iter("testcase")}
+          counts = {}
+          for name, expected in (("NeverDPythonSDKUnitTests", 274), ("NeverDSimplifySurfaceAgreement", 3)):
+              suite = parse_python_unittest_result(reports[name])
+              counts[name] = dict(tests=suite.tests, failures=suite.failures, errors=suite.errors,
+                                  skipped=suite.skipped, names=sorted(suite.runtime_names))
+              if (suite.tests != expected or len(set(suite.runtime_names)) != expected
+                      or suite.failures or suite.errors or suite.skipped):
+                  raise SystemExit(f"Incomplete or failing cases in {name}")
+              print(name, suite.tests)
+          (folder / "sdk.json").write_text(json.dumps(counts, indent=2) + "\n")
+          PY
+
+      - name: Retain source, fixture manifest and individual test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sdk-fixtures
+          path: build-ci/evidence/
+          retention-days: 7
+          if-no-files-found: error
