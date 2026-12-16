@@ -24,16 +24,16 @@ jobs:
             cxx: clang++-18
             owner: NeverDItaniumSourceEHTests
             filter: 'ItaniumSourceEH.*'
-            minimum: 34
-            go_minimum: 4
+            minimum: 36
+            go_minimum: 7
             suffix: ''
           - runner: windows-latest
             cc: cl
             cxx: cl
             owner: NeverDMsvcSourceEHTests
             filter: 'MsvcSourceEH.*'
-            minimum: 7
-            go_minimum: 3
+            minimum: 8
+            go_minimum: 4
             suffix: '.exe'
           - runner: macos-15
             cc: clang
@@ -41,8 +41,8 @@ jobs:
             owner: NeverDItaniumSourceEHTests
             # GCC and the x86-64 Linux graph fixture have no Darwin execution path.
             filter: 'ItaniumSourceEH.*-*WithGCC:*.TheGraphDrawsTheCallsOfOneRowAsOneBlock'
-            minimum: 24
-            go_minimum: 3
+            minimum: 26
+            go_minimum: 4
             suffix: ''
     defaults:
       run:
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 1098ca3505a9f7eb7efcef8c6c23b991a94256e9
+          ref: b28a59671e5da68eb5ee146a11c9ea69da12867c
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
