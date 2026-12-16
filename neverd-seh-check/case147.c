@@ -5459,7 +5459,7 @@ L_405C34:
  * registration.state_store[5]: store=0x405D10, end=0x405D17, level=-2, width=4
  */
 void sub_405CA0(void* arg0) {
-#if defined(KEEP_REGS)
+#if defined(__clang__)
     __asm__ volatile ("" ::: "esi", "edi", "ebx");
 #endif
     uint32_t var_m20;
@@ -5873,6 +5873,9 @@ void sub_4062A0(void* arg0);
  * registration.state_store[25]: store=0x4066CB, end=0x4066D2, level=-2, width=4
  */
 void sub_406530(void* arg0) {
+#if defined(KEEP_REGS)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     uint32_t var_m20;
     uint32_t t18_21;
     uint32_t t18_36;
