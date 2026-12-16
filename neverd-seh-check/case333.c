@@ -5544,6 +5544,9 @@ L_404EFB:
  * registration.state_store[3]: store=0x404FA5, end=0x404FAC, level=-1, width=4
  */
 void sub_404F50(void* arg0) {
+#if defined(KEEP_REGS)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     uint32_t var_m20;
     int32_t t15_1;
     uint32_t t15_5;

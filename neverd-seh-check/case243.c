@@ -5388,6 +5388,9 @@ L_405C34:
  * registration.state_store[5]: store=0x405D10, end=0x405D17, level=-2, width=4
  */
 void sub_405CA0(void* arg0) {
+#if defined(KEEP_REGS)
+    __asm__ volatile ("" ::: "esi", "edi", "ebx");
+#endif
     uint32_t var_m20;
     uint32_t t17_8;
 

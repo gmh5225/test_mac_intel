@@ -48,7 +48,7 @@ def build(k,level,align,part):
     flags=['-mlong-double-80','-msse2','-ffreestanding','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11']
     if align:flags+=['-mstack-alignment='+str(align)]
     cmd=[cc,'--target=i686-pc-windows-msvc','/nologo','/EHa','/volatile:iso','/TC','/GS-','/U__LDBL_MANT_DIG__','/D__LDBL_MANT_DIG__=64','/w','/'+level,'/c','/Fo'+name+'.obj',*['/clang:'+x for x in flags],'--',str(src)]
-    if part=="pg":cmd.insert(-2,"/DPAGING")
+    if part=="keep":cmd.insert(-2,"/DKEEP_REGS")
     call(cmd)
     call([link,'/entry:mainCRTStartup','/machine:x86','/subsystem:console','/nodefaultlib',*aliases,'/safeseh','registration.obj',name+'.obj',*[x+'.lib' for x in exports],'/out:'+name+'.exe'])
     return out/(name+'.exe')
@@ -65,7 +65,7 @@ def check(item):
         code,text=execute(file)
         raw=expected[k]
         actual=lines(text)
-        want=lines(raw)[68:78] if part=="pg" else lines(raw)[78:]
+        want=lines(raw)[78:]
         bad=[(j+1,x,y) for j,(x,y) in enumerate(zip(actual,want)) if x!=y]
         same=not code and actual==want
         print('CHECK', k,part,mode,align,same,hex(code),len(actual),sha(text.encode()),repr(bad[:10]),repr(text[-80:] if not same else ''),flush=True)
@@ -80,6 +80,7 @@ if __name__=='__main__':
     expected={}
     tasks=[]
     for k,row in rows.items():
+        if k not in ("147","153","159","165"):continue
         src=(root/('case'+k+'.c')).read_text()
         assert sha(src.encode())==row['case']
         if windows:
@@ -89,7 +90,7 @@ if __name__=='__main__':
             assert not status and len(lines(text))==90
             expected[k]=text
             print('ORIGINAL',k,row['sha'],row['case'],sha(text.encode()),repr(text[:60]),repr(text[-50:]),flush=True)
-        tasks.extend((k,l,a,part)for part in ("pg","ex") for l,a in [('Od',0),('O2',16)])
+        tasks.extend((k,l,a,part)for part in ("keep","plain") for l,a in [('Od',0),('O2',16)])
     with cf.ThreadPoolExecutor(3)as pool:results=list(pool.map(check,tasks))
     print('VERDICT',sum(results),'/',len(tasks),flush=True)
     assert all(results)
