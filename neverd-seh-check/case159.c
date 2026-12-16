@@ -4420,13 +4420,7 @@ L_404815:
  * registration.state_store[6]: store=0x40495F, end=0x404966, level=-1, width=4
  */
 void sub_404830(void* arg0, void* arg1) {
-#ifdef OBSERVE
-    volatile
-#endif
     uint32_t var_m28;
-#ifdef OBSERVE
-    volatile
-#endif
     uint32_t var_m24;
     uint32_t t21_13;
     uint32_t t21_19;
@@ -4513,13 +4507,7 @@ L_404966:
  * registration.state_store[6]: store=0x404AB3, end=0x404ABA, level=-1, width=4
  */
 void sub_404980(void* arg0, void* arg1) {
-#ifdef OBSERVE
-    volatile
-#endif
     uint32_t var_m28;
-#ifdef OBSERVE
-    volatile
-#endif
     uint32_t var_m24;
     uint32_t t21_13;
     uint32_t t21_19;
