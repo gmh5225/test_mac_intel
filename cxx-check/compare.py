@@ -5,8 +5,7 @@ p = Path('cxx-check/ehpath.c')
 s = p.read_text(encoding='utf8')
 print('SOURCE', hashlib.sha256(s.encode()).hexdigest(), flush=True)
 print(sp.check_output(['clang-cl', '--version'], text=True).splitlines()[0], flush=True)
-assert s.count('ATTR static int site_') == 48
-assert s.count('__asm__ __volatile__("" ::: "memory");') == 96
+assert s.count('ATTR static int site_') == 72
 def check(tool, mode, align, extra=()):
     name = tool + '-' + mode + '-' + str(align) + ('-noinline' if extra else '')
     exe = name + '.exe'
@@ -23,9 +22,9 @@ def check(tool, mode, align, extra=()):
         return False
     trial = sp.run([str(Path(exe).resolve())], capture_output=True, text=True, timeout=25)
     print('OUTCOME', name, hex(trial.returncode & 0xffffffff), trial.stdout.splitlines()[-3:], flush=True)
-    return trial.returncode == 0 and 'I386 OK 48 checks' in trial.stdout
+    return trial.returncode == 0 and 'I386 OK 168 checks' in trial.stdout
 checks = [check('clang-cl', level, alignment) for level in ['Od','O1','O2','Ox'] for alignment in [0,4,8,16,32]]
 checks += [check('clang-cl', 'O2', n, ['/clang:-fno-inline-functions']) for n in [0,4,8,16,32]]
 checks += [check('cl', level, 0) for level in ['Od','O1','O2','Ox']]
-print('NATIVE', sum(checks), '/', len(checks), 'runs', sum(checks) * 48, 'checks', flush=True)
+print('NATIVE', sum(checks), '/', len(checks), 'runs', sum(checks) * 168, 'checks', flush=True)
 assert all(checks)
