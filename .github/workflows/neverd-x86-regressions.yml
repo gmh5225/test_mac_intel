@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: aa29c21d381a0d544b422ddbed92ae6aa54428d5
+          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,35 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.Amd64UserStoreBindsTheValueAndReturnsCX",
+              "X86LinuxKernelSource.BalancedLoopReadsAnIncomingStackWord",
+              "X86LinuxKernelSource.ColdBranchInheritsNarrowRegisterValue",
+              "X86LinuxKernelSource.CompareKeepsZeroCountFlagsAndDirection",
+              "X86LinuxKernelSource.EmbeddedDwarfDisambiguatesRegparmReturns",
+              "X86LinuxKernelSource.FatalBugInCalleeDoesNotReachNextColdPartition",
+              "X86LinuxKernelSource.I386LoggerOnlyConsumesProvedIncomingWords",
+              "X86LinuxKernelSource.I386PairSurvivesSplitEpilogue",
+              "X86LinuxKernelSource.I386ParamCallbackUsesBufferAndParameter",
+              "X86LinuxKernelSource.I386ParavirtCalleeSaveKeepsOnlyCX",
+              "X86LinuxKernelSource.I386SinglePointerPairUsesProvenPhysicalWidth",
+              "X86LinuxKernelSource.I386TimeAddForwardsPairAndStacksSecondOperand",
+              "X86LinuxKernelSource.I386UserStoreKeepsPairAndReturnsPointerStatus",
+              "X86LinuxKernelSource.InheritedFrameKeepsOnlyForwardedRegparmWords",
+              "X86LinuxKernelSource.InterruptedWordsAreNotMissingOutgoingStores",
+              "X86LinuxKernelSource.LoopPushesAfterEpilogueFitInFrame",
+              "X86LinuxKernelSource.NonemptyScanDoesNotReadIncomingArithmeticFlags",
+              "X86LinuxKernelSource.NullaryStatusTailAfterVoidCallUsesNoScratch",
+              "X86LinuxKernelSource.PreserveDiscardedReadbackBeforeUnlock",
+              "X86LinuxKernelSource.RegisterSetupCrossesScalarPortWrites",
+              "X86LinuxKernelSource.RegisteredCallbackNeedsBothReturnWords",
+              "X86LinuxKernelSource.RegparmWordsForwardToRequiredStackParameters",
+              "X86LinuxKernelSource.RestoreTransferReadsCurrentFrameAfterHandler",
+              "X86LinuxKernelSource.ReturnScanCursorThroughSharedExit",
+              "X86LinuxKernelSource.SavingBothCookieWordsDoesNotReturnTheLowOne",
+              "X86LinuxKernelSource.SpinRestoreConsumesSavedFlagsWithoutReturningThem",
+              "X86LinuxKernelSource.TimeResultKeepsI386HighWord",
+              "X86LinuxKernelSource.VaListKeepsDisjointRepStores",
+              "X86LinuxKernelSource.VaListRestartsAroundEachConsumer",
               "X86LinuxKernelSource.CdeclFormatJoinRequiresEqualArity",
               "X86LinuxKernelSource.ColdFrameReadsAnInheritedSubslot",
               "X86LinuxKernelSource.ColdFrameRejectsCallsAndDifferentParentDepths",
@@ -291,11 +320,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Check 30 new kernel cases and the 70 retained regressions.
-          # The sorted name lists have 1,209 entries and 1,535 on Linux.
-          inventory = "5b251609a1028aba0d103353de624c4ef5893a7629985fb05e46ea2a11c9f838"
+          # Check the 29 new kernel cases along with all prior regressions.
+          # The sorted name lists have 1,238 entries and 1,564 on Linux.
+          inventory = "7d7df96662179662b232011632b7984798d2ef88a254b7d57aecd54c80fb1acc"
           if system == "Linux":
-              inventory = "b265a91cae27fa7a2c23d9b415a2e7c2e1a508e270f2ae98ce55e1d24961c178"
+              inventory = "9cdad0e3b1d87a03053ea88e4ee40308755087515d08670e9c805d8940951cb7"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
@@ -372,7 +401,7 @@ jobs:
             --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
 
-      - name: Check all 1891 registrations and require the corrected cases to execute
+      - name: Check all 1909 registrations and require the corrected cases to execute
         if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
@@ -388,7 +417,7 @@ jobs:
           # Full Release inventory, retaining both copies of every common test.
           # The changed test now checks the call and stored value at O0 and O2.
           inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-          expected = "5ef8c9f5a1badde81f656b96c4d5445d6a192d98a594515767e860ff4f5d4611"
+          expected = "5fd5260ed032a78ef42e07c10224a1eb8afb60ffdac12dd1dc24b8f1c9d09d87"
           # LLVMCFrameAccess belongs only to the projection program. The
           # HighC cases also run through the aggregate lift program.
           registrations = []
@@ -397,10 +426,19 @@ jobs:
               labels = sorted(prop.get("value").split(";")) if prop is not None else []
               registrations.append(test.get("name") + "\t" + ";".join(labels))
           identities = hashlib.sha256("\n".join(sorted(registrations)).encode()).hexdigest()
-          expected_identities = "a47a295b3def15e1020f7fe356894443c59c837f196921c94b858d7aa6cd9304"
+          expected_identities = "912fb1ac0be3bb7aa69a4ca222dd54cb864aafbd98f7225b124d7035a7a81345"
           guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
           required = Counter({
               guarded: 2,
+              "HighCPointerAddresses.AFloatingLocalPassesItsBitsToAPointerParameter": 2,
+              "HighCPointerAddresses.AMemberOfAnotherRecordReadsThroughItsPointer": 2,
+              "HighCPointerAddresses.AParameterOfAnotherPointerTypeIsConverted": 2,
+              "HighCPointerAddresses.APointerElementAssignedToAnIntegerIsItsAddress": 2,
+              "HighCPointerAddresses.APointerStoredIntoAnArrayAScalarWritesIsItsAddress": 2,
+              "HighCPointerAddresses.AVariableIndexedAsAnotherPointerIsConvertedFirst": 2,
+              "HighCPointerAddresses.AnIndexedRecordElementNeedsItsDefinition": 2,
+              "HighCPointerAddresses.AnObjectPointerOfAnotherTypeIsConvertedToItsParameter": 2,
+              "HighCPointerAddresses.AnUnknownRecordValueIsAValueOfItsRecord": 2,
               "LLVMCPointerAddresses.JoinPhiAtCallKeepsMissingStateGuarded": 2,
               "HighCPointerAddresses.LaterLoadDoesNotProveAnEarlierIncrement": 2,
               "HighCPointerAddresses.PDBClassPointerReturnIsThePointer": 2,
@@ -485,7 +523,7 @@ jobs:
           (results / "pointer-x87.json").write_text(json.dumps(report, indent=2) + "\n")
           print(report)
           pointer = "NeverDCPointerProjectionTests"
-          if (inventory != expected or identities != expected_identities or len(names) != 1891 or
+          if (inventory != expected or identities != expected_identities or len(names) != 1909 or
                   failed or required - passed or len(corpus_cases) != 46 or
                   sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
               raise SystemExit("Incomplete pointer projection or x87 documentation verification")
