@@ -80,12 +80,16 @@ try:
             assert bool(carries('-DX86_ATT_PREORDERED_ACCESS')) == (shape in ('mixed-static','mixed-static-lld','mixed-static-gc')), (shape, tag)
             if carries('X86PrinterAccess.c') or carries('X86PublicScan.c'):
                 run('cmake','--build',b,'--parallel','4','--target','capstone_x86_printer_access')
+            # Run the access regression through each consumer's public entry.
+            if tag=='isolated':
+                exe=compile_client(b,kind,src/'tests/unit/x86_reg_access.c','mask-access',False)
+                run(exe)
             z=measure(b,kind)
             original=frozen.get(shape,frozen.get('mixed-static'))
             assert z==original['records'],(shape,z,original['records'])
             import shlex
             signatures={}
-            for filename in ('cs.c', 'X86PrinterAccess.c', 'X86IntelInstPrinterPrechecked.c', 'SStream.c', 'RISCVMapping.c', 'PPCMapping.c', 'AArch64InstPrinter.c', 'PPCDisassembler.c', 'MipsInstPrinter.c', 'MipsMapping.c', 'ARMMapping.c', 'ARMDetailInit.c', 'X86Disassembler.c', 'X86PE32VectorScan.c', 'X86BatchScan.c', 'X86BatchScan32.c', 'X86DisassemblerDecoder.c', 'X86PublicScan.c', 'X86Mapping.c', 'X86ATTInstPrinter.c', 'X86ATTRegisterOutput.c', 'X86PlainEvexOutput.c', 'X86ATTPlainEvexOutput.c', 'X86Intel64ScalarMiss.c', 'X86GatherOutput64.c', 'X86Intel32Prefetch.c', 'X86MemoryOutput.c', 'X86Vex32Output.c', 'X86Sse64Output.c', 'X86Intel32VectorOutput.c', 'X86RegisterFallback32.c', 'X86Vex3MemoryOutput.c', 'X86VexRegisterImmediate.c', 'X86VectorOutput.c', 'X86EvexMemoryOutput.c', 'X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
+            for filename in ('cs.c', 'X86PublicPackedIterator.c', 'X86Intel32VectorOutput.c', 'X86PrinterAccess.c', 'X86IntelInstPrinterPrechecked.c', 'SStream.c', 'RISCVMapping.c', 'PPCMapping.c', 'AArch64InstPrinter.c', 'PPCDisassembler.c', 'MipsInstPrinter.c', 'MipsMapping.c', 'ARMMapping.c', 'ARMDetailInit.c', 'X86Disassembler.c', 'X86PE32VectorScan.c', 'X86BatchScan.c', 'X86BatchScan32.c', 'X86DisassemblerDecoder.c', 'X86PublicScan.c', 'X86Mapping.c', 'X86ATTInstPrinter.c', 'X86ATTRegisterOutput.c', 'X86PlainEvexOutput.c', 'X86ATTPlainEvexOutput.c', 'X86Intel64ScalarMiss.c', 'X86GatherOutput64.c', 'X86Intel32Prefetch.c', 'X86MemoryOutput.c', 'X86Vex32Output.c', 'X86Sse64Output.c', 'X86Intel32VectorOutput.c', 'X86RegisterFallback32.c', 'X86Vex3MemoryOutput.c', 'X86VexRegisterImmediate.c', 'X86VectorOutput.c', 'X86EvexMemoryOutput.c', 'X86IntelInstPrinter.c','X86Mapping.c','X86I386PackedMemory.c','X86MemoryFallback32.c','X86VectorFallback64.c','X86EscapedGpr64.c','X86Sse64Output.c','X86Vex32Output.c','X86ATTInstPrinter.c','X86ATTRegisterOutput.c','X86BatchScan.c'):
                 found=[c for c in cmds if Path(c['file']).name==filename]
                 if not found or os.name=='nt':continue
                 assert len(found)==1
@@ -160,7 +164,27 @@ int main(void)
                 actual_order=[Path(x['file']).name for x in actual_flags if '-DRISCV_MIXED_COMPRESSED_SCAN_ROWS' in x['command']]
                 assert sorted(actual_order) == (['RISCVDisassembler.c'] if want else []), (shape,tag,actual_order)
                 assert ('__wrap_X86_option' in direct)==want,(shape,tag,direct)
-                assert ('X86_decodeATT32Record' in direct)==(shape=='mixed-static'),(shape,tag,direct)
+                # GNU gc now has a live path through the prepared i386 iterator.
+                # Check the same route on both builds; LLD
+                # never opts in, and that the installed archive stands alone.
+                prepared = want
+                binary=pk/'link_probe'
+                defined={line.split()[-1] for line in get('nm','--defined-only',binary).splitlines() if line.split()}
+                for sym in ('cs_select_public_iter','X86_disasmIterPrepared32'):
+                    assert (sym in defined)==prepared,(sym,shape,tag)
+                if prepared:
+                    asm=get('objdump','-d',binary)
+                    assert any('<X86_decodeATT32Record>' in line and not line.endswith(':') for line in asm.splitlines())
+                    assert any('<X86_disasmIterPrepared32>' in line and not line.endswith(':') for line in asm.splitlines())
+                live=shape=='mixed-static' or (shape=='mixed-static-gc' and prepared)
+                assert ('X86_decodeATT32Record' in direct)==live,(shape,tag,direct)
+                if want:
+                    text_bytes=int(get('size',binary).splitlines()[1].split()[0])
+                    if shape=='mixed-static':
+                        full_text_bytes=text_bytes
+                    else:
+                        assert 0 < text_bytes < full_text_bytes,(tag,text_bytes,full_text_bytes)
+                    print('probe-text',tag,shape,text_bytes,flush=True)
                 assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_getInstructionAfterExtensions' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_get_insn_id' in direct)==want,(shape,tag,direct)
@@ -198,7 +222,7 @@ int main(void)
                     run('cl','/nologo','/std:c11','/O2',runtime,'/DCAPSTONE_HAS_X86','/DX86_VERIFY_ACCESS_ROWS','/I'+str(src/'include'),driver,b/'capstone.lib','/Fo:'+str(w/'rows.obj'),'/Fe:'+str(exe))
                 else:
                     run('gcc' if profile=='gcc' else 'clang','-std=c11','-O2','-DCAPSTONE_HAS_X86','-DX86_VERIFY_ACCESS_ROWS','-I',src/'include',driver,b/'libcapstone.a','-lm','-o',exe)
-                assert list(map(int,get(exe).split()))==[15297,165]
+                assert list(map(int,get(exe).split()))==[15297,166]
                 table_hash['canonical']=sha((src/'arch/X86/X86GenOpcodeAccess.inc').read_bytes())
             scan=carries('-DX86_I386_PUBLIC_VEX2_SCAN');assert not scan
             mixed=bool(carries('-DCAPSTONE_X86_MIXED_ITERATOR'))
@@ -213,7 +237,7 @@ int main(void)
                 diag=list(map(int,get(exe).split()))
                 assert len(diag)==4 and diag[2] in (1,2) and diag[0]==316*diag[2],(shape,diag)
                 vex['fixed' if priv else 'public']=diag
-            rows[shape]=dict(vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
+            rows[shape]=dict(access_check=tag=='isolated',vex=vex,byte=native_byte,states=states,darwin=darwin,archive=image,table_hash=table_hash,scan=scan,direct=direct,mixed=mixed,numeric=numeric,public_record=applied,signatures=signatures,selected=selected,records=z,flags=flags,storage=storage,active=active,printer_modes=True);save("partial-"+tag,rows)
         if linux and host=='x86_64' and profile=='clang':
             adapter=w/'mixed-scan-adapter'
             run('cmake','-G','Ninja','-S',src,'-B',adapter,*cache,
@@ -234,10 +258,10 @@ int main(void)
             run('ctest','--test-dir',test,'--parallel','4','--output-on-failure','--output-junit',xml)
             import xml.etree.ElementTree as ET
             cases=ET.parse(xml).findall('.//testcase'); names={x.attrib['name'] for x in cases}
-            assert len(cases)>80 and {'unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator','unit_x86_att_register_records'}<=names
+            assert len(cases)>80 and {'unit_x86_reg_access','unit_x86_opcode_access_rows','unit_x86_att_register_forms_generator','unit_x86_att_register_records'}<=names
             verifier=test/'tests/unit/x86_access_rows_check'
             assert verifier.is_file() and '__wrap_X86_get_op_access' not in get('nm','--defined-only',verifier)
-            assert get(verifier)=='15297 165'
+            assert get(verifier)=='15297 166'
             # Inject a stale row in the test fixture and verify that it cannot certify itself.
             data=src/'arch/X86/X86GenOpcodeAccess.inc'
             text=data.read_text()
