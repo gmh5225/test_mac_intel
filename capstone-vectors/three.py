@@ -36,6 +36,13 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
         run(*drivers, "-DBOUNDED_TEXT_SIZE", "-c", r / (route + "-driver.cpp"), "-o", w / (route + ".o"))
     run(*drivers, r / "gas.cpp", ice, *flags, "-o", w / "gas")
     run(*drivers, "-DBOUNDED_TEXT_SIZE", "-c", r/"census.cpp", "-o", w/"census.o")
+    run(*drivers,'-DBOUNDED_TEXT_SIZE','-c',r/'common.cpp','-o',w/'common.o')
+    drive=(r/'common.cpp').read_text()
+    marker="    Result timed=run(reps);"
+    assert drive.count(marker)==1
+    (w/'counted.cpp').write_text('#include <valgrind/callgrind.h>\n'+
+        drive.replace(marker,'    CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS; Result timed=run(reps); CALLGRIND_DUMP_STATS_AT("measure"); CALLGRIND_STOP_INSTRUMENTATION;'))
+    run(*drivers,'-I',r,'-DBOUNDED_TEXT_SIZE','-c',w/'counted.cpp','-o',w/'counted.o')
     images = {}
     counts = {};links={};orig={}
     for key,(buf,idx,bits) in selected.items():
@@ -58,7 +65,7 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
         helper, = build.rglob("libcapstone_x86_printer_access.a")
         interpose = ["-Wl,--wrap=X86_getInstructionAfterExtensions"]
         interpose += ["-Wl,--wrap=X86_get_insn_id"]
-        for route in dialects:
+        for route in (*dialects,"common","counted"):
             run("clang++", w / (route + ".o"), lib, *flags, helper, *wrappers, *interpose, "-o", w / (route + "-" + tag))
         run("clang++",w/"census.o",lib,*flags,helper,*wrappers,*interpose,
             "-Wl,--wrap=X86_writeLegacyVectorOutput32","-Wl,--wrap=X86_decodeOutputMiss32","-o",w/("census-"+tag))
@@ -72,7 +79,7 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 assert len(fields)==12 and fields[8:]==once(w/("intel-"+tag))[2:]
                 counts[tag][name+"/"+str(m)]=dict(miss=fields[:3],vector=fields[3:6],values=fields[8:])
         save("counters",counts)
-        for route in dialects:
+        for route in (*dialects,"common"):
             binary=w/(route+"-"+tag)
             with binary.open('rb') as stream:
                 image=ELFFile(stream);symtab=image.get_section_by_name('.symtab')
@@ -83,6 +90,8 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 wanted.update(("X86_disasmIterPacked64","X86_disasmIterPacked32","X86_readEvexScanPlan","X86_readEvexScanPlanPacked","X86_decodeEarlyEVEXScan","readEvexFmaRecord64","cs_disasm_iter_default","readPrimary","readVex2Plan","X86_decodeIntel64SseMiss","X86_selectLegacy16","writeScalarRegisters64"))
                 wanted.update(('X86_writeVSIBOutput64','X86_writeGatherOutput64','decodeIntel64RegisterMiss','X86_disasmIterPrepared32','X86_disasmIterPacked32','cs_disasm_iter_default'))
                 wanted.update(('X86_decodeATT32Record','att32_mnemonic_mask','att_registers','att_simd_register_index','att_simd_opcodes','att_output_forms','X86_decodeATT32Shift','X86_getATTOperandAccess','X86_decodeATT32Alu','decodeATT32IndexedRecord','X86_decodeATT32VectorMiss'))
+                if route=="common":
+                    wanted.update(("common_span","cs_regs_access","cs_disasm_iter"))
                 for name in wanted:
                     matches=symtab.get_symbol_by_name(name) or []
                     for item in matches:
@@ -132,95 +141,152 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
     save("images", images)
     assert counts['base']==counts['parent']==counts['entry']
     save("policy",policy)
-    for route in dialects:
-        triad(w,selected,links,get,save,policy,route)
+    sites={}
+    for tag in ("base","parent","entry"):
+        obj=w/("common-"+tag)
+        lines=get("objdump","-d","--no-show-raw-insn","--disassemble=common_span",obj).splitlines()
+        sites[tag]=[s.strip()for s in lines if '<common_span>:' in s or 'call' in s]
+        assert sites[tag] and any('<common_span>:'in s for s in sites[tag])
+    save("sites",sites)
+    times=split(w,selected,links,get,save,policy)
+    split_work(w,selected,links,get,save,policy,times)
     save("complete",dict(complete=True,source=source))
 
-def triad(w, selected, links, get, save, policy, route):
+import collections
+def profile(dump):
+    lines=dump.read_text(errors='replace').splitlines()
+    events=next(l.split()[1:] for l in lines if l.startswith('events:'))
+    positions=len(next(l.split()[1:]for l in lines if l.startswith('positions:')))
+    def vec():return [0]*len(events)
+    exclusive=collections.defaultdict(vec);incoming=collections.defaultdict(vec)
+    calls=collections.Counter();pending=None;owner=None;callee=None
+    for line in lines:
+        if line.startswith('fn='):owner=line[3:]
+        elif line.startswith('cfn='):callee=line[4:]
+        elif line.startswith('calls='):
+            assert callee is not None
+            pending=callee;calls[callee]+=int(line[6:].split()[0])
+        elif line.startswith(('jump=','jcnd=')):pending=False
+        elif line and line[0].isdigit():
+            values=list(map(int,line.split()[positions:]))
+            if pending is not False and owner:
+                dest=exclusive[owner] if pending is None else incoming[pending]
+                for i,v in enumerate(values):dest[i]+=v
+            pending=None
+    totals=list(map(int,next(l[8:]for l in lines if l.startswith('summary:')).split()))
+    totals += [0]*(len(events)-len(totals))
+    exclusive_total=[sum(z[i]for z in exclusive.values())for i in range(len(events))]
+    assert exclusive and len(totals)==len(events) and {'Ir','Dr','Dw','Bc','Bi'}<=set(events) and totals[0]>0
+    # In-flight requests at the very end of an epoch can cause a short difference.
+    assert abs(exclusive_total[0]-totals[0])<max(100,totals[0]/1000),(exclusive_total,totals)
+    return dict(events=events,totals=totals,exclusive_totals=exclusive_total,exclusive=dict(exclusive),incoming=dict(incoming),calls=calls)
+
+def split(w,selected,links,get,save,policy):
     from pathlib import Path
-    agent = ['base', 'parent', 'entry']
-    assert len(os.sched_getaffinity(0))==1 and list(links)==agent
-    running=w/'active-benchmark'
-    def digest(path):
-        return sha256(path.read_bytes()).hexdigest()
-    slots=[w/('slot-'+route+str(i))for i in range(3)]
-    refs=[w/('iced-'+route+str(i))for i in range(3)]
-    for p in refs:
-        shutil.copyfile(w/'gas',p)
-        p.chmod(0o755)
-    ice=digest(w/'gas')
-    images=[(w/(route+'-'+a)).read_bytes()for a in agent]
-    digs=[sha256(b).hexdigest() for b in images]
-    assert len(set(digs))==3 and digs==[links[k][route]['sha']for k in agent]
-    for i,p in enumerate(slots):
-        p.write_bytes(images[i])
-        p.chmod(0o755)
-    inodes=[p.stat().st_ino for p in slots+refs]
-    assert len(set(inodes))==6 and all(digest(p)==ice for p in refs)
-    active=[0,1,2]
-    diffs={}
-    for a,old in enumerate(images):
-        for b,new in enumerate(images):
-            diffs[a,b]=[i for i in range(0,len(new),4096)if new[i:i+4096]!=old[i:i+4096]]
-    def assign(versions):
+    assert len(os.sched_getaffinity(0)) == 1
+    tags=['base','parent','entry']
+    assert list(links)==tags
+    active=w/'active-benchmark'
+    paths=[w/('file-'+str(i)) for i in range(3)]
+    for path in paths:
+        path.touch()
+        path.chmod(0o755)
+    files=[p.stat().st_ino for p in paths]
+    assert len(set(files))==3
+    out=dict(affinity=sorted(os.sched_getaffinity(0)),inodes=files,cases={})
+    current=[None]*3
+    def assign(perm):
         hashes=[]
-        for i,v in enumerate(versions):
-            p=slots[i];prior=active[i]
-            if v!=prior:
-                buf=images[v]
-                with p.open("r+b")as f:
-                    for pos in diffs[prior,v]:
-                        f.seek(pos);f.write(buf[pos:pos+4096])
-                    f.truncate(len(buf))
-                active[i]=v
-            assert p.stat().st_ino==inodes[i]
-            hashes.append(digest(p))
-            assert hashes[-1]==digs[v]
+        for i,dig in enumerate(perm):
+            p=paths[i]
+            if current[i]!=dig:
+                img=images[dig]
+                old=images.get(current[i],b'')
+                with p.open('r+b')as f:
+                    for pos in range(0,len(img),4096):
+                        block=img[pos:pos+4096]
+                        if block!=old[pos:pos+4096]:
+                            f.seek(pos)
+                            f.write(block)
+                    f.truncate(len(img))
+                current[i]=dig
+            assert p.stat().st_ino==files[i]
+            hashes.append(sha256(p.read_bytes()).hexdigest())
+        assert perm==hashes
         return hashes
-    out=dict(inodes=inodes,digests=digs+[ice],affinity=sorted(os.sched_getaffinity(0)),
-             chunks=[[len(diffs[i,j])for j in range(3)]for i in range(3)],cases={})
     for key in policy['keys']:
-        name,dialect,mode=key.split('/')
-        if route!=dialect:continue
+        name,route,syntax,mode=key.split('/')
         buf,index,bits=selected[name]
-        def play(i,ref,n):
-            path=slots[i] if i<3 else refs[ref]
-            running.unlink(missing_ok=True)
-            os.link(path,running)
-            assert os.path.samefile(running,path)
-            engine='capstone' if i<3 else ('fast' if route=='intel' else 'gas')
-            row=list(map(int,get('setarch','x86_64','-R',running,engine,mode,str(n),buf,index,bits).split()))
-            assert len(row)==6 and min(row[:2])>0
-            return row
-        assign([0,1,2])
-        warm=[play(j,0,1)for j in range(4)]
-        assert len({tuple(v[2:])for v in warm[:3]})==1 and warm[0][2:5]==warm[3][2:5]
-        reps=max(1,math.ceil(policy['min_ms']*1e6/min(z[0]for z in warm)))
-        records=[play(j,0,reps)[2:]for j in range(4)]
-        assert records[0]==records[1]==records[2] and records[3][:3]==records[0][:3]
+        images={links[a][route]['sha']:(w/(route+'-'+a)).read_bytes()for a in tags}
+        digs=list(images)
+        assert len(digs)==3 and all(sha256(img).hexdigest()==k for k,img in images.items())
+        engine=('i' if syntax=='intel' else 'a') if route=='common' else 'capstone'
+        if route!='common':assert syntax==route
+        def play(i,n):
+            p=paths[i]
+            active.unlink(missing_ok=True)
+            os.link(p,active)
+            assert os.path.samefile(active,p)
+            v=list(map(int,get('setarch','x86_64','-R',active,engine,mode,str(n),buf,index,bits).split()))
+            assert len(v)==6 and min(v[:2])>0
+            return v
+        assign(digs)
+        one=[play(j,1)for j in range(3)]
+        assert one[0][2:]==one[1][2:]==one[2][2:]
+        reps=max(1,math.ceil(policy['min_ms']*1e6/min(z[0]for z in one)))
+        records=[play(j,reps)[2:]for j in range(3)]
+        assert records[0]==records[1]==records[2]
+        assert records[0][:2]==[v*reps for v in one[0][2:4]]
+        assert records[0][3]==one[0][5]*reps%(1<<64)
         rng=random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
         blocks=[]
         for block in range(policy['blocks']):
-            initial=[0,1,2];rng.shuffle(initial)
+            initial=digs[:];rng.shuffle(initial)
             axes=[0,1,2];rng.shuffle(axes)
-            orders=[0,1,2];rng.shuffle(orders)
-            runlist=[]
+            forward=[]
             for shift in axes:
                 perm=initial[shift:]+initial[:shift]
-                seq=[0,1,2,3];rng.shuffle(seq)
-                runlist.append((perm,orders.pop(),seq))
-            rounds=[]
-            for perm,ref,seq in runlist+[(p,k,s[::-1])for p,k,s in reversed(runlist)]:
+                seq=[0,1,2];rng.shuffle(seq)
+                forward.append((perm,seq))
+            rows=[]
+            for perm,seq in forward+[(p,s[::-1])for p,s in reversed(forward)]:
                 hashes=assign(perm)
-                assert refs[ref].stat().st_ino==inodes[3+ref] and digest(refs[ref])==ice
-                timings=[None]*4
-                for slot in seq:
-                    z=play(slot,ref,reps)
-                    assert z[2:]==records[slot]
-                    timings[slot]=z[:2]
-                rounds.append(dict(hashes=hashes,ref=ref,sequence=seq,t=timings))
-            blocks.append(rounds)
-        out['cases'][key]=dict(reps=reps,one=[z[2:]for z in warm],records=records,blocks=blocks)
-        save('triad-'+route,out)
-    running.unlink(missing_ok=True)
-    for p in slots+refs:p.unlink()
+                ts=[None]*3
+                for position in seq:
+                    z=play(position,reps)
+                    assert z[2:]==records[0]
+                    ts[position]=z[:2]
+                rows.append(dict(hashes=hashes,sequence=seq,t=ts))
+            blocks.append(rows)
+        out['cases'][key]=dict(digests=digs,reps=reps,one=one[0][2:],records=records[0],blocks=blocks)
+        save('split',out)
+    active.unlink()
+    for p in paths:p.unlink()
+    return out
+
+def split_work(w,selected,links,get,save,policy,times):
+    options=['valgrind','--quiet','--tool=callgrind','--instr-atstart=no',
+             '--dump-instr=no','--dump-line=yes','--compress-pos=no',
+             '--compress-strings=no','--cache-sim=yes','--branch-sim=yes',
+             '--callgrind-out-file='+str(w/'epoch'),'--log-file='+str(w/'vg.log')]
+    result={}
+    for key in policy['work']:
+        name,route,syntax,mode=key.split('/')
+        assert route=='common'
+        cmd=['i'if syntax=='intel'else'a',mode,'1',*selected[name]]
+        result[key]={}
+        for tag in ['parent','entry']:
+            measured=w/('counted-'+tag)
+            normal=w/('common-'+tag)
+            assert sha256(normal.read_bytes()).hexdigest()==links[tag][route]['sha']
+            original=times['cases'][key]['one']
+            val=list(map(int,get(*options,measured,*cmd).split()))
+            assert val[2:]==original
+            traces=list(w.glob('epoch*'))
+            f,=[p for p in traces if 'Client Request: measure' in p.read_text(errors='replace')[:4000]]
+            report=profile(f)
+            for path in traces:path.unlink()
+            result[key][tag]=dict(output=original,events=report['events'],all=report['totals'],
+                exclusive=report['exclusive'],incoming=report['incoming'],calls=report['calls'],
+                executable=sha256(measured.read_bytes()).hexdigest())
+        save('split-work',result)

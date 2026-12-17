@@ -1,19 +1,30 @@
 {
   "keys": [
-    "putty-32-0.85/intel/2",
-    "jpeg-avx2-i386/intel/2",
-    "openblas-i386-core2/intel/2",
-    "openblas-i386-nehalem/intel/2",
-    "vlc-x264-sse2/intel/2",
-    "vlc-avcodec-sse2/intel/2",
-    "vlc-avcodec-avx2/intel/2",
-    "libmvec-amd64/intel/2",
-    "putty-complete/intel/2",
-    "putty-32-0.85/att/2",
-    "putty-complete/att/2",
-    "vlc-x264-sse2/att/2",
-    "vlc-avcodec-avx2/att/2"
+    "putty-32-0.85/common/att/2",
+    "putty-32-0.85/common/intel/2",
+    "putty-32-0.85/common/att/4",
+    "putty-32-0.85/common/intel/4",
+    "putty-32-0.85/common/att/3",
+    "putty-32-0.85/common/intel/3",
+    "putty-32-0.85/common/att/1",
+    "putty-32-0.85/common/intel/1",
+    "putty-32-0.85/att/att/2",
+    "putty-32-0.85/intel/intel/2",
+    "putty-32-0.85/att/att/4",
+    "libmvec-amd64/common/intel/2",
+    "jpeg-avx2-i386/common/intel/2"
   ],
+  "work": [
+    "putty-32-0.85/common/att/2",
+    "putty-32-0.85/common/intel/2",
+    "putty-32-0.85/common/att/4",
+    "putty-32-0.85/common/intel/4"
+  ],
+  "model": "9V74",
+  "allocations": 8,
+  "blocks": 41,
+  "threshold": 34,
+  "min_ms": 25,
   "next": {
     "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
     "tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76"
@@ -26,10 +37,12 @@
     "commit": "e627b1d0a613b97fd32c6366f7eb0aa72fe4bdef",
     "tree": "e0becc69314b6709df519e1ac42cb8831dfdd3af"
   },
-  "blocks": 41,
-  "min_ms": 24,
-  "slots": 3,
-  "comparison": "next, direct parent, candidate on the same three files per block. Three iced copies, equal exposure. Symmetric random permutations; median of per-block ratios of sums; CPU and wall separately; at least 34 of 41 on both clocks. No host pooling. Keep 33/41 warnings.",
-  "target": "PE32 and PE64 PuTTY Intel details. Require both to improve, no significant losses, all iced comparisons positive; retain all warnings, all slot controls; only a diagnostic, not release.",
-  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block."
+  "control": "All 9V74 allocations only. Every version twice per inode per block, mirrored permutations, CPU and wall separately; retain all controls. No pooling.",
+  "modes": {
+    "1": "format only",
+    "3": "format plus built detail",
+    "4": "also read operands",
+    "2": "also cs_regs_access and read its results"
+  },
+  "target": "Diagnose PE32 AT&T vs Intel on the same public call site and compare to the unchanged clients; not for release or iced timings."
 }
