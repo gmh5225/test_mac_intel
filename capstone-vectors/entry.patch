@@ -4454,6 +4454,34 @@ index d7583b1dec912a50e53134ca238811752b3c5f4d..358da39dbaf8267745d957ace25bab3c
  	__attribute__((musttail)) return X86_writeIntel32LegacyMissBase(
  		code, size, insn, length, lead);
  }
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index 806ce0facdd715396e965aa2d3cd273a3a671b67..50c46ba3576f7b22c08cd9b5a31020ac4b903e9b 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -51,7 +51,8 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 			memcpy(insn->bytes + extent - 8, code + extent - 8, 8);
+ 		} else if (extent >= 4) {
+ 			memcpy(insn->bytes, code, 4);
+-			memcpy(insn->bytes + extent - 4, code + extent - 4, 4);
++			if (extent != 4)
++				memcpy(insn->bytes + extent - 4, code + extent - 4, 4);
+ 		} else {
+ 			memcpy(insn->bytes, code, 2);
+ 			insn->bytes[2] = code[2];
+@@ -88,6 +89,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 					const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
+ 					memcpy(out, name, sizeof(name));
+ 					out += sizeof(name);
++				} else if (primary) {
++					/* Legacy ModR/M selects XMM0..7. */
++					uint32_t name;
++					memcpy(&name, "xmm0", sizeof(name));
++					name |= (uint32_t)field << 24;
++					memcpy(out, &name, sizeof(name));
++					out += sizeof(name);
+ 				} else {
+ 					out = writeVectorRegister(out, 0, regs[i]);
+ 				}
 diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
 index 9c57d58dabebd5014a5dc0b40a37d65d6f8cda69..751daed49145b67b7bdea0b1db573ace8c34a0ad 100644
 --- a/arch/X86/X86Intel64ScalarMiss.c
