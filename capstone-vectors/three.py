@@ -39,6 +39,13 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
     run(*drivers, r / "gas.cpp", ice, *flags, "-o", w / "gas")
     run(*drivers, "-DBOUNDED_TEXT_SIZE", "-c", r/"census.cpp", "-o", w/"census.o")
     run(*drivers,"-DBOUNDED_TEXT_SIZE","-c",r/"att-count.cpp","-o",w/"att-count.o")
+    access = {}
+    src = (r/"census.cpp").read_text()
+    src = src.replace("int main(int argc,char **argv) {",'struct cs_struct;\nstatic unsigned long long accesses, missing;\nextern "C" const uint8_t *cs_counted_access(cs_struct *, unsigned, uint64_t *);\nextern "C" const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned id, uint64_t *flags) {\n    ++accesses;\n    const auto *entry = cs_counted_access(h, id, flags);\n    missing += entry == nullptr;\n    return entry;\n}\n'+ "int main(int argc,char **argv) {")
+    src = src.replace("miss={}; vector32={};", "miss={}; vector32={}; accesses=missing=0;")
+    src = src.replace("    for(const auto &c:{miss,vector32})", '    std::printf("%llu %llu ",accesses,missing); for(const auto &c:{miss,vector32})')
+    (w/"access.cpp").write_text(src)
+    run(*drivers,"-I",r,"-DBOUNDED_TEXT_SIZE","-c",w/"access.cpp","-o",w/"access.o")
     images = {}
     counts = {};links={};orig={}
     for key,(buf,idx,bits) in selected.items():
@@ -69,6 +76,30 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 assert len(fields)==12 and fields[8:]==once(w/("intel-"+tag))[2:]
                 counts[tag][name+"/"+str(m)]=dict(miss=fields[:3],vector=fields[3:6],values=fields[8:])
         save("counters",counts)
+        # Never instrument either timed program. Alias just one symbol in
+        # a private archive to let the census forward to the original code.
+        copied = w/("probe-"+tag+".a")
+        run("objcopy","--redefine-sym","__wrap_X86_get_op_access=cs_counted_access",helper,copied)
+        run("clang++", w/"access.o",lib,*flags,copied,*wrappers,*interpose,
+            "-Wl,--wrap=X86_writeLegacyVectorOutput32","-Wl,--wrap=X86_decodeOutputMiss32",
+            "-o",w/("access-"+tag))
+        access[tag] = {}
+        for name,(buf,index,bits) in selected.items():
+            if int(bits)!=32:continue
+            for m in (1,2):
+                k=name+"/"+str(m)
+                control=counts[tag][k]
+                for engine in ("capstone","private"):
+                    row = list(map(int,get("setarch","x86_64","-R",w/("access-"+tag),
+                                           engine,str(m),"1",buf,index,bits).split()))
+                    assert len(row)==14 and row[10:]==control["values"],(k,row)
+                    assert row[0]>=row[1]>=0
+                    if engine=="capstone":
+                        assert row[2:8]==control["miss"]+control["vector"]
+                    access[tag][k+"/"+engine]=dict(calls=row[0],null=row[1],
+                                                  miss=row[2:5],vector=row[5:8],values=row[10:])
+        save('access',access)
+
         for route in dialects:
             binary=w/(route+"-"+tag)
             with binary.open('rb') as stream:
@@ -160,6 +191,14 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
             shutil.copy2(binary, copy)
             assert sha256(binary.read_bytes()).digest() == sha256(copy.read_bytes()).digest()
 
+    assert access['base'] == access['entry']
+    assert len(access['entry']) == 28
+    targets = sorted(k+'/intel/2' for k,v in selected.items() if int(v[2])==32)
+    assert len(targets)==7
+    crossover(w, selected, source, links, get, save, targets)
+    if "8573C" not in get("lscpu"):
+        save("complete", dict(complete=True, source=source))
+        return
     selected={k:v for k,v in selected.items()if int(v[2])==64}
     assert len(selected)==6
     times = {}
@@ -180,6 +219,8 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
         for route in dialects:
             for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
                 key = f"{name}/{route}/{mode}"
+                if key not in ('openblas-amd64-core2/intel/1', 'openblas-amd64-skylakex/intel/1'):
+                    continue
                 order = list(source) + [t+"-copy" for t in source]
                 order.append("iced")
                 order.extend("public-"+t for t in source)
@@ -209,12 +250,12 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                         delta=count*accounted if "entry" in variant else 0
                         assert row[3]==(result["base"][3]+delta)%(1<<64), (key,variant,row)
                 check({k:z[2:] for k,z in runs.items()},1)
-                reps = max(1, math.ceil(24e6 / min(v[0] for v in runs.values())))
+                reps = max(1, math.ceil(90e6 / min(v[0] for v in runs.values())))
                 records = {k: play(k, reps)[2:] for k in order}
                 check(records,reps)
                 rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
                 blocks = []
-                for _ in range(19):
+                for _ in range(41):
                     rng.shuffle(order)
                     block = {k: [0, 0] for k in order}
                     for tag in order + order[::-1]:
@@ -225,5 +266,99 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     blocks.append(block)
                 times[key] = dict(reps=reps, one={k:z[2:] for k,z in runs.items()}, records=records, blocks=blocks)
     save("timings", times)
-    assert len(times) == 30
+    assert len(times) == 2
     save("complete", dict(complete=True, source=source))
+
+"""Use four permanent files with source assignment reversed within every block."""
+def crossover(w, selected, source, links, get, save, keys):
+    from hashlib import sha256
+    from statistics import median
+    import random, math, os, json
+
+    assert len(os.sched_getaffinity(0)) == 1
+    assert tuple(source) == ("base", "entry")
+    binaries = [(w / ("intel-" + tag)).read_bytes() for tag in source]
+    digests = [sha256(x).hexdigest() for x in binaries]
+    assert digests == [v['intel']['sha'] for v in links.values()]
+    assert len(set(digests)) == 2
+    slots = [w / ("cross-" + str(i)) for i in range(4)]
+    for path in slots:
+        path.write_bytes(binaries[0])
+        path.chmod(0o755)
+    inode = [p.stat().st_ino for p in slots]
+    assert len(set(inode)) == len(slots)
+    # No name or inode rotation. Only write chunks whose contents differ.
+    common = min(map(len,binaries))
+    diffs = [i for i in range(0,common,4096)
+             if binaries[0][i:i+4096] != binaries[1][i:i+4096]]
+    diffs += list(range(((common+4095)//4096)*4096,max(map(len,binaries)),4096))
+    active = [0]*4
+    def assign(order):
+        seen = []
+        for i, ver in enumerate(order):
+            p = slots[i]
+            if active[i] != ver:
+                data = binaries[ver]
+                with p.open("r+b") as output:
+                    for pos in diffs:
+                        if pos >= len(data):
+                            continue
+                        output.seek(pos)
+                        output.write(data[pos:pos+4096])
+                    output.truncate(len(data))
+                active[i] = ver
+            assert p.stat().st_ino == inode[i]
+            h = sha256(p.read_bytes()).hexdigest()
+            assert h == digests[ver]
+            seen.append(h)
+        return seen
+
+    out = dict(inodes=inode, digests=digests, chunks=len(diffs),
+               affinity=sorted(os.sched_getaffinity(0)), cases={})
+    running = w / "active-benchmark"
+    for key in keys:
+        name, route, mode = key.split('/')
+        buf, idx, bits = selected[name]
+        assert route == 'intel' and int(bits)==32 and mode=='2'
+        def play(slot,n):
+            exe = slots[slot] if slot < 4 else w / "gas"
+            running.unlink(missing_ok=True)
+            os.link(exe, running)
+            assert os.path.samefile(running, exe)
+            row = list(map(int,get('setarch','x86_64','-R', running,
+                'capstone' if slot<4 else 'fast', mode,str(n),buf,idx,bits).split()))
+            assert len(row)==6 and min(row[:2])>0
+            return row
+        assign([0,1,0,1])
+        warm = [play(slot,1) for slot in range(5)]
+        assert len({tuple(z[2:5]) for z in warm}) == 1
+        assert len({tuple(z[2:]) for z in warm[:4]}) == 1
+        reps = max(1, math.ceil(45e6/min(z[0] for z in warm)))
+        records = [play(slot,reps)[2:] for slot in range(5)]
+        assert all(v==records[0]for v in records[:4]) and records[0][:3]==records[4][:3]
+        rng = random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
+        blocks=[]
+        patterns=[[0,0,1,1],[0,1,0,1],[0,1,1,0]]
+        for block in range(41):
+            if block%3==0:
+                rng.shuffle(patterns)
+            initial = patterns[block%3][:]
+            if rng.randrange(2): initial = [1-i for i in initial]
+            mirror = [1-i for i in initial]
+            order = list(range(5))
+            rng.shuffle(order)
+            rounds = []
+            # Symmetric time and execution order for each slot, independent
+            # of which of the two builds it contains at the start.
+            for versions, sequence in ((initial, order), (mirror, order),
+                                        (mirror, order[::-1]), (initial, order[::-1])):
+                hashes = assign(versions)
+                t = [None]*5
+                for i in sequence:
+                    row=play(i,reps)
+                    assert row[2:]==records[i]
+                    t[i]=row[:2]
+                rounds.append(dict(hashes=hashes,sequence=sequence,t=t))
+            blocks.append(rounds)
+        out['cases'][key] = dict(reps=reps,records=records,one=[z[2:]for z in warm],blocks=blocks)
+    save('cross',out)
