@@ -1,0 +1,72 @@
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index f1f1aba244233294362e5890c5dc0fecb68a1b36..cc349a0016791fabcd0553f408062519d51cafe5 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -302,6 +302,30 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #endif
+ }
+ 
++/* The first 16 bytes contain the ID followed by the complete spelling.
++ * Shifting the ID away also supplies the four trailing zero bytes without
++ * loading any operand data. Keep the rest of the public field cleared. */
++static inline void X86_writeSimpleHeader(cs_insn *insn,
++					 const struct X86SimpleOutput *row)
++{
++#ifdef X86_AMD64_PACKED_HEX
++	_Static_assert(offsetof(struct X86SimpleOutput, mnemonic) == 4 &&
++		       sizeof(row->mnemonic) == 12 && sizeof(insn->mnemonic) == 32,
++		       "simple mnemonic layout");
++	__m128i entry;
++	memcpy(&entry, row, sizeof(entry));
++	insn->id = (unsigned)_mm_cvtsi128_si32(entry);
++	entry = _mm_srli_si128(entry, 4);
++	memcpy(insn->mnemonic, &entry, sizeof(entry));
++	memset(insn->mnemonic + sizeof(entry), 0,
++	       sizeof(insn->mnemonic) - sizeof(entry));
++#else
++	insn->id = row->id;
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++#endif
++}
++
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b..b1b62a6e667454e6ac858cb7b38182623d22f1c1 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -284,9 +284,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return false;
+ 	uint64_t target = 0;
+ 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
+-	insn->id = row->id;
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	X86_writeSimpleHeader(insn, row);
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	insn->bytes[0] = code[0];
+ 	if (form == X86_SIMPLE_FIXED) {
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7f928a15c16563cb94f561cec46f794cd1cfebc2..a3ffa679473427ed6c8c7c2ebcf0ae1322c1d0be 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -299,7 +299,6 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	const unsigned first = entry->reverse ? rm : reg,
+ 		       second = entry->reverse ? reg : rm;
+ 	*insn_size = insn->size = (uint16_t)length;
+-	insn->id = row->id;
+ #ifdef X86_AMD64_COPY_LEGACY_SSE
+ 	if (has_rex)
+ 		memcpy(insn->bytes, code, 4);
+@@ -310,8 +309,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ #else
+ 	memcpy(insn->bytes, code, length);
+ #endif
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	X86_writeSimpleHeader(insn, row);
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *next = writeVectorRegister(insn->op_str, 0, first);
+ 	memcpy(next, ", ", 2);
