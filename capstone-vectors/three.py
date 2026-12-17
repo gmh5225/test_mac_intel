@@ -175,6 +175,8 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
         for route in dialects:
             for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
                 key = f"{name}/{route}/{mode}"
+                if key not in ('libmvec-amd64/intel/1', 'putty-complete/intel/1', 'openblas-amd64-core2/intel/1', 'openblas-amd64-haswell/intel/1', 'openblas-amd64-skylakex/intel/1', 'openblas-amd64-skylakex/intel/0', 'putty-complete/att/1', 'putty-complete/att/2', 'openblas-amd64-haswell/att/1', 'openblas-amd64-haswell/att/2', 'openblas-amd64-skylakex/att/1', 'openblas-amd64-skylakex/att/2'):
+                    continue
                 order = list(source) + [t+"-copy" for t in source]
                 order.append("iced")
                 order.extend("public-"+t for t in source)
@@ -198,11 +200,11 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 assert len({tuple(v[2:]) for k,v in runs.items() if k.startswith("public-")}) <= 1, key
                 assert len({tuple(runs[t][2:]) for t in source}) == 1, key
                 assert all(z[2:5] == runs["base"][2:5] for z in runs.values()), key
-                reps = max(1, math.ceil(24e6 / min(v[0] for v in runs.values())))
+                reps = max(1, math.ceil(90e6 / min(v[0] for v in runs.values())))
                 records = {k: play(k, reps)[2:] for k in order}
                 rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
                 blocks = []
-                for _ in range(19):
+                for _ in range(41):
                     rng.shuffle(order)
                     block = {k: [0, 0] for k in order}
                     for tag in order + order[::-1]:
@@ -213,5 +215,5 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     blocks.append(block)
                 times[key] = dict(reps=reps, one={k:z[2:] for k,z in runs.items()}, records=records, blocks=blocks)
     save("timings", times)
-    assert len(times) == 30
+    assert len(times) == 12
     save("complete", dict(complete=True, source=source))
