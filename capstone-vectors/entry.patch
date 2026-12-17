@@ -1,110 +1,124 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
+diff --git a/arch/X86/X86PublicPackedIterator.c b/arch/X86/X86PublicPackedIterator.c
+index 9a4457cdb9ec8e8d6b323512130cc6c772cb657e..4a4f2e0ba02837ed91bdf447e1e95360f67effd2 100644
+--- a/arch/X86/X86PublicPackedIterator.c
++++ b/arch/X86/X86PublicPackedIterator.c
+@@ -121,6 +121,27 @@ bool X86_disasmIterPacked32(csh ud, const uint8_t **code, size_t *size,
+ 	return true;
+ }
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
++/* Only a bare two-byte VEX with R=1 (inverted), reserved vvvv,
++ * L=0 and pp=0/1 selects these mask-register transfers. Do not
++ * interpret a three-byte VEX payload as the inverted R field. */
++static __attribute__((noinline, nouwtable,
++		      section(".cs_x86_amd64_vex_text"))) bool
++scanOther64(csh ud, const uint8_t **code, size_t *size, uint64_t *address,
++	    cs_insn *insn)
 +{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
++	const uint8_t *p = *code;
++	if (*size >= 4 && p[0] == 0xc5 && (p[1] & 0xfe) == 0xf8 &&
++	    (p[2] & 0xfd) == 0x90 && p[3] >= 0xc0) {
++		insn->id = (p[1] & 1) ? X86_INS_KMOVB : X86_INS_KMOVW;
++		insn->size = 4;
++		fill_insn_without_text(insn, 0, p, true);
++		cs_disasm_iter_advance(code, size, address, 4);
++		return true;
 +	}
-+	return writeVectorRegister(out, 0, number);
++	__attribute__((musttail)) return cs_disasm_iter_default(ud, code, size,
++								address, insn);
 +}
 +
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ CAPSTONE_INTERNAL
+ __attribute__((nouwtable, section(".cs_x86_public_packed_scan_text")))
+ bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
+@@ -132,9 +153,8 @@ bool X86_disasmIterPacked64(csh ud, const uint8_t **code, size_t *size,
+ 	const uint8_t *const first = *code;
+ 	const size_t available = *size;
+ 	const uint32_t word = readFirst64(first, available);
+-	if (!word)
+-		__attribute__((musttail)) return cs_disasm_iter_default(
+-			ud, code, size, address, insn);
++	if (!word) __attribute__
++		((musttail)) return scanOther64(ud, code, size, address, insn);
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
-+
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ 	const uint16_t length = (uint8_t)word;
+ 	insn->id = word >> 8;
+diff --git a/tests/unit/x86_scan_batch.c b/tests/unit/x86_scan_batch.c
+index 4082f476493a5671b044a698d691a0eef79023c8..b3d8b857367c640d04c01171c5883b272a5c54d2 100644
+--- a/tests/unit/x86_scan_batch.c
++++ b/tests/unit/x86_scan_batch.c
+@@ -326,7 +326,7 @@ static bool check_pe32_sse_prefix(void)
+ 	return true;
+ }
+ 
+-static bool check_evex_scan(void)
++static bool check_amd64_scan(void)
+ {
+ 	if (cs_support(CS_SUPPORT_X86_REDUCE))
+ 		return true;
+@@ -335,26 +335,46 @@ static bool check_evex_scan(void)
+ 		uint8_t size;
+ 		unsigned id;
+ 	} cases[] = {
++		{ { 0xc5, 0xf8, 0x90, 0xf1 }, 4, X86_INS_KMOVW },
++		{ { 0xc5, 0xf9, 0x90, 0xef }, 4, X86_INS_KMOVB },
++		{ { 0xc5, 0xf8, 0x92, 0xd3 }, 4, X86_INS_KMOVW },
++		{ { 0xc5, 0xf9, 0x92, 0xd3 }, 4, X86_INS_KMOVB },
++		{ { 0xc5, 0x78, 0x90, 0xf1 }, 4, X86_INS_INVALID },
++		{ { 0xc5, 0xf4, 0x90, 0xca }, 4, X86_INS_INVALID },
++		{ { 0xc5, 0xfc, 0x90, 0xca }, 4, X86_INS_INVALID },
++		{ { 0xc5, 0xf8, 0x92, 0x03 }, 4, X86_INS_INVALID },
++		{ { 0xc5, 0xf9, 0x90, 0x8c, 0x24, 0xf0, 0xff, 0xff, 0xff },
++		  9,
++		  X86_INS_KMOVB },
++		{ { 0xc4, 0xc1, 0x79, 0x92, 0xd6 }, 5, X86_INS_KMOVB },
+ 		{ { 0x62, 0xf2, 0xfd, 0x48, 0x19, 0x44, 0x8b, 0x80 },
+-		  8, X86_INS_VBROADCASTSD },
++		  8,
++		  X86_INS_VBROADCASTSD },
+ 		{ { 0x62, 0xf3, 0x7d, 0x48, 0x19, 0xc2, 1 },
+-		  7, X86_INS_VEXTRACTF32X4 },
++		  7,
++		  X86_INS_VEXTRACTF32X4 },
+ 		{ { 0x62, 0xf1, 0xff, 0x48, 0x12, 0x44, 0x8b, 0xff },
+-		  8, X86_INS_VMOVDDUP },
++		  8,
++		  X86_INS_VMOVDDUP },
+ 		{ { 0x62, 0xf1, 0x7e, 0x28, 0x12, 0x43, 0x7f },
+-		  7, X86_INS_VMOVSLDUP },
++		  7,
++		  X86_INS_VMOVSLDUP },
+ 		{ { 0x62, 0xf1, 0x7e, 0x48, 0x16, 0x43, 0x81 },
+-		  7, X86_INS_VMOVSHDUP },
++		  7,
++		  X86_INS_VMOVSHDUP },
+ 		{ { 0x62, 0xf2, 0x75, 0x48, 0xb8, 0xc2 },
+-		  6, X86_INS_VFMADD231PS },
++		  6,
++		  X86_INS_VFMADD231PS },
+ 		{ { 0x62, 0xf2, 0xfd, 0x48, 0xbc, 0x44, 0x8b, 0x80 },
+-		  8, X86_INS_VFNMADD231PD },
++		  8,
++		  X86_INS_VFNMADD231PD },
+ 		{ { 0x62, 0xf2, 0x7d, 0x48, 0x98, 0x84, 0x8b, 1, 2, 3, 4 },
+-		  11, X86_INS_VFMADD132PS },
++		  11,
++		  X86_INS_VFMADD132PS },
+ 		{ { 0x62, 0xf2, 0x7d, 0xc9, 0xb8, 0xc1 },
+-		  6, X86_INS_VFMADD231PS },
+-		{ { 0x62, 0xf2, 0x7d, 0x48, 0xff, 0xc1 },
+-		  6, X86_INS_INVALID },
++		  6,
++		  X86_INS_VFMADD231PS },
++		{ { 0x62, 0xf2, 0x7d, 0x48, 0xff, 0xc1 }, 6, X86_INS_INVALID },
+ 	};
+ 	csh handle;
+ 	CHECK(cs_open(CS_ARCH_X86, CS_MODE_64, &handle) == CS_ERR_OK);
+@@ -388,7 +408,7 @@ static bool check_evex_scan(void)
+ int main(void)
+ {
+ 	return (check() && check_mixed_modes() && check_pe32_sse_prefix() &&
+-		check_evex_scan()) ?
++		check_amd64_scan()) ?
+ 		       0 :
+ 		       1;
+ }
