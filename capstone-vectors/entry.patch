@@ -1,110 +1,96 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index 05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b..b1b62a6e667454e6ac858cb7b38182623d22f1c1 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -284,9 +284,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return false;
+ 	uint64_t target = 0;
+ 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
+-	insn->id = row->id;
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	X86_writeSimpleHeader(insn, row);
  	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ 	insn->bytes[0] = code[0];
+ 	if (form == X86_SIMPLE_FIXED) {
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 7f928a15c16563cb94f561cec46f794cd1cfebc2..46f266666bd0e875974745a0d955a11e941ab213 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -228,6 +228,31 @@ writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
+ #pragma clang section text = ".cs_x86_amd64_text"
+ #endif
  
++#ifdef X86_AMD64_PACKED_HEX
++static inline void writeLegacyXMMPair(cs_insn *insn, unsigned first,
++				      unsigned second)
++{
++	/* Both XMM numbers are in [0, 15]. The shared table stores
++	 * decimal pairs, zero-extending a single digit. */
++	uint16_t a, b;
++	memcpy(&a, x86_vector_register_digits + 2 * first, sizeof(a));
++	memcpy(&b, x86_vector_register_digits + 2 * second, sizeof(b));
++	/* Insert the first digits at byte 3. The low word then ends in
++	 * either ", xm" or ", x"; the high word starts with "m" or "mm". */
++	uint64_t low;
++	uint16_t mm;
++	memcpy(&low, first >= 10 ? "xmm\0\0, x" : "xmm\0, xm", sizeof(low));
++	memcpy(&mm, "mm", sizeof(mm));
++	low |= (uint64_t)a << 24;
++	const uint32_t suffix = mm | ((uint32_t)b << 16);
++	const uint32_t high = first >= 10 ? suffix : suffix >> 8;
++	const __m128i pair = _mm_unpacklo_epi64(
++		_mm_cvtsi64_si128((int64_t)low), _mm_cvtsi32_si128((int)high));
++	memcpy(insn->op_str, &pair, sizeof(pair));
++	memset(insn->op_str + sizeof(pair), 0, sizeof(insn->op_str) - sizeof(pair));
++}
++#endif
++
+ /* The scalar plans have already declined this instruction. A single opcode
+  * lookup supplies the mnemonic, operand order and all implicit effects. */
+ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+@@ -299,7 +324,6 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	const unsigned first = entry->reverse ? rm : reg,
+ 		       second = entry->reverse ? reg : rm;
+ 	*insn_size = insn->size = (uint16_t)length;
+-	insn->id = row->id;
+ #ifdef X86_AMD64_COPY_LEGACY_SSE
+ 	if (has_rex)
+ 		memcpy(insn->bytes, code, 4);
+@@ -310,12 +334,15 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ #else
+ 	memcpy(insn->bytes, code, length);
+ #endif
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	X86_writeSimpleHeader(insn, row);
++#ifdef X86_AMD64_PACKED_HEX
++	writeLegacyXMMPair(insn, first, second);
++#else
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *next = writeVectorRegister(insn->op_str, 0, first);
+ 	memcpy(next, ", ", 2);
+ 	writeVectorRegister(next + 2, 0, second);
++#endif
  	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+ 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      (uint16_t)(X86_REG_XMM0 + first),
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index f0d9779c46f042a710104eb6ae4bfcae0651065c..4a449415c0437f1cb1f7ceccc4c9daec4a2c25ac 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -5,12 +5,13 @@
+ #define CS_X86_VECTOR_REGISTER_WRITER_H
+ 
+ #if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
++extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ static inline char *writePackedVectorRegister(char *out, unsigned length_code,
+ 					      unsigned number)
+ {
+ 	/* The SIMD banks use at most two decimal digits. Write the whole
+ 	 * name at once and leave the byte after single-digit names zero. */
+-	extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
+ 	uint16_t digits;
+ 	memcpy(&digits, x86_vector_register_digits + 2 * number, sizeof(digits));
+ 	const uint32_t head = (uint8_t)"xyz"[length_code] | UINT32_C(0x006d6d00) |

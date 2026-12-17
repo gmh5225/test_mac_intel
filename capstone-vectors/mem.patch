@@ -1,0 +1,130 @@
+diff --git a/arch/X86/X86MemoryOutputImpl.h b/arch/X86/X86MemoryOutputImpl.h
+index 2a6ac171d6721d1d1d94f2f2dd3be257188ce26b..b5133b9c6e74f5e305938d14321486e03bfaa789 100644
+--- a/arch/X86/X86MemoryOutputImpl.h
++++ b/arch/X86/X86MemoryOutputImpl.h
+@@ -128,15 +128,13 @@ bool X86_writeMemoryOutput(
+ 	} else if (disp_size == 4) {
+ 		displacement = X86_readDisp32(code + offset);
+ 	}
+-	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)length;
+ #ifdef X86_COPY_MEMORY_BYTES
+ 	X86_COPY_MEMORY_BYTES(insn->bytes, code, length, offset, disp_size);
+ #else
+ 	memcpy(insn->bytes, code, length);
+ #endif
+-	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+-	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
++	X86_writeSimpleHeader(insn, row);
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *out = insn->op_str;
+ 	if (load) {
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index cc349a0016791fabcd0553f408062519d51cafe5..65791b4d5bf7503ff49dc9f0cc3b6cc8fcc2974e 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -308,7 +308,7 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ static inline void X86_writeSimpleHeader(cs_insn *insn,
+ 					 const struct X86SimpleOutput *row)
+ {
+-#ifdef X86_AMD64_PACKED_HEX
++#if defined(X86_AMD64_PACKED_HEX) || defined(X86_SHORT_MEMORY_ENCODING_COPY)
+ 	_Static_assert(offsetof(struct X86SimpleOutput, mnemonic) == 4 &&
+ 		       sizeof(row->mnemonic) == 12 && sizeof(insn->mnemonic) == 32,
+ 		       "simple mnemonic layout");
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index b1b62a6e667454e6ac858cb7b38182623d22f1c1..05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -284,7 +284,9 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		return false;
+ 	uint64_t target = 0;
+ 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
+-	X86_writeSimpleHeader(insn, row);
++	insn->id = row->id;
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	insn->bytes[0] = code[0];
+ 	if (form == X86_SIMPLE_FIXED) {
+diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
+index 46f266666bd0e875974745a0d955a11e941ab213..7f928a15c16563cb94f561cec46f794cd1cfebc2 100644
+--- a/arch/X86/X86Sse64Output.c
++++ b/arch/X86/X86Sse64Output.c
+@@ -228,31 +228,6 @@ writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
+ #pragma clang section text = ".cs_x86_amd64_text"
+ #endif
+ 
+-#ifdef X86_AMD64_PACKED_HEX
+-static inline void writeLegacyXMMPair(cs_insn *insn, unsigned first,
+-				      unsigned second)
+-{
+-	/* Both XMM numbers are in [0, 15]. The shared table stores
+-	 * decimal pairs, zero-extending a single digit. */
+-	uint16_t a, b;
+-	memcpy(&a, x86_vector_register_digits + 2 * first, sizeof(a));
+-	memcpy(&b, x86_vector_register_digits + 2 * second, sizeof(b));
+-	/* Insert the first digits at byte 3. The low word then ends in
+-	 * either ", xm" or ", x"; the high word starts with "m" or "mm". */
+-	uint64_t low;
+-	uint16_t mm;
+-	memcpy(&low, first >= 10 ? "xmm\0\0, x" : "xmm\0, xm", sizeof(low));
+-	memcpy(&mm, "mm", sizeof(mm));
+-	low |= (uint64_t)a << 24;
+-	const uint32_t suffix = mm | ((uint32_t)b << 16);
+-	const uint32_t high = first >= 10 ? suffix : suffix >> 8;
+-	const __m128i pair = _mm_unpacklo_epi64(
+-		_mm_cvtsi64_si128((int64_t)low), _mm_cvtsi32_si128((int)high));
+-	memcpy(insn->op_str, &pair, sizeof(pair));
+-	memset(insn->op_str + sizeof(pair), 0, sizeof(insn->op_str) - sizeof(pair));
+-}
+-#endif
+-
+ /* The scalar plans have already declined this instruction. A single opcode
+  * lookup supplies the mnemonic, operand order and all implicit effects. */
+ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+@@ -324,6 +299,7 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ 	const unsigned first = entry->reverse ? rm : reg,
+ 		       second = entry->reverse ? reg : rm;
+ 	*insn_size = insn->size = (uint16_t)length;
++	insn->id = row->id;
+ #ifdef X86_AMD64_COPY_LEGACY_SSE
+ 	if (has_rex)
+ 		memcpy(insn->bytes, code, 4);
+@@ -334,15 +310,12 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
+ #else
+ 	memcpy(insn->bytes, code, length);
+ #endif
+-	X86_writeSimpleHeader(insn, row);
+-#ifdef X86_AMD64_PACKED_HEX
+-	writeLegacyXMMPair(insn, first, second);
+-#else
++	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
++	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *next = writeVectorRegister(insn->op_str, 0, first);
+ 	memcpy(next, ", ", 2);
+ 	writeVectorRegister(next + 2, 0, second);
+-#endif
+ 	if (insn->detail) {
+ 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
+ 				      (uint16_t)(X86_REG_XMM0 + first),
+diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
+index 4a449415c0437f1cb1f7ceccc4c9daec4a2c25ac..f0d9779c46f042a710104eb6ae4bfcae0651065c 100644
+--- a/arch/X86/X86VectorRegisterWriter.h
++++ b/arch/X86/X86VectorRegisterWriter.h
+@@ -5,13 +5,12 @@
+ #define CS_X86_VECTOR_REGISTER_WRITER_H
+ 
+ #if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
+-extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
+-
+ static inline char *writePackedVectorRegister(char *out, unsigned length_code,
+ 					      unsigned number)
+ {
+ 	/* The SIMD banks use at most two decimal digits. Write the whole
+ 	 * name at once and leave the byte after single-digit names zero. */
++	extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
+ 	uint16_t digits;
+ 	memcpy(&digits, x86_vector_register_digits + 2 * number, sizeof(digits));
+ 	const uint32_t head = (uint8_t)"xyz"[length_code] | UINT32_C(0x006d6d00) |
