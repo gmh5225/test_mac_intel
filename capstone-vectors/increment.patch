@@ -1,0 +1,43 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..13c34d88a1347acac3daa8e8e55da146895ef09f 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12015,6 +12015,19 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
++static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
++					 unsigned count)
++{
++	if (count & 1) {
++		*dst++ = *src++;
++		--count;
++	}
++	while (count) {
++		count -= 2;
++		memcpy(dst + count, src + count, 2 * sizeof(*src));
++	}
++}
++
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12027,16 +12040,8 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	write_count = insn->detail->regs_write_count;
+ 
+ 	// implicit registers
+-	if (read_count == 1)
+-		regs_read[0] = insn->detail->regs_read[0];
+-	else if (read_count != 0)
+-		memcpy(regs_read, insn->detail->regs_read,
+-		       read_count * sizeof(insn->detail->regs_read[0]));
+-	if (write_count == 1)
+-		regs_write[0] = insn->detail->regs_write[0];
+-	else if (write_count != 0)
+-		memcpy(regs_write, insn->detail->regs_write,
+-		       write_count * sizeof(insn->detail->regs_write[0]));
++	copyImplicitRegisters(regs_read, insn->detail->regs_read, read_count);
++	copyImplicitRegisters(regs_write, insn->detail->regs_write, write_count);
+ 
+ 	// explicit registers
+ 	for (i = 0; i < x86->op_count; i++) {
