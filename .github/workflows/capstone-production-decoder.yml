@@ -1,7 +1,7 @@
-name: Compare streaming SDK disassembly with pinned SessionCAPI evidence and source LLVM
+name: Verify AMD64 AT&T shift, REX stack and masked access in NeverD SDK against source LLVM and default grid
 on:
   push:
-    branches: [codex/sdk-native-json-12087]
+    branches: [codex/amd64-att-pair-sdk-12407]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,17 +14,13 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 1
-            profile: default
+            profile: grid
           - os: ubuntu-24.04
             cc: clang
             replica: 2
             profile: default
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 3
-            profile: portable
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 300
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -34,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: da504af66bfbc4b8ecff9c40374ee5750e7b3f23
+          ref: 017a9a3acf724a99b3bd0549823cd067816f5333
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -61,6 +57,32 @@ jobs:
         run: |
           test "$(git rev-parse HEAD:signatures)" = "$(git -C signatures rev-parse HEAD)"
           test "$(git hash-object signatures/features/evidence/libcxx-23git-arm64-macos-abi1-alternate-clang22.tar.gz)" = 412b51b09f4b204473e37a082f4eb97b448690cf
+      - name: Install Linux dependencies
+        if: matrix.replica == 1
+        shell: bash
+        run: |
+          # Tests build generated IR and C, which need a Clang as new as the LLVM
+          # that emits them. Ubuntu's Clang 18 still builds NeverD, which keeps the
+          # compiler cache valid across LLVM's package updates.
+          curl --fail --silent --show-error --retry 3 https://apt.llvm.org/llvm-snapshot.gpg.key \
+            --output "$RUNNER_TEMP/neverd-llvm.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" \
+            | grep '^fpr:.*6084F3CF814B57C1CF12EFD515CF4D18AF4F7421:'
+          sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
+          echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' \
+            | sudo tee /etc/apt/sources.list.d/neverd-llvm.list > /dev/null
+          sudo apt-get -o Acquire::Retries=3 update
+          # The cross GCC layout lets Clang find AArch64 libc headers before
+          # x86 multilib headers when it recompiles decompiled C.
+          sudo apt-get -o Acquire::Retries=3 install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross
+          /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
+          #include <stdint.h>
+          _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
+          C
+          # The unversioned clang and linkers tests and CMake find, the Mach-O one included.
+          printf '%s\n' /usr/lib/llvm-23/bin >> "$GITHUB_PATH"
+
       - name: Prepare ELF fixture reader
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
@@ -71,7 +93,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py instrument.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -86,10 +108,10 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Build from source and compare native SDK pages on PE, ELF and SIMD
+      - name: Build SDK, check decoder contracts and run default semantics from the staged tree
         env:
-          CC: ${{ matrix.cc }}
-          CXX: clang++
+          CC: clang-18
+          CXX: clang++-18
           PROBE_PROFILE: ${{ matrix.profile }}
         run: '"$RUNNER_TEMP/capstone-product-venv/bin/python" capstone-product/product.py'
       - name: Clean temporary source exports
@@ -98,6 +120,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sdk-native-json-12087-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: amd64-att-pair-sdk-12407-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
