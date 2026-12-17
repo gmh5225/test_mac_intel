@@ -1,0 +1,42 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..9a7431e358d8a9fc357a51f6e4301373e6d48ad9 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12015,6 +12015,22 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
++/* Direct operand registers usually probe an empty or singleton list.
++ * Keep the first comparison outside the loop over the remaining entries. */
++static inline bool hasOperandRegister(const uint16_t *regs, unsigned int count,
++				      unsigned int id)
++{
++	if (!count)
++		return false;
++	if (regs[0] == id)
++		return true;
++	for (unsigned int i = 1; i < count; ++i) {
++		if (regs[i] == id)
++			return true;
++	}
++	return false;
++}
++
+ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		    uint8_t *regs_read_count, cs_regs regs_write,
+ 		    uint8_t *regs_write_count)
+@@ -12044,12 +12060,12 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+-			    !arr_exist_inline(regs_read, read_count, op->reg)) {
++			    !hasOperandRegister(regs_read, read_count, op->reg)) {
+ 				regs_read[read_count] = op->reg;
+ 				read_count++;
+ 			}
+ 			if ((op->access & CS_AC_WRITE) &&
+-			    !arr_exist_inline(regs_write, write_count,
++			    !hasOperandRegister(regs_write, write_count,
+ 					      op->reg)) {
+ 				regs_write[write_count] = op->reg;
+ 				write_count++;
