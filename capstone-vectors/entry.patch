@@ -1,110 +1,62 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
- };
- 
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index c28d69de8fc6a804ff0cf6273900797e41467d99..7a61e5508532e54d1427677c1aff282d029c5c4d 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -600,7 +600,7 @@ writeATT32SimdRegisters(cs_struct *handle, cs_insn *insn,
  	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ 	/* The generated r/m, [vvvv], reg recipes use only five-byte names. */
+ 	/* The third register overwrites the beginning of the zero tail. */
+-	memset(out + 12, 0, sizeof(insn->op_str) - 12);
++	__builtin_memset_inline(out + 12, 0, sizeof(insn->op_str) - 12);
+ 	memcpy(out, input->text, sizeof(input->text));
+ 	memcpy(out + 5, ", ", 2);
+ 	out += 7;
+@@ -703,14 +703,6 @@ static const uint8_t att32_mnemonic_mask[32]
+ };
+ #endif
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
+-#ifdef __x86_64__
+-/* The mixed image keeps the surrounding backend entries at these offsets. */
+-__asm__(".pushsection .cs_x86_att_record_text,\"ax\",@progbits\n"
+-	".subsection 1\n"
+-	".fill 50, 1, 0x90\n"
+-	".popsection");
+-#endif
+-
+ #define X86_ATT32_INDEXED 0
+ #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
+ #define X86_ATT32_RECORD X86_decodeATT32Record
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 65b78cf001718ece33bfd7628c0016264ef64700..020866a356b0f0ac5235be579eb19a6137122e35 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -667,6 +667,13 @@ SIMD writer for the low-word shuffle. It admits the instruction on the
+ scalar formatter's miss edge and keeps the following executable sections
+ at their existing addresses. Other encodings use the original fallback.
+ 
++For PE32 AT&T SIMD register records on x86-64, the first two
++five-byte register names and separator occupy at least twelve bytes.
++Clear the remaining operand bytes inline before writing any third
++register. If a detail buffer is attached, clear the entire x86 record
++even when the caller has since disabled detail. Memory forms keep
++the ordinary variable-length writer.
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ The pure PE32 scan also tries the same generated VEX3 records at feature
+ selection for bare C4 instructions. The record must certify the complete
+ length and the public ID, and source-owned opcode families still reach
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index c8d6d4730a664def45e699aa7a206847c6683fe5..3324eed4d463a23f16dd91101a1b85255393d7ef 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -2205,6 +2205,11 @@ static bool check_att_records(cs_mode mode)
+ 		{ 5, { 0x0f, 0x59, 0x44, 0x8b, 0x80 } }, /* MULPS with indexed memory */
+ 		{ 4, { 0x0f, 0xc6, 0xd1, 0xa5 } }, /* SHUFPS with an immediate */
+ 		{ 4, { 0x66, 0x0f, 0xf6, 0xc1 } }, /* PSADBW register pair */
++		{ 4, { 0x66, 0x0f, 0xfc, 0xfe } }, /* PADDB with a read/write destination */
++		{ 4, { 0xf3, 0x0f, 0x6f, 0xd7 } }, /* MOVDQU with a write-only destination */
++		{ 4, { 0xc5, 0xfd, 0x6f, 0xd7 } }, /* VMOVDQA YMM register pair */
++		{ 4, { 0xc5, 0xe9, 0xef, 0xcf } }, /* VPXOR with three XMM registers */
++		{ 4, { 0xc5, 0xcd, 0xfc, 0xef } }, /* VPADDB with three YMM registers */
+ 		{ 6, { 0x66, 0x0f, 0xd6, 0x4c, 0x50, 0x80 } }, /* MOVQ to indexed memory */
+ 		{ 6, { 0xf3, 0x0f, 0x7e, 0x4c, 0x50, 0x80 } }, /* MOVQ from indexed memory */
+ 		{ 5, { 0xc5, 0xf9, 0x7f, 0x48, 0x80 } }, /* 128-bit VMOVDQA store */
