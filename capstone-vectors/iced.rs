@@ -1,6 +1,6 @@
 // NeverD Decompiler: benchmark-only iced public API adapter.
 use iced_x86::{
-    Decoder, DecoderOptions, Formatter, Instruction, InstructionInfoFactory, IntelFormatter, FastFormatter,
+    Decoder, DecoderOptions, Formatter, Instruction, InstructionInfoFactory, GasFormatter, FastFormatter,
 };
 
 #[repr(C)]
@@ -14,7 +14,7 @@ pub struct Result {
 struct State {
     bits: u32,
     mode: u32,
-    formatter: IntelFormatter,
+    formatter: GasFormatter,
     fast: FastFormatter,
     factory: InstructionInfoFactory,
     text: String,
@@ -25,7 +25,7 @@ pub extern "C" fn iced_create(bits: u32, mode: u32) -> *mut std::ffi::c_void {
     Box::into_raw(Box::new(State {
         bits,
         mode,
-        formatter: IntelFormatter::new(),
+        formatter: GasFormatter::new(),
         fast: FastFormatter::new(),
         factory: InstructionInfoFactory::new(),
         text: String::with_capacity(512),
@@ -74,12 +74,16 @@ pub unsafe extern "C" fn iced_run(
             }
             result.instructions += 1;
             result.values = result.values.wrapping_add(instruction.code() as u64);
-            if state.mode != 0 {
+            if state.mode & 7 != 0 {
                 state.text.clear();
                 if state.mode & 8 != 0 { state.fast.format(&instruction, &mut state.text); } else { state.formatter.format(&instruction, &mut state.text); }
                 result.values = result.values.wrapping_add(
-                    state.text.len() as u64
-                        + state.text.as_bytes().last().copied().unwrap_or(0) as u64,
+                    if state.mode & 16 != 0 {
+                        state.text.as_bytes().first().copied().unwrap_or(0) as u64
+                    } else {
+                        state.text.len() as u64
+                            + state.text.as_bytes().last().copied().unwrap_or(0) as u64
+                    },
                 );
             }
             if (state.mode & 7) >= 2 {
