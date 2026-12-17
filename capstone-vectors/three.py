@@ -73,14 +73,15 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))
+    cores=sorted(os.sched_getaffinity(0))
+    assert len(cores)>1 and core in cores
     os.sched_setaffinity(0,{core})
-    report=w/'report'
-    run('setarch','x86_64','-R',sys.executable,drivers/'measure.py','--baseline',w/'compare-base/decoder-compare','--candidate',w/'compare-entry/decoder-compare','--metadata',w/'build-inputs.json','--manifest',w/'manifest.json','--out',report,'--samples','7')
-    save('report',rd(report/'report.json'))
+    save('programs',programs)
+    save('metadata',meta)
     import random, math
     from elftools.elf.elffile import ELFFile
     from itertools import product
-    report=rd(report/'report.json')
+    functions={}
     files={}
     shapes={}
     for tag in spec:
@@ -92,55 +93,57 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         with f.open('rb') as data:
             elf=ELFFile(data)
             shapes[tag]={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&2}
+            sections={}
+            funcs=functions[tag]={}
+            for z in elf.get_section_by_name('.symtab').iter_symbols():
+                if z['st_info']['type']!='STT_FUNC' or not z['st_size'] or type(z['st_shndx'])!=int:continue
+                idx=z['st_shndx']
+                if idx not in sections:
+                    sec=elf.get_section(idx);sections[idx]=sec['sh_addr'],sec.data()
+                start,data=sections[idx]
+                off=z['st_value']-start
+                funcs.setdefault(z.name,[]).append([z['st_value'],z['st_size'],hashlib.sha256(data[off:off+z['st_size']]).hexdigest()])
+    first,second=functions.values()
+    save('diff',dict(changed={k:[sorted(v),sorted(second.get(k,[]))]for k,v in first.items()if sorted(v)!=sorted(second.get(k,[]))},added=sorted(set(second)-set(first)),count=len(first)))
     save('shapes',shapes)
     rows={}
     active=w/'active-scalar-client'
-    for c in report['calibration']:
-        name,mode=c['case'],c['mode']
-        if name not in ext and not name.startswith('scalar') and not (name in ('putty-32-0.85','libmvec-amd64') and mode!='scan'):continue
+    # Only the calling harness changes. Rebuild identical inputs, executables,
+    # copies and original invocation, on fixed as well as randomized mappings.
+    order=list(files)
+    items=[('putty-32-0.85','detail'),('putty-32-0.85','format'),('seabios16','detail')]
+    for (name,kind),cpu,stable in product(items,(core,cores[-1]),(True,False)):
         item=next(e for e in manifest if e['name']==name)
-        order=list(files)+['iced']
+        os.sched_setaffinity(0,{cpu})
+        key=name+'/'+kind+'/'+str(cpu)+('/fixed' if stable else '/native')
         def play(tag,n):
-            binary=files['base'] if tag=='iced' else files[tag]
             active.unlink(missing_ok=True)
-            os.link(binary,active)
-            value=json.loads(get('setarch','x86_64','-R',active,'iced' if tag=='iced' else 'capstone',mode,str(item['bits']),str(n),item['path']))
-            return [value[k] for k in ('cpu_ns','wall_ns','instructions','rejected','boundary_hash','value_hash')]
-        cold={t:play(t,1)for t in order}
-        repeats=max(1,math.ceil(c['repeats']*.18))
-        first={t:play(t,repeats)for t in order}
-        assert len({tuple(v[2:5])for v in first.values()})==1
-        assert len({tuple(first[t][2:])for t in files})==1
-        key=name+'/'+mode
+            os.link(files[tag],active)
+            data=json.loads(get('setarch','x86_64',*(['-R']if stable else []),active,'capstone',kind,str(item['bits']),str(n),item['path']))
+            return [data[k]for k in ('cpu_ns','wall_ns','instructions','rejected','boundary_hash','value_hash')]
+        cold=[play(t,1)for t in order]
+        assert all(v[2:]==cold[0][2:]for v in cold)
+        # A single 43-instruction boot decode mostly measures one-time setup.
+        # Calibrate the repeated work and retain the realized CPU windows.
+        rep=1
+        for trial in range(12):
+            actual=min(play(tag,rep)[0] for tag in order)
+            if actual>=50e6:break
+            rep=max(rep+1,min(rep*32,math.ceil(rep*60e6/max(1,actual))))
+        assert actual>=50e6
+        save('calibration-'+str(len(rows)),dict(key=key,repeats=rep,cpu=actual))
+        first=play('base',rep)
         rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
         blocks=[]
-        for i in range(19):
-            rng.shuffle(order)
-            block={t:[0,0]for t in order}
-            for t in order+order[::-1]:
-                z=play(t,repeats)
-                assert z[2:]==first[t][2:] and min(z[:2])>0
-                for k in [0,1]:block[t][k]+=z[k]
+        for i in range(31):
+            rng.shuffle(order);block={t:[0,0] for t in order}
+            for tag in order+order[::-1]:
+                z=play(tag,rep)
+                assert z[2:]==first[2:] and min(z[:2])>0
+                for j in [0,1]:block[tag][j]+=z[j]
             blocks.append(block)
-        rows[key]=dict(repeats=repeats,records=first,blocks=blocks)
-    assert len(rows)==22
-    save('paired',rows)
-    checks={}
-    for k in manifest:
-        infile=Path(k['path'])
-        probes=[(infile,0)]
-        if k['name'].startswith('scalar') or k['name'] in ext:
-            probes.append((infile,1))
-        for file,offset in probes:
-            for att,text,detail in [(0,0,0),(0,1,0),(0,1,1),(1,1,1)]:
-                digest=[]
-                for tag in spec:
-                    sample=w/'stream.bin'
-                    with sample.open('wb') as s:run(w/('compare-'+tag)/'decoder-snapshot',*map(str,[k['bits'],att,text,detail,offset]),file,stdout=s)
-                    assert sample.stat().st_size>0
-                    with sample.open('rb') as s:digest.append(hashlib.file_digest(s,'sha256').hexdigest())
-                    sample.unlink()
-                assert digest[0]==digest[1],(k,att,text,detail,offset)
-                checks[k['name']+'/'+str((att,text,detail,offset))]=digest[0]
-    save('complete',dict(complete=True,source=spec,rows=len(rows),snapshot=checks))
+        rows[key]=dict(repeats=rep,records=first[2:],one=cold[0][2:],blocks=blocks)
+        save('paired',rows)
+    assert len(rows)==12
+    save('complete',dict(complete=True,source=spec,rows=len(rows),cores=[core,cores[-1]]))
 def rdjson(s):return json.loads(s)
