@@ -1,110 +1,100 @@
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index e5b9f423eea2149a49d8527294455193966493a8..b1cb7e83884a20ca2c35c525129cd7d1c6a74659 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -11,6 +11,32 @@ struct X86LegacyVectorRow32 {
- 	bool immediate, store;
+diff --git a/arch/X86/X86GenPackedOpcodeAccess.inc b/arch/X86/X86GenPackedOpcodeAccess.inc
+index c0f2132400e855df4dda7594bba85badba1745b0..d73c483cd52415a02174c2218592b9fed3274945 100644
+--- a/arch/X86/X86GenPackedOpcodeAccess.inc
++++ b/arch/X86/X86GenPackedOpcodeAccess.inc
+@@ -63,7 +63,6 @@ static const uint64_t x86_access_flags[] X86_ACCESS_ROW_DATA = {
  };
  
-+static inline char *writeLegacy32VectorRegister(char *out, unsigned bank,
-+						unsigned number)
-+{
-+	if (bank == X86_REG_MM0) {
-+		const char name[3] = { 'm', 'm', (char)('0' + number) };
-+		memcpy(out, name, sizeof(name));
-+		return out + sizeof(name);
-+	}
-+	return writeVectorRegister(out, 0, number);
-+}
-+
-+static inline void writeIntel32Immediate8(char *out, uint8_t value)
-+{
-+	if (value <= HEX_THRESHOLD) {
-+		*out = (char)('0' + value);
-+		return;
-+	}
-+	static const char digits[] = "0123456789abcdef";
-+	memcpy(out, "0x", 2);
-+	out += 2;
-+	const unsigned high = value >> 4;
-+	if (high)
-+		*out++ = digits[high];
-+	*out = digits[value & 15];
-+}
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
-@@ -55,22 +81,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *out = insn->op_str;
--	for (unsigned i = 0; i < 2; ++i) {
--		if (i) {
-+	if (!memory || !row->store)
-+		out = writeLegacy32VectorRegister(out, bank, regs[0]);
-+	if (memory) {
-+		if (!row->store) {
- 			memcpy(out, ", ", 2);
- 			out += 2;
- 		}
--		if (!memory || i != memory_operand) {
--			if (bank == X86_REG_MM0) {
--				const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
--				memcpy(out, name, sizeof(name));
--				out += sizeof(name);
--			} else {
--				out = writeVectorRegister(out, 0, regs[i]);
--			}
--			continue;
--		}
--		const unsigned bytes = row->sizes[i];
-+		const unsigned bytes = row->sizes[memory_operand];
- 		if (bytes == 16) {
- 			memcpy(out, "xmmword ptr [", 13);
- 			out += 13;
-@@ -89,9 +107,13 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 		}
- 		*out++ = ']';
- 	}
-+	if (!memory || row->store) {
-+		memcpy(out, ", ", 2);
-+		out = writeLegacy32VectorRegister(out + 2, bank, regs[1]);
-+	}
- 	if (row->immediate) {
- 		memcpy(out, ", ", 2);
--		writeUnsignedImmediate(out + 2, immediate);
-+		writeIntel32Immediate8(out + 2, immediate);
- 	}
+ static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {
+-	{ 0, { 0, 0, 0, 0, 0, 0 } },
+ 	{ 1, { 0, 0, 0, 0, 0, 0 } },
+ 	{ 2, { 128, 0, 0, 0, 0, 0 } },
+ 	{ 3, { 0, 0, 0, 0, 0, 0 } },
+diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
+index b74498f7c72d69682943c549f37ffcb5ec7da080..c28d69de8fc6a804ff0cf6273900797e41467d99 100644
+--- a/arch/X86/X86PrinterAccess.c
++++ b/arch/X86/X86PrinterAccess.c
+@@ -47,6 +47,13 @@ struct X86ATTAccess {
+ #include "X86GenOpcodeAccess.inc"
+ #undef CAPSTONE_OPCODE_ACCESS_INDEX_ONLY
  
- 	if (insn->detail) {
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 6bf0a489d69a15faa5ae303370e90191f34d50f3..71bbab40c7458153ff32c57affff7dafa4b1b6c3 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -13,6 +13,25 @@
- #include "X86UnsignedImmediate.h"
- #include "X86Intel32SseOutput.h"
- #include "X86GenVex32MemoryOutput.inc"
++/* The opcode index reserves zero for a miss. Only the AT&T table
++ * needs a physical row for that case. */
++static inline const struct X86OpcodeAccess *access_row(unsigned index)
++{
++	return &x86_access_rows[index - 1];
++}
 +
-+/* Keep the adjoining x86 and other backend sections at their existing offsets. */
-+__asm__(".pushsection .cs_x86_intel32_vector_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 768, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_legacy_memory_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 1376, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_short_move_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 932, 1, 0x90\n"
-+	".popsection");
-+__asm__(".pushsection .cs_x86_intel32_word_shuffle_text,\"ax\",@progbits\n"
-+	".subsection 1\n"
-+	".fill 148, 1, 0x90\n"
-+	".popsection");
-+
- static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn *insn,
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
+ static inline uint64_t access_row_flags(const struct X86OpcodeAccess *row)
+ {
+ 	const unsigned flags = row->flags;
+@@ -75,7 +82,7 @@ const uint8_t *__wrap_X86_get_op_access(cs_struct *h, unsigned int id,
+ 	unsigned index = opcode_access_index[id];
+ 	if (!index)
+ 		return NULL;
+-	const struct X86OpcodeAccess *row = &x86_access_rows[index];
++	const struct X86OpcodeAccess *row = access_row(index);
+ 	*eflags = access_row_flags(row);
+ 	return row->access;
+ }
+@@ -312,7 +319,7 @@ static void print_att_vector_row(MCInst *mi, SStream *stream, void *info,
+ 		cs_x86 *x86 = &mi->flat_insn->detail->x86;
+ 		if (x86->op_count || (mi->flags & X86_IP_HAS_EVEX_OPMASK))
+ 			goto fallback;
+-		const struct X86OpcodeAccess *row = &x86_access_rows[form->access];
++		const struct X86OpcodeAccess *row = access_row(form->access);
+ 		x86->eflags = access_row_flags(row);
+ 		/* The generator verifies one access entry per printed operand. */
+ 		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
+@@ -903,7 +910,8 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+ 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+ 		if (handle->detail_opt & CS_OPT_ON) {
+ 			cs_x86 *x86 = &detail->x86;
+-			const struct X86OpcodeAccess *row = &x86_access_rows[opcode_access_index[plan->opcode]];
++			const struct X86OpcodeAccess *row =
++				access_row(opcode_access_index[plan->opcode]);
+ 			x86->eflags = access_row_flags(row);
+ 			x86->addr_size = 4;
+ 			x86->opcode[0] = lead;
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 78ed2ae91b6ed93d95575ad8a78064c34feda2f9..9e09d1499e57a5c7bceca596e5a213b16ab301c5 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -1063,6 +1063,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
+ access values and preserves EFLAGS for a missing row. The printer writes
+ flags and operand access at the usual points, which preserves the detail
+ visible to custom formatters.
++The packed Intel resolver tests for a missing opcode before lookup, so
++its table contains only mapped rows. AT&T retains the empty row for
++branch-free operand access copying. The generator checks the register and
++ALU plans that use mapped rows directly.
+ Raw archive users and opcode IDs outside the generated table use the canonical
+ access resolver. The EVEX mask fixup still reads the original Intel-order row.
+ In this build the canonical AT&T printer maps a register operand once and
+diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
+index b4419af480748c8aeedf2e988dd9378abb1496bc..0525fe0c416f2fa3dd0c1392b0e9d6982242de67 100644
+--- a/suite/synctools/x86_att_register_forms.py
++++ b/suite/synctools/x86_att_register_forms.py
+@@ -268,7 +268,9 @@ def packed_opcode_access_rows(accesses):
+     rows.extend(f"\tUINT64_C({flags})," for flags in flags_values)
+     rows += ["};", "",
+              "static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {"]
+-    for flags, values in accesses:
++    # The Intel resolver rejects unmapped opcodes before indexing.
++    # AT&T still copies the zero row when no mapping exists.
++    for flags, values in accesses[1:]:
+         require(all(value in (0, 1, 2, 3, 128) for value in values), "Unexpected opcode permissions")
+         row = ", ".join(map(str, values))
+         rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
+@@ -306,6 +308,11 @@ def generate(x86):
+         implicit.update(re.findall(r"\{\s*X86_(\w+),", block))
+     att = (x86 / "X86ATTInstPrinter.c").read_text()
+     special = set(re.findall(r"case X86_(\w+):", att)) | {"UD1", "CALLpcrel32"}
++    printer = (x86 / "X86PrinterAccess.c").read_text()
++    alu = printer.split("} att_alu_plans[]", 1)[1].split("};", 1)[0]
++    plans = re.findall(r"X86_INS_\w+,\s*X86_(\w+),", alu)
++    require(plans and all(indexes[names.index(name)] for name in plans),
++            "AT&T ALU plan without an operand access row")
+     features = (x86 / "X86FeatureExtension.h").read_text()
+     feature_start = int(re.search(r"#define X86_FEATURE_OPCODE_BASE (0x[0-9a-f]+)U", features)[1], 16)
+ 
