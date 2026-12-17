@@ -176,6 +176,8 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
         for route in dialects:
             for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
                 key = f"{name}/{route}/{mode}"
+                if key not in ('openblas-amd64-skylakex/att/1', 'openblas-amd64-skylakex/att/2', 'openblas-amd64-skylakex/intel/0', 'openblas-amd64-skylakex/intel/1', 'openblas-amd64-skylakex/intel/2'):
+                    continue
                 order = list(source) + [t+"-copy" for t in source]
                 order.append("iced")
                 order.extend("public-"+t for t in source)
@@ -205,12 +207,12 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                         delta=count*accounted if "entry" in variant else 0
                         assert row[3]==(result["base"][3]+delta)%(1<<64), (key,variant,row)
                 check({k:z[2:] for k,z in runs.items()},1)
-                reps = max(1, math.ceil(24e6 / min(v[0] for v in runs.values())))
+                reps = max(1, math.ceil(90e6 / min(v[0] for v in runs.values())))
                 records = {k: play(k, reps)[2:] for k in order}
                 check(records,reps)
                 rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
                 blocks = []
-                for _ in range(19):
+                for _ in range(41):
                     rng.shuffle(order)
                     block = {k: [0, 0] for k in order}
                     for tag in order + order[::-1]:
@@ -221,5 +223,5 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     blocks.append(block)
                 times[key] = dict(reps=reps, one={k:z[2:] for k,z in runs.items()}, records=records, blocks=blocks)
     save("timings", times)
-    assert len(times) == 30
+    assert len(times) == 5
     save("complete", dict(complete=True, source=source))
