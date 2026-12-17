@@ -463,7 +463,7 @@ extern int32_t _initialize_onexit_table(struct _onexit_table_t *);
 extern void _initterm(void (**)(void), void (**)(void));
 extern int32_t _initterm_e(int32_t (**)(void), int32_t (**)(void));
 extern int _local_unwind2();
-extern void _longjmpex(int32_t *, int32_t) __attribute__((noreturn));
+extern void _longjmpex(int32_t *, int32_t);
 extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
 extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
 extern int32_t _seh_filter_dll(unsigned long, struct _EXCEPTION_POINTERS *);
@@ -4326,7 +4326,7 @@ void sub_404660(void* arg0, void* arg1) {
  * registration.state_store[5]: store=0x40481E, end=0x404825, level=-1, width=4
  */
 void sub_404750(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m24;
     uint32_t t18_19;
     uint32_t t18_2;
     uint32_t t18_9;
@@ -4389,8 +4389,8 @@ L_404825:
  * registration.state_store[6]: store=0x40496F, end=0x404976, level=-1, width=4
  */
 void sub_404840(void* arg0, void* arg1) {
-    volatile uint32_t var_m28;
-    volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m24;
     uint32_t t21_13;
     uint32_t t21_19;
     uint32_t t21_2;
@@ -4476,8 +4476,8 @@ L_404976:
  * registration.state_store[6]: store=0x404AC4, end=0x404ACB, level=-1, width=4
  */
 void sub_404990(void* arg0, void* arg1) {
-    volatile uint32_t var_m28;
-    volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m24;
     uint32_t t21_13;
     uint32_t t21_19;
     uint32_t t21_2;
@@ -4565,8 +4565,8 @@ L_404ACB:
  * registration.state_store[7]: store=0x404C05, end=0x404C0C, level=-1, width=4
  */
 void sub_404AE0(void* arg0, void* arg1) {
-    volatile uint32_t var_m28;
-    volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m24;
     uint32_t t19_11;
     uint32_t t19_17;
     uint32_t t19_2;
@@ -4649,8 +4649,8 @@ L_404C0C:
  * registration.state_store[7]: store=0x404D49, end=0x404D50, level=-1, width=4
  */
 void sub_404C20(void* arg0, void* arg1) {
-    volatile uint32_t var_m28;
-    volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m24;
     uint32_t t19_11;
     uint32_t t19_17;
     uint32_t t19_2;
@@ -4738,8 +4738,8 @@ L_404D50:
  * registration.state_store[10]: store=0x404EF2, end=0x404EF9, level=-1, width=4
  */
 void sub_404D70(void* arg0, void* arg1) {
-    volatile uint32_t var_m2C;
-    volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m2C;
+    _Alignas(16) volatile uint32_t var_m28;
     uint32_t t20_11;
     uint32_t t20_14;
     uint32_t t20_2;
@@ -4835,8 +4835,8 @@ L_404EF9:
  * registration.state_store[10]: store=0x405096, end=0x40509D, level=-1, width=4
  */
 void sub_404F10(void* arg0, void* arg1) {
-    volatile uint32_t var_m2C;
-    volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m2C;
+    _Alignas(16) volatile uint32_t var_m28;
     uint32_t t20_11;
     uint32_t t20_14;
     uint32_t t20_2;
@@ -4933,8 +4933,8 @@ L_40509D:
  * registration.state_store[10]: store=0x405232, end=0x405239, level=-1, width=4
  */
 void sub_4050B0(void* arg0, void* arg1) {
-    volatile uint32_t var_m2C;
-    volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m2C;
+    _Alignas(16) volatile uint32_t var_m28;
     uint32_t t20_11;
     uint32_t t20_14;
     uint32_t t20_2;
@@ -5030,8 +5030,8 @@ L_405239:
  * registration.state_store[10]: store=0x4053D6, end=0x4053DD, level=-1, width=4
  */
 void sub_405250(void* arg0, void* arg1) {
-    volatile uint32_t var_m2C;
-    volatile uint32_t var_m28;
+    _Alignas(16) volatile uint32_t var_m2C;
+    _Alignas(16) volatile uint32_t var_m28;
     uint32_t t20_11;
     uint32_t t20_14;
     uint32_t t20_2;

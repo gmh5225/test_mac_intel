@@ -282,7 +282,7 @@ static inline unsigned _BitInt(128) _libm_sse2_log_precise(unsigned _BitInt(128)
     return __builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_log_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_log_precise, bits)));
 }
 extern int _local_unwind4();
-extern void _longjmpex(int32_t *, int32_t) __attribute__((noreturn));
+extern void _longjmpex(int32_t *, int32_t);
 extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
 extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
 extern int32_t _seh_filter_exe(unsigned long, struct _EXCEPTION_POINTERS *);

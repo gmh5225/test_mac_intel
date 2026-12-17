@@ -62,6 +62,7 @@ def check(item):
         file=build(k,mode,align)
         if not windows:return True
         code,text=execute(file)
+        if 'pjump' in text or 'p4' in text:print('TRACE',k,mode,align,repr(text[text.index('test69'):text.index('test73')]) if 'test73' in text else repr(text[-500:]),flush=True)
         raw=expected[k]
         actual=lines(text)
         want=lines(raw)

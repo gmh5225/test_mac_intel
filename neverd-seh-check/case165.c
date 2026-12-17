@@ -334,7 +334,7 @@ static inline unsigned _BitInt(128) _libm_sse2_log_precise(unsigned _BitInt(128)
     return __builtin_bit_cast(unsigned _BitInt(128), neverd_libm_sse2_log_precise(__builtin_bit_cast(neverd_xmm_libm_sse2_log_precise, bits)));
 }
 extern int _local_unwind2();
-extern void _longjmpex(int32_t *, int32_t) __attribute__((noreturn));
+extern void _longjmpex(int32_t *, int32_t);
 extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
 extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
 extern int32_t _seh_filter_exe(unsigned long, struct _EXCEPTION_POINTERS *);
@@ -4481,7 +4481,7 @@ void sub_403CD0(void* arg0, void* arg1) {
  * registration.state_store[3]: store=0x403E0B, end=0x403E12, level=-1, width=4
  */
 void sub_403D80(void* arg0, void* arg1) {
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t17_13;
     uint32_t t17_2;
     uint32_t t17_7;
@@ -4492,7 +4492,7 @@ void sub_403D80(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_403E08;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_403E08; }
         #endif
         __try {
             var_m20 = 1;
@@ -4500,12 +4500,12 @@ void sub_403D80(void* arg0, void* arg1) {
             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_2 + 1;
             var_m20 = 0;
         } __finally {
-            /* finally handler @ 0x403DD5 */
+            /* finally handler @ 0x403DD5 */printf("p403DD5 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m20) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
                     sub_403CB0();
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_403E08;
                     #endif
@@ -4517,13 +4517,13 @@ void sub_403D80(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 2), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 2), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
         t17_13 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t17_13 + 1;
     }
 L_403E08:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4543,8 +4543,8 @@ L_403E08:
  * registration.state_store[5]: store=0x403F1B, end=0x403F22, level=-1, width=4
  */
 void sub_403E30(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t21_10;
     uint32_t t21_15;
     uint32_t t21_2;
@@ -4556,18 +4556,18 @@ void sub_403E30(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); return; }
             __try {
                 var_m20 = 1;
                 t21_2 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_2 + 1;
                 var_m20 = 0;
             } __finally {
-                /* finally handler @ 0x403EA6 */
+                /* finally handler @ 0x403EA6 */printf("p403EA6 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 6;
-                        __neverd_seh_restore(__neverd_seh_state, 1);
+                        printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     }
                     t21_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_10 + 1;
@@ -4575,7 +4575,7 @@ void sub_403E30(void* arg0, void* arg1) {
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x403EE2 */
+            /* finally handler @ 0x403EE2 */printf("p403EE2 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 9;
@@ -4585,11 +4585,11 @@ void sub_403E30(void* arg0, void* arg1) {
                 }
             }
         }
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
         t21_21 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_21 + 1;
     }
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4609,8 +4609,8 @@ void sub_403E30(void* arg0, void* arg1) {
  * registration.state_store[5]: store=0x40402D, end=0x404034, level=-1, width=4
  */
 void sub_403F40(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t21_10;
     uint32_t t21_15;
     uint32_t t21_2;
@@ -4622,18 +4622,18 @@ void sub_403F40(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); return; }
             __try {
                 var_m20 = 1;
                 t21_2 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_2 + 1;
                 var_m20 = 0;
             } __finally {
-                /* finally handler @ 0x403FB6 */
+                /* finally handler @ 0x403FB6 */printf("p403FB6 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 8;
-                        __neverd_seh_restore(__neverd_seh_state, 1);
+                        printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     }
                     t21_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_10 + 1;
@@ -4641,7 +4641,7 @@ void sub_403F40(void* arg0, void* arg1) {
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x403FF2 */
+            /* finally handler @ 0x403FF2 */printf("p403FF2 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xC;
@@ -4652,11 +4652,11 @@ void sub_403F40(void* arg0, void* arg1) {
                 }
             }
         }
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
         t21_22 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_22 + 1;
     }
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4676,8 +4676,8 @@ void sub_403F40(void* arg0, void* arg1) {
  * registration.state_store[5]: store=0x40411C, end=0x404123, level=-1, width=4
  */
 void sub_404050(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_12;
     uint32_t t18_17;
     uint32_t t18_2;
@@ -4689,7 +4689,7 @@ void sub_404050(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404119;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_404119; }
         #endif
         __try {
             var_m24 = 1;
@@ -4699,7 +4699,7 @@ void sub_404050(void* arg0, void* arg1) {
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                 var_m20 = 0;
             } __finally {
-                /* finally handler @ 0x4040C6 */
+                /* finally handler @ 0x4040C6 */printf("p4040C6 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 10;
@@ -4711,12 +4711,12 @@ void sub_404050(void* arg0, void* arg1) {
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x4040E1 */
+            /* finally handler @ 0x4040E1 */printf("p4040E1 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xF;
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_404119;
                     #endif
@@ -4728,13 +4728,13 @@ void sub_404050(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 5), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 5), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
         t18_17 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_17 + 1;
     }
 L_404119:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4754,8 +4754,8 @@ L_404119:
  * registration.state_store[5]: store=0x40420D, end=0x404214, level=-1, width=4
  */
 void sub_404140(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_12;
     uint32_t t18_18;
     uint32_t t18_2;
@@ -4767,7 +4767,7 @@ void sub_404140(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_40420A;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_40420A; }
         #endif
         __try {
             var_m24 = 1;
@@ -4777,7 +4777,7 @@ void sub_404140(void* arg0, void* arg1) {
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                 var_m20 = 0;
             } __finally {
-                /* finally handler @ 0x4041B6 */
+                /* finally handler @ 0x4041B6 */printf("p4041B6 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xC;
@@ -4789,13 +4789,13 @@ void sub_404140(void* arg0, void* arg1) {
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x4041D1 */
+            /* finally handler @ 0x4041D1 */printf("p4041D1 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0xC) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x12;
                     sub_403CB0();
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_40420A;
                     #endif
@@ -4807,13 +4807,13 @@ void sub_404140(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 6), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 6), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
         t18_18 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_18 + 1;
     }
 L_40420A:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4837,8 +4837,8 @@ L_40420A:
  * registration.state_store[8]: store=0x404336, end=0x40433D, level=-1, width=4
  */
 void sub_404230(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_14;
     uint32_t t18_2;
     uint32_t t18_20;
@@ -4852,7 +4852,7 @@ void sub_404230(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404333;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_404333; }
         #endif
         __try {
             var_m24 = 1;
@@ -4863,7 +4863,7 @@ void sub_404230(void* arg0, void* arg1) {
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                     var_m20 = 0;
                 } __finally {
-                    /* finally handler @ 0x4042A1 */
+                    /* finally handler @ 0x4042A1 */printf("p4042A1 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                     if (var_m20) {
                         t18_6 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t18_6 == 7) {
@@ -4875,18 +4875,18 @@ void sub_404230(void* arg0, void* arg1) {
                         }
                     }
                 }
-            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 7) {
+            } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 7) {
                 t18_14 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x4042FB */
+            /* finally handler @ 0x4042FB */printf("p4042FB st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x23;
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_404333;
                     #endif
@@ -4898,13 +4898,13 @@ void sub_404230(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
         t18_25 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_25 + 1;
     }
 L_404333:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -4928,8 +4928,8 @@ L_404333:
  * registration.state_store[8]: store=0x404457, end=0x40445E, level=-1, width=4
  */
 void sub_404350(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_14;
     uint32_t t18_2;
     uint32_t t18_20;
@@ -4943,7 +4943,7 @@ void sub_404350(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404454;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_404454; }
         #endif
         __try {
             var_m24 = 1;
@@ -4954,7 +4954,7 @@ void sub_404350(void* arg0, void* arg1) {
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                     var_m20 = 0;
                 } __finally {
-                    /* finally handler @ 0x4043C1 */
+                    /* finally handler @ 0x4043C1 */printf("p4043C1 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                     if (var_m20) {
                         t18_6 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t18_6 == 8) {
@@ -4966,19 +4966,19 @@ void sub_404350(void* arg0, void* arg1) {
                         }
                     }
                 }
-            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
+            } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
                 t18_14 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x40441B */
+            /* finally handler @ 0x40441B */printf("p40441B st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x28;
                     sub_403CB0();
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_404454;
                     #endif
@@ -4990,13 +4990,13 @@ void sub_404350(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
         t18_26 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_26 + 1;
     }
 L_404454:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -5020,8 +5020,8 @@ L_404454:
  * registration.state_store[8]: store=0x404575, end=0x40457C, level=-1, width=4
  */
 void sub_404470(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_13;
     uint32_t t18_19;
     uint32_t t18_2;
@@ -5035,7 +5035,7 @@ void sub_404470(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404572;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_404572; }
         #endif
         __try {
             var_m24 = 1;
@@ -5046,7 +5046,7 @@ void sub_404470(void* arg0, void* arg1) {
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                     var_m20 = 0;
                 } __finally {
-                    /* finally handler @ 0x4044E1 */
+                    /* finally handler @ 0x4044E1 */printf("p4044E1 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                     if (var_m20) {
                         t18_6 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t18_6 == 9) {
@@ -5058,18 +5058,18 @@ void sub_404470(void* arg0, void* arg1) {
                         }
                     }
                 }
-            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 9) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
+            } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 9) ? (sub_403CB0()) : (EXCEPTION_CONTINUE_SEARCH)) {
                 t18_13 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_13 + 1;
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x40453E */
+            /* finally handler @ 0x40453E */printf("p40453E st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x2D;
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_404572;
                     #endif
@@ -5081,13 +5081,13 @@ void sub_404470(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
         t18_25 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_25 + 1;
     }
 L_404572:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
@@ -5111,8 +5111,8 @@ L_404572:
  * registration.state_store[8]: store=0x404697, end=0x40469E, level=-1, width=4
  */
 void sub_404590(void* arg0, void* arg1) {
-    volatile uint32_t var_m24;
-    volatile uint32_t var_m20;
+    _Alignas(16) volatile uint32_t var_m24;
+    _Alignas(16) volatile uint32_t var_m20;
     uint32_t t18_14;
     uint32_t t18_2;
     uint32_t t18_20;
@@ -5126,7 +5126,7 @@ void sub_404590(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404694;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) { printf("pret st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0); goto L_404694; }
         #endif
         __try {
             var_m24 = 1;
@@ -5137,7 +5137,7 @@ void sub_404590(void* arg0, void* arg1) {
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_2 + 1;
                     var_m20 = 0;
                 } __finally {
-                    /* finally handler @ 0x404601 */
+                    /* finally handler @ 0x404601 */printf("p404601 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
                     if (var_m20) {
                         t18_6 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t18_6 == 10) {
@@ -5150,18 +5150,18 @@ void sub_404590(void* arg0, void* arg1) {
                         }
                     }
                 }
-            } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
+            } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
                 t18_14 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_14 + 1;
             }
             var_m24 = 0;
         } __finally {
-            /* finally handler @ 0x404660 */
+            /* finally handler @ 0x404660 */printf("p404660 st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);
             if (var_m24) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x32;
                     #if defined(__clang__) && defined(_MSC_VER)
-                    __neverd_seh_restore(__neverd_seh_state, 1);
+                    printf("pjump st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),__neverd_seh_state[7]);fflush(0);__neverd_seh_restore(__neverd_seh_state, 1);
                     #else
                     goto L_404694;
                     #endif
@@ -5173,13 +5173,13 @@ void sub_404590(void* arg0, void* arg1) {
         #if defined(__clang__) && defined(_MSC_VER)
         }
         #endif
-    } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
+    } __except ((printf("filter %d\n",*(int*)arg0),fflush(0)), (*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
         t18_26 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_26 + 1;
     }
 L_404694:
     ;
-    return;
+    printf("pexit st=%d lev=%d buff=%d\n",*(int*)arg0,__neverd_current_level(),0);fflush(0);return;
 }
 
 /* neverd.analysis-only: tentative control flow or deferred native state proof; not binary-output evidence. */
