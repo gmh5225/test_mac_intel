@@ -342,6 +342,42 @@ extern void _set_app_type(enum _crt_app_type);
 extern int32_t _set_fmode(int32_t);
 extern int32_t _set_new_mode(int32_t);
 extern __attribute__((returns_twice)) int32_t _setjmp3(int32_t *, int32_t, ...);
+
+#ifndef __NEVERD_REGISTRATION_CAPTURE
+#define __NEVERD_REGISTRATION_CAPTURE
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
+static void __stdcall __neverd_parent_unwind(void *context) {
+    uint32_t local[16];
+    __builtin_memcpy(local, context, sizeof(local));
+    if (local[6] && local[6] != UINT32_MAX)
+        local[0] = local[6] + 16;
+    __neverd_eh3_unwind(local);
+}
+static int __neverd_current_level(void) {
+    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
+    return ((volatile int *)registration)[3];
+}
+#define __neverd_eh3_setjmp(buf, count, unwind, level) \
+    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
+#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
+    __neverd_eh3_setjmp(buf, count, unwind, level)
+#else
+#define __neverd_eh3_setjmp _setjmp3
+#define __neverd_eh4_setjmp _setjmp3
+#endif
+#endif
+
+#ifndef __NEVERD_SEH_LOAD32
+#define __NEVERD_SEH_LOAD32
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+__attribute__((noinline)) static uint32_t __neverd_seh_load32(volatile uint32_t *p) {
+    return *p;
+}
+#else
+#define __neverd_seh_load32(p) (*(p))
+#endif
+#endif
 extern void terminate(void) __attribute__((noreturn));
 
 extern void *_imp___controlfp_s;
@@ -918,6 +954,10 @@ void sub_401490(void* arg0) {
     uint32_t t19_7;
 
     __try {
+        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+        int __neverd_seh_state[16];
+        if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         __try {
             t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_5 + 1;
@@ -925,7 +965,7 @@ void sub_401490(void* arg0) {
             /* finally handler @ 0x4014E4 */
             t19_7 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_7 + 1;
-            return;
+            __neverd_seh_restore(__neverd_seh_state, 1);
         }
     } __finally {
         /* finally handler @ 0x401511 */
@@ -2261,7 +2301,7 @@ L_401F02:
     stack_storage->var_m4C = 0;
     *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
     stack_storage->var_mFC = 0xFFFFFFFE;
-    if (_setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
+    if (__neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
         v209 = stack_storage->var_m4C + 1;
         stack_storage->var_m4C = v209;
         if (v209 != 2) {
@@ -2283,7 +2323,7 @@ L_401F02:
     stack_storage->var_m4C = 0;
     *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
     stack_storage->var_mFC = 0xFFFFFFFE;
-    if (_setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
+    if (__neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
         v220 = stack_storage->var_m4C + 1;
         stack_storage->var_m4C = v220;
         if (v220 != 3) {
@@ -2317,7 +2357,7 @@ L_401F02:
         stack_storage->var_mFC = (uint32_t)(uintptr_t)sub_406593;
         stack_storage->var_m100 = 3;
         stack_storage->var_m104 = (uintptr_t)&stack_storage->var_m48;
-        _setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0x1D, (uint32_t)(uintptr_t)&g_409000_bytes.b[4]);
+        __neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0x1D, (uint32_t)(uintptr_t)&g_409000_bytes.b[4]);
         stack_storage->var_m4C = stack_storage->var_m4C + 1;
         __asm { fwait };
     } __finally {
@@ -2345,7 +2385,7 @@ L_401F02:
     stack_storage->var_m4C = 0;
     *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
     stack_storage->var_mFC = 0xFFFFFFFE;
-    if (_setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
+    if (__neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
         while (1) {
             v255 = stack_storage->var_m4C + 1;
             stack_storage->var_m4C = v255;
@@ -2364,7 +2404,7 @@ L_401F02:
                 stack_storage->var_m4C = 0;
                 *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
                 stack_storage->var_mFC = 0xFFFFFFFE;
-                v267 = _setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4]);
+                v267 = __neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4]);
                 if (v267 == 0) {
                     __asm { fwait };
                     __try {
@@ -2422,7 +2462,7 @@ L_402296:
                 stack_storage->var_m4C = 0;
                 *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
                 stack_storage->var_mFC = 0xFFFFFFFE;
-                if (_setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
+                if (__neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
                     v293 = stack_storage->var_m4C + 1;
                     stack_storage->var_m4C = v293;
                     v294 = v293;
@@ -2508,7 +2548,7 @@ L_40235A:
                     stack_storage->var_m4C = 0;
                     *(uint32_t *)&stack_storage->var_mF8 = (uint32_t)(uintptr_t)&g_409000_bytes.b[4];
                     stack_storage->var_mFC = 0xFFFFFFFE;
-                    if (!_setjmp3((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
+                    if (!__neverd_eh4_setjmp((int32_t *)&stack_storage->var_m48, 3, sub_406593, 0xFFFFFFFE, (uint32_t)(uintptr_t)&g_409000_bytes.b[4])) {
                         v300 = (uintptr_t)&stack_storage->var_mF0;
                         continue;
                     }
@@ -4465,7 +4505,7 @@ void sub_403DE0(void* arg0, void* arg1) {
  * registration.state_store[3]: store=0x403F38, end=0x403F3F, level=-2, width=4
  */
 void sub_403EA0(void* arg0, void* arg1) {
-    uint32_t var_m20;
+    volatile uint32_t var_m20;
     uint32_t t18_10;
     uint32_t t18_16;
     uint32_t t18_5;
@@ -4480,7 +4520,7 @@ void sub_403EA0(void* arg0, void* arg1) {
         #endif
         __try {
             var_m20 = 1;
-            t18_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+            t18_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_5 + 1;
             var_m20 = 0;
         } __finally {
@@ -4494,7 +4534,7 @@ void sub_403EA0(void* arg0, void* arg1) {
                     goto L_403F35;
                     #endif
                 }
-                t18_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t18_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_10 + 1;
             }
         }
@@ -4502,7 +4542,7 @@ void sub_403EA0(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 2), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 2) {
-        t18_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t18_16 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t18_16 + 1;
     }
 L_403F35:
@@ -4527,8 +4567,8 @@ L_403F35:
  * registration.state_store[5]: store=0x40405E, end=0x404065, level=-2, width=4
  */
 void sub_403F60(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t24_13;
     uint32_t t24_18;
     uint32_t t24_24;
@@ -4537,9 +4577,13 @@ void sub_403F60(void* arg0, void* arg1) {
     __try {
         __try {
             var_m24 = 1;
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
             __try {
                 var_m20 = 1;
-                t24_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t24_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_5 + 1;
                 var_m20 = 0;
             } __finally {
@@ -4547,9 +4591,9 @@ void sub_403F60(void* arg0, void* arg1) {
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 6;
-                        return;
+                        __neverd_seh_restore(__neverd_seh_state, 1);
                     }
-                    t24_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t24_13 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_13 + 1;
                 }
             }
@@ -4560,13 +4604,13 @@ void sub_403F60(void* arg0, void* arg1) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 9;
                 } else {
-                    t24_18 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t24_18 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_18 + 1;
                 }
             }
         }
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_403DC0()) : (EXCEPTION_CONTINUE_SEARCH)) {
-        t24_24 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t24_24 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_24 + 1;
     }
     return;
@@ -4589,8 +4633,8 @@ void sub_403F60(void* arg0, void* arg1) {
  * registration.state_store[5]: store=0x404180, end=0x404187, level=-2, width=4
  */
 void sub_404080(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t24_13;
     uint32_t t24_18;
     uint32_t t24_25;
@@ -4599,9 +4643,13 @@ void sub_404080(void* arg0, void* arg1) {
     __try {
         __try {
             var_m24 = 1;
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
             __try {
                 var_m20 = 1;
-                t24_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t24_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_5 + 1;
                 var_m20 = 0;
             } __finally {
@@ -4609,9 +4657,9 @@ void sub_404080(void* arg0, void* arg1) {
                 if (var_m20) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 8;
-                        return;
+                        __neverd_seh_restore(__neverd_seh_state, 1);
                     }
-                    t24_13 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t24_13 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_13 + 1;
                 }
             }
@@ -4623,13 +4671,13 @@ void sub_404080(void* arg0, void* arg1) {
                     *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xC;
                     sub_403DC0();
                 } else {
-                    t24_18 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t24_18 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_18 + 1;
                 }
             }
         }
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 4) {
-        t24_25 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t24_25 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t24_25 + 1;
     }
     return;
@@ -4652,8 +4700,8 @@ void sub_404080(void* arg0, void* arg1) {
  * registration.state_store[5]: store=0x404279, end=0x404280, level=-2, width=4
  */
 void sub_4041A0(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_15;
     uint32_t t19_20;
@@ -4671,7 +4719,7 @@ void sub_4041A0(void* arg0, void* arg1) {
             var_m24 = 1;
             __try {
                 var_m20 = 1;
-                t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                 var_m20 = 0;
             } __finally {
@@ -4680,7 +4728,7 @@ void sub_4041A0(void* arg0, void* arg1) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 10;
                     } else {
-                        t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                        t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                     }
                 }
@@ -4697,7 +4745,7 @@ void sub_4041A0(void* arg0, void* arg1) {
                     goto L_404276;
                     #endif
                 }
-                t19_15 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_15 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_15 + 1;
             }
         }
@@ -4705,7 +4753,7 @@ void sub_4041A0(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 5), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 5) ? (sub_403DC0()) : (EXCEPTION_CONTINUE_SEARCH)) {
-        t19_20 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_20 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_20 + 1;
     }
 L_404276:
@@ -4730,8 +4778,8 @@ L_404276:
  * registration.state_store[5]: store=0x40437A, end=0x404381, level=-2, width=4
  */
 void sub_4042A0(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_15;
     uint32_t t19_21;
@@ -4749,7 +4797,7 @@ void sub_4042A0(void* arg0, void* arg1) {
             var_m24 = 1;
             __try {
                 var_m20 = 1;
-                t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                 var_m20 = 0;
             } __finally {
@@ -4758,7 +4806,7 @@ void sub_4042A0(void* arg0, void* arg1) {
                     if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
                         *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xC;
                     } else {
-                        t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                        t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                     }
                 }
@@ -4776,7 +4824,7 @@ void sub_4042A0(void* arg0, void* arg1) {
                     goto L_404377;
                     #endif
                 }
-                t19_15 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_15 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_15 + 1;
             }
         }
@@ -4784,7 +4832,7 @@ void sub_4042A0(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 6), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 6) {
-        t19_21 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_21 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_21 + 1;
     }
 L_404377:
@@ -4813,8 +4861,8 @@ L_404377:
  * registration.state_store[8]: store=0x4044B3, end=0x4044BA, level=-2, width=4
  */
 void sub_4043A0(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_17;
     uint32_t t19_23;
@@ -4835,7 +4883,7 @@ void sub_4043A0(void* arg0, void* arg1) {
             __try {
                 __try {
                     var_m20 = 1;
-                    t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                     var_m20 = 0;
                 } __finally {
@@ -4844,7 +4892,7 @@ void sub_4043A0(void* arg0, void* arg1) {
                         t19_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t19_9 == 7) {
                             *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0xE;
-                            t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                         } else {
                             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_9 + 10;
@@ -4852,7 +4900,7 @@ void sub_4043A0(void* arg0, void* arg1) {
                     }
                 }
             } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 7) {
-                t19_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_17 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_17 + 1;
             }
             var_m24 = 0;
@@ -4867,7 +4915,7 @@ void sub_4043A0(void* arg0, void* arg1) {
                     goto L_4044B0;
                     #endif
                 }
-                t19_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_23 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_23 + 1;
             }
         }
@@ -4875,7 +4923,7 @@ void sub_4043A0(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 7), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 0x1C) ? (sub_403DC0()) : (EXCEPTION_CONTINUE_SEARCH)) {
-        t19_28 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_28 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_28 + 1;
     }
 L_4044B0:
@@ -4904,8 +4952,8 @@ L_4044B0:
  * registration.state_store[8]: store=0x4045E4, end=0x4045EB, level=-2, width=4
  */
 void sub_4044D0(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_17;
     uint32_t t19_23;
@@ -4926,7 +4974,7 @@ void sub_4044D0(void* arg0, void* arg1) {
             __try {
                 __try {
                     var_m20 = 1;
-                    t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                     var_m20 = 0;
                 } __finally {
@@ -4935,7 +4983,7 @@ void sub_4044D0(void* arg0, void* arg1) {
                         t19_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t19_9 == 8) {
                             *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x10;
-                            t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                         } else {
                             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_9 + 10;
@@ -4943,7 +4991,7 @@ void sub_4044D0(void* arg0, void* arg1) {
                     }
                 }
             } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 8) {
-                t19_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_17 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_17 + 1;
             }
             var_m24 = 0;
@@ -4959,7 +5007,7 @@ void sub_4044D0(void* arg0, void* arg1) {
                     goto L_4045E1;
                     #endif
                 }
-                t19_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_23 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_23 + 1;
             }
         }
@@ -4967,7 +5015,7 @@ void sub_4044D0(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 8), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x20) {
-        t19_29 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_29 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_29 + 1;
     }
 L_4045E1:
@@ -4996,8 +5044,8 @@ L_4045E1:
  * registration.state_store[8]: store=0x404712, end=0x404719, level=-2, width=4
  */
 void sub_404600(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_16;
     uint32_t t19_22;
@@ -5018,7 +5066,7 @@ void sub_404600(void* arg0, void* arg1) {
             __try {
                 __try {
                     var_m20 = 1;
-                    t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                     var_m20 = 0;
                 } __finally {
@@ -5027,7 +5075,7 @@ void sub_404600(void* arg0, void* arg1) {
                         t19_9 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
                         if (t19_9 == 9) {
                             *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x12;
-                            t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                         } else {
                             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_9 + 10;
@@ -5035,7 +5083,7 @@ void sub_404600(void* arg0, void* arg1) {
                     }
                 }
             } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 9) ? (sub_403DC0()) : (EXCEPTION_CONTINUE_SEARCH)) {
-                t19_16 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_16 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_16 + 1;
             }
             var_m24 = 0;
@@ -5050,7 +5098,7 @@ void sub_404600(void* arg0, void* arg1) {
                     goto L_40470F;
                     #endif
                 }
-                t19_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_22 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_22 + 1;
             }
         }
@@ -5058,7 +5106,7 @@ void sub_404600(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 9), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x24) {
-        t19_28 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_28 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_28 + 1;
     }
 L_40470F:
@@ -5087,8 +5135,8 @@ L_40470F:
  * registration.state_store[8]: store=0x404844, end=0x40484B, level=-2, width=4
  */
 void sub_404730(void* arg0, void* arg1) {
-    uint32_t var_m24;
-    uint32_t var_m20;
+    volatile uint32_t var_m24;
+    volatile uint32_t var_m20;
     uint32_t t19_10;
     uint32_t t19_17;
     uint32_t t19_23;
@@ -5109,7 +5157,7 @@ void sub_404730(void* arg0, void* arg1) {
             __try {
                 __try {
                     var_m20 = 1;
-                    t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                    t19_5 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                     *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_5 + 1;
                     var_m20 = 0;
                 } __finally {
@@ -5119,7 +5167,7 @@ void sub_404730(void* arg0, void* arg1) {
                         if (t19_9 == 10) {
                             *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = 0x14;
                             sub_403DC0();
-                            t19_10 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                            t19_10 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                             *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_10 + 1;
                         } else {
                             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_9 + 10;
@@ -5127,7 +5175,7 @@ void sub_404730(void* arg0, void* arg1) {
                     }
                 }
             } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
-                t19_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_17 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_17 + 1;
             }
             var_m24 = 0;
@@ -5142,7 +5190,7 @@ void sub_404730(void* arg0, void* arg1) {
                     goto L_404841;
                     #endif
                 }
-                t19_23 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+                t19_23 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
                 *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_23 + 1;
             }
         }
@@ -5150,7 +5198,7 @@ void sub_404730(void* arg0, void* arg1) {
         }
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 10), *(uint32_t *)((uint32_t)((uintptr_t)arg0)) == 0x28) {
-        t19_29 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
+        t19_29 = __neverd_seh_load32((uint32_t *)((uint32_t)((uintptr_t)arg1)));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_29 + 1;
     }
 L_404841:
@@ -6341,10 +6389,4 @@ void sub_4066F8(void);
 int32_t sub_406705(int32_t arg0, void* arg1, int32_t arg2, int32_t arg3);
 
 int _fltused;
-void mainCRTStartup(void) {
-#ifdef PAGING
-sub_404860();
-#else
-sub_404D00();
-#endif
-fflush(0); ExitProcess(0); }
+void mainCRTStartup(void) { g_407000_bytes.w[51]=(uintptr_t)&_controlfp_s; unsigned val=sub_401530();fflush(0);ExitProcess(val); }
