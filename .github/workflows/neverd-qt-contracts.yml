@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 4b19150bd200d7adcf4c4e049267df88d64d5243
+          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -306,7 +306,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 4b19150bd200d7adcf4c4e049267df88d64d5243
+          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:

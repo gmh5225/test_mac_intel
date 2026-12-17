@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 3e26f3e67c30e6dab4c4879b186fb7032ea977a8
+          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
           persist-credentials: false
 
       - name: Set up Python
@@ -99,6 +99,7 @@ jobs:
             scripts.tests.test_check_source_provenance -v
           "$PYTHON" scripts/check_capabilities.py
           "$PYTHON" scripts/check_python_plugin_sdk.py
+          "$PYTHON" scripts/check_docs_i18n.py
         env:
           CC: clang
           CXX: clang++
@@ -116,7 +117,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 3e26f3e67c30e6dab4c4879b186fb7032ea977a8
+          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
           # check_source_provenance.py reads the most recent 16 commits.
           fetch-depth: 32
           persist-credentials: false
