@@ -1,0 +1,51 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 9a7431e358d8a9fc357a51f6e4301373e6d48ad9..388b710ad756904f0e271594d80b591068d64125 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12043,16 +12043,19 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 	write_count = insn->detail->regs_write_count;
+ 
+ 	// implicit registers
+-	if (read_count == 1)
+-		regs_read[0] = insn->detail->regs_read[0];
+-	else if (read_count != 0)
+-		memcpy(regs_read, insn->detail->regs_read,
+-		       read_count * sizeof(insn->detail->regs_read[0]));
+-	if (write_count == 1)
+-		regs_write[0] = insn->detail->regs_write[0];
+-	else if (write_count != 0)
+-		memcpy(regs_write, insn->detail->regs_write,
+-		       write_count * sizeof(insn->detail->regs_write[0]));
++	if ((read_count | write_count) != 0) {
++		if (read_count == 1)
++			regs_read[0] = insn->detail->regs_read[0];
++		else if (read_count != 0)
++			memcpy(regs_read, insn->detail->regs_read,
++			       read_count * sizeof(insn->detail->regs_read[0]));
++		if (write_count == 1)
++			regs_write[0] = insn->detail->regs_write[0];
++		else if (write_count != 0)
++			memcpy(regs_write, insn->detail->regs_write,
++			       write_count *
++				       sizeof(insn->detail->regs_write[0]));
++	}
+ 
+ 	// explicit registers
+ 	for (i = 0; i < x86->op_count; i++) {
+@@ -12060,13 +12063,14 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+-			    !hasOperandRegister(regs_read, read_count, op->reg)) {
++			    !hasOperandRegister(regs_read, read_count,
++						op->reg)) {
+ 				regs_read[read_count] = op->reg;
+ 				read_count++;
+ 			}
+ 			if ((op->access & CS_AC_WRITE) &&
+ 			    !hasOperandRegister(regs_write, write_count,
+-					      op->reg)) {
++						op->reg)) {
+ 				regs_write[write_count] = op->reg;
+ 				write_count++;
+ 			}
