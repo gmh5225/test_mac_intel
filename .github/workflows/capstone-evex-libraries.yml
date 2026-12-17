@@ -1,7 +1,7 @@
-name: Recheck PE32 PuTTY and public decoder snapshots with VEX shift rows in place
+name: Verify Verify PuTTY PE32 detail, format and scalar32 detail on two cores and both mappings on 7763 only; record all allocations
 on:
   push:
-    branches: [codex/amd64-in-place-rows-12428]
+    branches: [codex/evex-client-7763-12434]
 permissions:
   contents: read
 jobs:
@@ -12,23 +12,43 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 3 }
+          - { host: ubuntu-24.04, cc: clang, replica: 4 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Record CPU model before setup
+        id: allocation
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, subprocess
+          from pathlib import Path
+          target='7763'
+          cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
+          ok=target in cpu
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
+              print('admit='+str(ok).lower(),file=stream)
+          PYTHON
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: capstone-vectors
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
           ref: 84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49
           path: source
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
           ref: da504af66bfbc4b8ecff9c40374ee5750e7b3f23
@@ -39,45 +59,53 @@ jobs:
             tools/neverd-bench/decoder-comparison/
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/iced
           ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: zyantific/zydis
           ref: a95bb71013436547f689fc0b380f48edf663066e
           path: zydis
           persist-credentials: false
           submodules: true
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: intelxed/xed
           ref: 0bcb6237345c5066726dcc08b3d87928df3b5b26
           path: xed
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: intelxed/mbuild
           ref: 1b437e409221a2b5703b4d8896baa20d43e4ba1a
           path: mbuild
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - if: steps.allocation.outputs.admit == 'true'
+        name: Build from source and time only verified common function boundaries
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
+          export TEST_CPUS="$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0)))))')"
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
       - if: always()
         run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source" "$GITHUB_WORKSPACE/zydis" "$GITHUB_WORKSPACE/xed" "$GITHUB_WORKSPACE/mbuild"
       - if: always()
+        run: mkdir -p evidence && mv "$RUNNER_TEMP/allocation.json" evidence/
+      - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: amd64-in-place-rows-12428-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: evex-client-7763-12434-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
