@@ -4454,6 +4454,33 @@ index d7583b1dec912a50e53134ca238811752b3c5f4d..358da39dbaf8267745d957ace25bab3c
  	__attribute__((musttail)) return X86_writeIntel32LegacyMissBase(
  		code, size, insn, length, lead);
  }
+diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
+index 806ce0facdd715396e965aa2d3cd273a3a671b67..0d90b299bddc3f900a0679fd14f5b85b1d17d32f 100644
+--- a/arch/X86/X86Intel32SseOutput.h
++++ b/arch/X86/X86Intel32SseOutput.h
+@@ -5,6 +5,7 @@
+ #define CS_X86_INTEL32_SSE_OUTPUT_H
+ 
+ #include "X86LegacyVectorRow32.h"
++#include <emmintrin.h>
+ 
+ static inline __attribute__((always_inline)) bool
+ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -72,10 +73,11 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
+ 		memcpy(&last, operands + sizeof(first), sizeof(last));
+ 		first |= (uint64_t)regs[0] << 24;
+ 		last |= (uint16_t)(regs[1] << 8);
+-		memcpy(out, &first, sizeof(first));
+-		memcpy(out + sizeof(first), &last, sizeof(last));
++		const __m128i names = _mm_unpacklo_epi64(
++			_mm_cvtsi64_si128((int64_t)first), _mm_cvtsi32_si128(last));
++		memcpy(out, &names, sizeof(names));
++		memset(out + sizeof(names), 0, sizeof(insn->op_str) - sizeof(names));
+ 		out += sizeof(first) + sizeof(last);
+-		memset(out, 0, sizeof(insn->op_str) - sizeof(first) - sizeof(last));
+ 	} else {
+ 		memset(out, 0, sizeof(insn->op_str));
+ 		for (unsigned i = 0; i < 2; ++i) {
 diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
 index 9c57d58dabebd5014a5dc0b40a37d65d6f8cda69..751daed49145b67b7bdea0b1db573ace8c34a0ad 100644
 --- a/arch/X86/X86Intel64ScalarMiss.c
