@@ -1,0 +1,31 @@
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index d23039d9aa08522089b94e9387b95366ea58807c..dbd0450005b8482d8e2981941f85673fa10faab4 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -283,7 +283,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 	if (relative && size < (size_t)row->imm_offset + row->imm_size)
+ 		return false;
+ 	uint64_t target = 0;
++#if defined(X86_I386_MODRM_PLANS) && defined(X86_MIXED_PUBLIC_ITER_ROUTE)
++	/* Only fixed rows take register IDs from the template. ModR/M
++	 * supplies both registers; a relative branch has one immediate. */
++	uint16_t first = 0, second = 0;
++#else
+ 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
++#endif
+ #ifdef X86_AMD64_PACKED_HEX
+ 	writeSimpleHeader64(insn, row);
+ #else
+@@ -301,6 +307,12 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 			insn->bytes[1] = opcode;
+ 		}
+ 		memcpy(insn->op_str, row->operands, sizeof(row->operands));
++#if defined(X86_I386_MODRM_PLANS) && defined(X86_MIXED_PUBLIC_ITER_ROUTE)
++		if (insn->detail) {
++			first = row->ops[0].reg;
++			second = row->ops[1].reg;
++		}
++#endif
+ 		*insn_size = insn->size = (uint16_t)(1 + has_rex);
+ 	} else if (relative) {
+ 		const uint8_t *bytes = code + row->imm_offset;

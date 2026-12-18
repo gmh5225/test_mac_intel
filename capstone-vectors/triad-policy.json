@@ -1,0 +1,35 @@
+{
+  "keys": [
+    "putty-32-0.85/intel/1",
+    "putty-32-0.85/intel/2",
+    "putty-32-0.85/intel/0",
+    "jpeg-avx2-i386/intel/1",
+    "jpeg-avx2-i386/intel/2",
+    "vlc-avcodec-sse2/intel/1",
+    "vlc-avcodec-sse2/intel/2",
+    "vlc-avcodec-avx2/intel/1",
+    "vlc-avcodec-avx2/intel/2",
+    "putty-complete/intel/2",
+    "libmvec-amd64/intel/1",
+    "putty-32-0.85/att/1",
+    "putty-32-0.85/att/2"
+  ],
+  "next": {
+    "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
+    "tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76"
+  },
+  "parent": {
+    "commit": "bb5847ad40fd32972716b1af730a34afe990e78c",
+    "tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce"
+  },
+  "candidate": {
+    "commit": "5dd464e2b794235a26cecc859e9fc813aa3242d0",
+    "tree": "f0d5a3680166888060ff2cfbe5730bd1eb2643be"
+  },
+  "blocks": 41,
+  "min_ms": 24,
+  "slots": 3,
+  "comparison": "next, direct parent, candidate on the same three files per block. Three iced copies, equal exposure. Symmetric random permutations; median of per-block ratios of sums; CPU and wall separately; at least 34 of 41 on both clocks. No host pooling. Keep 33/41 warnings.",
+  "target": "PE32 PuTTY Intel text and detail both positive vs direct parent and next in every allocation. All iced positive. Keep all 33/41 warnings, slots, A/A controls and 34/41 losses. No pooling or substitution. Diagnostic not release.",
+  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block."
+}
