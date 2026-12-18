@@ -1,7 +1,7 @@
-name: Verify joint mapping changes in PE32 and SIMD clients vs iced
+name: Check untied PPC operand change in PE32 and SIMD clients vs iced
 on:
   push:
-    branches: [codex/retest-map-12604]
+    branches: [codex/ppc-matrix-12612]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: retest-map-12604-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-matrix-12612-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
