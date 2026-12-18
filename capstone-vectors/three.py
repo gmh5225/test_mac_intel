@@ -20,9 +20,9 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
 
     read = lambda p: json.loads(p.read_bytes())
     source = read(r / "source.json")
-    assert tuple(source) == ("base","parent","entry")
+    assert tuple(source) == ("base","parent","prior","entry")
     save("cpu", json.loads(get("lscpu", "--json")))
-    selected = {k:cases[k+"/0"][1:]for k in ('putty-32-0.85','jpeg-avx2-i386')}
+    selected = {k:cases[k+"/0"][1:]for k in ('putty-32-0.85', 'jpeg-avx2-i386', 'libmvec-amd64')}
     wrappers = ["-Wl,--wrap=" + n for n in ("X86_get_op_access", "X86_option", "X86_postprinter",
                 "X86_scanNativeBatch", "X86_decodeRegisterFallback32", "X86_decodeATT32VectorMiss", "cs_option")]
     wrappers.append("-Wl,-T," + str(base / "arch/X86/X86PrinterAccess.ld"))
@@ -116,7 +116,7 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     functions.setdefault(s.name, []).append([s["st_value"], s["st_size"]])
             images[tag] = dict(sections=sections, functions=functions)
     save("images", images)
-    assert counts['base']==counts['parent']==counts['entry']
+    assert counts['base']==counts['parent']==counts['prior']==counts['entry']
     assert orig==read(r/'cross.json')['origins']
     from cross import cross
     cross(r,w,selected,links,save,get)
