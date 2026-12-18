@@ -1,7 +1,7 @@
-name: Check untied PPC operand change in stock decoder comparison and field snapshots
+name: Attribute the two CLI layouts by relinking the same objects with controlled XED archive order
 on:
   push:
-    branches: [codex/ppc-matrix-12611]
+    branches: [codex/cli-link-order-12617]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,9 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 3 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 105
+    timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
@@ -65,7 +66,7 @@ jobs:
           ref: 1b437e409221a2b5703b4d8896baa20d43e4ba1a
           path: mbuild
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - name: Relink both static clients without timing or changing source
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
@@ -78,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-matrix-12611-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cli-link-order-12617-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

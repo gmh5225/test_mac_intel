@@ -266,7 +266,7 @@
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "ce0c457e176e2da75abedfd4d3e74c116a43389ac4b6c587299fc926d1b4483a",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "a5a814c7fbe5ba0ed0f0f9020246b87709571f3b6a2b4712ed15c3deac4d5907",
+    "three.py": "94f2d61d6bc22ed9f00e66299c7d4867a0e068a4dc10a3ef1e1da775b02631f3",
     "bridge.c": "491c86f863287b5e3388070e091ab5e11531c23e727b5c1fef0b48a5e1fbcfb5",
     "layout_effective.py": "bf64341e3f0777cc948e8884e7454a200a984d71c7a17a2cf849670d87140ed3",
     "address-compare.cpp": "d2d9085c8e21ed42b6bc5d61372393583d8ebdf53407dc81a773925492c93d91",
@@ -288,7 +288,9 @@
     "scalar.c": "98e97b880dd6374552a6abfde363a018c3ad033117785e34e375a99c55f551cb",
     "firmware_inputs.py": "79d14acca2266601212112ba74887aa5972002a47dc85b58f9dc87ba5069a98a",
     "boot-inputs.json": "71bdfce606050b20376029743485b2b21c5c7591fa1c05fdad6312765b503519",
-    "inputs16.py": "95802a94adb1bba86506b7b7e4d18990135a33a1b91f80ecf1c760c6cac7a7e2"
+    "inputs16.py": "95802a94adb1bba86506b7b7e4d18990135a33a1b91f80ecf1c760c6cac7a7e2",
+    "measure.py": "863779d7def2583c47dfaf598055a95dac2a6136c8f3e72a8ec5782f75bbb5f9",
+    "policy.json": "6befa12f882756d19c39630beedee3ea85485783bfd42c092cfa7ce9c35dc8a9"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",

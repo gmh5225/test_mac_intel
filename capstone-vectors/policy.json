@@ -1,0 +1,20 @@
+{
+  "stock": {
+    "12532": {
+      "base": "8c8837ec6a81912a2f85bf4394ff473adbb5c152eb2a79a4ec9d292c08ade023",
+      "entry": "7d6ef61bf6a999d6edf0b809660f43519ff95f4b7864764705bc08f380dafc90"
+    },
+    "12493": {
+      "base": "2ba98fe2866964512e1b14bb9ffb9e0ee1ddad5e9c00f9ab2b3885bcad29883b",
+      "entry": "c145c5d0ee6124d15366a0d2a68737f6fdf5730532ad58521850f4809fb71c8c"
+    }
+  },
+  "orders": [
+    "native",
+    "same",
+    "sorted",
+    "reverse"
+  ],
+  "slots": 3,
+  "rule": "Use all three, no filtering or retry. Compare exact origin and candidate digest pairs with R12611; same-order must reproduce unmodified. Sort once by object name, reverse once as a perturbation; no variant timed. Only claim order explains the two native images if both pairs reproduced, object hash maps are identical and canonical binaries identical, with identical remaining inputs. Keep original timing strata unchanged."
+}
