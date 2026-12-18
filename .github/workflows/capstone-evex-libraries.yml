@@ -1,7 +1,7 @@
-name: Measure remaining-operand traversal with unmodified PE32/SIMD public and private clients
+name: Verify joint mapping changes in PE32 and SIMD clients vs iced
 on:
   push:
-    branches: [codex/access-countdown-matrix-12586-verified]
+    branches: [codex/retest-map-12604]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-matrix-12586-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: retest-map-12604-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
