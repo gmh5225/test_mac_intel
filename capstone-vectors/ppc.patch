@@ -1,357 +1,73 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 1505db78e95b6ac540f14ca693289f3122f35866..8702d797afbbf3b447d59d26acc323a47aef494c 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -502,6 +502,15 @@ endif()
- 
- if(CAPSTONE_AARCH64_SUPPORT)
-     add_definitions(-DCAPSTONE_HAS_AARCH64)
-+    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
-+       AND CAPSTONE_ARM_SUPPORT AND CAPSTONE_MIPS_SUPPORT AND CAPSTONE_PPC_SUPPORT
-+       AND CAPSTONE_X86_SUPPORT AND CAPSTONE_RISCV_SUPPORT AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
-+       AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
-+       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
-+       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64|x86_64|amd64|AMD64)$")
-+        set_property(SOURCE arch/AArch64/AArch64Mapping.c APPEND PROPERTY
-+            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_DETAIL_LAYOUT>")
-+    endif()
-     set(CSTOOL_SRC
-         ${CSTOOL_SRC}
-         cstool/cstool_aarch64.c)
-diff --git a/Mapping.h b/Mapping.h
-index 1b604388bf0f4de90b720dd2620520b073c4159f..3107dc4d9d5ee5276a4304774272efa72c82d4d7 100644
---- a/Mapping.h
-+++ b/Mapping.h
-@@ -345,22 +345,6 @@ static inline bool map_fill_detail_ops(MCInst *MI)
- 	return MI->fillDetailOps;
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index e14fbc152158e7756f0573fde2320795a7bd0b4d..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -467,5 +467,10 @@ SECTIONS
+     *(.cs_x86_amd64_scatter_text)
+     *(.cs_x86_amd64_scatter_rodata)
+   }
++  /* Keep i386 register dispatch separate from shared vector readers. */
++  .cs_x86_pe32_vex_register :
++  {
++    *(.cs_x86_pe32_vex_register_text)
++  }
  }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index f1f1aba244233294362e5890c5dc0fecb68a1b36..d12070d6990623dc2f9757423e352dcad4122828 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -90,6 +90,14 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      bool wide);
  
--#ifndef CAPSTONE_DIET
--/* Copy only the active prefix, in pairs and at most one leading element. */
--static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
--					 uint8_t count)
--{
--	while (count) {
--		if (count == 1) {
--			dst[0] = src[0];
--			return;
--		}
--		count -= 2;
--		memcpy(dst + count, src + count, 2 * sizeof(*src));
--	}
--}
--#endif
--
- void map_set_is_alias_insn(MCInst *MI, bool Val, uint64_t Alias);
- 
- void map_set_alias_id(MCInst *MI, const SStream *O,
-diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
-index 68c220ff32cd13b6a971979f6f80d5a601a36184..5cc52a52fcfe66cd82863d3904fba196ff5512d2 100644
---- a/arch/AArch64/AArch64Mapping.c
-+++ b/arch/AArch64/AArch64Mapping.c
-@@ -924,17 +924,9 @@ static void AArch64_add_not_defined_ops(MCInst *MI, const SStream *OS)
- void AArch64_set_instr_map_data(MCInst *MI)
- {
- 	map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
--#ifndef CAPSTONE_DIET
--	if (!MI->flat_insn->detail)
--		return;
--	const insn_map *row = &aarch64_insns[MCInst_getOpcode(MI)];
--	/* Generated lists are zero-terminated. An empty row appends nothing. */
--	if (!(row->regs_use[0] | row->regs_mod[0] | row->groups[0]))
--		return;
- 	map_implicit_reads(MI, aarch64_insns);
- 	map_implicit_writes(MI, aarch64_insns);
- 	map_groups(MI, aarch64_insns);
--#endif
- }
- 
- 
-@@ -943,33 +935,25 @@ void AArch64_set_instr_map_data(MCInst *MI)
-  * scan, the table's internal opcode suffices for the normal public mapper. */
- static unsigned scanImmediateOpcode(uint32_t word)
- {
--	const unsigned top = word >> 24;
--	if ((top & 0x7c) == 0x14)
--		return top >> 7 ? AArch64_BL : AArch64_B;
--	if ((top & 0x7c) == 0x34) {
--		/* Bit 31 selects the register width; bits 25:24 select
--		 * compare/test and zero/nonzero. */
--		static const uint16_t opcodes[2][4] = {
--			{ AArch64_CBZW, AArch64_CBNZW, AArch64_TBZW,
--			  AArch64_TBNZW },
--			{ AArch64_CBZX, AArch64_CBNZX, AArch64_TBZX,
--			  AArch64_TBNZX },
-+	if ((word & 0x7c000000) == 0x14000000)
-+		return word >> 31 ? AArch64_BL : AArch64_B;
-+	if ((word & 0x1f000000) == 0x10000000)
-+		return word >> 31 ? AArch64_ADRP : AArch64_ADR;
-+	if ((word & 0x7e000000) == 0x34000000) {
-+		static const unsigned opcodes[2][2] = {
-+			{ AArch64_CBZW, AArch64_CBNZW },
-+			{ AArch64_CBZX, AArch64_CBNZX },
- 		};
--		return opcodes[top >> 7][top & 3];
-+		return opcodes[word >> 31][(word >> 24) & 1];
- 	}
--	if ((top & 0x1f) == 0x10)
--		return top >> 7 ? AArch64_ADRP : AArch64_ADR;
- 	if ((word & 0x1f800000) == 0x11000000) {
- 		static const unsigned opcodes[8] = {
- 			AArch64_ADDWri,	 AArch64_ADDSWri, AArch64_SUBWri,
- 			AArch64_SUBSWri, AArch64_ADDXri,  AArch64_ADDSXri,
- 			AArch64_SUBXri,	 AArch64_SUBSXri,
- 		};
--		return opcodes[top >> 5];
-+		return opcodes[word >> 29];
- 	}
--	/* Bit 4 selects BC.cond, which requires a feature check. */
--	if (top == 0x54)
--		return (word & 0x10) ? 0 : AArch64_Bcc;
- 	return 0;
- }
- #endif
-@@ -1248,20 +1232,22 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
- 			uint8_t *regs_read_count, cs_regs regs_write,
- 			uint8_t *regs_write_count)
- {
--	const cs_detail *detail = insn->detail;
--	const cs_aarch64 *aarch64 = &detail->aarch64;
--	uint8_t read_count = detail->regs_read_count;
--	uint8_t write_count = detail->regs_write_count;
-+	uint8_t i;
-+	uint8_t read_count, write_count;
-+	cs_aarch64 *aarch64 = &(insn->detail->aarch64);
- 
--	if (read_count | write_count) {
--		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
--		copyImplicitRegisters(regs_write, detail->regs_write,
--				      write_count);
--	}
-+	read_count = insn->detail->regs_read_count;
-+	write_count = insn->detail->regs_write_count;
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* Same reader ABI as X86_writeVectorOutput. The i386 caller checked
++ * VEX length, prefix and register ModR/M. Only the shared register
++ * writer may decide the map, width and any trailing immediate. */
++CAPSTONE_INTERNAL bool
++X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
++			  uint16_t *insn_size,
++			  const struct X86SimpleRegister *regs, bool wide);
 +
-+	// implicit registers
-+	memcpy(regs_read, insn->detail->regs_read,
-+	       read_count * sizeof(insn->detail->regs_read[0]));
-+	memcpy(regs_write, insn->detail->regs_write,
-+	       write_count * sizeof(insn->detail->regs_write[0]));
- 
- 	// explicit registers
--	for (uint8_t i = 0; i < aarch64->op_count; i++) {
--		const cs_aarch64_op *op = &aarch64->operands[i];
-+	for (i = 0; i < aarch64->op_count; i++) {
-+		cs_aarch64_op *op = &(aarch64->operands[i]);
- 		switch ((int)op->type) {
- 		case AARCH64_OP_REG:
- 			if ((op->access & CS_AC_READ) &&
-@@ -1290,7 +1276,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
- 				regs_read[read_count] = (uint16_t)op->mem.index;
- 				read_count++;
- 			}
--			if (detail->writeback &&
-+			if ((insn->detail->writeback) &&
- 			    (op->mem.base != AARCH64_REG_INVALID) &&
- 			    !arr_exist_inline(regs_write, write_count,
- 					      op->mem.base)) {
-@@ -3121,4 +3107,17 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
- 	insert_op(MI, index, op);
+ /* The Intel AMD64 iterator checked the live options and hooks. */
+ CAPSTONE_INTERNAL bool
+ X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index abdcd64e8debbf71378dc7775988e15bcedc7a82..b72ddc27c8861108edbcfd0fcca45e00af68613b 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -628,6 +628,18 @@ CAPSTONE_INTERNAL
+ 	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
+ 					 regs);
  }
- 
-+#ifdef CAPSTONE_AARCH64_DETAIL_LAYOUT
-+/* Keep decoder entry offsets in the mixed Clang 18 link after shortening
-+ * the operand writers. */
-+static __attribute__((used, naked, aligned(4))) void AArch64_mapping_padding(void)
++
++CAPSTONE_INTERNAL
++__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
++X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
++			  uint16_t *insn_size,
++			  const struct X86SimpleRegister *regs, bool wide)
 +{
-+#if defined(__aarch64__)
-+	__asm__(".space 204");
++	(void)regs;
++	(void)wide;
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	return writeVexRegisterOutput(code, size, insn, insn_size, prefix);
++}
+ #endif
+ #endif
+ #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 957566b1efe91a40c351afa11054777cb3abc95b..4746e554b6f1b0864707d846e31988878ef270ac 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -114,7 +114,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 	if (code[prefix + 1] < 0xc0)
+ 		return prefix == 2 &&
+ 		       writeVex32Memory(code, size, insn, insn_size);
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	if (!X86_writeAdmittedVector32(code, size, insn, insn_size, NULL, true))
 +#else
-+	__asm__(".space 192");
+ 	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
 +#endif
-+}
-+#endif
-+
- #endif
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index eb4f4e1e2827c02c4af109d5ab88c67c02170bb0..3bcf9770e1d49b2ac8679469c0dc5a52ceb32064 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12015,6 +12015,20 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
- }
- 
-+/* Copy only the active prefix, in pairs and at most one leading element. */
-+static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
-+					 uint8_t count)
-+{
-+	while (count) {
-+		if (count == 1) {
-+			dst[0] = src[0];
-+			return;
-+		}
-+		count -= 2;
-+		memcpy(dst + count, src + count, 2 * sizeof(*src));
-+	}
-+}
-+
- static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
- 				     unsigned int id)
- {
-diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 0ec79d9f5a02397e878a167d8e411da131f349a5..155f7520fc3325ca7bde883e686d29a4cf482c6f 100644
---- a/docs/ARCHITECTURE.md
-+++ b/docs/ARCHITECTURE.md
-@@ -551,18 +551,8 @@ decoder. Instructions requesting text or detail use the existing path.
- 
- When text and details are disabled in the mixed static x86-64 build,
- the AArch64 decoder classifies common little-endian immediate instructions
--without building operands. Compare-and-branch and test-and-branch share
--one opcode table indexed by register width and branch kind. B.cond uses
--the same public ID mapping as the full decoder; BC.cond keeps its feature
--check in the full decoder. Text and detail requests, big-endian mode in
--this build and the remaining forms use the ordinary AArch64 decoder.
--
--AArch64 maps the public instruction ID before inspecting the implicit
--register and group lists. If all three lists are empty, there is nothing
--to append. Otherwise the normal append operations preserve existing entries.
--AArch64 and x86 register queries copy the active implicit prefixes before
--appending explicit operands. The unused tails of the output arrays are
--not part of either copy.
-+without building operands. Text and detail requests, big-endian mode
-+and the remaining instruction forms use the ordinary AArch64 decoder.
- 
- The mixed static Linux x86-64 build uses the generated PowerPC
- primary-opcode mask to send ordinary instructions directly to the
-diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
-index e3eb4e6a33a4be808a7a7fafddd73251edd5b9f0..94adb810509a6a58876376cf48b98feb0dbaecac 100644
---- a/tests/unit/aarch64_postprocess.c
-+++ b/tests/unit/aarch64_postprocess.c
-@@ -37,82 +37,6 @@ static bool check_unused_operand_defaults(csh handle, cs_insn *insn)
- 	return true;
- }
- 
--static bool check_register_lists(csh handle)
--{
--	if (cs_support(CS_SUPPORT_DIET))
--		return true;
--	cs_detail detail = { 0 };
--	cs_insn insn = { 0 };
--	insn.id = AARCH64_INS_LDR;
--	insn.detail = &detail;
--	detail.writeback = true;
--	detail.regs_read[0] = AARCH64_REG_NZCV;
--	detail.regs_read[1] = AARCH64_REG_X2;
--	detail.regs_read[2] = AARCH64_REG_X3;
--	detail.regs_read_count = 3;
--	detail.regs_write[0] = AARCH64_REG_X4;
--	detail.regs_write_count = 1;
--	detail.aarch64.op_count = 2;
--	cs_aarch64_op *ops = detail.aarch64.operands;
--	ops[0].type = AARCH64_OP_REG;
--	ops[0].reg = AARCH64_REG_X4;
--	ops[0].access = CS_AC_WRITE;
--	ops[1].type = AARCH64_OP_MEM;
--	ops[1].mem.base = AARCH64_REG_X2;
--	ops[1].mem.index = AARCH64_REG_X5;
--
--	cs_regs reads, writes;
--	memset(reads, 0xa5, sizeof(reads));
--	memset(writes, 0xa5, sizeof(writes));
--	uint8_t nr = 0, nw = 0;
--	const uint16_t expected_reads[] = { AARCH64_REG_NZCV, AARCH64_REG_X2,
--					    AARCH64_REG_X3, AARCH64_REG_X5 };
--	const uint16_t expected_writes[] = { AARCH64_REG_X4, AARCH64_REG_X2 };
--	return cs_regs_access(handle, &insn, reads, &nr, writes, &nw) ==
--		       CS_ERR_OK &&
--	       nr == ARR_SIZE(expected_reads) &&
--	       nw == ARR_SIZE(expected_writes) &&
--	       !memcmp(reads, expected_reads, sizeof(expected_reads)) &&
--	       !memcmp(writes, expected_writes, sizeof(expected_writes)) &&
--	       reads[nr] == 0xa5a5 && writes[nw] == 0xa5a5;
--}
--
--static bool check_mapping_prefixes(csh handle, cs_insn *insn)
--{
--	if (cs_support(CS_SUPPORT_DIET))
--		return true;
--	static const uint8_t code[] = {
--		0x20, 0x00, 0x02, 0x9a, /* adc x0, x1, x2 */
--		0x20, 0x00, 0x02, 0xab, /* adds x0, x1, x2 */
--		0x02, 0x00, 0x00, 0x14, /* b .+8 */
--		0x20, 0x00, 0x02, 0x8b, /* add x0, x1, x2 */
--	};
--	const uint8_t *next = code;
--	size_t remaining = sizeof(code);
--	uint64_t address = 0x1000;
--	const cs_detail *d = insn->detail;
--	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
--	    insn->id != AARCH64_INS_ADC || d->regs_read_count != 1 ||
--	    d->regs_read[0] != AARCH64_REG_NZCV || d->regs_write_count ||
--	    d->groups_count)
--		return false;
--	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
--	    insn->id != AARCH64_INS_ADDS || d->regs_write_count != 1 ||
--	    d->regs_write[0] != AARCH64_REG_NZCV || !d->aarch64.update_flags ||
--	    d->regs_read_count || d->groups_count)
--		return false;
--	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
--	    insn->id != AARCH64_INS_B || d->regs_read_count ||
--	    d->regs_write_count || d->groups_count != 2 ||
--	    d->groups[0] != AARCH64_GRP_JUMP ||
--	    d->groups[1] != AARCH64_GRP_BRANCH_RELATIVE)
--		return false;
--	return cs_disasm_iter(handle, &next, &remaining, &address, insn) &&
--	       insn->id == AARCH64_INS_ADD && !d->regs_read_count &&
--	       !d->regs_write_count && !d->groups_count &&
--	       !d->aarch64.update_flags && remaining == 0;
--}
--
- static bool check_addressing_details(void)
- {
- 	static const struct {
-@@ -258,9 +182,7 @@ static bool check_addressing_details(void)
- 	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
- 		goto done;
- 	insn = cs_malloc(handle);
--	if (!insn || !check_register_lists(handle) ||
--	    !check_mapping_prefixes(handle, insn) ||
--	    !check_unused_operand_defaults(handle, insn))
-+	if (!insn || !check_unused_operand_defaults(handle, insn))
- 		goto done;
- 	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
- 		goto done;
-diff --git a/tests/unit/aarch64_scan.c b/tests/unit/aarch64_scan.c
-index b33297f68440e2c5c7453ee1bf7c436884e22f33..0f827721931523b8107aa2e00a391478a60b3224 100644
---- a/tests/unit/aarch64_scan.c
-+++ b/tests/unit/aarch64_scan.c
-@@ -68,16 +68,6 @@ static bool check_mode(cs_mode mode)
- 		0x3500001f,
- 		0xb4000021,
- 		0xb5fffffe,
--		/* TBZ/TBNZ: W/X, bits 0, 31, 32 and 63, Rt including ZR. */
--		0x36000000,
--		0x37fffffe,
--		0xb604001f,
--		0xb7ffffff,
--		/* B.cond: both displacement signs and all condition bits set. */
--		0x54000000,
--		0x547fffee,
--		0x54800001,
--		0x54ffffef,
- 		/* Immediate arithmetic, both widths, with flags, SP/ZR and LSL. */
- 		0x117fffff,
- 		0x3100001f,
-@@ -89,13 +79,6 @@ static bool check_mode(cs_mode mode)
- 		0xf17fffff,
- 	};
- 	static const uint32_t others[] = {
--		/* BC.cond and adjacent non-B.cond encodings must fall back. */
--		0x54000010,
--		0x54ffffff,
--		0x55000000,
--		0x56000000,
--		0xd4000001,
--		/* Other decoder classes and an unallocated word. */
- 		0x12000001,
- 		0x11800000,
- 		0xd503201f,
+ 		return false;
+ 	if (insn->detail) {
+ 		insn->detail->x86.rex = 0;
