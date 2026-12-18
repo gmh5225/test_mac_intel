@@ -14,18 +14,18 @@
       "sha256": "c8270987e1be7832aa56659be74ecea01077d3c4397360e944fcc3efcce7cdac"
     },
     "isolated": {
-      "commit": "0c7d670f12bfa05437b5f3545da9b401897ffcb0",
-      "tree": "ab383f656d1c403f462427bf689bbcc7e8a6515e",
+      "commit": "2ad97b079784af34769fa39ee78a2479af291d07",
+      "tree": "d0c569a3a0189fa5a3810c57e510f42ad8274edd",
       "from_tree": "c461f3ad69f2abe60c04452f2e99f388dbe58645",
-      "sha256": "17dc54c0eabfa3502ab0d41f56837d77324f30c1d66f9961146c2103dfe6521c"
+      "sha256": "b965ea9e3977b4908c3ae2bd93387ca63c3813ac7232da1d3f0e3823f1fe683b"
     }
   },
   "vex": {
     "oracle": {
-      "commit": "c1e694b0db7c437b0d407f6be283e0f2240b081f",
-      "tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12"
+      "commit": "0c7d670f12bfa05437b5f3545da9b401897ffcb0",
+      "tree": "ab383f656d1c403f462427bf689bbcc7e8a6515e"
     },
     "driver": "6f1942913acc33fa74641445f6ecf9a432b797752c87979020b019c0e2c728c2",
-    "reverse": "48615c380fd9358e02f3940c2ab5539560d0f937ab95fb63905edd01f512b74f"
+    "reverse": "6c8326c2a93e0cf3bce069c97f938579f76399af0866c9fc8ee74965fbb42ad7"
   }
 }

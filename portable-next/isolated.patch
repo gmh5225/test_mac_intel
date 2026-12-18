@@ -351,6 +351,63 @@ index 05a8f40d4270b98e48d6b44f1f3cf94043d39c9b..668c430c8c9a44ce65bff5d72dfce609
 -	__asm__(".space 80");
 -}
 -#endif
+diff --git a/arch/X86/X86ATT32LegacyOutput.h b/arch/X86/X86ATT32LegacyOutput.h
+index f505ebe78809ab9f0f03f1fbb425c0dd809928ca..8c80bc2e4621046eee9f4a1f28799e05a4cbf6f8 100644
+--- a/arch/X86/X86ATT32LegacyOutput.h
++++ b/arch/X86/X86ATT32LegacyOutput.h
+@@ -5,6 +5,7 @@
+ #define CS_X86_ATT32_LEGACY_OUTPUT_H
+ 
+ #include "X86ATTMemoryOutput.h"
++#include "X86VectorImmediate.h"
+ 
+ #include "X86ATT32LegacyWriterType.h"
+ 
+@@ -50,7 +51,9 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
+ 		plan &= 0x7f;
+ 	}
+ #define X86_ATT32_RECORD_ROWS rows
++#define X86_ATT32_LEGACY_PREFIXED
+ #include "X86ATT32LegacyWrite.inc"
++#undef X86_ATT32_LEGACY_PREFIXED
+ #undef X86_ATT32_RECORD_ROWS
+ }
+ 
+diff --git a/arch/X86/X86ATT32LegacyWrite.inc b/arch/X86/X86ATT32LegacyWrite.inc
+index 010c17b29c14a30638e5bafa9e9e155453022541..7650331cca5591c6a7285ed173b3fa1c4f713ed4 100644
+--- a/arch/X86/X86ATT32LegacyWrite.inc
++++ b/arch/X86/X86ATT32LegacyWrite.inc
+@@ -30,14 +30,30 @@
+ 
+ 	insn->id = row->id;
+ 	*length = insn->size = (uint16_t)extent;
++#ifdef X86_ATT32_LEGACY_PREFIXED
++	/* A register pair has exactly the four validated header bytes
++	 * and at most one unsigned control byte. */
++	if (memory)
++		memcpy(insn->bytes, code, extent);
++	else {
++		memcpy(insn->bytes, code, header);
++		if (row->immediate)
++			insn->bytes[header] = immediate;
++	}
++#else
+ 	memcpy(insn->bytes, code, extent);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+ 	char *out = insn->op_str;
+ 	if (row->immediate) {
+ 		*out++ = '$';
++#ifdef X86_ATT32_LEGACY_PREFIXED
++		out = writeVectorImmediateByte(out, immediate);
++#else
+ 		out = writeUnsignedImmediate(out, immediate);
++#endif
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
 diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
 index 86cc27098eaec62786afc257521ed08bc5f031b0..60616622c6f7cbbf928baa0587be8e661943b584 100644
 --- a/arch/X86/X86ATT32Record.h
@@ -2099,7 +2156,7 @@ index 8f96c0697b3ecbdbc28bc109fbe5da181995e2a2..6d394f771cba667fd06cb7f2be5415e6
  				{ 0xa4 },	{ 0xa5 },	{ 0xa6 },
  				{ 0xa7 },	{ 0x66, 0xa5 }, { 0x66, 0xa7 },
 diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
-index ed85dbed6eab512f1bc3a225b652e5047dd07eaa..2f3505ee512b2a280d1908080e41d000a1b0f9d8 100644
+index ed85dbed6eab512f1bc3a225b652e5047dd07eaa..85a22ccc76a7ec9cfd3d7be257ead2fd18b3a0eb 100644
 --- a/tests/unit/x86_simple_output.c
 +++ b/tests/unit/x86_simple_output.c
 @@ -878,6 +878,43 @@ static bool check_evex_memory_modrm(csh handles[2], uint8_t opcode,
@@ -2154,9 +2211,16 @@ index ed85dbed6eab512f1bc3a225b652e5047dd07eaa..2f3505ee512b2a280d1908080e41d000
  		      (private_iter == X86_disasmIterText &&
  		       (!check_plain_evex_registers(handles) ||
  			!check_evex_immediate_shifts(handles) ||
-@@ -2167,6 +2205,12 @@ static bool check_att_records(cs_mode mode)
+@@ -2166,7 +2204,19 @@ static bool check_att_records(cs_mode mode)
+ 		{ 3, { 0x0f, 0x28, 0xc1 } }, /* MOVAPS register pair */
  		{ 5, { 0x0f, 0x59, 0x44, 0x8b, 0x80 } }, /* MULPS with indexed memory */
  		{ 4, { 0x0f, 0xc6, 0xd1, 0xa5 } }, /* SHUFPS with an immediate */
++		/* PSHUFD crosses both the decimal and the hex width boundaries. */
++		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 9 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 10 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xf1, 15 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xf1, 16 } },
++		{ 7, { 0x66, 0x0f, 0x70, 0x44, 0x24, 0x80, 0xff } },
  		{ 4, { 0x66, 0x0f, 0xf6, 0xc1 } }, /* PSADBW register pair */
 +		{ 4, { 0x66, 0x0f, 0xfc, 0xfe } }, /* PADDB with a read/write destination */
 +		{ 4, { 0xf3, 0x0f, 0x6f, 0xd7 } }, /* MOVDQU with a write-only destination */

@@ -231,6 +231,14 @@ int main(void)
                     nm=[v for v in get('nm','-S','--defined-only',binary).splitlines() if v.endswith(' X86_writeImmediateOutput')]
                     save('imm-link-'+tag+'-'+shape,dict(nm=nm,body=sha(body[body.find('<X86_writeImmediateOutput>:'):].encode()),
                           memcpy=[v for v in body.splitlines() if 'memcpy' in v]))
+                    if tag=='isolated':
+                        name='X86_writeATT32Legacy'
+                        funcs=[s for s in get('nm','-S','--defined-only',binary).splitlines()if s.endswith(' '+name)]
+                        assert len(funcs)==1 and int(funcs[0].split()[1],16)==2658
+                        dis=get('objdump','-d','--disassemble='+name,binary)
+                        assert '<'+name+'>:' in dis
+                        save('legacy-'+shape,dict(nm=funcs,body=sha(dis[dis.index('<'+name+'>:'):].encode()),
+                             memcpy=[v for v in dis.splitlines() if 'memcpy' in v]))
                     text_bytes=int(get('size',binary).splitlines()[1].split()[0])
                     if shape=='mixed-static':
                         full_text_bytes=text_bytes
