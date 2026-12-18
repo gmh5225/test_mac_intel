@@ -1,7 +1,7 @@
-name: Compare the immediate writer and C1 with identical exposure on six public architectures
+name: Check only the missing EPYC 7763 on the identical six-architecture trial
 on:
   push:
-    branches: [codex/shapes-isa-12669]
+    branches: [codex/shapes-7763-12674]
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,9 @@ jobs:
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: http.version
+      GIT_CONFIG_VALUE_0: HTTP/1.1
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
@@ -30,11 +33,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='7763/9V74'
+          target='7763'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
-          ok=slot<=4 or any('AMD EPYC '+model in cpu for model in target.split('/'))
+          ok=any('AMD EPYC '+model in cpu for model in target.split('/'))
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -43,7 +46,6 @@ jobs:
       - if: steps.allocation.outputs.admit == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: capstone-vectors
           persist-credentials: false
       - if: steps.allocation.outputs.admit == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -90,6 +92,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: shapes-isa-12669-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shapes-7763-12674-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
