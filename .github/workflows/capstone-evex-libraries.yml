@@ -1,7 +1,7 @@
-name: Verify joint mapping changes in stock decoder comparison and field snapshots
+name: Check untied PPC operand change in stock decoder comparison and field snapshots
 on:
   push:
-    branches: [codex/retest-map-12603]
+    branches: [codex/ppc-matrix-12611]
 permissions:
   contents: read
 jobs:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: retest-map-12603-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: ppc-matrix-12611-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
