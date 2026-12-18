@@ -1,33 +1,49 @@
-import hashlib,io,json,struct,subprocess as sp,zipfile
-from static_pe32 import FILES,URL,PACKAGE
-def inputs(w):
-    digest=lambda data:hashlib.sha256(data).hexdigest()
-    data=sp.check_output(['curl','-fsSL','--retry','3','--max-time','150',URL]);assert digest(data)==PACKAGE
-    with zipfile.ZipFile(io.BytesIO(data)) as pack:
-        member,rev,length,section=FILES['cpython-pe32'];blob=pack.read(member);assert digest(blob)==rev
-        pe=struct.unpack_from('<I',blob,0x3c)[0];opt=pe+24;machine,n,_,_,_,opts,_=struct.unpack_from('<HHIIIHH',blob,pe+4);assert machine==0x14c
-        sec,=[i for i in range(opt+opts,opt+opts+n*40,40) if blob[i:i+8].rstrip(bytes(1))==b'.text']
-        vs,rva,raw,start=struct.unpack_from('<4I',blob,sec+8);text=blob[start:start+min(vs,raw)];assert len(text)==length and digest(text)==section
-        f=w/'cpython-census.text';f.write_bytes(text);index=w/'cpython-census.tsv';index.write_text(f'0 {length} {struct.unpack_from("<I",blob,opt+28)[0]+rva}\n')
-        return f,index
-def count(r,w,base,build,archive,tag,img,save,corpus):
-    def run(*a):sp.run(a,check=True)
-    def get(*a):return sp.check_output(a,text=True).strip()
-    sha=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-    unit=base/'cs.c';before=unit.read_text();key='/* Keep the full decoder';init='\t\tMCInst_InitX86(&mci);';assert before.count(init)==before.count(key)==1 and sha(archive)==img['archive']
-    counted=w/('instrumented-'+tag+'.so')
-    try:
-        unit.write_text(before.replace(key,'static uint64_t diagnostic_full_records;\nCAPSTONE_EXPORT uint64_t capstone_diagnostic_full_records(void) { return diagnostic_full_records; }\n'+key).replace(init,'\t\t++diagnostic_full_records;\n'+init))
-        run('cmake','--build',build,'--parallel','4','--target','capstone_static');assert sha(archive)!=img['archive']
-        run('clang','-O2','-shared','-fPIC','-I',base/'include',r/'export.c','-Wl,--whole-archive',archive,'-Wl,--no-whole-archive','-lm','-o',counted)
-    finally:
-        unit.write_text(before);run('cmake','--build',build,'--parallel','4','--target','capstone_static');assert sha(archive)==img['archive']
-    exe=w/'acc-census';run('clang++','-O2','-std=c++17','-I',base/'include',r/'fallback-census.cpp','-ldl','-o',exe)
-    f,idx=corpus;first,*rest=get(exe,w/(tag+'.so'),counted,f,idx,'32','1','private').splitlines()
-    label,*n=first.split('\t');v=list(map(int,n));assert label=='TOTAL' and v[:2]==[972169,451]
-    form={}
-    for line in rest:
-        k,n,miss,example=line.split('\t');form[k]=[int(n),int(miss),example]
-    assert sum(x[0] for x in form.values())==v[0] and sum(x[1] for x in form.values())==v[2]
-    save('acc-census-'+tag,dict(totals=v,forms=form));counted.unlink()
+"""Match the actual public executable, functions and second-pass work; don't run profiling during timing."""
+from hashlib import sha256
+from elftools.elf.elffile import ELFFile
+import os
 
+def census(w,images,path,addr,trial,get,save):
+    from cost import profile
+    opts=['valgrind','--quiet','--tool=callgrind','--dump-instr=yes','--dump-line=no','--compress-pos=no','--compress-strings=no',
+          '--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(w/'epoch'),'--log-file='+str(w/'vg.log')]
+    def layout(f):
+        with open(f,'rb')as stream:
+            elf=ELFFile(stream);assert elf['e_type']=='ET_EXEC'
+            forms={}
+            for sym in elf.get_section_by_name('.symtab').iter_symbols():
+                if sym['st_info']['type']!='STT_FUNC' or not sym['st_size'] or not isinstance(sym['st_shndx'],int):continue
+                sec=elf.get_section(sym['st_shndx'])
+                start=sym['st_value']-sec['sh_addr'];size=sym['st_size']
+                assert 0<=start and start+size<=sec['sh_size']
+                stream.seek(sec['sh_offset']+start);data=stream.read(size);assert len(data)==size
+                forms.setdefault(sym.name,[]).append([sym['st_value'],size,sec.name,sha256(data).hexdigest()])
+            return forms
+    tables=[layout(f)for f in images]
+    def diff(i,j):
+        x,y=tables[i],tables[j]
+        return {k:[x.get(k),y.get(k)]for k in sorted(x.keys()|y.keys())if x.get(k)!=y.get(k)}
+    changed={str(i)+'-'+str(j):diff(i,j)for i,j in [(1,2),(1,3),(1,4),(2,4),(3,4)]}
+    assert list(changed['2-4'])==['X86_writeVectorOutput']
+    save('changed',dict(count=[len(x)for x in tables],changed=changed))
+    slot=int(os.environ['SLOT'])
+    if slot!=1:return
+    work=dict(version=get('valgrind','--version'),modes={},called={})
+    used=set()
+    for mode in ('1','2'):
+        rows=work['modes'][mode]=[]
+        for i,f in enumerate(images):
+            assert sha256(f.read_bytes()).hexdigest()==trial['digests'][i]
+            rows.append([])
+            for n in (1,2):
+                def run(*pre):return list(map(int,get('setarch','x86_64','-R',*pre,f,'amd64',path,mode,str(n),str(addr)).split()))[2:]
+                one=run(*opts);assert one==run()
+                expected=trial['cases']['libmvec-amd64/'+mode]['warm'][i][2:]
+                assert one[:2]==[x*n for x in expected[:2]]and (n!=1 or one==expected)
+                parsed=profile(w/'epoch')
+                used.update(parsed['exclusive'])
+                rows[-1].append(dict(n=n,one=one,events=parsed['events'],totals=parsed['totals'],exclusive=parsed['exclusive'],calls=parsed['calls']))
+                (w/'epoch').unlink();(w/'vg.log').unlink(missing_ok=True)
+        save('work',work)
+    work['called']=[{k:t[k]for k in sorted(used & t.keys())}for t in tables]
+    save('work',work)

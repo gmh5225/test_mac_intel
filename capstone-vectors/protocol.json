@@ -43,9 +43,9 @@
     "x86_reg_access"
   ],
   "count": 8,
-  "models": "1-4 inclusive; 5-8 EPYC 7763 or EPYC 9V74 only",
-  "blocks": 35,
-  "min_ms": 16,
+  "models": "All slots 1-4, 5-8 only 6975P-C/9V74",
+  "blocks": 65,
+  "min_ms": 40,
   "comparisons": [
     [
       0,
@@ -84,14 +84,41 @@
       5
     ]
   ],
-  "design": "0 next; 1 x86-only; 2 exact parent 723d; 3 independent PPC stage; 4 vector-only i386 dispatch; 5 same file as 1. 2 to 4 changes only one x86 archive member. All comparisons 35 mirrored blocks and five rotating inodes.",
-  "decision": "30/35 signs both clocks on each host. Retain 29/35 flags and same-file results. No stable regression vs any control. PPC/A64 detail must not regress. Do not mix samples from other trials or publish.",
+  "design": "All R12636 images. Randomize equal execution labels, duplicate bb as before, or duplicate entry. Random repeated/reverse sequences, rotate clients over 5 inodes every 5 blocks; all four timings for repeated labels. Slot 1 only then runs Callgrind.",
+  "decision": "Both clocks 50 of 65 per host, report both duplicate conditions independently from equal. Any negative versus next, bb, parent or same-file flags retained. No authorization to publish.",
   "arm_reference": "97f69840f48f50b5dd7d1c6cb01342df6184d58f2e9a51b296e00f9a4c1068d5",
-  "coverage": "All 1-4; slots 5-8 only EPYC 7763/9V74. Require both models to claim coverage, missing data not replaced.",
+  "coverage": "Need 6975P-C and 9V74, no replacement or pooling",
   "known": [
     "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
     "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
     "97f69840f48f50b5dd7d1c6cb01342df6184d58f2e9a51b296e00f9a4c1068d5",
     "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f"
-  ]
+  ],
+  "all_sha": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
+    "97f69840f48f50b5dd7d1c6cb01342df6184d58f2e9a51b296e00f9a4c1068d5",
+    "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f",
+    "fdd5ded222f6b41fa5d414927fce9bfafa575fa57b7e657b66cc4d9c65a199a7"
+  ],
+  "records": {
+    "libmvec-amd64/1": [
+      25021,
+      0,
+      1791801466159992560,
+      21916427
+    ],
+    "libmvec-amd64/2": [
+      25021,
+      0,
+      1791801466159992560,
+      29018143
+    ]
+  },
+  "fixture": {
+    "text": "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+    "bytes": 133596,
+    "address": 26608
+  },
+  "signs": 50
 }
