@@ -1,0 +1,19 @@
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index cb62b75741cf40c0e244c1fe36333bcfa3560e66..b72ddc27c8861108edbcfd0fcca45e00af68613b 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -121,14 +121,7 @@ static bool writeLegacyRegisterOutput(const uint8_t *code, size_t size,
+ 	const unsigned second = plan & 128 ? reg : rm;
+ 	*insn_size = insn->size = (uint16_t)length;
+ 	insn->id = row->id;
+-#ifdef X86_VECTOR_REGISTER_TOKENS
+-	/* The four-byte form already includes ModR/M. With REX the
+-	 * final byte follows the same four-byte copy. */
+-	memcpy(insn->bytes, code, 4);
+-	insn->bytes[3 + has_rex] = modrm;
+-#else
+ 	memcpy(insn->bytes, code, length);
+-#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));

@@ -1,0 +1,135 @@
+/* Use the linked CMake consumer. Compare the complete initialized public
+ * record stream to the original, including errors and consumed lengths. */
+#include <capstone/capstone.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+static uint8_t *end;
+static size_t records, succeeds, accepted[2], short_forms;
+static void put(const void *p, size_t n)
+{
+	if (fwrite(p, 1, n, stdout) != n)
+		exit(2);
+}
+static void step(csh handle, const uint8_t *code, size_t n, bool detail)
+{
+	uint8_t *start = end - n;
+	memcpy(start, code, n);
+	const uint8_t *p = start;
+	uint64_t ip = UINT64_C(0xfffffffc);
+	size_t left = n;
+	cs_insn o;
+	cs_detail d;
+	memset(&o, 0xa5, sizeof(o));
+	o.is_alias = o.usesAliasDetails = o.illegal = false;
+	memset(&d, 0x5a, sizeof(d));
+	o.detail = detail ? &d : NULL;
+	bool ok = cs_disasm_iter(handle, &p, &left, &ip, &o);
+	cs_err err = cs_errno(handle);
+	if (o.detail != (detail ? &d : NULL) || left > n || p != start + n - left)
+		exit(3);
+	o.detail = NULL;
+	if (ok) {
+		if (o.size != n - left || !o.size || memcmp(o.bytes, start, o.size))
+			exit(4);
+		succeeds++;
+		accepted[code[0]==0xc4]++;
+	} else {
+		short_forms++;
+	}
+	put(&ok, sizeof(ok));
+	put(&err, sizeof(err));
+	put(&ip, sizeof(ip));
+	put(&left, sizeof(left));
+	put(&o, sizeof(o));
+	if (detail)
+		put(&d, sizeof(d));
+	records++;
+}
+int main(void)
+{
+	size_t page = sysconf(_SC_PAGESIZE);
+	void *mem = mmap(NULL, 2*page, PROT_READ|PROT_WRITE, MAP_PRIVATE|MAP_ANONYMOUS, -1, 0);
+	if (mem == MAP_FAILED)
+		return 5;
+	end = (uint8_t *)mem + page;
+	if (mprotect(end, page, PROT_NONE))
+		return 6;
+	csh h;
+	if (cs_open(CS_ARCH_X86, CS_MODE_32, &h))
+		return 7;
+	for (unsigned phase=0; phase<4; phase++) {
+		bool detail = phase & 1;
+		if (cs_option(h, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF) ||
+		    cs_option(h, CS_OPT_SYNTAX, phase & 2 ? CS_OPT_SYNTAX_ATT : CS_OPT_SYNTAX_INTEL))
+			return 8;
+		for (unsigned prefix=2; prefix<=3; prefix++) {
+			uint8_t code[8]={prefix==2 ? 0xc5 : 0xc4};
+			for (unsigned map=1; map<=(prefix==2?1:3); map++) {
+				code[1]=0xe0|map;
+				for (unsigned bits=0; bits<16; bits++) {
+					code[prefix-1]=(prefix==2?0xc1:0x41)|(bits<<2);
+					for (unsigned op=0; op<256; op++) {
+						code[prefix]=op;
+						code[prefix+1]=0xc0|((op+13*bits)%64);
+						code[prefix+2]=37*op+bits;
+						step(h,code,prefix+2,detail);
+						step(h,code,prefix+3,detail);
+					}
+				}
+			}
+			for (unsigned bits=0; bits<256; bits++) {
+				code[1]=bits;
+				if (prefix==3) code[2]=(bits&1)?0x7d:0xfd;
+				code[prefix]=0x72;
+				code[prefix+1]=(bits&1)?0xd3:0x52;
+				code[prefix+2]=bits;
+				for (unsigned n=1; n<=prefix+3; n++)
+					step(h,code,n,detail);
+			}
+		}
+	}
+	if (cs_close(&h))
+		return 10;
+	/* Compare ordinary legacy XMM register forms with and without REX,
+	 * including the exact bound, a one-byte truncation, a following
+	 * instruction and the corresponding memory form. */
+	for (unsigned wide=0; wide<2; wide++) {
+		if (cs_open(CS_ARCH_X86,wide ? CS_MODE_64 : CS_MODE_32,&h))
+			return 11;
+		for (unsigned phase=0; phase<4; phase++) {
+			bool detail=phase&1;
+			if (cs_option(h, CS_OPT_DETAIL, detail ? CS_OPT_ON : CS_OPT_OFF) ||
+			    cs_option(h, CS_OPT_SYNTAX, phase & 2 ? CS_OPT_SYNTAX_ATT : CS_OPT_SYNTAX_INTEL))
+				return 12;
+			for (unsigned r=0; r<=(wide?16:0); ++r) {
+				unsigned n=4+(r!=0);
+				uint8_t code[8]={0x66,0x0f};
+				if (r) {
+					code[1]=0x40+r-1;
+					code[2]=0x0f;
+				}
+				for (unsigned op=0; op<256; op++) {
+					code[n-2]=op;
+					code[n-1]=0xc0|((op*5+r*13)%64);
+					code[n]=0x90;
+					step(h,code,n-1,detail);
+					step(h,code,n,detail);
+					step(h,code,n+1,detail);
+					code[n-1]&=0x3f;
+					step(h,code,n,detail);
+				}
+			}
+		}
+		if (!wide && cs_close(&h))
+			return 13;
+	}
+	fprintf(stderr,"%zu %zu %zu %zu %zu\n",records,succeeds,accepted[0],accepted[1],short_forms);
+	if (munmap(mem,2*page) || fflush(stdout))
+		return 9;
+	return cs_close(&h);
+}

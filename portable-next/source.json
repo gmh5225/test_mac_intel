@@ -14,10 +14,18 @@
       "sha256": "c8270987e1be7832aa56659be74ecea01077d3c4397360e944fcc3efcce7cdac"
     },
     "isolated": {
-      "tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
-      "commit": "723d27bfbbed16db976c5d487927feb5b4b2c2d3",
+      "commit": "c66c836756108a04013779683a31411302691d5e",
+      "tree": "661a3307f152201671d17a5a1e1c09efae9b2959",
       "from_tree": "c461f3ad69f2abe60c04452f2e99f388dbe58645",
-      "sha256": "b2386d05528034355ca78696c9f449e22c894016124f88df946a60f5e629d1de"
+      "sha256": "acf79d2c499394ea4dfae22790421ddb016908db12930342c2947e27e045c423"
     }
+  },
+  "vex": {
+    "oracle": {
+      "commit": "c1e694b0db7c437b0d407f6be283e0f2240b081f",
+      "tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12"
+    },
+    "driver": "23719171e1300da9e4161d933aefa2f9a68acd881016d7c18bb732fb814e6ac3",
+    "reverse": "89e0c024eeecf3c0c22c23cc0b05daaefc9e6cb0dbf05b2fb63648b0e0911372"
   }
 }
