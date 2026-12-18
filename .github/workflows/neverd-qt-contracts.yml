@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 6a95a0f9bd51b622b04cdfbc8d9bf1c2b59f43e5
+          ref: a7d6520d26e2a5cd32404e4b32e9ded5ffc37a5d
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -239,6 +239,26 @@ jobs:
                   sys.stdout.buffer.write(child.stdout)
                   raise SystemExit("Incomplete saved reply recovery")
               print(f"Round {n + 1} passed all 22 replays", flush=True)
+          if sys.platform == "win32":
+              journals = []
+              for n in range(5):
+                  for group, count in (("quality", 8), ("recovery", 4)):
+                      child = subprocess.run([*test["command"], "--group", group],
+                                             cwd=props["WORKING_DIRECTORY"],
+                                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                             timeout=props["TIMEOUT"])
+                      lines = child.stdout.decode("utf-8", errors="replace").splitlines()
+                      cases = [line[4:] for line in lines if line.startswith("RUN ")]
+                      ok = (child.returncode == 0 and len(set(cases)) == len(cases) == count
+                            and f"PASS {group} {count}" in lines
+                            and f"Passed {count} workspace replays" in lines)
+                      journals.append(dict(round=n + 1, group=group, cases=cases,
+                                           code=child.returncode, ok=ok))
+                      (out / "retry-journals.json").write_text(json.dumps(journals, indent=2) + "\n")
+                      if not ok:
+                          sys.stdout.buffer.write(child.stdout)
+                          raise SystemExit(f"Failed {group} on round {n + 1}")
+                  print(f"Round {n + 1} passed 12 restart and recovery cases", flush=True)
           PY
       - name: Repeat cache reopen, focus shortcuts and window teardown on the affected hosts
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os != 'Linux' }}
@@ -263,6 +283,7 @@ jobs:
               "ownerReadsWhatChangedOfThePageItGave",
               "aViewThatAsksAtAnEditTakesThePageTheOwnerReadWithIt",
               "focusSequenceUsesNativeKeysAndIgnoresTyping",
+              "focusToolbarKeepsWorkbenchCommands",
           ])
           results = []
           for n in range(3 if windows else 10):
@@ -279,6 +300,8 @@ jobs:
               expected = ({"startup-go", "startup-recent", "workbench-go", "workbench-recent"}
                           if windows else {"ordinary", "costly-preparation"})
               ok = ok and set(passed[names[0]]) == expected
+              if not windows:
+                  ok = ok and set(passed.get("focusToolbarKeepsWorkbenchCommands", [])) == {"light", "dark"}
               results.append(dict(round=n + 1, exit_code=rc, passed=passed, ok=ok))
               (dest / "repeats.json").write_text(json.dumps(results, indent=2))
           if not all(r["ok"] for r in results):
@@ -341,7 +364,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 6a95a0f9bd51b622b04cdfbc8d9bf1c2b59f43e5
+          ref: a7d6520d26e2a5cd32404e4b32e9ded5ffc37a5d
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
