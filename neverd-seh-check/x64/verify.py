@@ -44,13 +44,18 @@ def destructor():
                     assert status in (3, 0xc0000409) and printed == lines
 
 def rust():
-    print(command("rustc", "--version", "--verbose"), flush=True)
+    command("rustup", "toolchain", "install", "1.93.1", "--profile", "minimal")
+    tool = command("rustup", "which", "--toolchain", "1.93.1", "rustc").strip()
+    info = command(tool, "--version", "--verbose")
+    print(info, flush=True)
+    assert "01f6ddf7588f42ae2d7eb0a2f21d44e8e96674cf" in info
     flags = ["-C", "opt-level=2", "-C", "linker=" + shutil.which("link.exe")]
-    command("rustc", *flags, "-g", "fixture.rs", "-o", "original.exe", "-C", "link-arg=/PDB:original.pdb")
+    command(tool, *flags, "-g", "fixture.rs", "-o", "original.exe", "-C", "link-arg=/PDB:original.pdb")
     expect = execute("original")
     assert expect == (0, "drop 0\ndrop 1\ndrop 2\nnormal = 7\nhook\ndrop 1\ndrop 2\npanic = -3\nhook\ndrop 1\nmain caught 5\n")
     buf = storage(Path("original.exe"))
     # Both recovered units read the 16-byte type ID here.
+    print("STORAGE", len(buf), buf[95072:95088].hex(), flush=True)
     assert len(buf) == 144040 and buf[95072:95088].hex() == "13f02dfa7496bb5090d85ba1e4d5ce56"
     Path("image.bin").write_bytes(buf)
     Path("image.S").write_text('.section .rdata,"dr"\n.globl unk_140001000\n.p2align 4\nunk_140001000:\n.incbin "image.bin"\n')
@@ -71,7 +76,7 @@ def rust():
         args = []
         for f in [*objs, "data.obj", "frame.obj", "enter.obj"]:
             args.extend(["-C", "link-arg=" + f])
-        command("rustc", *flags, "--cfg", "translated", "fixture.rs", "-o", tag + ".exe", *args)
+        command(tool, *flags, "--cfg", "translated", "fixture.rs", "-o", tag + ".exe", *args)
         answer = execute(tag)
         if tag == "before":
             assert answer == (0xc000001d, "drop 0\ndrop 1\ndrop 2\nnormal = 7\nhook\ndrop 1\n")
