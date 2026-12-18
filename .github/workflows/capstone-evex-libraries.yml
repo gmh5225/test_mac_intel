@@ -1,7 +1,7 @@
-name: Measure remaining operands and short write lists in stock decoder comparison and verify NeverD snapshots
+name: Verify joint mapping changes in stock decoder comparison and field snapshots
 on:
   push:
-    branches: [codex/access-countdown-cli-12584]
+    branches: [codex/retest-map-12603]
 permissions:
   contents: read
 jobs:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-cli-12584-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: retest-map-12603-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

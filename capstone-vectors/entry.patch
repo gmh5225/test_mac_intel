@@ -1,3 +1,277 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 7c5356d44604f5e2da4e470eff348a4cb74d37d1..1505db78e95b6ac540f14ca693289f3122f35866 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -502,15 +502,6 @@ endif()
+ 
+ if(CAPSTONE_AARCH64_SUPPORT)
+     add_definitions(-DCAPSTONE_HAS_AARCH64)
+-    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+-       AND CAPSTONE_ARM_SUPPORT AND CAPSTONE_MIPS_SUPPORT AND CAPSTONE_PPC_SUPPORT
+-       AND CAPSTONE_X86_SUPPORT AND CAPSTONE_RISCV_SUPPORT AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+-       AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+-       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
+-       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64|x86_64|amd64|AMD64)$")
+-        set_property(SOURCE arch/AArch64/AArch64Mapping.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_DETAIL_LAYOUT>")
+-    endif()
+     set(CSTOOL_SRC
+         ${CSTOOL_SRC}
+         cstool/cstool_aarch64.c)
+@@ -597,15 +588,6 @@ endif()
+ 
+ if(CAPSTONE_PPC_SUPPORT)
+     add_definitions(-DCAPSTONE_HAS_POWERPC)
+-    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
+-       AND CAPSTONE_ARM_SUPPORT AND CAPSTONE_AARCH64_SUPPORT AND CAPSTONE_MIPS_SUPPORT
+-       AND CAPSTONE_X86_SUPPORT AND CAPSTONE_RISCV_SUPPORT AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
+-       AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
+-       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
+-       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+-        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
+-            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_DETAIL_SLOT_LAYOUT>")
+-    endif()
+     set(CSTOOL_SRC
+         ${CSTOOL_SRC}
+         cstool/cstool_powerpc.c)
+diff --git a/Mapping.h b/Mapping.h
+index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8d1e8bf20 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -158,6 +158,22 @@ void map_add_implicit_write(MCInst *MI, uint32_t Reg);
+ void map_add_implicit_read(MCInst *MI, uint32_t Reg);
+ void map_remove_implicit_write(MCInst *MI, uint32_t Reg);
+ 
++#ifndef CAPSTONE_DIET
++/* Copy only the active prefix, in pairs and at most one leading element. */
++static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
++					 uint8_t count)
++{
++	while (count) {
++		if (count == 1) {
++			dst[0] = src[0];
++			return;
++		}
++		count -= 2;
++		memcpy(dst + count, src + count, 2 * sizeof(*src));
++	}
++}
++#endif
++
+ void map_implicit_reads(MCInst *MI, const insn_map *imap);
+ 
+ void map_implicit_writes(MCInst *MI, const insn_map *imap);
+diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
+index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455c1eb62b7 100644
+--- a/arch/AArch64/AArch64Mapping.c
++++ b/arch/AArch64/AArch64Mapping.c
+@@ -924,9 +924,17 @@ static void AArch64_add_not_defined_ops(MCInst *MI, const SStream *OS)
+ void AArch64_set_instr_map_data(MCInst *MI)
+ {
+ 	map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
++#ifndef CAPSTONE_DIET
++	if (!MI->flat_insn->detail)
++		return;
++	const insn_map *row = &aarch64_insns[MCInst_getOpcode(MI)];
++	/* Generated lists are zero-terminated. An empty row appends nothing. */
++	if (!(row->regs_use[0] | row->regs_mod[0] | row->groups[0]))
++		return;
+ 	map_implicit_reads(MI, aarch64_insns);
+ 	map_implicit_writes(MI, aarch64_insns);
+ 	map_groups(MI, aarch64_insns);
++#endif
+ }
+ 
+ 
+@@ -1232,22 +1240,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 			uint8_t *regs_read_count, cs_regs regs_write,
+ 			uint8_t *regs_write_count)
+ {
+-	uint8_t i;
+-	uint8_t read_count, write_count;
+-	cs_aarch64 *aarch64 = &(insn->detail->aarch64);
+-
+-	read_count = insn->detail->regs_read_count;
+-	write_count = insn->detail->regs_write_count;
++	const cs_detail *detail = insn->detail;
++	const cs_aarch64 *aarch64 = &detail->aarch64;
++	uint8_t read_count = detail->regs_read_count;
++	uint8_t write_count = detail->regs_write_count;
+ 
+-	// implicit registers
+-	memcpy(regs_read, insn->detail->regs_read,
+-	       read_count * sizeof(insn->detail->regs_read[0]));
+-	memcpy(regs_write, insn->detail->regs_write,
+-	       write_count * sizeof(insn->detail->regs_write[0]));
++	if (read_count | write_count) {
++		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
++		copyImplicitRegisters(regs_write, detail->regs_write,
++				      write_count);
++	}
+ 
+ 	// explicit registers
+-	for (i = 0; i < aarch64->op_count; i++) {
+-		cs_aarch64_op *op = &(aarch64->operands[i]);
++	for (uint8_t i = 0; i < aarch64->op_count; i++) {
++		const cs_aarch64_op *op = &aarch64->operands[i];
+ 		switch ((int)op->type) {
+ 		case AARCH64_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+@@ -1276,7 +1282,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 				regs_read[read_count] = (uint16_t)op->mem.index;
+ 				read_count++;
+ 			}
+-			if ((insn->detail->writeback) &&
++			if (detail->writeback &&
+ 			    (op->mem.base != AARCH64_REG_INVALID) &&
+ 			    !arr_exist_inline(regs_write, write_count,
+ 					      op->mem.base)) {
+@@ -3107,17 +3113,4 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
+ 	insert_op(MI, index, op);
+ }
+ 
+-#ifdef CAPSTONE_AARCH64_DETAIL_LAYOUT
+-/* Keep decoder entry offsets in the mixed Clang 18 link after shortening
+- * the operand writers. */
+-static __attribute__((used, naked, aligned(4))) void AArch64_mapping_padding(void)
+-{
+-#if defined(__aarch64__)
+-	__asm__(".space 204");
+-#else
+-	__asm__(".space 192");
+-#endif
+-}
+-#endif
+-
+ #endif
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index 05a8f40d4270b98e48d6b44f1f3cf94043d39c9b..d42ceaeae3b730cdaf852cff8c83a42d0e3224b2 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -144,18 +144,15 @@ void PPC_check_updates_cr0(MCInst *MI)
+ #endif // CAPSTONE_DIET
+ }
+ 
++#ifndef CAPSTONE_DIET
+ /// Parses and adds the branch predicate information and the BH field.
+ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+-				      size_t BytesLen)
++				      size_t BytesLen, ppc_insn_form form)
+ {
+-	if (!detail_is_set(MI))
+-		return;
+-#ifndef CAPSTONE_DIET
+ 	CS_ASSERT_RET(MI && Bytes);
+ 	if (BytesLen < 4)
+ 		return;
+ 
+-	ppc_insn_form form = ppc_insns[MI->Opcode].suppl_info.ppc.form;
+ 	bool b_form = ppc_is_b_form(form);
+ 	if (!(b_form || form == PPC_INSN_FORM_XLFORM_2))
+ 		return;
+@@ -209,8 +206,8 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+ 		PPC_get_detail(MI)->bc.bh = PPC_BH_NOT_PREDICTABLE;
+ 		break;
+ 	}
+-#endif // CAPSTONE_DIET
+ }
++#endif // CAPSTONE_DIET
+ 
+ #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
+ __attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
+@@ -258,6 +255,35 @@ static void PPC_set_short_metadata(MCInst *MI)
+ }
+ #endif
+ 
++#ifndef CAPSTONE_DIET
++#ifdef PPC_MIXED_SHORT_METADATA
++/* Keep branch parsing and register saves off the ID-only path. */
++__attribute__((noinline))
++#endif
++static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
++{
++	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
++	/* Empty rows append nothing, including to a partially filled record. */
++	if (row->regs_use[0] | row->regs_mod[0] | row->groups[0]) {
++#ifdef PPC_MIXED_SHORT_METADATA
++		PPC_set_short_metadata(MI);
++#else
++		map_implicit_reads(MI, ppc_insns);
++		map_implicit_writes(MI, ppc_insns);
++		map_groups(MI, ppc_insns);
++#endif
++	}
++	const ppc_insn_form form = row->suppl_info.ppc.form;
++	/* The cache can outlive CS_OPT_DETAIL. Only derive predicates and CR0
++	 * while the option is active, as in the individual checks. */
++	if (detail_is_set(MI)) {
++		PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
++		PPC_check_updates_cr0(MI);
++	}
++	PPC_get_detail(MI)->format = form;
++}
++#endif
++
+ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
+ {
+ #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
+@@ -265,40 +291,12 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
+ #else
+ 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
+ #endif
+-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
+-	if (!MI->flat_insn->detail)
+-		return;
+-#endif
+-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+-	if (!MI->flat_insn->detail)
+-		return;
+-	PPC_set_short_metadata(MI);
+-#else
+-	map_implicit_reads(MI, ppc_insns);
+-	map_implicit_writes(MI, ppc_insns);
+-	map_groups(MI, ppc_insns);
+-#endif
+-	PPC_add_branch_predicates(MI, Bytes, BytesLen);
+-	PPC_check_updates_cr0(MI);
+-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
+-	PPC_get_detail(MI)->format = ppc_insns[MI->Opcode].suppl_info.ppc.form;
+-#else
+-	const ppc_suppl_info *suppl_info = map_get_suppl_info(MI, ppc_insns);
+-	if (suppl_info) {
+-		PPC_get_detail(MI)->format = suppl_info->form;
+-	}
++#ifndef CAPSTONE_DIET
++	if (MI->flat_insn->detail)
++		PPC_map_detail(MI, Bytes, BytesLen);
+ #endif
+ }
+ 
+-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
+-/* Keep the following mixed-library entry points at their measured offsets. */
+-__attribute__((used, naked, aligned(1), nouwtable))
+-static void PPC_short_metadata_extent(void)
+-{
+-	__asm__(".space 16");
+-}
+-#endif
+-
+ /// Initialize PPCs detail.
+ void PPC_init_cs_detail(MCInst *MI)
+ {
+@@ -759,12 +757,3 @@ void PPC_insert_detail_op_imm_at(MCInst *MI, unsigned index, int64_t Val,
+ }
+ 
+ #endif
+-
+-#ifdef CAPSTONE_PPC_DETAIL_SLOT_LAYOUT
+-/* The checked slot is reused within an update. Keep later decoders at
+- * their existing offsets in the measured mixed Clang link. */
+-static __attribute__((used, naked, aligned(1))) void PPC_mapping_padding(void)
+-{
+-	__asm__(".space 80");
+-}
+-#endif
 diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
 index 7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7..60616622c6f7cbbf928baa0587be8e661943b584 100644
 --- a/arch/X86/X86ATT32Record.h
@@ -5131,27 +5405,13 @@ index 0000000000000000000000000000000000000000..b09c5fd59a1535cf5766fa035ee26298
 +
 +#endif
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..3bcf9770e1d49b2ac8679469c0dc5a52ceb32064 100644
+index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..eb4f4e1e2827c02c4af109d5ab88c67c02170bb0 100644
 --- a/arch/X86/X86Mapping.c
 +++ b/arch/X86/X86Mapping.c
-@@ -12015,42 +12015,92 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+@@ -12015,42 +12015,78 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
  	return insn_ops[i].access;
  }
  
-+/* Copy only the active prefix, in pairs and at most one leading element. */
-+static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
-+					 uint8_t count)
-+{
-+	while (count) {
-+		if (count == 1) {
-+			dst[0] = src[0];
-+			return;
-+		}
-+		count -= 2;
-+		memcpy(dst + count, src + count, 2 * sizeof(*src));
-+	}
-+}
-+
 +static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
 +				     unsigned int id)
 +{
@@ -5247,7 +5507,7 @@ index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..3bcf9770e1d49b2ac8679469c0dc5a52
  				regs_write[write_count] = op->reg;
  				write_count++;
  			}
-@@ -12062,14 +12112,14 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+@@ -12062,14 +12098,14 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
  				read_count++;
  			}
  			if ((op->mem.base != X86_REG_INVALID) &&
@@ -7224,10 +7484,32 @@ index 50657bae99a1232ce1d2d65a53b8768a0031db61..c47404748c20e4841d7d13c8462a847b
 +}
 +#endif
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 3a2e86c55d82e2644010247cb940c424dc276ecd..ba0a64936d853461cc75b2aa82de7f566f1d5015 100644
+index 3a2e86c55d82e2644010247cb940c424dc276ecd..c30eadd58fab80608cfdce08604ec65c305b58c2 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -478,6 +478,11 @@ the vector output generator. A byte-sized opcode index selects a compact
+@@ -234,10 +234,17 @@ standalone register queries retain their existing external calls. Queries keep
+ their unsigned width and empty lists require no array access. Architecture
+ mapping functions still own insertion order and duplicate handling.
+ 
+-x86 register-access queries skip empty implicit-register copies and assign
+-single entries directly. Longer lists retain the existing bounded `memcpy`.
+-The read list is copied before the write list; explicit-operand insertion,
+-duplicate handling, and unused output entries keep their existing behavior.
++x86 register-access queries copy implicit reads before writes. They copy
++pairs from the end of each active list and assign a remaining first entry
++directly. The common one- and two-write cases use fixed-size copies.
++With both implicit lists empty, a leading register needs no duplicate check.
++A leading memory operand without a segment or index contributes at most
++one base read. Both cases advance the operand pointer and reduce the number
++left to visit. The regular loop handles all other operands, including complex
++addresses in the first position. It checks explicit registers, bases and
++indices against the corresponding output list before appending them. Segment
++reads are appended without this check. Insertion order and unused output
++entries are unchanged.
+ 
+ RISC-V's generated instruction mapping includes every opcode in order, including
+ pseudo instructions. `RISCV_get_insn_id` indexes that original table directly;
+@@ -478,6 +485,11 @@ the vector output generator. A byte-sized opcode index selects a compact
  map/length/ID plan; W and vector length select the canonical public ID.
  The shared prefix predicate and extract-source checks retain reserved-field
  validation, and immediate forms require their final byte before admission.
@@ -7239,7 +7521,33 @@ index 3a2e86c55d82e2644010247cb940c424dc276ecd..ba0a64936d853461cc75b2aa82de7f56
  Successful plans return only the compact ID and length; they do not construct
  operands or text. Installed scan adapters retain precedence, and every miss
  returns to the existing extension and generated decoders. Non-EVEX and
-@@ -627,11 +632,53 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
+@@ -542,13 +554,23 @@ the AArch64 decoder classifies common little-endian immediate instructions
+ without building operands. Text and detail requests, big-endian mode
+ and the remaining instruction forms use the ordinary AArch64 decoder.
+ 
++AArch64 maps the public instruction ID before inspecting the implicit
++register and group lists. If all three lists are empty, there is nothing
++to append. Otherwise the normal append operations preserve existing entries.
++AArch64 and x86 register queries copy the active implicit prefixes before
++appending explicit operands. The unused tails of the output arrays are
++not part of either copy.
++
+ The mixed static Linux x86-64 build uses the generated PowerPC
+ primary-opcode mask to send ordinary instructions directly to the
+ 32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
+ paired singles keep the existing feature and table checks.
+ 
+-PowerPC's mapping in this build returns after setting the public ID when
+-no detail record is active. Fresh detail records copy short implicit
++PowerPC maps the public ID before doing any work specific to detail
++records. Empty implicit lists need no appends. The same mapping row
++supplies the instruction format and branch form; branch predicates and
++CR0 updates also require the live detail option. In the mixed static
++build described above, fresh detail records copy short implicit
+ register and group lists from the decoded instruction's mapping row.
+ Long lists or lists with existing entries use the common append helpers.
+ Group order, branch predicates and condition-register updates follow the
+@@ -627,11 +649,53 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
  MOVLPS or MOVHPS for a memory source. The generator fills only the
  unprefixed register slots; the 66-prefixed loads still require memory.
  
@@ -7293,7 +7601,7 @@ index 3a2e86c55d82e2644010247cb940c424dc276ecd..ba0a64936d853461cc75b2aa82de7f56
  The pure PE32 scan also tries the same generated VEX3 records at feature
  selection for bare C4 instructions. The record must certify the complete
  length and the public ID, and source-owned opcode families still reach
-@@ -1036,6 +1083,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
+@@ -1036,6 +1100,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
  access values and preserves EFLAGS for a missing row. The printer writes
  flags and operand access at the usual points, which preserves the detail
  visible to custom formatters.
@@ -8074,11 +8382,257 @@ index 61f48d3a8fa8b8a446ab80f941c0e83b01d41160..beeb5bca8f05fedb721aa3ea635cefda
  	std::fprintf(stderr, "%llu ordinary decoder probes\n",
  		     static_cast<unsigned long long>(decoder.probes));
  }
+diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
+index 94adb810509a6a58876376cf48b98feb0dbaecac..e3eb4e6a33a4be808a7a7fafddd73251edd5b9f0 100644
+--- a/tests/unit/aarch64_postprocess.c
++++ b/tests/unit/aarch64_postprocess.c
+@@ -37,6 +37,82 @@ static bool check_unused_operand_defaults(csh handle, cs_insn *insn)
+ 	return true;
+ }
+ 
++static bool check_register_lists(csh handle)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	cs_detail detail = { 0 };
++	cs_insn insn = { 0 };
++	insn.id = AARCH64_INS_LDR;
++	insn.detail = &detail;
++	detail.writeback = true;
++	detail.regs_read[0] = AARCH64_REG_NZCV;
++	detail.regs_read[1] = AARCH64_REG_X2;
++	detail.regs_read[2] = AARCH64_REG_X3;
++	detail.regs_read_count = 3;
++	detail.regs_write[0] = AARCH64_REG_X4;
++	detail.regs_write_count = 1;
++	detail.aarch64.op_count = 2;
++	cs_aarch64_op *ops = detail.aarch64.operands;
++	ops[0].type = AARCH64_OP_REG;
++	ops[0].reg = AARCH64_REG_X4;
++	ops[0].access = CS_AC_WRITE;
++	ops[1].type = AARCH64_OP_MEM;
++	ops[1].mem.base = AARCH64_REG_X2;
++	ops[1].mem.index = AARCH64_REG_X5;
++
++	cs_regs reads, writes;
++	memset(reads, 0xa5, sizeof(reads));
++	memset(writes, 0xa5, sizeof(writes));
++	uint8_t nr = 0, nw = 0;
++	const uint16_t expected_reads[] = { AARCH64_REG_NZCV, AARCH64_REG_X2,
++					    AARCH64_REG_X3, AARCH64_REG_X5 };
++	const uint16_t expected_writes[] = { AARCH64_REG_X4, AARCH64_REG_X2 };
++	return cs_regs_access(handle, &insn, reads, &nr, writes, &nw) ==
++		       CS_ERR_OK &&
++	       nr == ARR_SIZE(expected_reads) &&
++	       nw == ARR_SIZE(expected_writes) &&
++	       !memcmp(reads, expected_reads, sizeof(expected_reads)) &&
++	       !memcmp(writes, expected_writes, sizeof(expected_writes)) &&
++	       reads[nr] == 0xa5a5 && writes[nw] == 0xa5a5;
++}
++
++static bool check_mapping_prefixes(csh handle, cs_insn *insn)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	static const uint8_t code[] = {
++		0x20, 0x00, 0x02, 0x9a, /* adc x0, x1, x2 */
++		0x20, 0x00, 0x02, 0xab, /* adds x0, x1, x2 */
++		0x02, 0x00, 0x00, 0x14, /* b .+8 */
++		0x20, 0x00, 0x02, 0x8b, /* add x0, x1, x2 */
++	};
++	const uint8_t *next = code;
++	size_t remaining = sizeof(code);
++	uint64_t address = 0x1000;
++	const cs_detail *d = insn->detail;
++	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
++	    insn->id != AARCH64_INS_ADC || d->regs_read_count != 1 ||
++	    d->regs_read[0] != AARCH64_REG_NZCV || d->regs_write_count ||
++	    d->groups_count)
++		return false;
++	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
++	    insn->id != AARCH64_INS_ADDS || d->regs_write_count != 1 ||
++	    d->regs_write[0] != AARCH64_REG_NZCV || !d->aarch64.update_flags ||
++	    d->regs_read_count || d->groups_count)
++		return false;
++	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
++	    insn->id != AARCH64_INS_B || d->regs_read_count ||
++	    d->regs_write_count || d->groups_count != 2 ||
++	    d->groups[0] != AARCH64_GRP_JUMP ||
++	    d->groups[1] != AARCH64_GRP_BRANCH_RELATIVE)
++		return false;
++	return cs_disasm_iter(handle, &next, &remaining, &address, insn) &&
++	       insn->id == AARCH64_INS_ADD && !d->regs_read_count &&
++	       !d->regs_write_count && !d->groups_count &&
++	       !d->aarch64.update_flags && remaining == 0;
++}
++
+ static bool check_addressing_details(void)
+ {
+ 	static const struct {
+@@ -182,7 +258,9 @@ static bool check_addressing_details(void)
+ 	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
+ 		goto done;
+ 	insn = cs_malloc(handle);
+-	if (!insn || !check_unused_operand_defaults(handle, insn))
++	if (!insn || !check_register_lists(handle) ||
++	    !check_mapping_prefixes(handle, insn) ||
++	    !check_unused_operand_defaults(handle, insn))
+ 		goto done;
+ 	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
+ 		goto done;
+diff --git a/tests/unit/ppc_register_syntax.c b/tests/unit/ppc_register_syntax.c
+index 488c31c09fe6cf4fae83db00f472d0c8c9ceaa46..99772caa6bc690aaa1ba168ec102a2276fb6ac7f 100644
+--- a/tests/unit/ppc_register_syntax.c
++++ b/tests/unit/ppc_register_syntax.c
+@@ -35,6 +35,59 @@ static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
+ 	return true;
+ }
+ 
++static bool check_branch_forms(csh handle, cs_insn *insn)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	static const uint8_t code[] = {
++		0x41, 0x82, 0x00, 0x08, /* beq */
++		0x4e, 0x80, 0x00, 0x20, /* blr */
++		0x7c, 0x43, 0x22, 0x14, /* add */
++	};
++	const uint8_t *next = code;
++	size_t size = sizeof(code);
++	uint64_t address = 0x1000;
++	const cs_ppc *ppc = &insn->detail->ppc;
++	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
++	    !ppc_is_b_form(ppc->format) || ppc->bc.bo != 12 || ppc->bc.bi != 2)
++		return false;
++	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
++	    ppc->format != PPC_INSN_FORM_XLFORM_2 || ppc->bc.bo != 20 ||
++	    ppc->bc.bi != 0 || ppc->bc.bh != PPC_BH_SUBROUTINE_RET)
++		return false;
++	return cs_disasm_iter(handle, &next, &size, &address, insn) &&
++	       size == 0 && ppc->format == PPC_INSN_FORM_XOFORM_1 &&
++	       ppc->bc.bh == PPC_BH_INVALID && ppc->bc.bi == UINT8_MAX;
++}
++
++static bool check_cr0_lists(csh handle, cs_insn *insn)
++{
++	if (cs_support(CS_SUPPORT_DIET))
++		return true;
++	static const uint8_t code[] = {
++		0x7c, 0x43, 0x22, 0x15, /* add. */
++		0x7c, 0x43, 0x26, 0x15, /* addo. */
++		0x7c, 0x43, 0x24, 0x15, /* addco. */
++		0x7c, 0x43, 0x22, 0x14, /* add */
++	};
++	static const uint16_t writes[] = { PPC_REG_CARRY, PPC_REG_XER,
++					   PPC_REG_CR0 };
++	const uint8_t *next = code;
++	size_t size = sizeof(code);
++	uint64_t address = 0x1000;
++	const cs_detail *detail = insn->detail;
++	for (unsigned int n = 1; n <= 3; ++n) {
++		if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
++		    detail->regs_write_count != n || !detail->ppc.update_cr0 ||
++		    memcmp(detail->regs_write, writes + (3 - n),
++			   n * sizeof(*writes)))
++			return false;
++	}
++	return cs_disasm_iter(handle, &next, &size, &address, insn) && !size &&
++	       !detail->ppc.update_cr0 && !detail->regs_write_count &&
++	       insn->id == PPC_INS_ADD;
++}
++
+ int main(void)
+ {
+ 	csh handle;
+@@ -46,7 +99,8 @@ int main(void)
+ 		return 1;
+ 	}
+ 	cs_insn *insn = cs_malloc(handle);
+-	bool ok = insn &&
++	bool ok = insn && check_branch_forms(handle, insn) &&
++		  check_cr0_lists(handle, insn) &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index 0f5b61999eb4e532c5576d121fc5c19777517e4d..8f96c0697b3ecbdbc28bc109fbe5da181995e2a2 100644
+index 0f5b61999eb4e532c5576d121fc5c19777517e4d..6d394f771cba667fd06cb7f2be5415e630c0a15d 100644
 --- a/tests/unit/x86_reg_access.c
 +++ b/tests/unit/x86_reg_access.c
-@@ -1320,6 +1320,111 @@ done:
+@@ -607,6 +607,61 @@ static bool check_vector_compare_flags(void)
+ 	return true;
+ }
+ 
++static bool check_mov_access(csh handle, cs_mode mode, bool att)
++{
++	const uint16_t base = mode == CS_MODE_32 ? X86_REG_EAX : X86_REG_RAX;
++	const uint16_t index = mode == CS_MODE_32 ? X86_REG_ECX : X86_REG_RCX;
++	const struct {
++		uint8_t code[7], size, nread;
++		uint16_t reads[3];
++	} cases[] = {
++		{ { 0x8b, 0x10 }, 2, 1, { base } },
++		{ { 0x8b, 0x14, 0x00 }, 3, 1, { base } },
++		{ { 0x8b, 0x14, 0x08 }, 3, 2, { base, index } },
++		{ { 0x64, 0x8b, 0x10 }, 3, 2, { X86_REG_FS, base } },
++		{ { 0x8b, 0x14, 0x25, 4, 0, 0, 0 }, 7, 0, { 0 } },
++		/* Both operands of a store contribute to the read list. */
++		{ { 0x89, 0x10 },
++		  2,
++		  2,
++		  { att ? X86_REG_EDX : base, att ? base : X86_REG_EDX } },
++		{ { 0x89, 0x14, 0x08 },
++		  3,
++		  3,
++		  { att ? X86_REG_EDX : base, att ? base : index,
++		    att ? index : X86_REG_EDX } },
++	};
++	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
++		const bool store = cases[i].code[0] == 0x89;
++		// Intel lists the destination first, AT&T the source.
++		const unsigned mem_op = store ? att : !att;
++		cs_insn *insn = NULL;
++		if (cs_disasm(handle, cases[i].code, cases[i].size, 0, 1,
++			      &insn) != 1)
++			return false;
++		cs_regs reads, writes;
++		uint8_t nr, nw;
++		const cs_x86 *x86 = &insn->detail->x86;
++		const bool ok =
++			insn->id == X86_INS_MOV &&
++			insn->size == cases[i].size && x86->op_count == 2 &&
++			x86->operands[mem_op].type == X86_OP_MEM &&
++			cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
++				CS_ERR_OK &&
++			nr == cases[i].nread &&
++			(store ? nw == 0 :
++				 nw == 1 && writes[0] == X86_REG_EDX) &&
++			!memcmp(reads, cases[i].reads, nr * sizeof(reads[0]));
++		cs_free(insn, 1);
++		if (!ok) {
++			fprintf(stderr, "MOV access: mode=%u AT&T=%u case=%u\n",
++				mode, att, i);
++			return false;
++		}
++	}
++	return true;
++}
++
+ static bool check_scalar_segment_reads(void)
+ {
+ 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
+@@ -635,6 +690,11 @@ static bool check_scalar_segment_reads(void)
+ 				ok = false;
+ 				break;
+ 			}
++			if (modes[mode] != CS_MODE_16 &&
++			    !check_mov_access(h, modes[mode], att)) {
++				ok = false;
++				break;
++			}
+ 			const uint8_t strings[][3] = {
+ 				{ 0xa4 },	{ 0xa5 },	{ 0xa6 },
+ 				{ 0xa7 },	{ 0x66, 0xa5 }, { 0x66, 0xa7 },
+@@ -1320,6 +1380,111 @@ done:
  #endif
  
  #ifndef CAPSTONE_X86_REDUCE
@@ -8190,7 +8744,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..8f96c0697b3ecbdbc28bc109fbe5da18
  static bool check_evex_getexp_access(csh handle, cs_mode mode, bool att)
  {
  	const unsigned ids[] = { X86_INS_VGETEXPPS, X86_INS_VGETEXPPD };
-@@ -1397,6 +1502,89 @@ done:
+@@ -1397,6 +1562,89 @@ done:
  #endif
  
  #ifndef CAPSTONE_X86_REDUCE
@@ -8280,7 +8834,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..8f96c0697b3ecbdbc28bc109fbe5da18
  static bool check_gather_access(csh handle, cs_mode mode, bool att)
  {
  	static const unsigned ids[4][2] = {
-@@ -1521,7 +1709,9 @@ int main(void)
+@@ -1521,7 +1769,9 @@ int main(void)
  		success &= check_evex_logical_access(handle, mode, false);
  		success &= check_evex_float_arithmetic(handle, mode, false);
  		success &= check_evex_arithmetic_rounding(handle, mode, false);
@@ -8290,7 +8844,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..8f96c0697b3ecbdbc28bc109fbe5da18
  		success &= check_gather_access(handle, mode, false);
  #ifndef CAPSTONE_X86_ATT_DISABLE
  		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
-@@ -1530,7 +1720,9 @@ int main(void)
+@@ -1530,7 +1780,9 @@ int main(void)
  		success &= check_evex_logical_access(handle, mode, true);
  		success &= check_evex_float_arithmetic(handle, mode, true);
  		success &= check_evex_arithmetic_rounding(handle, mode, true);
