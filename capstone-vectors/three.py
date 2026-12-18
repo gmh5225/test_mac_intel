@@ -62,8 +62,8 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         _,f,index,bits=cases[name+'/0'];add(name,f,bits)
     (w/'manifest.json').write_text(json.dumps(manifest))
     programs={};mode='Release'
-    for tag,node in spec.items():
-        patch=r/(tag+'.patch')
+    for tag,node in policy["stages"].items():
+        patch=r/(('increment'if tag=='entry'else tag)+'.patch')
         assert get('git','-C',base,'write-tree')==node['from_tree'] and sha(patch)==node['sha256']
         if patch.stat().st_size:run('git','-C',base,'apply','--index',patch)
         assert get('git','-C',base,'write-tree')==node['tree']
@@ -79,12 +79,28 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             obj,=(c/'CMakeFiles'/(tool+'.dir')).glob('*.cpp.o')
             extra=[zy,corelib,xed,rust]if tool=='decoder-compare' else []
             run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),*extra,*flags,'-o',c/tool)
-            if tool=='decoder-compare':
+            if tag=='entry':
+                expected=policy['inputs']['parent']
+                assert all(sha(k)==expected[k.name]for k in [obj,helper,zy,corelib,rust] if k!=obj or tool=='decoder-compare')
+                assert sha(lib)!=expected[lib.name]
+            elif tool=='decoder-compare':
                 assert sha(c/tool)==policy['result'][tag]
                 assert {k.name:sha(k)for k in [obj,lib,helper,zy,corelib,rust]}==policy['inputs'][tag]
             else:
                 assert sha(c/tool)==policy['snapshot'][tag]
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
+    assert sha(r/'entry.patch')==spec['entry']['sha256']
+    save('reference',programs.pop('parent'))
+    from linked import layout
+    layouts={}
+    layout(w,lambda key,value:layouts.update({key:value}))
+    save('layout',layouts['layout'])
+    for item in layouts['layout'].values():
+        assert item['count'][0]==item['count'][1] and list(item['functions'])==['X86_writeVectorOutput']
+        left,right=item['functions']['X86_writeVectorOutput']
+        assert left[0][0]==right[0][0] and [left[0][1],right[0][1]]==[1849,1851]
+        assert '.text'in item['sections']and not set(item['sections'])-{'.text','.eh_frame','.eh_frame_hdr','.note.gnu.build-id'}
+        assert all(a[:2]==b[:2]for a,b in item['sections'].values())
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))
     os.sched_setaffinity(0,{core})
