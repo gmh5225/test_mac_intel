@@ -1,7 +1,7 @@
-name: Verify the register collector in NeverD SDK with fork LLVM built from source
+name: Compare SDK and both semantic grids on dev with x86 callback controls
 on:
   push:
-    branches: [codex/access-countdown-sdk-12589]
+    branches: [codex/sdk-dev-12597]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 3af82b28fe10f68f17243e3656de840da7516a91
+          ref: 4ce128d0052ea1f7b90eb6363f31d90a150d2357
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,6 +120,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-sdk-12589-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-dev-12597-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

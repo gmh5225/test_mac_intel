@@ -1,0 +1,252 @@
+diff --git a/tools/neverd/CMakeLists.txt b/tools/neverd/CMakeLists.txt
+index dfb4b67cb5c65a6e1e46be9f245520bf497589ca..c07ec16ec5c575c4c1b4308acfc33ab17d054073 100644
+--- a/tools/neverd/CMakeLists.txt
++++ b/tools/neverd/CMakeLists.txt
+@@ -179,7 +179,12 @@ add_custom_command(TARGET neverd POST_BUILD
+ # itself, and Windows does not auto-export them.  Link the implementation into
+ # the CLI on both platforms.  macOS instead resolves support helpers through
+ # the dylib to preserve its single LLVM command-line registry.
+-if(NOT APPLE)
++if(APPLE)
++  # The NE code listing is CLI-only, so the SDK does not pull its object
++  # from NeverDLoader. Link the archive without its static LLVM dependencies.
++  target_link_libraries(neverd PRIVATE "$<TARGET_FILE:NeverDLoader>")
++  add_dependencies(neverd NeverDLoader)
++else()
+   target_link_libraries(neverd PRIVATE NeverDSupport)
+ endif()
+ 
+diff --git a/docs/architecture.md b/docs/architecture.md
+index c2c3efe4a6f1d883a555523cdd310a8ee1d5aff1..1f8705ddd352971ca45bf9ac6ccbea99d0ecfd09 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -15920,6 +15920,13 @@ not their unknown values. Where no store of that constant into a va_list
+ shows, the count stays unknown and every saved register remains one a call
+ passes.
+ 
++For a direct System V x86-64 variadic call, HighC uses that count even
++when it cannot reconstruct the entire va_list. An optimized callee can
++ignore its named RDI argument but still read its first va_arg from RSI.
++The unknown RDI keeps its slot without taking a stale value from a prior
++call. The first missing *unnamed* register still ends the run of arguments;
++an unknown named value does not prove that a store is a stack argument.
++
+ System V's vector registers do not share it. A call that loads AL with a
+ constant, in its own block (`lowByteConstantAtCall`, which gives
+ `MedOp::VariadicVectorCount`), passes a routine that saves the vector
+diff --git a/docs/zh-CN/architecture.md b/docs/zh-CN/architecture.md
+index 3a1156fb4368c3c673912b86dc1a27256027cc62..c73aef7b172981b525b06633c9161fd918ca43f7 100644
+--- a/docs/zh-CN/architecture.md
++++ b/docs/zh-CN/architecture.md
+@@ -1987,6 +1987,8 @@ HighC 的镜像对象收集器为次数、方向均为常量且使用自然地
+ 
+ 对没有原型的 amd64 ELF 回调，合并调用破坏值与未绑定的入口暂存值不能证明存在实参。若在本块加载回调目标，本块未设置的连续末尾参数都须在每条路径上有值。保留声明要求的输入、实际写入和后续已确认参数之前的占位。HighC 在扫描前驱赋值时保留 SSA 来源，避免把只合并了调用破坏值的循环变量重新添加为参数。扫描到前面的普通调用就停止：判断函数碰巧保留了参数，并不代表它为后续回调设置了参数。
+ 
++对 System V x86-64 可变参数函数的直接调用，即使无法还原完整的 `va_list`，HighC 也按 `va_start` 写入的 `gp_offset` 保留具名参数的寄存器位置。例如，优化后的函数可以不读 RDI 中的具名参数，却仍从 RSI 取第一个可变参数。此时 RDI 的值保持未知，不沿用上次调用的残值。第一个缺失的非具名寄存器参数仍会截断后续推断；具名参数占位也不能证明栈写入是传参。
++
+ 在 i386 regparm 内核中，如果调用有固定的栈参数槽，从入口寄存器压入该槽的字不是对齐填充。对可变参数日志调用，只有格式串能确定字数、且对应的栈槽完整连续时，才把传入的字绑定到调用方的原始寄存器，而不是日志函数的 cdecl 参数位置。超出这个范围的压栈操作不能作为形参证据。如果冷代码段继承父函数的 EBP，直接转发的寄存器可能在本段没有显式读取。仅将有证据的寄存器按 regparm 顺序插入继承的输入之前，不补齐空位。有时只有一条返回路径保留入口的 EAX。对两种 x86 C 输出，若镜像内的 DWARF C 定义唯一，而且符号、入口和函数范围一致，可据此判定返回类型为 `void`。仅匹配行号不够。即使末尾是尾跳转，满足以上条件的定义也优先于仅按名称匹配的 libc 声明，但不能覆盖显式指定的原型。若 EAX 合流值只用于已确定为 `void` 的返回，则无需读取该值，但产生该值的调用仍要执行。
+ 
+ 在 amd64 上，BTF 结构体成员可明确指向无参回调。可续执行的 WARN 和带锁的位操作或逻辑更新保留的是存放表指针的寄存器，不是表的内容。任一入边改写该寄存器都会使该证明失效。经过字符串指令时，也要确认该指令不会改写被跟踪的寄存器。循环中读取栈参数时，必须证明每条回边相对入口的栈偏移都一致。即使分支在布局上位于函数尾声之后，也要用同样的证明为该分支最深的压栈操作留出空间。仅有相对调用点的偏移不够。
+diff --git a/include/neverd/ir/high/MedToHigh.h b/include/neverd/ir/high/MedToHigh.h
+index b661106550db933808cee22698932f470776216a..9f6a4e95a9294f2f9edf65722a6aab03188ecbe7 100644
+--- a/include/neverd/ir/high/MedToHigh.h
++++ b/include/neverd/ir/high/MedToHigh.h
+@@ -309,7 +309,7 @@ void markVaListCalls(std::vector<MedFunc> &Funcs, Arch TheArch,
+ /// A variadic function whose register save area holds the vector argument
+ /// registers (System V): a call passes it every argument register, then
+ /// OverflowCount stack slots.  Its named parameters take the first
+-/// NamedIntegerRegisters integer registers (MedFunc::VaNamedIntegerRegisters),
++/// NamedIntegerRegisters integer registers (MedFunc::VaStartNamedGPRs),
+ /// -1 where its va_start says nothing of them.
+ struct VariadicVectorCallee {
+   int OverflowCount = 0;
+diff --git a/lib/ir/high/lower/CallArgCollection.cpp b/lib/ir/high/lower/CallArgCollection.cpp
+index 5d41a9091d302ee518cb8c6f08794fd04d197dbc..14191dad2f4a820831c62d650e5565dd6433714e 100644
+--- a/lib/ir/high/lower/CallArgCollection.cpp
++++ b/lib/ir/high/lower/CallArgCollection.cpp
+@@ -1041,6 +1041,20 @@ MedToHighConverter::collectCallArgs(const MedBlock &CurBlock, size_t CallIdx,
+     }
+   }
+ 
++  // A variadic callee that saves the vector argument registers takes every
++  // integer and vector argument register, as its parameters say: a caller
++  // passes the ones it sets, and the vector registers' low doubles carry its
++  // floating arguments.  Its summary lists none of them.
++  const VariadicVectorCallee *VariadicCallee = nullptr;
++  if (VariadicVectorCallees && CallIdx < Ops.size() &&
++      Ops[CallIdx].Opcode == NdOp::CALL && Ops[CallIdx].NumInputs >= 1 &&
++      Ops[CallIdx].Inputs[0].isConst())
++    if (const auto Callee =
++            VariadicVectorCallees->find(Ops[CallIdx].Inputs[0].ConstVal);
++        Callee != VariadicVectorCallees->end())
++      VariadicCallee = &Callee->second;
++  const int Named = VariadicCallee ? VariadicCallee->NamedIntegerRegisters : -1;
++
+   if (ReachedBlockStart) {
+     int MaxRegArg = -1;
+     for (int K = 0; K < MaxArgs; ++K)
+@@ -1135,6 +1149,10 @@ MedToHighConverter::collectCallArgs(const MedBlock &CurBlock, size_t CallIdx,
+       if (EntryJoin(LiveIn) ||
+           (K >= static_cast<int>(Fixed) && LeftByCall(LiveIn, ParamRegs[K])) ||
+           (PassedOn && !HoldsIncoming(LiveIn, ParamRegs[K]))) {
++        // An optimized direct callee can leave a named parameter unread.
++        // Its va_start still puts the first unnamed argument after it.
++        if (K < Named)
++          continue;
+         std::fill(Found.begin() + K, Found.end(), nullptr);
+         break;
+       }
+@@ -1348,19 +1366,6 @@ MedToHighConverter::collectCallArgs(const MedBlock &CurBlock, size_t CallIdx,
+          ++K)
+       Found[K] = nullptr;
+ 
+-  // A variadic callee that saves the vector argument registers takes every
+-  // integer and vector argument register, as its parameters say: a caller
+-  // passes the ones it sets, and the vector registers' low doubles carry its
+-  // floating arguments.  Its summary lists none of them.
+-  const VariadicVectorCallee *VariadicCallee = nullptr;
+-  if (VariadicVectorCallees && CallIdx < Ops.size() &&
+-      Ops[CallIdx].Opcode == NdOp::CALL && Ops[CallIdx].NumInputs >= 1 &&
+-      Ops[CallIdx].Inputs[0].isConst())
+-    if (const auto Callee =
+-            VariadicVectorCallees->find(Ops[CallIdx].Inputs[0].ConstVal);
+-        Callee != VariadicVectorCallees->end())
+-      VariadicCallee = &Callee->second;
+-
+   // Stack arguments follow the register arguments found, though a variadic
+   // callee's follow every register: a store to the outgoing area before a
+   // call that sets fewer is the caller's own (clang's `movsd [rsp], xmm1`
+@@ -2063,13 +2068,12 @@ MedToHighConverter::collectCallArgs(const MedBlock &CurBlock, size_t CallIdx,
+     Stack.resize(std::min(Stack.size(), Overflow));
+     while (Stack.size() < Overflow)
+       Stack.push_back(HighExpr::makeUndef(TRI.PointerSize));
+-    // The integer registers the call sets up to the first it leaves unset
+-    // are arguments, and a named parameter the callee reads is one, though
+-    // this function only passes its own on.  A register set past that hole
+-    // is the setup of a later call, which GCC hoists across this one when
+-    // the callee leaves it alone (-fipa-ra).  Where the call stores a stack
+-    // argument, every integer register is one, as a scalar goes on the stack
+-    // only once they are all taken: each may be set on the paths into the
++    // A named argument keeps its slot even if its value is unknown. Past
++    // the named slots the first unset register ends the arguments.
++    // GCC can hoist setup for a later call past that hole when this
++    // callee leaves the register alone (-fipa-ra). Where the call stores a
++    // stack argument, every integer register is one, as a scalar goes on the
++    // stack only once they are all taken: each may be set on the paths into the
+     // call (`lea r8, s; je; mov r8, [x]`), or before an earlier call that
+     // leaves it alone.  Where one of them holds nothing the function sets,
+     // the store is the caller's own.
+@@ -2081,18 +2085,24 @@ MedToHighConverter::collectCallArgs(const MedBlock &CurBlock, size_t CallIdx,
+       JoinsSeen.clear();
+       return SetInFunction(LiveIn) ? medvarToExpr(LiveIn) : nullptr;
+     };
+-    const int Named = VariadicCallee->NamedIntegerRegisters;
++    bool AllNamedSet = true;
+     std::vector<ExprPtr> Registers(Integers);
+     for (size_t K = 0; K < Integers; ++K) {
+       if (Found[K] && Found[K]->Kind != ExprKind::Undef)
+         Registers[K] = Found[K];
+-      else if (static_cast<int>(K) < Named)
++      else if (static_cast<int>(K) < Named) {
+         Registers[K] = Reaching(K);
++        if (!Registers[K]) {
++          AllNamedSet = false;
++          Registers[K] = HighExpr::makeUndef(TRI.PointerSize);
++        }
++      }
+     }
+     size_t Passed = 0;
+     while (Passed < Integers && Registers[Passed])
+       ++Passed;
+-    if (StoresStackArguments && Passed < Integers) {
++    // An unknown named slot is not evidence that the register bank is full.
++    if (StoresStackArguments && AllNamedSet && Passed < Integers) {
+       std::vector<ExprPtr> Every = Registers;
+       bool Complete = true;
+       for (size_t K = Passed; K < Integers && Complete; ++K)
+diff --git a/lib/pipeline/PipelineHighIR.cpp b/lib/pipeline/PipelineHighIR.cpp
+index 4446cd8c9f52d3da68d2433b939bec15a956d19f..2f8c2b792c52082a644c9626f3cc888791d28f4d 100644
+--- a/lib/pipeline/PipelineHighIR.cpp
++++ b/lib/pipeline/PipelineHighIR.cpp
+@@ -1087,7 +1087,7 @@ void Pipeline::rebuildHighIR(const BinaryImage &Img,
+   for (const MedFunc &MF : Result.MedFuncs)
+     if (MF.takesVectorArgumentRegisters())
+       VariadicVectorCallees[MF.Entry] = {MF.VariadicOverflowCount,
+-                                         MF.VaNamedIntegerRegisters};
++                                         MF.VaStartNamedGPRs};
+ 
+   const size_t Total = Result.MedFuncs.size();
+   std::map<va_t, const LowFunc *> ReceiverFunctions;
+diff --git a/unittests/lift/core/HighControlFlowSemanticsTests.cpp b/unittests/lift/core/HighControlFlowSemanticsTests.cpp
+index 4079cb39c6cbc594801429b6f4167d2d0c83bbc2..0f9e7a0e2918864b6a9e655d9c5d7aa352acaac4 100644
+--- a/unittests/lift/core/HighControlFlowSemanticsTests.cpp
++++ b/unittests/lift/core/HighControlFlowSemanticsTests.cpp
+@@ -10905,6 +10905,68 @@ TEST(HighControlFlowSemantics,
+   EXPECT_EQ(Found->Operands[1]->Type->Size, 8);
+ }
+ 
++TEST(HighControlFlowSemantics, VariadicSetupKeepsAnUnusedNamedRegisterSlot) {
++  // An optimized local callee need not read its named RDI. RSI still holds
++  // its first va_arg. An unset RDX, in contrast, ends the variadic run:
++  // RCX may have been hoisted from the setup of a later call.
++  const auto &TRI = getTargetRegInfo(Arch::X64);
++  auto Reg = [](int Id, uint64_t Offset) {
++    MedVar V = machineValue(Id, Arch::X64);
++    V.Kind = MedVar::Reg;
++    V.RegOff = Offset;
++    V.SSAVer = 1;
++    return V;
++  };
++  MedFunc F;
++  F.Entry = 0x1000;
++  F.Name = "unused_named_parameter";
++  F.ReturnType = NdType::makeInt(8, false);
++  F.Blocks.resize(1);
++  auto &B = F.Blocks.front();
++  B.Id = 0;
++  B.StartAddr = F.Entry;
++  B.EndAddr = 0x1010;
++  const auto Result = Reg(20, TRI.IntReturnReg);
++  MedOp Call =
++      operation(NdOp::CALL, 0x1008, Result, {MedVar::makeConst(0x3000, 8)});
++  Call.VariadicVectorCount = 0;
++  B.Ops = {operation(NdOp::COPY, 0x1000, Reg(11, TRI.IntParamRegs[1]),
++                     {MedVar::makeConst(0x4567, 8)}),
++           operation(NdOp::COPY, 0x1004, Reg(13, TRI.IntParamRegs[3]),
++                     {MedVar::makeConst(0x6789, 8)}),
++           Call, operation(NdOp::RETURN, 0x100D, {}, {Result})};
++  BinaryImage Img;
++  Img.Arch = Arch::X64;
++  Img.Format = BinaryFormat::ELF;
++  for (int Named : {-1, 0, 1, 2, 3}) {
++    SCOPED_TRACE(Named);
++    const std::map<va_t, VariadicVectorCallee> Callees{{0x3000, {0, Named}}};
++    MedToHighConverter Converter;
++    Converter.setBinaryImage(&Img);
++    Converter.setVariadicVectorCallees(&Callees);
++    const auto High = Converter.convert(F, Arch::X64);
++    const auto Found = firstCall(High.Body);
++    ASSERT_TRUE(Found);
++    ASSERT_EQ(Found->CallAddr, 0x3000u);
++    ASSERT_GE(Found->Operands.size(), 4u);
++    EXPECT_EQ(Found->Operands[0]->Kind, ExprKind::Undef);
++    if (Named > 0) {
++      ASSERT_EQ(Found->Operands[1]->Kind, ExprKind::Const);
++      EXPECT_EQ(Found->Operands[1]->ConstVal, 0x4567u);
++    } else {
++      EXPECT_EQ(Found->Operands[1]->Kind, ExprKind::Undef);
++    }
++    EXPECT_EQ(Found->Operands[2]->Kind, ExprKind::Undef);
++    // With three named slots, RCX itself is the first unnamed argument.
++    if (Named == 3) {
++      ASSERT_EQ(Found->Operands[3]->Kind, ExprKind::Const);
++      EXPECT_EQ(Found->Operands[3]->ConstVal, 0x6789u);
++    } else {
++      EXPECT_EQ(Found->Operands[3]->Kind, ExprKind::Undef);
++    }
++  }
++}
++
+ TEST(HighControlFlowSemantics, RegisterJoinsRespectEntryValuesInEitherOrder) {
+   for (auto Architecture : {Arch::X64, Arch::AArch64})
+     for (bool Reverse : {false, true})

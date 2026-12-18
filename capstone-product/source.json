@@ -1,17 +1,28 @@
 {
-  "dev": "3af82b28fe10f68f17243e3656de840da7516a91",
+  "dev": "4ce128d0052ea1f7b90eb6363f31d90a150d2357",
   "checkout": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
   "dev_gitlink": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
   "base": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
   "base_tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76",
   "entry_tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce",
   "tested_capstone": "bb5847ad40fd32972716b1af730a34afe990e78c",
-  "bumped_tree": "1d2f6444652d4d54d00f2b039d6fd6be94695b83",
-  "original_tree": "46d57b5a80620d85611123c217b37a1618916e4e",
+  "bumped_tree": "07bef02241eff26fd1d6c0bb8e189fb37504e551",
+  "original_tree": "a28de3c7d2f78d800d03948a8ee3ccdf34a874e0",
   "patches": {
     "commits.json": "fb2879e30191fc5fa397f8325405c027af305e6348178eb10f905ca1d6e2d4c0",
-    "product.py": "178936a2faaa52232f65304d4e7c3ba93443ab28ccb1646fd497d765bd42f11f",
     "compare.py": "ed96e4c185d8b11f09cffe4ab2d9660cb6a216c201eda5f30ee64a5c2501e035",
-    "inputs.json": "3b53b395cd6b776b6cf541d6cd002a9411d82f5b59c557f27617def61ecb8d4c"
-  }
+    "inputs.json": "3b53b395cd6b776b6cf541d6cd002a9411d82f5b59c557f27617def61ecb8d4c",
+    "varg.patch": "ad3bd650adb6e3750b8dbce96945f8b20997d71882d06cb3d52ebcc0d0a3b8c4",
+    "product.py": "a9705b217d029d642db76acda97f9887807b8fd858779a4a9f08a06774435024"
+  },
+  "fixed_tree": "949f04afd5655b7e9ff8420e08802e61fbce755d",
+  "fix_files": [
+    "docs/architecture.md",
+    "docs/zh-CN/architecture.md",
+    "include/neverd/ir/high/MedToHigh.h",
+    "lib/ir/high/lower/CallArgCollection.cpp",
+    "lib/pipeline/PipelineHighIR.cpp",
+    "tools/neverd/CMakeLists.txt",
+    "unittests/lift/core/HighControlFlowSemanticsTests.cpp"
+  ]
 }

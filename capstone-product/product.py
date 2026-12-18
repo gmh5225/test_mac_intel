@@ -116,7 +116,7 @@ try:
         assert git(capstone,"rev-parse","HEAD")==meta["tested_capstone"]
         run(["git","add","--","third_party/capstone"],"bind-pointer",neverd)
         assert git(neverd,"write-tree")==meta["bumped_tree"]
-        assert git(neverd,"diff","--cached","--name-only")=="third_party/capstone"
+        assert git(neverd,"diff","--cached","--name-only",meta["fixed_tree"])=="third_party/capstone"
     deps={}; checks={}
     contract=("NeverDX86DecodeDetailTests","NeverDX86EncodingAccuracyTests","NeverDX86NoIndexAddressTests","NeverDX86VectorEncodingModeTests","NeverDX86InstructionCoverageTests")
     def check(stage,name,labels):
@@ -147,6 +147,69 @@ try:
          "-DNEVERD_ENABLE_CPU_EMULATION=OFF", "-DNEVERD_ENABLE_DRIVER_EMULATION=OFF",
          "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF"], "configure")
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
+    # Only the first machine installs the full cross-compiler and runs the grid.
+    # Confirm the pre-existing SDK failure with an unmodified dev and next.
+    def check_varg(stage,broken=False):
+        report=out/(stage+"-varg.xml")
+        cmd=["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","3",
+             "--output-on-failure","--output-junit",report,"-L","^NeverDSemanticTests$",
+             "-R","OptStress86HighC/X64OptStress86RT"]
+        with (out/(stage+"-varg.log")).open("w") as log:
+            status=sp.run(cmd,stdout=log,stderr=sp.STDOUT).returncode
+        cases=ET.parse(report).findall(".//testcase")
+        assert len(cases)==3
+        observed={}
+        for c in cases:
+            assert c.find("skipped") is None and c.find("error") is None
+            name=c.attrib["name"].split("  #")[0].split("/")[-1]
+            assert name not in observed
+            failed=c.find("failure") is not None
+            observed[name]=failed
+            if failed:
+                msg=c.findtext("system-out","")
+                short={"x64o86_vargp":"vs","x64o86_vargpm":"vm","x64o86_vargp2":"v2"}[name]
+                assert "UC_ERR_READ_UNMAPPED" in msg and "x64o86_"+short+"("+", ".join(["0"]*6+["0.0"]*8)+");" in msg
+        assert set(observed)=={"x64o86_vargp","x64o86_vargpm","x64o86_vargp2"}
+        save(stage+"-varg",dict(code=status,cases=observed))
+        assert status==(8 if broken else 0) and all(v==broken for v in observed.values())
+    if grid:
+        assert git(neverd,"write-tree")==meta["original_tree"]
+        run([sys.executable,neverd/"scripts/build.py",build,"--target","LLVMSwiftDemangle","NeverDSemanticTests",
+             "--parallel",str(min(6,os.cpu_count() or 1))],"build-original",neverd)
+        assert git(neverd,"write-tree")==meta["original_tree"] and git(capstone,"rev-parse","HEAD")==meta["base"]
+        assert git(llvm_source,"rev-parse","HEAD")==remote
+        saved=json.loads((build/"neverd-build-receipt.json").read_bytes())
+        assert saved["status"]=="success"
+        save("receipt-original",saved)
+        deps["original"]=json.loads((build/"neverd-dependency-inputs.json").read_bytes())
+        check_varg("original",True)
+
+    # Keep the NeverD change constant on both sides of the Capstone comparison.
+    run(["git","apply","--index","--whitespace=error",root/"varg.patch"],"bind-neverd-fix",neverd)
+    assert git(neverd,"write-tree")==meta["fixed_tree"]
+    assert git(neverd,"diff","--cached","--name-only").splitlines()==meta["fix_files"]
+    assert git(capstone,"rev-parse","HEAD")==meta["base"]
+    save("never-delta",dict(original=meta["original_tree"],fixed=meta["fixed_tree"],bumped=meta["bumped_tree"]))
+    if grid:
+        guard=("NeverDHighControlFlowTests","NeverDX86VirtualizationSourceTests","NeverDFPParameterMaskTests")
+        run([sys.executable,neverd/"scripts/build.py",build,"--target","NeverDSemanticTests",*guard,
+             "--parallel",str(min(6,os.cpu_count() or 1))],"build-fixed",neverd)
+        saved=json.loads((build/"neverd-build-receipt.json").read_bytes())
+        assert saved["status"]=="success"
+        save("receipt-fixed",saved)
+        deps["fixed"]=json.loads((build/"neverd-dependency-inputs.json").read_bytes())
+        assert deps["fixed"]==deps["original"]
+        assert git(neverd,"write-tree")==meta["fixed_tree"] and git(capstone,"rev-parse","HEAD")==meta["base"]
+        check_varg("fixed")
+        reg=r"VariadicSetupKeepsAnUnusedNamedRegisterSlot|CallbackLoopDoesNotForwardCallClobbers|CallbackSetupStopsAtPredecessorCall|SysVCallbackDoesNotTakeJoinedEntryScratchAndClobber|LoadedSysVCallbackNeedsTheWholeSetupSuffix|CallClobberPhisDoNotInventTrailingArguments|I386ShiftedByteDoesNotConsumeOldUpperLanes|LinkedBTFBindsOnlyTheLoadedCallbackMember|LinkedBTFChecksGuardedSelfDispatch|LinkedBTFIdentifiesTheRegisterParameter"
+        outxml=out/"fixed-controls.xml"
+        run(["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4",
+             "--output-on-failure","--output-junit",outxml,"-L","^("+"|".join(guard)+")$","-R",reg],"fixed-controls")
+        tests=ET.parse(outxml).findall(".//testcase")
+        assert len(tests)==10 and not any(c.find(k) is not None for c in tests for k in ("error","failure","skipped"))
+        assert {i.attrib["name"].split(".")[-1] for i in tests}==set(reg.split("|"))
+        reference=check("fixed","default",("NeverDSemanticTests",))
+        assert len(reference)>1000 and any("X64Word16RT" in k for k in reference)
     stages = ("base", "entry")
     targets = ("NeverDFunctionDisasmCAPITests",)
     records, images, tests = {}, {}, {}
@@ -155,6 +218,7 @@ try:
             apply()
         trees = [git(repo, "write-tree") for repo in (neverd, capstone)]
         assert trees[1] == meta[stage + "_tree"]
+        assert trees[0]==meta["fixed_tree" if stage=="base" else "bumped_tree"]
         run([sys.executable, neverd / "scripts/build.py", build, "--target",
              "LLVMSwiftDemangle", "neverd_shared", *targets, *contract, "--parallel", str(min(8, os.cpu_count() or 1))],
             "build-" + stage, neverd)
@@ -163,6 +227,7 @@ try:
         assert not git(capstone, "diff", "--name-only")
         assert not git(neverd, "diff", "--name-only", "--", "lib/sdk")
         receipt(stage)
+        assert all(v0==deps["base"] for v0 in deps.values())
         names=check(stage,"contract",contract)
         assert git(capstone,"rev-parse","HEAD")==meta["tested_capstone" if stage=="entry" else "base"]
         assert all(any(k in name for name in names) for k in ("X86DecodeDetail","X86NoIndexAddress","X86InstructionCoverage","X86EncodingAccuracy","X86VectorEncodingMode"))
@@ -217,7 +282,9 @@ try:
         receipt("grid")
         assert git(neverd,"write-tree")==meta["bumped_tree"]
         assert git(capstone,"write-tree")==meta["entry_tree"] and not git(capstone,"diff","--name-only")
+        check_varg("entry")
         names=check("entry","default",("NeverDSemanticTests",))
+        assert names==reference and checks["fixed-default"]==checks["entry-default"]
         assert len(names)>1000 and any("X64Word16RT" in k for k in names)
     save("complete", dict(complete=True, tests=tests, records=len(records["base"]),checks=checks,grid=grid,
                           llvm=remote, timings=len(blocks), patch_hashes=meta["patches"]))
