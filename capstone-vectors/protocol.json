@@ -42,8 +42,8 @@
     "ppc_register_syntax",
     "x86_reg_access"
   ],
-  "count": 4,
-  "models": "all",
+  "count": 8,
+  "models": "7763",
   "blocks": 35,
   "min_ms": 16,
   "comparisons": [
@@ -84,7 +84,7 @@
       5
     ]
   ],
-  "design": "Five programs. Base=next, bb=bb5847ad4, arm=AArch64-only change verified in 12600, ppc=PowerPC only, entry=both. 2x2 balanced contrast of individually unpadded mappings. No new padding or alignment changes. Last same-file arm #5 duplicates bb. Four hosts inclusive, no allocation based on timing. Random mirrored blocks on one pinned core, five fixed inodes rotated seven times each with a single launch pathname. No padding. All comparisons use second vs first arm in order.",
+  "design": "Five programs. Base=next, bb=bb5847ad4, arm=AArch64-only change verified in 12600, ppc=PowerPC only, entry=both. 2x2 balanced contrast of individually unpadded mappings. No new padding or alignment changes. Last same-file arm #5 duplicates bb. Eight new allocations; check CPU before checkout. All EPYC 7763 hosts retained. Every other CPU recorded, no timing. No substitutions, empty means missing. Random mirrored blocks on one pinned core, five fixed inodes rotated seven times each with a single launch pathname. No padding. All comparisons use second vs first arm in order.",
   "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb or either single parent, even outside affected paths. Inspect each parent independently. Require positive PPC detail evidence on all hosts and no loss in ARM64 detail. Do not reassign hosts. Diagnostic, no release on this alone.",
   "arm_reference": "29d1f1eb4c2c711b74bdb27b354e01541956d4054af0d3c66fe7a1e3d9d96121"
 }
