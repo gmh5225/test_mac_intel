@@ -81,8 +81,8 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),*extra,*flags,'-o',c/tool)
             if tag=='entry':
                 expected=policy['inputs']['parent']
-                assert all(sha(k)==expected[k.name]for k in [obj,helper,zy,corelib,rust] if k!=obj or tool=='decoder-compare')
-                assert sha(lib)!=expected[lib.name]
+                assert all(sha(k)==expected[k.name]for k in [obj,lib,zy,corelib,rust] if k!=obj or tool=='decoder-compare')
+                assert sha(helper)!=expected[helper.name]
             elif tool=='decoder-compare':
                 assert sha(c/tool)==policy['result'][tag]
                 assert {k.name:sha(k)for k in [obj,lib,helper,zy,corelib,rust]}==policy['inputs'][tag]
@@ -96,10 +96,10 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     layout(w,lambda key,value:layouts.update({key:value}))
     save('layout',layouts['layout'])
     for item in layouts['layout'].values():
-        assert item['count'][0]==item['count'][1] and list(item['functions'])==['X86_writeImmediateOutput']
-        left,right=item['functions']['X86_writeImmediateOutput']
-        assert left[0][0]==right[0][0] and [left[0][1],right[0][1]]==[2295,2296]
-        assert '.text'in item['sections']and not set(item['sections'])-{'.text','.eh_frame','.eh_frame_hdr','.note.gnu.build-id'}
+        assert item['count'][0]==item['count'][1] and list(item['functions'])==['X86_writeATT32Legacy']
+        left,right=item['functions']['X86_writeATT32Legacy']
+        assert left[0][0]==right[0][0] and [left[0][1],right[0][1]]==[2660,2660]
+        assert '.cs_x86_att_legacy32'in item['sections']and not set(item['sections'])-{'.cs_x86_att_legacy32','.eh_frame','.eh_frame_hdr','.note.gnu.build-id'}
         assert all(a[:2]==b[:2]for a,b in item['sections'].values())
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))

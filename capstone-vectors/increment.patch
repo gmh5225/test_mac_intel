@@ -1,206 +1,343 @@
-diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
-index 45de9b87660f33a46180797cc84363ebe4d95e97..7fa52ab03c64df31ac695f3bc57b02f63bbf7a75 100644
---- a/arch/X86/X86ImmediateOutput.c
-+++ b/arch/X86/X86ImmediateOutput.c
-@@ -10,7 +10,36 @@
- 	!defined(_WIN32_WCE)
- #include "X86SimpleOutput.h"
+diff --git a/arch/X86/X86ATT32LegacyOutput.h b/arch/X86/X86ATT32LegacyOutput.h
+index f505ebe78809ab9f0f03f1fbb425c0dd809928ca..75f03fd56716b78510bb1c27235d44ecc707136c 100644
+--- a/arch/X86/X86ATT32LegacyOutput.h
++++ b/arch/X86/X86ATT32LegacyOutput.h
+@@ -5,6 +5,7 @@
+ #define CS_X86_ATT32_LEGACY_OUTPUT_H
  
--#include "X86UnsignedImmediate.h"
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+#include "../../MathExtras.h"
-+#define X86_MIXED_REGISTER_IMMEDIATE
-+#endif
-+#include "X86RegisterImmediateOutput.h"
-+#undef X86_MIXED_REGISTER_IMMEDIATE
-+
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+/* The generated PUSH row has just an immediate. ALU and shift rows
-+ * have a register followed by an immediate. Skip the temporary register
-+ * operand normally written in the last slot. */
-+static inline void writeImmediateDetail(cs_detail *detail,
-+					const struct X86SimpleOutput *row,
-+					uint8_t opcode, uint8_t rex,
-+					uint8_t modrm, uint16_t reg,
-+					bool has_reg)
-+{
-+	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
-+	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
-+	cs_x86_op *ops = detail->x86.operands;
-+	ops[0].size = row->ops[0].size;
-+	ops[0].access = (cs_ac_type)row->ops[0].access;
-+	if (has_reg) {
-+		ops[0].type = X86_OP_REG;
-+		ops[0].reg = (x86_reg)reg;
-+		ops[1].size = row->ops[1].size;
-+		ops[1].access = (cs_ac_type)row->ops[1].access;
+ #include "X86ATTMemoryOutput.h"
++#include "X86VectorImmediate.h"
+ 
+ #include "X86ATT32LegacyWriterType.h"
+ 
+@@ -43,14 +44,25 @@ static bool X86_writeATT32Legacy(const uint8_t *code, size_t size, cs_insn *insn
+ 	const unsigned opcode = code[2];
+ 	unsigned plan = code[0] == 0xf3 ? X86_ATT32_F3_MOVQ_PLAN : att32_legacy_plans[opcode];
+ 	const struct X86ATT32LegacyRow (*rows)[2] = att32_legacy_rows;
++	if (!plan)
++		return false;
+ 	if (plan & 0x80) {
+ 		if (code[header - 1] >= 0xc0)
+ 			return (opcode & 0xef) == 0x6e && writeATT32MovdRegister(code, insn, length);
+ 		rows = att32_legacy_memory_rows;
+ 		plan &= 0x7f;
+ 	}
++	/* Specialize the shared writer on ModR/M. Register pairs have no
++	 * SIB or displacement, even when an immediate follows the header. */
+ #define X86_ATT32_RECORD_ROWS rows
++	if (code[header - 1] < 0xc0) {
++#define X86_ATT32_LEGACY_MEMORY 1
+ #include "X86ATT32LegacyWrite.inc"
++#undef X86_ATT32_LEGACY_MEMORY
 +	}
-+}
-+#endif
- 
- static void writePushImmediate(cs_insn *insn, const uint8_t *code,
- 			       const struct X86SimpleOutput *row, bool wide,
-@@ -29,7 +58,14 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
- 	}
- 	*insn_size = insn->size = length;
- 	insn->id = row->id;
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+	if (imm8)
-+		memcpy(insn->bytes, code, 2);
-+	else
-+		memcpy(insn->bytes, code, 5);
-+#else
- 	memcpy(insn->bytes, code, length);
-+#endif
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
-@@ -39,15 +75,18 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
- 	writeUnsignedImmediate(out,
- 			       value < 0 ? (uint64_t)-value : (uint64_t)value);
- 	if (insn->detail) {
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+		writeImmediateDetail(insn->detail, row, code[0], 0, 0, 0,
-+				     false);
-+#else
- 		X86_writeSimpleDetail(insn->detail, row, code[0], 0, 0, 0, 0);
-+#endif
- 		cs_x86_op *op = &insn->detail->x86.operands[0];
- 		op->type = X86_OP_IMM;
- 		op->imm = value;
- 	}
++#define X86_ATT32_LEGACY_MEMORY 0
++#include "X86ATT32LegacyWrite.inc"
++#undef X86_ATT32_LEGACY_MEMORY
+ #undef X86_ATT32_RECORD_ROWS
  }
  
--#include "X86RegisterImmediateOutput.h"
--
- /* The /digit selects the same flags and register access as the corresponding
-  * ALU register pair. The immediate's public width follows the destination. */
- static void writeRegisterImmediate(cs_insn *insn,
-@@ -78,7 +117,17 @@ static void writeRegisterImmediate(cs_insn *insn,
- 			  (uint64_t)(negative ? -immediate : immediate);
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+	/* All admitted forms have at least three bytes. Without REX,
-+	 * the last byte of this copy overlaps the immediate. */
-+	memcpy(insn->bytes, code, 3);
-+	if (imm32)
-+		memcpy(insn->bytes + offset, code + offset, 4);
-+	else
-+		insn->bytes[offset] = code[offset];
+diff --git a/arch/X86/X86ATT32LegacyWrite.inc b/arch/X86/X86ATT32LegacyWrite.inc
+index 010c17b29c14a30638e5bafa9e9e155453022541..1287265c03362c3530935da21cf6d7d9694687ac 100644
+--- a/arch/X86/X86ATT32LegacyWrite.inc
++++ b/arch/X86/X86ATT32LegacyWrite.inc
+@@ -1,10 +1,17 @@
+ /* Capstone Disassembly Engine */
+ /* SPDX-License-Identifier: BSD-3-Clause */
++#ifndef X86_ATT32_LEGACY_MEMORY
+ 	if (!plan)
+ 		return false;
++#endif
+ 	const unsigned modrm = code[header - 1];
+ 	const unsigned mod = modrm >> 6, rm = modrm & 7;
+-	const bool memory = mod != 3, sib = memory && rm == 4;
++#ifdef X86_ATT32_LEGACY_MEMORY
++	const bool memory = X86_ATT32_LEGACY_MEMORY;
 +#else
- 	memcpy(insn->bytes, code, insn->size);
++	const bool memory = mod != 3;
++#endif
++	const bool sib = memory && rm == 4;
+ 	const bool absolute = !mod && rm == 5;
+ 	const struct X86ATT32LegacyRow *row = &X86_ATT32_RECORD_ROWS[plan][memory];
+ 	const unsigned offset = header + sib;
+@@ -30,17 +37,42 @@
+ 
+ 	insn->id = row->id;
+ 	*length = insn->size = (uint16_t)extent;
++#if defined(X86_ATT32_LEGACY_MEMORY) && !X86_ATT32_LEGACY_MEMORY
++	memcpy(insn->bytes, code, header);
++	if (row->immediate)
++		insn->bytes[header] = immediate;
++#else
+ 	memcpy(insn->bytes, code, extent);
 +#endif
  	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
  	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
  	memset(insn->op_str, 0, sizeof(insn->op_str));
-@@ -90,8 +139,13 @@ static void writeRegisterImmediate(cs_insn *insn,
- 		*out++ = '-';
- 	writeUnsignedImmediate(out, value);
- 	if (insn->detail) {
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+		writeImmediateDetail(insn->detail, row, opcode, rex, modrm,
-+				     reg->reg, true);
+ 	char *out = insn->op_str;
+ 	if (row->immediate) {
+ 		*out++ = '$';
++#ifdef X86_ATT32_LEGACY_MEMORY
++		out = writeVectorImmediateByte(out, immediate);
 +#else
- 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
- 				      reg->reg, 0);
+ 		out = writeUnsignedImmediate(out, immediate);
 +#endif
- 		cs_x86 *x = &insn->detail->x86;
- 		x->operands[1].type = X86_OP_IMM;
- 		x->operands[1].imm = logical && !wide ?
-diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
-index ac91ab9b9f2886f6a37ac79a4654bf8f1315def0..0b20b97288237aee9eceb04bf4b1aae02905d294 100644
---- a/arch/X86/X86RegisterImmediateOutput.h
-+++ b/arch/X86/X86RegisterImmediateOutput.h
-@@ -22,7 +22,13 @@ static inline void writeUnsignedRegisterImmediate(
- 					((uint32_t)raw[3] << 24);
- 	insn->id = row->id;
- 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
-+#ifdef X86_MIXED_REGISTER_IMMEDIATE
-+	/* B8+r has one opcode byte and optionally a REX prefix. */
-+	memcpy(insn->bytes, code, 2);
-+	memcpy(insn->bytes + offset, raw, imm_size);
+ 		memcpy(out, ", ", 2);
+ 		out += 2;
+ 	}
++#if defined(X86_ATT32_LEGACY_MEMORY) && X86_ATT32_LEGACY_MEMORY
++	if (row->store) {
++		*out++ = '%';
++		out = writeVectorRegister(out, 0, field);
++		memcpy(out, ", ", 2);
++		out += 2;
++	}
++	out = absolute ? writeUnsignedImmediate(out, (uint32_t)disp) :
++			 writeATTMemoryAddress(out, base, index, scale, false, disp);
++	if (!row->store) {
++		memcpy(out, ", ", 2);
++		out[2] = '%';
++		writeVectorRegister(out + 3, 0, field);
++	}
 +#else
- 	memcpy(insn->bytes, code, insn->size);
-+#endif
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index d12070d6990623dc2f9757423e352dcad4122828..c3dd2b6ef151e33f734cc49f156c327784ee47d8 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -313,11 +313,9 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
- #if defined(__GNUC__)
- __attribute__((always_inline))
+ 	for (unsigned i = 0; i < 2; ++i) {
+ 		if (i) {
+ 			memcpy(out, ", ", 2);
+@@ -66,6 +98,7 @@
  #endif
--static inline void X86_fillSimpleDetail(cs_detail *detail,
--					 const struct X86SimpleOutput *row,
--					 uint8_t opcode, uint8_t rex,
--					 uint8_t modrm, uint16_t first,
--					 uint16_t second)
-+static inline void
-+X86_fillSimpleMetadata(cs_detail *detail, const struct X86SimpleOutput *row,
-+		       uint8_t opcode, uint8_t rex, uint8_t modrm)
- {
- 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
- 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
-@@ -335,6 +333,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
- 	x86->encoding.imm_offset = row->imm_offset;
- 	x86->encoding.imm_size = row->imm_size;
- 	x86->op_count = row->operand_count;
-+}
-+
-+#if defined(__GNUC__)
-+__attribute__((always_inline))
-+#endif
-+static inline void X86_fillSimpleDetail(cs_detail *detail,
-+					 const struct X86SimpleOutput *row,
-+					 uint8_t opcode, uint8_t rex,
-+					 uint8_t modrm, uint16_t first,
-+					 uint16_t second)
-+{
-+	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
-+	cs_x86 *x86 = &detail->x86;
- 	for (unsigned i = 0; i < x86->op_count; ++i) {
- 		cs_x86_op *op = &x86->operands[i];
- 		op->type = X86_OP_REG;
-diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
-index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..6189ff8fb8af3b886e176377e57e44b07ab1ddac 100644
---- a/arch/X86/X86UnsignedImmediate.h
-+++ b/arch/X86/X86UnsignedImmediate.h
-@@ -11,6 +11,26 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
- 		return out + 1;
- 	} else {
- 		static const char digits[] = "0123456789abcdef";
-+#ifdef X86_MIXED_REGISTER_IMMEDIATE
-+		/* Count once and write pairs backwards into the final buffer.
-+		 * An odd leading nibble needs just one digit. */
-+		memcpy(out, "0x", 2);
-+		if (value < 16) {
-+			out[2] = digits[value];
-+			return out + 3;
-+		}
-+		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
-+		char *const end = out + 2 + count;
-+		char *dst = end;
-+		while (value >= 16) {
-+			*--dst = digits[value & 15];
-+			*--dst = digits[(value >> 4) & 15];
-+			value >>= 8;
-+		}
-+		if (value)
-+			*--dst = digits[value];
-+		return end;
-+#else
- 		char temp[16], *end = temp + sizeof(temp), *start = end;
- 		uint64_t n = value;
- 		do {
-@@ -20,6 +40,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
- 		memcpy(out, "0x", 2);
- 		memcpy(out + 2, start, end - start);
- 		return out + 2 + (end - start);
-+#endif
+ 		}
  	}
- }
- 
++#endif
+ 	if (insn->detail) {
+ 		cs_detail *detail = insn->detail;
+ 		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
+@@ -92,6 +125,11 @@
+ 			imm->size = row->sizes[0];
+ 			imm->access = (cs_ac_type)row->access[0];
+ 		}
++#if defined(X86_ATT32_LEGACY_MEMORY) && X86_ATT32_LEGACY_MEMORY && \
++	defined(__clang__)
++		/* Both operand orders share the same memory detail construction. */
++#pragma clang loop unroll(disable)
++#endif
+ 		for (unsigned i = 0; i < 2; ++i) {
+ 			const unsigned pos = i + row->immediate;
+ 			cs_x86_op *op = &x86->operands[pos];
+diff --git a/arch/X86/X86GenATT32LegacyRows.inc b/arch/X86/X86GenATT32LegacyRows.inc
+index b194390d9e29a0933cb31a1a5d1d7aa61676cba9..a409e63f340246d81378c1e986181ca70d9ba463 100644
+--- a/arch/X86/X86GenATT32LegacyRows.inc
++++ b/arch/X86/X86GenATT32LegacyRows.inc
+@@ -125,6 +125,26 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 2 }, true, false },
+ 		{ X86_INS_PSHUFD, "pshufd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 2 }, true, false },
+ 	},
++	{
++		{ X86_INS_PCMPEQB, "pcmpeqb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_PCMPEQB, "pcmpeqb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_PCMPEQW, "pcmpeqw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_PCMPEQW, "pcmpeqw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_HADDPD, "haddpd", 1, { 150, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_HADDPD, "haddpd", 1, { 150, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
++	{
++		{ X86_INS_SHUFPD, "shufpd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 3 }, true, false },
++		{ X86_INS_SHUFPD, "shufpd", 1, { 149, 0, 0, 0 }, { 1, 16, 16 }, { 0, 1, 3 }, true, false },
++	},
++	{
++		{ X86_INS_ADDSUBPD, "addsubpd", 1, { 150, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++		{ X86_INS_ADDSUBPD, "addsubpd", 1, { 150, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
++	},
+ 	{
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, true },
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 16, 8, 0 }, { 1, 2, 0 }, false, true },
+@@ -173,10 +193,6 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PMULHUW, "pmulhuw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PMULHUW, "pmulhuw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
+-	{
+-		{ X86_INS_PMULHW, "pmulhw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-		{ X86_INS_PMULHW, "pmulhw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-	},
+ 	{
+ 		{ X86_INS_PSUBSB, "psubsb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PSUBSB, "psubsb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+@@ -189,10 +205,6 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PMINSW, "pminsw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PMINSW, "pminsw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
+-	{
+-		{ X86_INS_POR, "por", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-		{ X86_INS_POR, "por", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-	},
+ 	{
+ 		{ X86_INS_PADDSB, "paddsb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PADDSB, "paddsb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+@@ -213,10 +225,6 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PMULUDQ, "pmuludq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PMULUDQ, "pmuludq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
+-	{
+-		{ X86_INS_PMADDWD, "pmaddwd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-		{ X86_INS_PMADDWD, "pmaddwd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-	},
+ 	{
+ 		{ X86_INS_PSADBW, "psadbw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PSADBW, "psadbw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+@@ -241,14 +249,6 @@ static const struct X86ATT32LegacyRow att32_legacy_rows[][2] X86_ATT32_LEGACY_RO
+ 		{ X86_INS_PADDB, "paddb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 		{ X86_INS_PADDB, "paddb", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+ 	},
+-	{
+-		{ X86_INS_PADDW, "paddw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-		{ X86_INS_PADDW, "paddw", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-	},
+-	{
+-		{ X86_INS_PADDD, "paddd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-		{ X86_INS_PADDD, "paddd", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 3, 0 }, false, false },
+-	},
+ 	{
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 16, 16, 0 }, { 1, 2, 0 }, false, false },
+ 		{ X86_INS_MOVQ, "movq", 1, { 149, 0, 0, 0 }, { 8, 16, 0 }, { 1, 2, 0 }, false, false },
+@@ -293,36 +293,36 @@ static const uint8_t att32_legacy_plans[256] X86_ATT32_LEGACY_ROWS = {
+ 	[0x6d] = 30,
+ 	[0x6e] = 133,
+ 	[0x70] = 31,
++	[0x74] = 32,
++	[0x75] = 33,
++	[0x7c] = 34,
+ 	[0x7e] = 134,
+-	[0xd6] = 32,
+-	[0xd8] = 33,
+-	[0xd9] = 34,
+-	[0xda] = 35,
+-	[0xdb] = 36,
+-	[0xdc] = 37,
+-	[0xdd] = 38,
+-	[0xde] = 39,
+-	[0xdf] = 40,
+-	[0xe0] = 41,
+-	[0xe3] = 42,
+-	[0xe4] = 43,
+-	[0xe5] = 44,
+-	[0xe8] = 45,
+-	[0xe9] = 46,
+-	[0xea] = 47,
+-	[0xeb] = 48,
+-	[0xec] = 49,
+-	[0xed] = 50,
+-	[0xee] = 51,
+-	[0xef] = 52,
+-	[0xf4] = 53,
+-	[0xf5] = 54,
+-	[0xf6] = 55,
+-	[0xf8] = 56,
+-	[0xf9] = 57,
+-	[0xfa] = 58,
+-	[0xfb] = 59,
+-	[0xfc] = 60,
+-	[0xfd] = 61,
+-	[0xfe] = 62,
++	[0xc6] = 35,
++	[0xd0] = 36,
++	[0xd6] = 37,
++	[0xd8] = 38,
++	[0xd9] = 39,
++	[0xda] = 40,
++	[0xdb] = 41,
++	[0xdc] = 42,
++	[0xdd] = 43,
++	[0xde] = 44,
++	[0xdf] = 45,
++	[0xe0] = 46,
++	[0xe3] = 47,
++	[0xe4] = 48,
++	[0xe8] = 49,
++	[0xe9] = 50,
++	[0xea] = 51,
++	[0xec] = 52,
++	[0xed] = 53,
++	[0xee] = 54,
++	[0xef] = 55,
++	[0xf4] = 56,
++	[0xf6] = 57,
++	[0xf8] = 58,
++	[0xf9] = 59,
++	[0xfa] = 60,
++	[0xfb] = 61,
++	[0xfc] = 62,
+ };
+diff --git a/suite/synctools/x86_vector_output.cpp b/suite/synctools/x86_vector_output.cpp
+index beeb5bca8f05fedb721aa3ea635cefdaee9f795c..cd5a47f9837ab2597735403d8881ae9a222a0bba 100644
+--- a/suite/synctools/x86_vector_output.cpp
++++ b/suite/synctools/x86_vector_output.cpp
+@@ -1810,8 +1810,20 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ 		const unsigned header = 3 + (prefix != 0);
+ 		unsigned memory_plan = 0;
+ 		for (unsigned op = 0; op < 256; ++op) {
+-			const bool immediate = ((prefix == 0x66 || word_shuffle) && op == 0x70) ||
+-					       (!prefix && op == 0xc6);
++			const bool packed_att = compact_att && prefix == 0x66;
++			const bool immediate =
++				((prefix == 0x66 || word_shuffle) &&
++				 op == 0x70) ||
++				((!prefix || packed_att) && op == 0xc6);
++			// Both register and memory forms already have direct plans in
++			// X86ATT32Record. A register plan alone does not cover a load.
++			if (packed_att &&
++			    (op == 0xe5 || op == 0xeb || op == 0xf5 ||
++			     op == 0xfd || op == 0xfe))
++				continue;
++			const bool packed_extra = packed_att &&
++						  (op == 0x74 || op == 0x75 ||
++						   op == 0x7c || op == 0xd0);
+ 			constexpr unsigned packed_integer[] = {
+ 				0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67,
+ 				0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d,
+@@ -1835,8 +1847,8 @@ void emit_att32_legacy(Decoder &decoder, ATT32LegacyFamily family = ATT32LegacyF
+ 			const bool xmm_half = !scalar && prefix != 0xf3 && (op & 0xfa) == 0x12;
+ 			const bool xmm_dword = prefix == 0x66 && (op & 0xef) == 0x6e;
+ 			const bool memory_only = xmm_half || xmm_dword;
+-			const bool existing = immediate || integer || packed_float ||
+-					      scalar_float || move_quad || move_full;
++			const bool existing = immediate || packed_extra || integer ||
++					      packed_float || scalar_float || move_quad || move_full;
+ 			if (compact_att && memory_only) {
+ 				plans[family][op] = uint8_t(0x80 | ++memory_plan);
+ 				continue;
+diff --git a/tests/unit/x86_simple_output.c b/tests/unit/x86_simple_output.c
+index 2f3505ee512b2a280d1908080e41d000a1b0f9d8..6d391bbd02ac5f78f795085b579163d0f96cec48 100644
+--- a/tests/unit/x86_simple_output.c
++++ b/tests/unit/x86_simple_output.c
+@@ -2204,6 +2204,29 @@ static bool check_att_records(cs_mode mode)
+ 		{ 3, { 0x0f, 0x28, 0xc1 } }, /* MOVAPS register pair */
+ 		{ 5, { 0x0f, 0x59, 0x44, 0x8b, 0x80 } }, /* MULPS with indexed memory */
+ 		{ 4, { 0x0f, 0xc6, 0xd1, 0xa5 } }, /* SHUFPS with an immediate */
++		{ 4, { 0x66, 0x0f, 0x7c, 0xe1 } }, /* HADDPD */
++		{ 6, { 0x66, 0x0f, 0xd0, 0x44, 0x8b, 0x80 } }, /* ADDSUBPD */
++		{ 5, { 0x66, 0x0f, 0xc6, 0xd1, 0xff } }, /* SHUFPD */
++		{ 6,
++		  { 0x66, 0x0f, 0xc6, 0x50, 0x80,
++		    3 } }, /* SHUFPD from memory */
++		{ 5, { 0x66, 0x0f, 0x74, 0x43, 0x10 } }, /* PCMPEQB */
++		{ 5, { 0x66, 0x0f, 0x75, 0x14, 0x24 } }, /* PCMPEQW */
++		/* PSHUFD crosses both the decimal and the hex width boundaries. */
++		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 9 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xc8, 10 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xf1, 15 } },
++		{ 5, { 0x66, 0x0f, 0x70, 0xf1, 16 } },
++		{ 7, { 0x66, 0x0f, 0x70, 0x44, 0x24, 0x80, 0xff } },
++		{ 8,
++		  { 0x66, 0x0f, 0x13, 0x3d, 0, 0, 0,
++		    0x80 } }, /* MOVLPD to absolute memory */
++		{ 6,
++		  { 0x66, 0x0f, 0x16, 0x54, 0x8b,
++		    0x80 } }, /* MOVHPD from indexed memory */
++		{ 4,
++		  { 0x66, 0x0f, 0x29,
++		    0xf9 } }, /* MOVAPD register store order */
+ 		{ 4, { 0x66, 0x0f, 0xf6, 0xc1 } }, /* PSADBW register pair */
+ 		{ 4, { 0x66, 0x0f, 0xfc, 0xfe } }, /* PADDB with a read/write destination */
+ 		{ 4, { 0xf3, 0x0f, 0x6f, 0xd7 } }, /* MOVDQU with a write-only destination */

@@ -21,11 +21,13 @@ def layout(w,save):
     def outside(path):
         with path.open('rb')as f:
             elf=ELFFile(f);tab=elf.get_section_by_name('.symtab')
-            sec=elf.get_section_by_name('.text')
-            fn,=tab.get_symbol_by_name('X86_writeImmediateOutput')
+            sec=elf.get_section_by_name('.cs_x86_att_legacy32')
+            fn,=tab.get_symbol_by_name('X86_writeATT32Legacy')
             pos=fn['st_value']-sec['sh_addr'];raw=sec.data()
-            assert fn['st_size'] in [2295,2296]and 0<=pos and pos+2304<=len(raw)
-            return sha(raw[:pos]+raw[pos+2304:])
+            assert fn['st_size'] in [2660,2660]and 0==pos and pos+2660<=len(raw)
+            assert len(raw)==7457
+            assert sha(raw[2672:7280])==['d9b4e790d5a1972884c19ffa53cc72bda91a4595571eb0def07cba9ec07d692c', '31ca00882f7a27eda0acf73fa1d0e6693ed03f8b290f102387d62bea530998b3'][int(path.parent.name=='compare-entry')]
+            return sha(raw[2660:2672]+raw[6512:])
     result={}
     for tool in ['decoder-compare','decoder-snapshot']:
         assert outside(w/'compare-parent'/tool)==outside(w/'compare-entry'/tool)
