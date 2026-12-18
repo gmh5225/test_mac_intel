@@ -1,0 +1,61 @@
+diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
+index 00784df1d1a6324e2345306a98552fa5db39a6d7..6edf4a88fed4a9c7a982b1eb34aff5a066f88c1c 100644
+--- a/arch/X86/X86ATTPlainEvexOutput.c
++++ b/arch/X86/X86ATTPlainEvexOutput.c
+@@ -423,20 +423,6 @@ CAPSTONE_INTERNAL bool X86_disasmIterATT64(csh handle, const uint8_t **code,
+ {
+ 	return cs_disasm_iter_core(handle, code, size, address, insn);
+ }
+-
+-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-/* Public dispatch has checked the handle, remaining size, ISA, mode and
+- * text selection. The shared writer still checks all formatter hooks. */
+-CAPSTONE_INTERNAL
+-	__attribute__((nouwtable, section(".cs_x86_att64_prepared_text"))) bool
+-	X86_disasmIterATTPrepared64(csh ud, const uint8_t **code, size_t *size,
+-				    uint64_t *address, cs_insn *insn)
+-{
+-	return cs_disasm_iter_valid((cs_struct *)(uintptr_t)ud, code, size,
+-				    address, insn, false);
+-}
+-#endif
+-
+ #if defined(__ELF__) && defined(__clang__)
+ #pragma clang section rodata = ".cs_x86_att_group1_rodata"
+ #endif
+diff --git a/arch/X86/X86DisassemblerDecoder.c b/arch/X86/X86DisassemblerDecoder.c
+index d12a1b2983618b5824cb51b980e6de2c9a07ea5b..da8822257ff748a6d9298af8faaee57381e78ced 100644
+--- a/arch/X86/X86DisassemblerDecoder.c
++++ b/arch/X86/X86DisassemblerDecoder.c
+@@ -3921,7 +3921,7 @@ cs_disasm_iter_default(csh ud, const uint8_t **code, size_t *size,
+ CAPSTONE_INTERNAL bool
+ X86_disasmIterIntelPrepared64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ CAPSTONE_INTERNAL bool
+-X86_disasmIterATTPrepared64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
++X86_disasmIterATT64(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ CAPSTONE_INTERNAL bool
+ X86_disasmIterPrepared32(csh, const uint8_t **, size_t *, uint64_t *, cs_insn *);
+ #ifndef CAPSTONE_X86_SCAN_ADAPTER
+@@ -3974,7 +3974,7 @@ void cs_select_public_iter(cs_struct *handle)
+ 	if (syntax == CS_OPT_SYNTAX_INTEL || syntax == CS_OPT_SYNTAX_ATT)
+ 		handle->public_iter = mode == CS_MODE_32 ? X86_disasmIterPrepared32 :
+ 			syntax == CS_OPT_SYNTAX_INTEL ? X86_disasmIterIntelPrepared64 :
+-						      X86_disasmIterATTPrepared64;
++						      X86_disasmIterATT64;
+ }
+ 
+ 
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index fdc880fc6eebc715274ccb05d34ccdda2a5ea552..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -472,9 +472,5 @@ SECTIONS
+   {
+     *(.cs_x86_pe32_vex_register_text)
+   }
+-  .cs_x86_att64_prepared :
+-  {
+-    *(.cs_x86_att64_prepared_text)
+-  }
+ }
+ INSERT AFTER .bss;

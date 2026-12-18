@@ -1,7 +1,7 @@
-name: Check untied PPC operand change in all eight configurations including mixed static GC
+name: Compare prepared ATT64 with checked readers during handle option changes and section GC
 on:
   push:
-    branches: [codex/ppc-matrix-12610]
+    branches: [codex/att64-check-12658]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: ppc-matrix-12610-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: att64-check-12658-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
