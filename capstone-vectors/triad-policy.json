@@ -1,0 +1,61 @@
+{
+  "keys": [
+    "putty-32-0.85/intel/2",
+    "putty-32-0.85/intel/4",
+    "putty-32-0.85/intel/1",
+    "jpeg-avx2-i386/intel/2",
+    "jpeg-avx2-i386/intel/4",
+    "jpeg-avx2-i386/intel/1",
+    "vlc-avcodec-sse2/intel/2",
+    "vlc-avcodec-sse2/intel/4",
+    "vlc-avcodec-sse2/intel/1",
+    "vlc-avcodec-avx2/intel/2",
+    "vlc-avcodec-avx2/intel/4",
+    "vlc-avcodec-avx2/intel/1",
+    "putty-32-0.85/att/4",
+    "putty-32-0.85/att/2",
+    "jpeg-avx2-i386/intel/0",
+    "putty-32-0.85/intel/0"
+  ],
+  "next": {
+    "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
+    "tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76"
+  },
+  "parent": {
+    "commit": "5af4341bedcbe28db472601a9176be6d6b0dfbb7",
+    "tree": "9a830ba5f749d1855461f76f85462c1d67911592"
+  },
+  "parent_role": "5af4341be sibling control; git base is 578522663",
+  "candidate": {
+    "commit": "78e5f40f35b3061b7aa4d37d9205ecec061bc35f",
+    "tree": "9e65e77c47ee5fab10cf163bf2415a02d5363d93"
+  },
+  "blocks": 41,
+  "min_ms": 24,
+  "slots": 3,
+  "comparison": "next, 5af4341be sibling control, candidate on the same three files per block. Three iced copies, equal exposure. Symmetric random permutations; median of per-block ratios of sums; CPU and wall separately; at least 34 of 41 on both clocks. No host pooling. Keep 33/41 warnings.",
+  "target": "All four hosts, no filtering, no replacements. Three caller layouts for identical Capstone trees, plus a distinct unmodified decoder-compare crossover on the very same host and core. Keep all clocks, controls, and earlier decisions separate.",
+  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block.",
+  "models": [
+    "all"
+  ],
+  "count": 4,
+  "common": [
+    "putty-32-0.85/common/intel/2",
+    "putty-32-0.85/common/intel/4",
+    "putty-32-0.85/common/att/2",
+    "putty-32-0.85/common/att/4",
+    "jpeg-avx2-i386/common/intel/2",
+    "jpeg-avx2-i386/common/intel/4",
+    "jpeg-avx2-i386/common/att/2",
+    "jpeg-avx2-i386/common/att/4",
+    "vlc-avcodec-sse2/common/intel/2",
+    "vlc-avcodec-sse2/common/intel/4",
+    "vlc-avcodec-sse2/common/att/2",
+    "vlc-avcodec-sse2/common/att/4",
+    "vlc-avcodec-avx2/common/intel/2",
+    "vlc-avcodec-avx2/common/intel/4",
+    "vlc-avcodec-avx2/common/att/2",
+    "vlc-avcodec-avx2/common/att/4"
+  ]
+}

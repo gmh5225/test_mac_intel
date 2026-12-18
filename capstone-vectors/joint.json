@@ -1,0 +1,74 @@
+{
+  "original": 12581,
+  "original_cli": 12585,
+  "count": 4,
+  "selection": "all",
+  "release": false,
+  "target": "All four hosts, no filtering, no replacements. Three caller layouts for identical Capstone trees, plus a distinct unmodified decoder-compare crossover on the very same host and core. Keep all clocks, controls, and earlier decisions separate.",
+  "threshold": "41 paired blocks, >=34 on both clocks, retain 33 warnings. Mode 4 excludes register query AND consumption; mode 1 excludes detail. CLI: same 161-block predeclared tests and thresholds. Require exact ELF hashes. Neither changes old results.",
+  "required": [
+    "7763",
+    "9V45"
+  ],
+  "keys": [
+    "putty-32-0.85/intel/2",
+    "putty-32-0.85/intel/4",
+    "putty-32-0.85/intel/1",
+    "jpeg-avx2-i386/intel/2",
+    "jpeg-avx2-i386/intel/4",
+    "jpeg-avx2-i386/intel/1",
+    "vlc-avcodec-sse2/intel/2",
+    "vlc-avcodec-sse2/intel/4",
+    "vlc-avcodec-sse2/intel/1",
+    "vlc-avcodec-avx2/intel/2",
+    "vlc-avcodec-avx2/intel/4",
+    "vlc-avcodec-avx2/intel/1",
+    "putty-32-0.85/att/4",
+    "putty-32-0.85/att/2",
+    "jpeg-avx2-i386/intel/0",
+    "putty-32-0.85/intel/0"
+  ],
+  "common": [
+    "putty-32-0.85/common/intel/2",
+    "putty-32-0.85/common/intel/4",
+    "putty-32-0.85/common/att/2",
+    "putty-32-0.85/common/att/4",
+    "jpeg-avx2-i386/common/intel/2",
+    "jpeg-avx2-i386/common/intel/4",
+    "jpeg-avx2-i386/common/att/2",
+    "jpeg-avx2-i386/common/att/4",
+    "vlc-avcodec-sse2/common/intel/2",
+    "vlc-avcodec-sse2/common/intel/4",
+    "vlc-avcodec-sse2/common/att/2",
+    "vlc-avcodec-sse2/common/att/4",
+    "vlc-avcodec-avx2/common/intel/2",
+    "vlc-avcodec-avx2/common/intel/4",
+    "vlc-avcodec-avx2/common/att/2",
+    "vlc-avcodec-avx2/common/att/4"
+  ],
+  "cli": {
+    "initial": {
+      "scalar32/detail": -0.394,
+      "putty-32-0.85/detail": -0.89
+    },
+    "blocks": 161,
+    "allocation_limit": 8,
+    "min_fitted": 1,
+    "keep": "All four hosts, no filtering, no replacements. Three caller layouts for identical Capstone trees, plus a distinct unmodified decoder-compare crossover on the very same host and core. Keep all clocks, controls, and earlier decisions separate.",
+    "pairing": "sum each version times in the same slot per ABBA block. Primary = sum over all four slots per version within that block; ratios 100*(reference/entry-1).",
+    "bounds": "order statistics one-based 57,105 per series (up to 8*4*2*5=320; Bonferroni two-sided family 95%, independent signs between blocks)",
+    "primary": "Both clocks, each sample: lower bound > its R12532 loss, fewer than 94 negative blocks. Original R12532,41,42 observations remain in force.",
+    "slots": "also each individual slot median > initial loss for that input; no negative simultaneous interval, no directional loss at 126/161",
+    "iced": "each host,input,clock,slot plus primary: strictly positive in >=126/161 blocks vs iced",
+    "controls": "report same-version slot contrasts separately. All SHA, boundary and result checks mandatory. No reruns based on timing outcome.",
+    "origin": 12532,
+    "hashes": {
+      "base": "8c8837ec6a81912a2f85bf4394ff473adbb5c152eb2a79a4ec9d292c08ade023",
+      "entry": "46d4ce9fedb278330e65f05c7d9134866aa47d1b89a342093776af3585d27ac9"
+    },
+    "count": 4,
+    "models": [
+      "all"
+    ]
+  }
+}
