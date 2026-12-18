@@ -1,7 +1,7 @@
-name: Check disjoint i386 AT and T rows and ModRM dispatch on frozen real SSE ranges
+name: Collect only unallocated EPYC 7763 for the same hashed SSE binaries
 on:
   push:
-    branches: [codex/fold-legacy-12690]
+    branches: [codex/fold-7763-12698]
 permissions:
   contents: read
 jobs:
@@ -37,7 +37,7 @@ jobs:
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
-          ok=slot<=2 or any(model in cpu for model in target.split('/'))
+          ok=any(model in cpu for model in target.split('/'))
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,slot=slot,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -93,6 +93,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fold-legacy-12690-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fold-7763-12698-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
