@@ -26,6 +26,17 @@ jobs:
         run: |
           lscpu | grep -E 'Vendor ID|Model name|Address sizes' | tee "$RUNNER_TEMP/host.txt"
           grep -q GenuineIntel "$RUNNER_TEMP/host.txt"
+      - name: Check the public source is reachable before fetching history
+        run: |
+          # Some runners lose the HTTP/2 connection while receiving packs.
+          git config --global http.version HTTP/1.1
+          for delay in 0 10 30 60 120; do
+            sleep "$delay"
+            if git ls-remote --exit-code https://github.com/NeverSight/NeverD.git HEAD; then
+              exit 0
+            fi
+          done
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
@@ -38,8 +49,18 @@ jobs:
       - name: Check source and history before initializing dependencies
         run: |
           python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/x86-provenance.log"
-          git submodule update --init --depth 1 third_party/capstone signatures unittests/corpus
-          test "$(git rev-parse HEAD:unittests/corpus)" = "$(git -C unittests/corpus rev-parse HEAD)"
+          for module in third_party/capstone signatures unittests/corpus; do
+            updated=false
+            for delay in 0 10 30 60; do
+              sleep "$delay"
+              if git submodule update --init --depth 1 -- "$module"; then
+                updated=true
+                break
+              fi
+            done
+            test "$updated" = true
+            test "$(git rev-parse "HEAD:$module")" = "$(git -C "$module" rev-parse HEAD)"
+          done
           mkdir -p build-ci/results
           cp "$RUNNER_TEMP/host.txt" build-ci/results/
           cp "$RUNNER_TEMP/x86-provenance.log" build-ci/results/provenance.log
