@@ -52,6 +52,7 @@ def check_public(r,w,base,cases,save,host):
     images=[w/('api-'+tag) for tag in stages]
     digests=[sha(path.read_bytes())for path in images]
     assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
+    assert digests[:4]==spec["known"]
     slots=[w/('client-'+str(i))for i in range(5)]
     active=w/'active-mixed'
     from shutil import copyfile

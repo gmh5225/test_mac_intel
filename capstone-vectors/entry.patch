@@ -236,6 +236,91 @@ index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..eb4f4e1e2827c02c4af109d5ab88c67c
  static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
  				     unsigned int id)
  {
+diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
+index e14fbc152158e7756f0573fde2320795a7bd0b4d..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
+--- a/arch/X86/X86PrinterAccess.ld
++++ b/arch/X86/X86PrinterAccess.ld
+@@ -467,5 +467,10 @@ SECTIONS
+     *(.cs_x86_amd64_scatter_text)
+     *(.cs_x86_amd64_scatter_rodata)
+   }
++  /* Keep i386 register dispatch separate from shared vector readers. */
++  .cs_x86_pe32_vex_register :
++  {
++    *(.cs_x86_pe32_vex_register_text)
++  }
+ }
+ INSERT AFTER .bss;
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index f1f1aba244233294362e5890c5dc0fecb68a1b36..bc7dd3cadb32f918eba8b6d1910069b63112c5ad 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -90,6 +90,16 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 		      bool wide);
+ 
+ #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* The i386 reader checked the prefix and register ModR/M. These
++ * entries still validate the map, row, width and any trailing immediate. */
++CAPSTONE_INTERNAL bool X86_writeVex2Registers32(const uint8_t *code,
++						size_t size, cs_insn *insn,
++						uint16_t *length);
++
++CAPSTONE_INTERNAL bool X86_writeVex3Registers32(const uint8_t *code,
++						size_t size, cs_insn *insn,
++						uint16_t *length);
++
+ /* The Intel AMD64 iterator checked the live options and hooks. */
+ CAPSTONE_INTERNAL bool
+ X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index abdcd64e8debbf71378dc7775988e15bcedc7a82..6a11c58a1e36b37740bf0f224de6955b84074314 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -628,6 +628,22 @@ CAPSTONE_INTERNAL
+ 	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
+ 					 regs);
+ }
++
++CAPSTONE_INTERNAL
++__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
++X86_writeVex2Registers32(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *length)
++{
++	return writeVexRegisterOutput(code, size, insn, length, 2);
++}
++
++CAPSTONE_INTERNAL
++__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
++X86_writeVex3Registers32(const uint8_t *code, size_t size, cs_insn *insn,
++			 uint16_t *length)
++{
++	return writeVexRegisterOutput(code, size, insn, length, 3);
++}
+ #endif
+ #endif
+ #endif
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 957566b1efe91a40c351afa11054777cb3abc95b..0557704147297f3eb3ba3c87cac1ac422fe7fab4 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -114,7 +114,16 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 	if (code[prefix + 1] < 0xc0)
+ 		return prefix == 2 &&
+ 		       writeVex32Memory(code, size, insn, insn_size);
+-	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	const bool written =
++		prefix == 2 ?
++			X86_writeVex2Registers32(code, size, insn, insn_size) :
++			X86_writeVex3Registers32(code, size, insn, insn_size);
++#else
++	const bool written =
++		X86_writeVectorOutput(code, size, insn, insn_size, NULL, true);
++#endif
++	if (!written)
+ 		return false;
+ 	if (insn->detail) {
+ 		insn->detail->x86.rex = 0;
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 155f7520fc3325ca7bde883e686d29a4cf482c6f..7529b292e599068777c20a41bf72753b75fec0f0 100644
 --- a/docs/ARCHITECTURE.md
