@@ -182,10 +182,6 @@
       "att": "a6f551f2677a79c3b52661ff98f7ff9ca3593ff6fe6b01e9242fb74b7531a631"
     },
     "prior": {
-      "intel": "2eef061b02090131b47ce6183e5e81f2fb932fa847a1161b8f1bde3c7c7cd413",
-      "att": "04eaed2360b6a2fe848d586944df68d049a1bd88a59c3020f34bab51f1ffccec"
-    },
-    "entry": {
       "intel": "918adac5144cc4a80badb22d6c0bc49ce19ed6c9a9c813a4d62fb70267d6d7e6",
       "att": "d209743ed9ce1a087b2195ce4cfd990a7df89f1d84c565a61ec6fe7806148559"
     },
@@ -210,6 +206,6 @@
     "iced",
     "iced"
   ],
-  "design": "1-4 always, 5-8 9V74/6973P-C. Ten slots for five hash-pinned images; random permutation and full rotation seven times, independent per-key mirrored timing. Two copies per image.",
-  "decision": "Diagnostic only. Both clocks >=54/70, by host and workload. Require four copy contrasts to agree, separately compare slower/slower and faster/faster, and check five same-image controls. Retain slower/single as asymmetric bias probe, including the mirror on the reference side. Report prior missing hosts and every negative. Not a replacement for R12645 or release verification."
+  "design": "1-4 always, 5-8 9V74/6973P-C. Ten slots for four pinned images and the candidate (require identical hashes on every host); random permutation and full rotation seven times, independent per-key mirrored timing. Two copies per image.",
+  "decision": "Diagnostic only. Both clocks >=54/70, by host and workload. Require four copy contrasts to agree, separately compare slower/slower and faster/faster, and check five same-image controls. Retain slower/single as asymmetric bias probe, including the mirror on the reference side. Report prior missing hosts and every negative. Not a replacement for R12645 or release verification. Require positive AT&T libmvec vs prior on both modes, no pair losses and no control signals to advance. Audit the held-out 9V74 and 6973P-C on their own; missing machines are not wins."
 }

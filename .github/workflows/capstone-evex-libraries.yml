@@ -1,7 +1,7 @@
-name: Compare paired Capstone and iced binaries with equal copy counts on matched functions
+name: Measure the prepared ATT64 public path and its unchanged private caller with equal copy counts
 on:
   push:
-    branches: [codex/pe-symmetric-12647]
+    branches: [codex/att64-prepared-12659]
 permissions:
   contents: read
 jobs:
@@ -91,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe-symmetric-12647-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: att64-prepared-12659-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
