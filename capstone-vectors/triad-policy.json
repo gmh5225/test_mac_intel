@@ -1,18 +1,21 @@
 {
   "keys": [
     "putty-32-0.85/intel/2",
+    "putty-32-0.85/intel/4",
+    "putty-32-0.85/intel/1",
     "jpeg-avx2-i386/intel/2",
-    "openblas-i386-core2/intel/2",
-    "openblas-i386-nehalem/intel/2",
-    "vlc-x264-sse2/intel/2",
+    "jpeg-avx2-i386/intel/4",
+    "jpeg-avx2-i386/intel/1",
     "vlc-avcodec-sse2/intel/2",
+    "vlc-avcodec-sse2/intel/4",
+    "vlc-avcodec-sse2/intel/1",
     "vlc-avcodec-avx2/intel/2",
-    "libmvec-amd64/intel/2",
-    "putty-complete/intel/2",
+    "vlc-avcodec-avx2/intel/4",
+    "vlc-avcodec-avx2/intel/1",
+    "putty-32-0.85/att/4",
     "putty-32-0.85/att/2",
-    "putty-complete/att/2",
-    "vlc-x264-sse2/att/2",
-    "vlc-avcodec-avx2/att/2"
+    "jpeg-avx2-i386/intel/0",
+    "putty-32-0.85/intel/0"
   ],
   "next": {
     "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
@@ -31,6 +34,10 @@
   "min_ms": 24,
   "slots": 3,
   "comparison": "next, 5af4341be sibling control, candidate on the same three files per block. Three iced copies, equal exposure. Symmetric random permutations; median of per-block ratios of sums; CPU and wall separately; at least 34 of 41 on both clocks. No host pooling. Keep 33/41 warnings.",
-  "target": "PE32 and PE64 PuTTY Intel details. Require both to improve, no significant losses, all iced comparisons positive; retain all warnings, all slot controls; only a diagnostic, not release.",
-  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block."
+  "target": "Same mapped images and clients as R12581. For the four Intel PE32 losses, compare 2 vs 4 (detail with vs without access list) and 1 (text only) and PuTTY AT&T. Missing 9V45 only; no further allocation. Check JPEG and PuTTY PE32 scan separately. Direction at 34/41 both clocks; no pooling, no release decision. All matching machines; record all allocations.",
+  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block.",
+  "models": [
+    "9V45"
+  ],
+  "count": 6
 }

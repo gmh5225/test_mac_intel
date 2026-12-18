@@ -287,7 +287,7 @@
     "source-parent.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "direct.patch": "f02448ba6db442c071b5051d178e736caffa4093d7945e8aa1817a29628ab525",
     "increment.patch": "a54971bdd61248d1dc5a1f183a8d218a2e8e1ddcbec77e6330f949e0b64dae45",
-    "triad-policy.json": "85559f2c845f416995c3ef2c0bd260eb649811862f5b45d82c1608df6aef6652"
+    "triad-policy.json": "4d95b1a63ab564c56cabbee472aa594aeee383eb0390dd04d1df0e6c3cd860cc"
   },
   "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
   "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
