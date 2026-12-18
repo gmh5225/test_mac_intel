@@ -34,9 +34,13 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 prev=objects
             else:
                 changes=sorted(k for k in prev if prev[k]!=objects[k])
-                expected={'arm':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['AArch64Mapping.c.o'],'entry':['AArch64Mapping.c.o','PPCMapping.c.o']}
+                expected={'arm':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['AArch64Mapping.c.o','PPCMapping.c.o'],'entry':['AArch64Mapping.c.o','PPCMapping.c.o','X86VectorOutput.c.o']}
+                assert changes==expected[tag],(tag,changes)
                 save('changes-'+tag,dict(expected=expected[tag],actual=changes))
                 prev=objects
+        if tag=='arm':parent_members=objects
+        if tag=='entry':
+            assert sorted(k for k in parent_members if parent_members[k]!=objects[k])==['X86VectorOutput.c.o']
         save('objects-'+tag,objects)
         batch = w / 'x86-batch.o'
         batch.write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
