@@ -1,7 +1,7 @@
-name: Compare remaining span and paired implicit writes against the previous operand cursor, next and iced
+name: Verify PE32 full detail, no register query and scan with matched client hashes on 9V45/7763 only; record all allocations
 on:
   push:
-    branches: [codex/access-countdown-12581-verified]
+    branches: [codex/access-countdown-modes-12588]
 permissions:
   contents: read
 jobs:
@@ -14,23 +14,44 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
+          - { host: ubuntu-24.04, cc: clang, replica: 5 }
+          - { host: ubuntu-24.04, cc: clang, replica: 6 }
+          - { host: ubuntu-24.04, cc: clang, replica: 7 }
+          - { host: ubuntu-24.04, cc: clang, replica: 8 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Record CPU model before setup
+        id: allocation
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, subprocess
+          from pathlib import Path
+          target='9V45/7763'
+          cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
+          ok=any(name in cpu for name in target.split("/"))
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
+              print('admit='+str(ok).lower(),file=stream)
+          PYTHON
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           sparse-checkout: capstone-vectors
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/capstone
           ref: 84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49
           path: source
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
           ref: da504af66bfbc4b8ecff9c40374ee5750e7b3f23
@@ -40,26 +61,31 @@ jobs:
             cmake/NeverDCapstoneCompilerOptions.inc
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - if: steps.allocation.outputs.admit == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/iced
           ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
           path: iced-source
           sparse-checkout: src/rust/iced-x86
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - if: steps.allocation.outputs.admit == 'true'
+        name: Build from source and time only verified common function boundaries
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
+          export TEST_CPUS="$(python3 -c 'import os;print(",".join(map(str,sorted(os.sched_getaffinity(0)))))')"
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
       - if: always()
         run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
       - if: always()
+        run: mkdir -p evidence && mv "$RUNNER_TEMP/allocation.json" evidence/
+      - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-12581-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: access-countdown-modes-12588-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
