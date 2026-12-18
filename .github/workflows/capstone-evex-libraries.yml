@@ -1,7 +1,7 @@
-name: Check i386 ATT disjoint opcode plans with ModRM-specific output on AMD64 and scalar clients vs iced
+name: Measure only the AMD64 no-index SIB gate against frozen public Intel and ATT writers and iced
 on:
   push:
-    branches: [codex/fold-matrix-12693]
+    branches: [codex/fold-sib-12702]
 permissions:
   contents: read
 jobs:
@@ -66,6 +66,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fold-matrix-12693-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fold-sib-12702-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

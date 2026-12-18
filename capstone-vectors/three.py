@@ -96,8 +96,23 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                             assert [j for j,x in enumerate(data[256:]) if x==2047]==sorted([31]+([16, 17, 20, 21, 40, 41, 84, 85, 86, 87, 88, 89, 92, 93, 94, 95, 198]))
                 assert {"X86_writeLegacyVectorOutput32","tryOutput32","writeIntel32Vector","x86_i386_modrm_plans"}<=symbols.keys()
                 assert 'X86_writeGatherOutput64' in symbols
-                assert ('X86_writeVSIBOutput64' in symbols)==(tag=='entry')
-                assert ('.cs_x86_amd64_scatter' in allocated)==(tag=='entry')
+                assert ('X86_writeVSIBOutput64' in symbols)
+                assert ('.cs_x86_amd64_scatter' in allocated)
+                [(addr,length,_)] = symbols['X86_writeMemoryOutput']
+                assert length == (2073 if tag=="base" else 2065)
+                code=image.get_section_by_name(".text")
+                off=addr-code["sh_addr"]
+                assert off>=0 and off+2080<=code["sh_size"]
+                # Include only the enclosing natural 16-byte boundary, not the following data.
+                extra=code.data()[:off]+code.data()[off+2080:]
+                save('outside-'+route+'-'+tag,dict(addr=addr,other=sha256(extra).hexdigest(),
+                                                 tail=code.data()[off+length:off+2080].hex()))
+                if tag=='entry':
+                    frozen=links['base'][route]
+                    assert addr==frozen['symbols']['X86_writeMemoryOutput'][0][0]
+                    assert {n:j[:2]for n,j in allocated.items()}=={n:j[:2]for n,j in frozen['sections'].items()}
+                    assert {n for n in allocated if allocated[n]!=frozen['sections'][n]}<={'.note.gnu.build-id','.text','.eh_frame'}
+                    assert {n for n in symbols if symbols[n]!=frozen['symbols'][n]}=={'X86_writeMemoryOutput'}
                 links[tag][route]=dict(sha=sha256(binary.read_bytes()).hexdigest(),sections=allocated,symbols=symbols)
         save('linked-routes',links)
         if tag=="entry":
@@ -200,7 +215,7 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     return row
 
                 runs = {k: play(k, 1) for k in order}
-                accounted = {'openblas-amd64-skylakex/intel/2': 117275, 'openblas-amd64-skylakex/att/2': 78939}.get(key, 0)
+                accounted = 0
                 def check(result, count):
                     assert len(result)==9
                     assert all(row[:3]==result["base"][:3]for row in result.values())
