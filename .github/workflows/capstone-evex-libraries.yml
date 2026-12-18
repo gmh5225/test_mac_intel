@@ -1,7 +1,7 @@
-name: Check untied PPC operand change in PE32 and SIMD clients vs iced
+name: Diagnose the ABI-preserving reader on PE32 and SIMD clients vs iced
 on:
   push:
-    branches: [codex/ppc-matrix-12612]
+    branches: [codex/abi-matrix-12653]
 permissions:
   contents: read
 jobs:
@@ -50,7 +50,11 @@ jobs:
       - name: Build from source and time only verified common function boundaries
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          rustup toolchain install 1.100.0 --profile minimal
+          for i in 1 2 3; do
+            if rustup toolchain install 1.100.0 --profile minimal; then break; fi
+            if [ "$i" = 3 ]; then exit 1; fi
+            sleep 8
+          done
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
@@ -60,6 +64,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-matrix-12612-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: abi-matrix-12653-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
