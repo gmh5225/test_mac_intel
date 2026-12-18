@@ -1,0 +1,74 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index c5b628ad998ffcd4fca58dea8119b276c305cf53..e3fd56546f82c81a21d867718e2841a1a6f998ed 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12015,8 +12015,7 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
+-/* Copy pairs from the end so an odd leading register is copied once.
+- * Inputs and outputs only expose their active prefix. */
++/* Copy only the active prefix, in pairs and at most one leading element. */
+ static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+ 					 uint8_t count)
+ {
+@@ -12033,9 +12032,8 @@ static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+ static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
+ 				     unsigned int id)
+ {
+-	const uint16_t *end = regs + count;
+-	while (regs != end) {
+-		if (*--end == id)
++	while (count) {
++		if (regs[--count] == id)
+ 			return true;
+ 	}
+ 	return false;
+@@ -12061,22 +12059,34 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 		else
+ 			copyImplicitRegisters(regs_write, detail->regs_write,
+ 					      write_count);
+-	} else if (x86->op_count && x86->operands[0].type == X86_OP_REG) {
+-		/* With both lists empty the first register is always new.
+-		 * Read and write access are independent, including neither. */
+-		const cs_x86_op *first = &x86->operands[0];
+-		read_count = (first->access & CS_AC_READ) != 0;
+-		write_count = (first->access & CS_AC_WRITE) != 0;
+-		if (read_count)
+-			regs_read[0] = first->reg;
+-		if (write_count)
+-			regs_write[0] = first->reg;
+-		i = 1;
++	} else if (x86->op_count) {
++		/* With no implicit accesses the first register is new. A
++		 * memory operand without a segment or index adds at most
++		 * one base read; leave complex addresses to the loop. */
++		const cs_x86_op *first = x86->operands;
++		if (first->type == X86_OP_REG) {
++			if (first->access & CS_AC_READ) {
++				regs_read[0] = first->reg;
++				read_count = 1;
++			}
++			if (first->access & CS_AC_WRITE) {
++				regs_write[0] = first->reg;
++				write_count = 1;
++			}
++			i = 1;
++		} else if (first->type == X86_OP_MEM &&
++			   first->mem.segment == X86_REG_INVALID &&
++			   first->mem.index == X86_REG_INVALID) {
++			read_count = first->mem.base != X86_REG_INVALID;
++			if (read_count)
++				regs_read[0] = first->mem.base;
++			i = 1;
++		}
+ 	}
+ 
+ 	// explicit registers
+-	const cs_x86_op *op = x86->operands + i;
+-	for (; i < x86->op_count; ++i, ++op) {
++	for (; i < x86->op_count; ++i) {
++		const cs_x86_op *op = x86->operands + i;
+ 		switch ((int)op->type) {
+ 		case X86_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
