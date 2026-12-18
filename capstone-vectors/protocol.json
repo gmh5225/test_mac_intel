@@ -16,16 +16,16 @@
       "tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce"
     },
     "arm": {
-      "commit": "c1e694b0db7c437b0d407f6be283e0f2240b081f",
-      "tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12"
+      "commit": "0c7d670f12bfa05437b5f3545da9b401897ffcb0",
+      "tree": "ab383f656d1c403f462427bf689bbcc7e8a6515e"
     },
     "ppc": {
       "commit": "65b70a22888e7dd53613e282761095f03227cf31",
       "tree": "92fd183d0b84023af13c6944b1940cc937d248db"
     },
     "entry": {
-      "commit": "0c7d670f12bfa05437b5f3545da9b401897ffcb0",
-      "tree": "ab383f656d1c403f462427bf689bbcc7e8a6515e"
+      "commit": "560524c894851cfae3523f694c009ba8448fd7d5",
+      "tree": "d16c043092f48b1a063536b53c8e12bdc7e8b9f4"
     }
   },
   "reference": [
@@ -84,14 +84,14 @@
       5
     ]
   ],
-  "design": "0 next, 1 bb, 2 C1, 3 independent PPC, 4 explicit immediate operands; second copy +5, each in its own fixed set of five rotating file slots. Two mirrored subblocks per case in alternating order. Every image has the same first, middle and last slot counts.",
+  "design": "0 next, 1 bb, 2 explicit immediate operands, 3 independent PPC, 4 disjoint i386 AT and T SSE; second copy +5, each in its own fixed set of five rotating file slots. Two mirrored subblocks per case in alternating order. Every image has the same first, middle and last slot counts.",
   "decision": "Keep all old evidence. 30/35 signs on both clocks, all four pairings. Keep each pair and same-build 29 sign warnings, do not accept any stable loss. No result editing or release authorization.",
-  "arm_reference": "ed8abddd315c1ee4aafbdb6c848ffe1d14d1b300c7ff249bc6f25ff8569c97fd",
+  "arm_reference": "7687a68c6a964d73648af0f24052845ad152ae965a48b96ec351212e623b66ac",
   "coverage": "All 1-4; slots 5-8 only EPYC 7763/9V74. Require both models to claim coverage, missing data not replaced.",
   "known": [
     "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
     "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
-    "ed8abddd315c1ee4aafbdb6c848ffe1d14d1b300c7ff249bc6f25ff8569c97fd",
+    "7687a68c6a964d73648af0f24052845ad152ae965a48b96ec351212e623b66ac",
     "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f"
   ],
   "alias_indices": [
