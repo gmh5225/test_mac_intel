@@ -27,5 +27,18 @@
     },
     "driver": "6f1942913acc33fa74641445f6ecf9a432b797752c87979020b019c0e2c728c2",
     "reverse": "77ade95ae1645a925aee4a1d4431c9d40552d7fcca8cc33dc9fbc5a42596e0f6"
+  },
+  "stream": {
+    "sha256": "8514967da08ecaa3ed735ffdeb9e31312c5d98a643d8b02cc2fa70f1ae6634c7",
+    "counts": [
+      2840576,
+      2018576,
+      822000,
+      730112,
+      690176,
+      730112,
+      690176
+    ],
+    "tables": "31ca00882f7a27eda0acf73fa1d0e6693ed03f8b290f102387d62bea530998b3"
   }
 }

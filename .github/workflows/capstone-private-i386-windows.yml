@@ -1,7 +1,7 @@
-name: Verify disjoint SSE plans for i386 ATT output on eight profiles including both static consumers
+name: Exercise public mixed i386 SSE output with old cache, live detail and section GC
 on:
   push:
-    branches: [codex/fold-config-12691]
+    branches: [codex/fold-iterator-12697]
 permissions:
   contents: read
 jobs:
@@ -12,7 +12,7 @@ jobs:
         include:
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 175
+    timeout-minutes: 30
     env:
       GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: http.version
@@ -44,14 +44,14 @@ jobs:
             sudo ln -s /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
           fi
           ld.lld --version
-      - name: Compare original and candidate bytes and native tests
+      - name: Check initialized bytes and both cache lifetimes at the public iterator
         env:
           PORTABLE_SHAPE: ${{ matrix.subset }}
           SCAN_PROFILE: ${{ matrix.profile }}
-        run: python -B portable-next/verify.py
+        run: python -B portable-next/consumer.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: fold-config-12691-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: fold-iterator-12697-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
