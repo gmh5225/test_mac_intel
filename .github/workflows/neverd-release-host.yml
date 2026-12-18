@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 75a894a9103da182b7d685d6da5f1b75b5cf7921
+          ref: ccec055deec10fef0de0937155b741ff65ac2cd1
           fetch-depth: 32
           persist-credentials: false
 
@@ -757,16 +757,6 @@ jobs:
           PYTHON: ${{ matrix.python }}
           PYTHONPATH: pluginsdk/python
 
-      - name: Audit configured and executable capability evidence
-        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
-        shell: bash
-        run: |
-          "$PYTHON" scripts/check_capabilities.py \
-            --build-dir build-ci --build-config Release \
-            --ctest-inventory build-ci/ctest-inventory.json
-        env:
-          PYTHON: ${{ matrix.python }}
-
       - name: Preserve completed focused test passes
         id: reused_tests
         if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
@@ -813,6 +803,7 @@ jobs:
           TEST_PARALLEL: ${{ matrix.parallel }}
 
       - name: Audit selected test outcomes
+        id: outcomes
         if: ${{ always() && steps.inventory.outcome == 'success' }}
         shell: bash
         run: |
@@ -829,6 +820,26 @@ jobs:
           EXCLUDE_LABELS: ${{ steps.inventory.outputs.label_exclude }}
           TEST_PROFILE: ${{ matrix.test_profile }}
           MATRIX_NAME: ${{ matrix.name }}
+          PYTHON: ${{ matrix.python }}
+
+      - name: Audit configured and executable capability evidence
+        if: ${{ !cancelled() && steps.inventory.outcome == 'success' }}
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # The WDK step already exported the checked image paths for this job.
+            export NEVERD_TEST_LIBNEVERD="$PWD/build-ci/bin/libneverd.so"
+            test -f "$NEVERD_TEST_LIBNEVERD"
+          fi
+          evidence=()
+          if [[ "$OUTCOMES" == success ]]; then
+            evidence+=(--ctest-outcomes build-ci/ctest-outcomes.json)
+          fi
+          "$PYTHON" scripts/check_capabilities.py \
+            --build-dir build-ci --build-config Release \
+            --ctest-inventory build-ci/ctest-inventory.json "${evidence[@]}"
+        env:
+          OUTCOMES: ${{ steps.outcomes.outcome }}
           PYTHON: ${{ matrix.python }}
 
       - name: Upload CTest execution evidence
