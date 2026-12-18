@@ -1,0 +1,36 @@
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index 18337f9ea2baf98510606a2b58f31ca037ab8fa2..abdcd64e8debbf71378dc7775988e15bcedc7a82 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -356,27 +356,12 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 	if (code[0] == 0x66)
+ 		return writeLegacyRegisterOutput(code, size, insn, insn_size,
+ 						 wide);
+-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-	/* AMD64 bare VEX/EVEX has its own entry. Keep legacy and padding
+-	 * ahead of VEX prefix handling. The i386 reader passes no address
+-	 * registers after checking length, VEX prefix and register ModR/M;
+-	 * the map, operand width and trailing immediate are still checked. */
+-	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+-	if (__builtin_expect(regs != NULL, 0))
+-#endif
+-	{
+-		if (code[0] == 0x62)
+-			return writeEvexOutput(code, size, insn, insn_size,
+-					       regs);
+-		if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+-			return writeVexRipLoad(code, size, insn, insn_size);
+-	}
+-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-	if (!regs || (size >= prefix + 2 && code[prefix + 1] >= 0xc0))
+-#else
++	if (code[0] == 0x62)
++		return writeEvexOutput(code, size, insn, insn_size, regs);
++	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
++		return writeVexRipLoad(code, size, insn, insn_size);
+ 	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+ 	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
+-#endif
+ 		return writeVexRegisterOutput(code, size, insn, insn_size,
+ 					      prefix);
+ 	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
