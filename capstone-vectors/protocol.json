@@ -28,10 +28,6 @@
       "tree": "d16c043092f48b1a063536b53c8e12bdc7e8b9f4"
     }
   },
-  "reference": [
-    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
-    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2"
-  ],
   "units": [
     "detail_option",
     "text_option",
@@ -42,79 +38,134 @@
     "ppc_register_syntax",
     "x86_reg_access"
   ],
-  "count": 8,
-  "models": "1-4 inclusive; 5-8 EPYC 7763 or EPYC 9V74 only",
-  "blocks": 35,
-  "min_ms": 16,
-  "comparisons": [
-    [
-      0,
-      1
-    ],
-    [
-      1,
-      2
-    ],
-    [
-      1,
-      3
-    ],
-    [
-      2,
-      4
-    ],
-    [
-      3,
-      4
-    ],
-    [
-      1,
-      4
-    ],
-    [
-      0,
-      4
-    ],
-    [
-      0,
-      3
-    ],
-    [
-      1,
-      5
-    ]
-  ],
-  "design": "0 next, 1 bb, 2 explicit immediate operands, 3 independent PPC, 4 disjoint i386 AT and T SSE; second copy +5, each in its own fixed set of five rotating file slots. Two mirrored subblocks per case in alternating order. Every image has the same first, middle and last slot counts.",
-  "decision": "Keep all old evidence. 30/35 signs on both clocks, all four pairings. Keep each pair and same-build 29 sign warnings, do not accept any stable loss. No result editing or release authorization.",
-  "arm_reference": "7687a68c6a964d73648af0f24052845ad152ae965a48b96ec351212e623b66ac",
-  "coverage": "All 1-4; slots 5-8 only EPYC 7763/9V74. Require both models to claim coverage, missing data not replaced.",
+  "schedule_sha": "9e35ca636c56f570977b54bd9d6250c58e8500b430da7e9feeebee85c43c54cc",
   "known": [
     "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
     "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
     "7687a68c6a964d73648af0f24052845ad152ae965a48b96ec351212e623b66ac",
     "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f"
   ],
-  "alias_indices": [
-    [
-      0,
-      5
-    ],
-    [
-      1,
-      6
-    ],
-    [
-      2,
-      7
-    ],
-    [
-      3,
-      8
-    ],
-    [
-      4,
-      9
-    ]
+  "reference": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2"
   ],
-  "schedule_sha": "9e35ca636c56f570977b54bd9d6250c58e8500b430da7e9feeebee85c43c54cc"
+  "inputs": {
+    "mips64el-ls/0": 0,
+    "mips64el-cat/0": 0,
+    "arm64-cat/1": 2,
+    "arm-ls/2": 2,
+    "riscv64-cat/0": 2,
+    "arm64-cp/1": 0,
+    "ppc64el-cat/2": 0,
+    "riscv64-ls/3": 0
+  },
+  "signals": {
+    "mips64el-ls/0": [
+      "total",
+      {
+        "cpu": [
+          -0.042324,
+          -0.072146,
+          -0.050301,
+          -0.078835,
+          -0.056609
+        ],
+        "wall": [
+          -0.038804,
+          -0.070943,
+          -0.054586,
+          -0.048045,
+          -0.073038
+        ]
+      }
+    ],
+    "mips64el-cat/0": [
+      "total",
+      {
+        "cpu": [
+          -0.088695,
+          -0.081622,
+          0.014129,
+          -0.07277,
+          -0.023315
+        ],
+        "wall": [
+          -0.090655,
+          -0.088833,
+          -0.013623,
+          -0.072165,
+          -0.005223
+        ]
+      }
+    ],
+    "arm64-cat/1": [
+      "writer",
+      {
+        "cpu": [
+          -0.005137,
+          -0.048002,
+          -0.100809,
+          -0.006894,
+          -0.064794
+        ],
+        "wall": [
+          -0.010938,
+          -0.036728,
+          -0.041363,
+          0.00967,
+          -0.055382
+        ]
+      }
+    ],
+    "arm-ls/2": [
+      "writer",
+      {
+        "cpu": [
+          -0.023972,
+          -0.01404,
+          -0.103371,
+          -0.025947,
+          -0.050432
+        ],
+        "wall": [
+          -0.02366,
+          -0.005444,
+          -0.112737,
+          -0.024791,
+          -0.034931
+        ]
+      }
+    ],
+    "riscv64-cat/0": [
+      "writer",
+      {
+        "cpu": [
+          -0.093253,
+          -0.099858,
+          -0.029573,
+          -0.007384,
+          -0.045065
+        ],
+        "wall": [
+          -0.102326,
+          -0.096673,
+          -0.024853,
+          0.002429,
+          0.008698
+        ]
+      }
+    ]
+  },
+  "hashes": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
+    "7687a68c6a964d73648af0f24052845ad152ae965a48b96ec351212e623b66ac",
+    "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f",
+    "0def4788ce156eb7b75bc593203eaa30b57685e45af2c717ce55594b2e6f3717"
+  ],
+  "count": 4,
+  "blocks": 121,
+  "min_ms": 24,
+  "design": "All four hosts. Two fixed inodes and identical exec path. Random ABBA or BAAB on slot 0 and complementary sequence on slot 1, random slot visit in every phase. No ASLR. Verify SHA after every stage, then fresh process. Compute ratios within inodes, also across totals, same version across slots.",
+  "decision": "Preserve R12695. No exclusions. Report CPU and wall 121-block medians, two-sided sign bounds across 4 x 8 x 2 clocks x 5 contrasts. Flag reference losses at >=94/121, simultaneous upper <0, or simultaneous lower <=-1% aggregate. Identify identical-version slot effects separately. No release automation."
 }

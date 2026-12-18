@@ -1,7 +1,7 @@
-name: Measure the disjoint i386 AT and T emitter alongside unchanged public AArch64 and PowerPC consumers
+name: Measure small cross-ISA effects on fixed inodes after balancing schedule and process position
 on:
   push:
-    branches: [codex/fold-isa-12695]
+    branches: [codex/fold-foreign-12704]
 permissions:
   contents: read
 jobs:
@@ -14,10 +14,6 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
-          - { host: ubuntu-24.04, cc: clang, replica: 5 }
-          - { host: ubuntu-24.04, cc: clang, replica: 6 }
-          - { host: ubuntu-24.04, cc: clang, replica: 7 }
-          - { host: ubuntu-24.04, cc: clang, replica: 8 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
@@ -33,11 +29,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='7763/9V74'
+          target='all'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
-          assert slot in range(1,9)
-          ok=slot<=4 or any('AMD EPYC '+model in cpu for model in target.split('/'))
+          assert slot in range(1,5)
+          ok=True
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -92,6 +88,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fold-isa-12695-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fold-foreign-12704-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

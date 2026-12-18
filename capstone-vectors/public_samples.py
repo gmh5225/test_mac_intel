@@ -78,24 +78,92 @@ def check_public(r,w,base,cases,save,host):
         v=list(map(int,get('setarch',host,'-R',active,arch,path,str(mode),str(reps),str(addr),*([path.with_suffix('.tsv')] if k.startswith('vlc-') else [])).split()))
         assert len(v)==6 and min(v[:3])>0
         return v
-    for k in lookup:
-        warm=[go(k,i,1)for i in range(10)]
-        assert all(z[2:]==warm[0][2:]for z in warm)
-        n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
-        truth=go(k,0,n)[2:]
-        assert truth[:2]==[x*n for x in warm[0][2:4]]
-        out['cases'][k]=dict(warm=warm,reps=n,truth=truth,blocks=[])
-    save('trial',out)
-    def install(ids):
+    assert spec['hashes']==digests and spec['blocks']==121 and spec['min_ms']==24
+    assert all(lookup[k]for k in spec['inputs'])
+    slots=slots[:2];inodes=inodes[:2];out['inodes']=inodes
+    payloads={ix:images[ix].read_bytes()for ix in (0,2,4)}
+    def install(slot,ix):
         active.unlink(missing_ok=True)
-        assert sorted(ids)==list(range(10))
-        for i,label in enumerate(ids):
-            copyfile(sources[label],slots[i])
-            assert slots[i].stat().st_ino==inodes[i] and sha(slots[i].read_bytes())==digests[label%5]
-    def checkpoint(groups):
-        out['epochs']=groups
-        save('trial',out)
-    groups=run_equal(seed,out['cases'],install,go,checkpoint)
-    assert len(groups)==spec['blocks'] and len(validate(seed,list(lookup),groups))==80
-    assert sorted(os.sched_getaffinity(0))==out['affinity']
-    checkpoint(groups)
+        p=slots[slot]
+        # Reuse inode and file pages in place. Validate before every exec.
+        data=payloads[ix]
+        with p.open('r+b')as f:
+            f.write(data);f.truncate(len(data))
+        assert p.stat().st_ino==inodes[slot] and sha(p.read_bytes())==digests[ix]
+    for key,ix in spec['inputs'].items():
+        warm=[]
+        for slot,j in enumerate((ix,4)):
+            install(slot,j);warm.append(go(key,slot,1))
+        assert warm[0][2:]==warm[1][2:]
+        n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
+        truth=go(key,0,n)[2:]
+        assert truth[:2]==[x*n for x in warm[0][2:4]] and truth[3]==(warm[0][5]*n)%2**64
+        out['cases'][key]=dict(warm=warm,reps=n,truth=truth)
+    save('trial',out)
+    for b in range(spec['blocks']):
+        block={}
+        order=list(spec['inputs']);rng.shuffle(order)
+        for key in order:
+            ix=spec['inputs'][key]
+            left=rng.randrange(2)
+            base0=[left,1-left,1-left,left];readings=[]
+            for label in base0:
+                first=rng.randrange(2)
+                phase=[]
+                for slot in (first,1-first):
+                    j=(ix,4)[label^slot]
+                    install(slot,j)
+                    v=go(key,slot,out['cases'][key]['reps'])
+                    assert v[2:]==out['cases'][key]['truth']
+                    phase.append([slot,j,*v[:2]])
+                readings.append(phase)
+            block[key]=readings
+        out['epochs'].append(block)
+        if b%20==0:save('trial',out)
+    save('trial',out)
+    paths={}
+    trial_data=out
+    for key,ix in spec['inputs'].items():
+        arch,path,addr,mode=lookup[key]
+        for j in (ix,4):
+            tag=stages[j]
+            install(0,j);os.link(slots[0],active)
+            out=w/'foreign.cg'
+            value=list(map(int,get('setarch',host,'-R','valgrind','--quiet','--tool=callgrind','--dump-instr=yes','--dump-line=no','--compress-strings=no','--compress-pos=no','--callgrind-out-file='+str(out),'--log-file='+str(w/'cg.log'),active,arch,path,str(mode),'1',str(addr)).split()))
+            assert value[2:]==trial_data['cases'][key]['warm'][0][2:]
+            # Compare only code executed in functions whose ELF symbols we can identify.
+            with active.open('rb')as stream:
+                elf=ELFFile(stream)
+                info={}
+                for symbol in elf.get_section_by_name('.symtab').iter_symbols():
+                    idx=symbol['st_shndx'];nm=symbol.name
+                    if symbol['st_info']['type']!='STT_FUNC' or not symbol['st_size'] or type(idx)!=int:continue
+                    sec=elf.get_section(idx)
+                    info.setdefault(nm,[]).append((symbol['st_value'],symbol['st_size'],sec.name))
+                addresses={};counts={};calls={};owner='';callee='';skip=False
+                for line in out.read_text(errors='replace').splitlines():
+                    if line.startswith('fn='):owner=line[3:]
+                    elif line.startswith('cfn='):callee=line[4:]
+                    elif line.startswith('calls='):
+                        if callee in info:calls[callee]=calls.get(callee,0)+int(line[6:].split()[0])
+                        skip=True
+                    elif line.startswith(('jump=','jcnd=')):skip=True
+                    elif line.startswith('0x'):
+                        pair=line.split()
+                        if not skip and owner in info and len(pair)==2:
+                            pc=int(pair[0],16)
+                            if any(a<=pc<a+l for a,l,_ in info[owner]):
+                                counts[owner]=counts.get(owner,0)+int(pair[1])
+                                addresses[pc]=addresses.get(pc,0)+int(pair[1])
+                        skip=False
+                live={}
+                for func,sz in counts.items():
+                    for a,l,section in info[func]:
+                        seq=[(pc,addresses[pc])for pc in range(a,a+l) if pc in addresses]
+                        if not seq:continue
+                        stream.seek(elf.get_section_by_name(section)['sh_offset']+a-elf.get_section_by_name(section)['sh_addr'])
+                        live[hex(a)]=[func,section,l,hashlib.sha256(stream.read(l)).hexdigest(),sum(v for pc,v in seq),hashlib.sha256(json.dumps(seq).encode()).hexdigest()]
+            out.unlink()
+            paths.setdefault(key,{})[tag]=dict(result=value[2:],live=live,calls=calls)
+            save('profiles',paths)
+    assert sorted(os.sched_getaffinity(0))==trial_data['affinity']
