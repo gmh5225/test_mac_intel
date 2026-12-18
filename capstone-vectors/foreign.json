@@ -1,0 +1,106 @@
+{
+  "packages": [
+    {
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_arm64.deb",
+      "package_sha256": "99b2531e8d16e4f2d3f239ae3cb57913ec1f43764d2d6cd5c69154cbb1e57f3e",
+      "kind": "deb",
+      "name": "arm64-cat",
+      "arch": "arm64",
+      "command": "cat",
+      "use": "holdout"
+    },
+    {
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_ppc64el.deb",
+      "package_sha256": "e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124",
+      "kind": "deb",
+      "name": "ppc64el-cat",
+      "arch": "ppc64el",
+      "command": "cat",
+      "use": "holdout"
+    }
+  ],
+  "files": {
+    "arm64-ls": {
+      "text": "1c1aa3b8788108c32a6303fd28eb49cc665b635cfd1512aaddab1bb2c01e6e59",
+      "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5",
+      "bytes": 95892,
+      "address": 17536
+    },
+    "arm64-cat": {
+      "text": "1b7305952e4ab3e4b158e8d15e39c09e7da1b85418807acb818606614eed38df",
+      "binary": "0d5a5dd543ed8d31220320eb513e4680ab303e48cb22a5edbf27a5a91561a71e",
+      "bytes": 23764,
+      "address": 8512
+    },
+    "arm64-cp": {
+      "text": "1a666908633014a2da302c3b6ff3dafceb512889485efec3dc79fc0e0461fe23",
+      "binary": "175656d7957b42e9be1dadce5621cdc3c8ba76a552f9c84a2457f287618fc5a0",
+      "bytes": 92340,
+      "address": 17792
+    },
+    "ppc64el-ls": {
+      "text": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
+      "binary": "06dfde4dd819e77111e7402332bab5300b03b95373efc085f176cd01f598fae5",
+      "bytes": 145872,
+      "address": 14592
+    },
+    "ppc64el-cat": {
+      "text": "c3bc92689830baf2fa4d644a878f95941474e32076c44523612621cd67cc42b8",
+      "binary": "d5605fe7f0f3c41bfc0d29075d3572d8eaedc2c1e393d3c1e2006a369a90c707",
+      "bytes": 36080,
+      "address": 6752
+    },
+    "ppc64el-cp": {
+      "text": "2d343f9f02856a0fdc78d59701931dc3f50dce1a474b10c3440a703aee601c61",
+      "binary": "ac6e09081f735b4d3703cf5d634a09687f38c19a49840b141bc8e98abc28c5da",
+      "bytes": 131336,
+      "address": 13920
+    }
+  },
+  "ref": {
+    "arm64-ls": [
+      23973,
+      0,
+      14245925397150091127,
+      24928522
+    ],
+    "arm64-cat": [
+      5941,
+      0,
+      1965504171140248247,
+      5985402
+    ],
+    "arm64-cp": [
+      23085,
+      0,
+      13178255763812820727,
+      24545986
+    ],
+    "ppc64el-ls": [
+      34372,
+      2096,
+      2215170808522094997,
+      27960174
+    ],
+    "ppc64el-cat": [
+      8191,
+      829,
+      9504536588903381897,
+      6249772
+    ],
+    "ppc64el-cp": [
+      30932,
+      1902,
+      800733329004597313,
+      24252199
+    ]
+  },
+  "images": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2"
+  ],
+  "blocks": 121,
+  "min_ms": 24,
+  "design": "Real ARM64 and PPC64LE ls/cat/cp on unmodified R12583 clients, mode 2. Random 2+2 then swap within each of 4 inodes and mirror order within epochs. Never pad. Each version on each inode twice per block. Same active pathname. Compare only exact ELFs, all 4 replicas; no filtering. AArch64 public access; PPC64LE unsupported access uses implicit list.",
+  "decision": "121 independent sign assumption, two-sided 95% simultaneous order bounds ranks 43,79 over 4*6*2 cells; call stable only when both clocks exclude 0. Also retain individual slot medians and identical-version contrasts. Report lower bound, no rounding to zero."
+}

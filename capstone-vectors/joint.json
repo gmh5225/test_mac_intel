@@ -70,5 +70,122 @@
     "models": [
       "all"
     ]
-  }
+  },
+  "factor": {
+    "labels": [
+      "indexed-single",
+      "indexed-double",
+      "left-single",
+      "left-double",
+      "linked-left-double",
+      "same-left-double"
+    ],
+    "keys": [
+      "putty-32-0.85/intel/2",
+      "putty-32-0.85/att/2",
+      "jpeg-avx2-i386/intel/2",
+      "jpeg-avx2-i386/att/2",
+      "vlc-avcodec-sse2/intel/2",
+      "vlc-avcodec-sse2/att/2",
+      "vlc-avcodec-avx2/intel/2",
+      "vlc-avcodec-avx2/att/2"
+    ],
+    "nodes": [
+      {
+        "commit": "af696599c2fa880cfbc735efaf1a2600814185d1",
+        "tree": "9a830ba5f749d1855461f76f85462c1d67911592"
+      },
+      {
+        "commit": "871cf6f1544968e586c6423eced7e562ba234f87",
+        "tree": "254a7b5d34873002105a348daa0708d8369a051e"
+      },
+      {
+        "commit": "0831ad094d35d678df861c212c0479eb83d0adac",
+        "tree": "575b67fb848a4b5d94db7090dd5dafa14622e35d"
+      },
+      {
+        "commit": "c9a10015a6bfbf74891004501b0a8aba0849cf03",
+        "tree": "9e65e77c47ee5fab10cf163bf2415a02d5363d93"
+      }
+    ],
+    "blocks": 41,
+    "min_ms": 24,
+    "orders": [
+      [
+        0,
+        1,
+        3,
+        2
+      ],
+      [
+        1,
+        2,
+        0,
+        3
+      ],
+      [
+        2,
+        3,
+        1,
+        0
+      ],
+      [
+        3,
+        0,
+        2,
+        1
+      ]
+    ],
+    "machine": [
+      [
+        707,
+        "fd9ad6c8ea1038faf69d2b2ef6080de5b2cf14a006c1e0413eb9808d277055c8"
+      ],
+      [
+        755,
+        "cb18902d3312a86768feb70215129aa26bc44e2659334b5653ebe9eb1637a515"
+      ],
+      [
+        657,
+        "f9e2b96934eb73acaec02ec08567ee8078eb4c91db7ae1139403f8d7b55cc8dd"
+      ],
+      [
+        706,
+        "697cff05cafc2b0f6b87a24927646cf8b0621ea32dd7fbf919b6c85c33779458"
+      ]
+    ],
+    "design": "One fixed call site in common_span. Four distinct statically linked images; each contains all four versions. Latin order balances ordinal position, not exact PC; two controls, stock vs moved identical code and exact A/A. Selection before warmup. Exact per-instruction register list validation before timing.",
+    "contrasts": [
+      [
+        0,
+        1
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        0,
+        2
+      ],
+      [
+        1,
+        3
+      ],
+      [
+        0,
+        3
+      ],
+      [
+        4,
+        3
+      ],
+      [
+        3,
+        5
+      ]
+    ],
+    "decision": "Aggregate within a mirrored block by summing each clock for each arm over layouts, then throughput ratio. Stable needs >=34/41 on both clocks. Keep 33, halves, link orders, and A/A. Interpret mechanism only if directions persist across layouts and negligible controls. No changes to previous decisions or candidate."
+  },
+  "primary": "Factor x86 register query in two syntaxes; paired detail-only non-x86 public clients for cross-ISA layout. Keep R12593 independent callers and unmodified stock comparison as context per host. Only four, all hosts retained. No retries, filtering or promotion by timing. R12585 and R12588 limits unchanged."
 }

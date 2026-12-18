@@ -63,6 +63,9 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
             run("clang++", w / (route + ".o"), lib, *flags, helper, *wrappers, *interpose, "-o", w / (route + "-" + tag))
         run("clang++",w/"census.o",lib,*flags,helper,*wrappers,*interpose,
             "-Wl,--wrap=X86_writeLegacyVectorOutput32","-Wl,--wrap=X86_decodeOutputMiss32","-o",w/("census-"+tag))
+        if tag in ('base','entry'):
+            import foreign
+            foreign.link(r,w,base,lib,[*flags,helper,*wrappers,'-Wl,--undefined=X86_disasmIterText',*interpose],tag,save)
         counts[tag]={}; links[tag]={}
         for name,(buf,index,bits) in selected.items():
             if int(bits)!=32:continue
@@ -135,6 +138,10 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
     save("images", images)
     assert counts['base']==counts['parent']==counts['entry']
     save("policy",policy)
+    import axis
+    axis.measure(r,w,base,build,lib,drivers,[*flags,helper,*wrappers,*interpose],selected,save,get)
+    foreign.measure(r,w,save,get)
+    assert get('git','-C',base,'write-tree')==source['entry']['tree']
     for route in dialects:
         triad(w,selected,links,get,save,policy,route)
     sites={}

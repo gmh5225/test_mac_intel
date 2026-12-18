@@ -1,7 +1,7 @@
-name: Compare PE32 register queries under matched and separate public callers and stock CLI per host
+name: Disentangle register iteration and copy cost with layout controls and paired ARM64 PPC64LE detail
 on:
   push:
-    branches: [codex/span-joint-12593]
+    branches: [codex/factor-12598]
 permissions:
   contents: read
 jobs:
@@ -80,6 +80,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: span-joint-12593-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: factor-12598-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
