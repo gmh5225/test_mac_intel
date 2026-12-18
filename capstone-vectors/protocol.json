@@ -1,44 +1,81 @@
 {
-  "source": {
-    "source_parent": "a9d153f4cae6c71eb02309621bbce3c9508312dc",
-    "baseline_commit": "a9d153f4cae6c71eb02309621bbce3c9508312dc",
-    "baseline_tree": "4e0b7e3c1b6470a5975d18f661d38af5671a987b",
-    "iced_revision": "8b8d90b13374fbf38e7279749e48c673f4ec243a",
-    "iced_ref": "codex/neverd-capstone-compat",
-    "variants": {
-      "route": {
-        "parent": "a9d153f4cae6c71eb02309621bbce3c9508312dc",
-        "tree": "0c472739f8587409e68a8773000fd325c405d02b",
-        "sha256": "46f839bc6e672dc987e19d65e42e767627f15cd427b6cc820bed4e9a7018851e"
-      },
-      "vector": {
-        "parent": "a9d153f4cae6c71eb02309621bbce3c9508312dc",
-        "tree": "7d19865d638ba8e7487712ca4aed98b8c66ec097",
-        "sha256": "944f7014cd6095e7ac78190f12ac61147c63eb3d3145989dcd6e4723fa6f3346"
-      }
+  "stages": [
+    "base",
+    "bb",
+    "bare",
+    "ppc",
+    "entry"
+  ],
+  "nodes": {
+    "base": {
+      "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
+      "tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76"
+    },
+    "bb": {
+      "commit": "bb5847ad40fd32972716b1af730a34afe990e78c",
+      "tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce"
+    },
+    "bare": {
+      "commit": "cb2d905692c2da82c166c677c7df301e2aac816a",
+      "tree": "f010248f56a1c06694d1fdc57242bdf0a0d61d11"
+    },
+    "ppc": {
+      "commit": "a7116c7acf8bfc017312adcf0efe6dfd42d75874",
+      "tree": "df9a933d0bc1c1dd761e11923e03349026068b5e"
+    },
+    "entry": {
+      "commit": "44900ea68a14e7a0a702b8601a13a102d75353e9",
+      "tree": "34de7b560a3de25079832764c3b593cb704022c5"
     }
   },
-  "cycles": 18,
-  "target_ms": 30,
-  "profiles": 4,
-  "rows": 216,
-  "samples": [
-    "libjpeg62-turbo-amd64/all-functions",
-    "libjpeg62-turbo-amd64/simd-functions",
-    "libzstd1-amd64/all-functions",
-    "libzstd1-amd64/simd-functions",
-    "libssl3t64-amd64/simd-functions",
-    "jpeg-avx2-i386/simd-functions",
-    "libssl3t64-i386/all-functions",
-    "putty-32-0.85/whole-text",
-    "putty-64-0.85/runtime-functions"
+  "reference": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2"
   ],
-  "launches": [
-    "images",
-    "same-file-fixed"
+  "units": [
+    "detail_option",
+    "text_option",
+    "aarch64_scan",
+    "mips_scan",
+    "arm_private_stream",
+    "aarch64_postprocess",
+    "ppc_register_syntax",
+    "x86_reg_access"
   ],
-  "consumer_unchanged": true,
-  "purpose": "Compare a source build of the NeverSight compatibility branch to the current Capstone next and two verified public decoder routes.",
-  "publication_qualified": false,
-  "controls": "Balanced ABBA rotations, identical A/A image, complete Capstone result checks, common instruction boundaries. Preserve every panel and smaller stable losses. Native benchmark is not current NeverD product qualification."
+  "count": 4,
+  "models": "all",
+  "blocks": 35,
+  "min_ms": 16,
+  "comparisons": [
+    [
+      0,
+      1
+    ],
+    [
+      1,
+      2
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      3,
+      4
+    ],
+    [
+      1,
+      4
+    ],
+    [
+      0,
+      4
+    ],
+    [
+      1,
+      5
+    ]
+  ],
+  "design": "Five programs. Base=next, bb=bb5847ad4, bare=remove padding only, ppc=single form, entry=shared prefix copy and tests. Last same-file arm #5 duplicates bb. Four hosts inclusive, no allocation based on timing. Random mirrored blocks on one pinned core, five fixed inodes rotated seven times each with a single launch pathname. No padding. All comparisons use second vs first arm in order.",
+  "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb, even outside affected paths. Diagnostic, no release on this alone."
 }

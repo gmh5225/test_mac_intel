@@ -29,7 +29,14 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
             assert set(ref) <= set(objects)
             assert set(objects)==set(ref)
             changed={n for n in objects if objects[n] != ref.get(n)}
-            assert changed=={'X86Intel32VectorOutput.c.o', 'X86Intel64ScalarMiss.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o', 'X86VectorOutput.c.o', 'X86Sse64Output.c.o', 'X86Vex32Output.c.o', 'X86PublicPackedIterator.c.o', 'X86PlainEvexOutput.c.o', 'X86ATTPlainEvexOutput.c.o', 'X86Mapping.c.o', 'X86GatherOutput64.c.o'},changed
+            if tag=='bb':
+                assert changed=={'X86Intel32VectorOutput.c.o', 'X86Intel64ScalarMiss.c.o', 'X86VectorFallback64.c.o', 'X86Vex3MemoryOutput.c.o', 'X86VectorOutput.c.o', 'X86Sse64Output.c.o', 'X86Vex32Output.c.o', 'X86PublicPackedIterator.c.o', 'X86PlainEvexOutput.c.o', 'X86ATTPlainEvexOutput.c.o', 'X86Mapping.c.o', 'X86GatherOutput64.c.o'},changed
+                prev=objects
+            else:
+                changes=sorted(k for k in prev if prev[k]!=objects[k])
+                expected={'bare':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['PPCMapping.c.o'],'entry':['AArch64Mapping.c.o']}
+                save('changes-'+tag,dict(expected=expected[tag],actual=changes))
+                prev=objects
         save('objects-'+tag,objects)
         batch = w / 'x86-batch.o'
         batch.write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
@@ -105,11 +112,18 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 sec = elf.get_section(symbol['st_shndx'])
                 start = symbol['st_value'] - sec['sh_addr']
                 functions[name] = sha(sec.data()[start:start + symbol['st_size']])
-            if tag in ('base','entry'):
+            if tag in spec:
                 alias, = symbols.get_symbol_by_name('cs_disasm_iter_default')
                 sec = elf.get_section(alias['st_shndx'])
                 i = alias['st_value'] - sec['sh_addr']
                 functions['cs_disasm_iter_default']=sha(sec.data()[i:i+alias['st_size']])
+            more={}
+            for fn in ('AArch64_getInstruction','AArch64_reg_access','PPC_getInstruction','PPC_set_instr_map_data','cs_regs_access','X86_reg_access','cs_disasm_iter','cs_disasm_iter_default','Mips_getInstruction','ARM_getInstruction','RISCV_getInstruction','X86_disasmIterPacked32','X86_disasmIterPacked64','AArch64_mapping_padding','PPC_mapping_padding','PPC_short_metadata_extent'):
+                for s in symbols.get_symbol_by_name(fn) or []:
+                    if not isinstance(s['st_shndx'],int) or not s['st_size']:continue
+                    sec=elf.get_section(s['st_shndx']);lo=s['st_value']-sec['sh_addr']
+                    more.setdefault(fn,[]).append([s['st_value'],s['st_size'],sha(sec.data()[lo:lo+s['st_size']])])
+            save('path-'+tag,more)
             save('entry-code-'+tag, functions)
             save('addresses-'+tag,{n: sorted({(s['st_value'],s['st_size']) for s in (symbols.get_symbol_by_name(n) or [])}) for n in names})
         run('clang','-shared','-fPIC','-Wl,--whole-archive',lib,'-Wl,--no-whole-archive',*extra,'-lm','-o',w/(tag+'.so'))
@@ -120,8 +134,8 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
         base/'tests/unit/sstream.c',lib,*flags,*extra,'-lm','-o',test)
     run(test)
     save('sstream-test',dict(passed=True))
-    for unit in ['detail_option','text_option','aarch64_scan','mips_scan','arm_private_stream']:
-        run('clang','-std=gnu11','-O2','-I',base/'include','-I',base/'tests'/'unit'/'include',
+    for unit in rd(r/'protocol.json')['units']:
+        run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_AARCH64','-DCAPSTONE_HAS_POWERPC','-DCAPSTONE_HAS_X86','-I',base/'include','-I',base/'tests'/'unit'/'include',
             base/('tests/unit/'+unit+'.c'),lib,*flags,*extra,'-lm','-o',test)
         run(test)
         save('unit-'+unit,dict(passed=True))

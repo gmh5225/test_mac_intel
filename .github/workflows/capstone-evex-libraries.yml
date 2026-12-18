@@ -1,7 +1,7 @@
-name: Retest mixed public APIs after x86 register access cursor changes on four fresh hosts
+name: Isolate unpadded mapping, PowerPC form reuse, and AArch64 implicit register copies
 on:
   push:
-    branches: [codex/access-countdown-mixed-12583]
+    branches: [codex/mixed-access-12599]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-mixed-12583-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-access-12599-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

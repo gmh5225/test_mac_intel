@@ -1,68 +1,70 @@
-diff --git a/arch/PowerPC/PPCDisassembler.c b/arch/PowerPC/PPCDisassembler.c
-index a337d4a92..0206ccdd7 100644
---- a/arch/PowerPC/PPCDisassembler.c
-+++ b/arch/PowerPC/PPCDisassembler.c
-@@ -399,30 +399,25 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 			    void *Info)
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index b5459cb23f62aab2680a9e3a1536449bf5d546ec..8cb79a43c74003035825570c76fb73d4f2ec7284 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -144,18 +144,17 @@ void PPC_check_updates_cr0(MCInst *MI)
+ #endif // CAPSTONE_DIET
+ }
+ 
++#ifndef CAPSTONE_DIET
+ /// Parses and adds the branch predicate information and the BH field.
+ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+-				      size_t BytesLen)
++				      size_t BytesLen, ppc_insn_form form)
  {
- #ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
--	/* Only these primary opcodes can reach a prefixed or extension decoder. */
--	if (BytesLen >= 4) {
--		const uint32_t word = readBytes32(MI, Bytes);
--		const unsigned major = word >> 26;
--		if (major != PPC_PREFIX_MAJOR &&
--		    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major))) {
--			*Size = 4;
--			return decodeInstruction_4(DecoderTable32, MI, word,
--						   Address, NULL);
--		}
-+	if (BytesLen < 4) {
-+		*Size = 0;
-+		return MCDisassembler_Fail;
+ 	if (!detail_is_set(MI))
+ 		return;
+-#ifndef CAPSTONE_DIET
+ 	CS_ASSERT_RET(MI && Bytes);
+ 	if (BytesLen < 4)
+ 		return;
+ 
+-	ppc_insn_form form = ppc_insns[MI->Opcode].suppl_info.ppc.form;
+ 	bool b_form = ppc_is_b_form(form);
+ 	if (!(b_form || form == PPC_INSN_FORM_XLFORM_2))
+ 		return;
+@@ -209,8 +208,8 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
+ 		PPC_get_detail(MI)->bc.bh = PPC_BH_NOT_PREDICTABLE;
+ 		break;
  	}
+-#endif // CAPSTONE_DIET
+ }
++#endif // CAPSTONE_DIET
+ 
+ #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
+ __attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
+@@ -265,28 +264,21 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
+ #else
+ 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
+ #endif
+-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
+-	if (!MI->flat_insn->detail)
+-		return;
 -#endif
--	// If this is an 8-byte prefixed instruction, handle it here.
--	// Note: prefixed instructions aren't technically 8-byte entities - the
--	// prefix
--	//       appears in memory at an address 4 bytes prior to that of the base
--	//       instruction regardless of endianness. So we read the two pieces and
--	//       rebuild the 8-byte instruction.
--	// TODO: In this function we call decodeInstruction several times with
--	//       different decoder tables. It may be possible to only call once by
--	//       looking at the top 6 bits of the instruction.
-+	const uint32_t word = readBytes32(MI, Bytes);
-+	const unsigned major = word >> 26;
-+	*Size = 4;
-+	if (major != PPC_PREFIX_MAJOR &&
-+	    !(PPC_EXTENSION_MAJORS & (UINT64_C(1) << major)))
-+		return decodeInstruction_4(DecoderTable32, MI, word, Address, NULL);
-+	/* A prefixed instruction stores its prefix first in either endianness. */
-+	if (major == PPC_PREFIX_MAJOR && BytesLen >= 8 &&
-+	    PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs)) {
-+		const uint32_t Prefix = word;
-+#else
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeaturePrefixInstrs) &&
- 	    BytesLen >= 8) {
- 		uint32_t Prefix = readBytes32(MI, Bytes);
-+#endif
- 		uint32_t BaseInst = readBytes32(MI, Bytes + 4);
- 		uint64_t Inst = BaseInst | (uint64_t)Prefix << 32;
- 		DecodeStatus result = decodeInstruction_4(DecoderTable64, MI,
-@@ -433,6 +428,9 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 		}
- 	}
+-#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
++#ifndef CAPSTONE_DIET
+ 	if (!MI->flat_insn->detail)
+ 		return;
++#ifdef PPC_MIXED_SHORT_METADATA
+ 	PPC_set_short_metadata(MI);
+ #else
+ 	map_implicit_reads(MI, ppc_insns);
+ 	map_implicit_writes(MI, ppc_insns);
+ 	map_groups(MI, ppc_insns);
+ #endif
+-	PPC_add_branch_predicates(MI, Bytes, BytesLen);
++	const ppc_insn_form form =
++		ppc_insns[MCInst_getOpcode(MI)].suppl_info.ppc.form;
++	PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
+ 	PPC_check_updates_cr0(MI);
+-#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
+-	PPC_get_detail(MI)->format = ppc_insns[MI->Opcode].suppl_info.ppc.form;
+-#else
+-	const ppc_suppl_info *suppl_info = map_get_suppl_info(MI, ppc_insns);
+-	if (suppl_info) {
+-		PPC_get_detail(MI)->format = suppl_info->form;
+-	}
++	PPC_get_detail(MI)->format = form;
+ #endif
+ }
  
-+#ifdef CAPSTONE_PPC_PRIMARY_DISPATCH
-+	const uint32_t Inst = word;
-+#else
- 	// Get the four bytes of the instruction.
- 	*Size = 4;
- 	if (BytesLen < 4) {
-@@ -442,6 +440,7 @@ DecodeStatus getInstruction(csh ud, const uint8_t *Bytes, size_t BytesLen,
- 
- 	// Read the instruction in the proper endianness.
- 	uint64_t Inst = readBytes32(MI, Bytes);
-+#endif
- 
- 	if (PPC_fixedFeature(MI->csh->mode, PPC_FeatureQPX)) {
- 		DecodeStatus result = decodeInstruction_4(DecoderTableQPX32, MI,
