@@ -4127,14 +4127,14 @@ L_403741:
                 __try {
                     t195 = 0x7E444ECD0D33972B;
                     *(int64_t *)&stack_storage->var_mF4 = t195;
-                    v718 = __builtin_bit_cast(unsigned _BitInt(80), (long double)(sub_401010((int32_t)t195, (int32_t)((uint64_t)t195 >> 32))));
-                    *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(__builtin_bit_cast(long double, (unsigned _BitInt(80))(v718)))));
+                    v718 = ((union { long double value; unsigned _BitInt(80) bits; }){(long double)(sub_401010((int32_t)t195, (int32_t)((uint64_t)t195 >> 32)))}).bits;
+                    *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(((union { unsigned _BitInt(80) bits; long double value; }){(unsigned _BitInt(80))(v718)}).value)));
                     __asm { fwait };
                     __try {
                         t195_2 = 0x3FF0000000000000;
                         *(int64_t *)&stack_storage->var_mF4 = t195_2;
-                        v719 = __builtin_bit_cast(unsigned _BitInt(80), (long double)(sub_401010((int32_t)t195_2, (int32_t)((uint64_t)t195_2 >> 32))));
-                        *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(__builtin_bit_cast(long double, (unsigned _BitInt(80))(v719)))));
+                        v719 = ((union { long double value; unsigned _BitInt(80) bits; }){(long double)(sub_401010((int32_t)t195_2, (int32_t)((uint64_t)t195_2 >> 32)))}).bits;
+                        *(uint64_t *)&stack_storage->var_m9C = __builtin_bit_cast(uint64_t, (double)(neverd_x87_narrow64(((union { unsigned _BitInt(80) bits; long double value; }){(unsigned _BitInt(80))(v719)}).value)));
                         __asm { fwait };
                         v720 = 0;
                         v721 = t58_329;
