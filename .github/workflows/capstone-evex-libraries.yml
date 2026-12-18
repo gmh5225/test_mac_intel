@@ -1,7 +1,7 @@
-name: Check untied PPC operand change in AMD64 and scalar clients vs iced
+name: Compare direct i386 VEX register routing in AMD64 and scalar clients vs iced
 on:
   push:
-    branches: [codex/ppc-matrix-12613]
+    branches: [codex/vex-pair-12627]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-matrix-12613-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: vex-pair-12627-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
