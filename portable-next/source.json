@@ -13,11 +13,136 @@
       "from_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
       "sha256": "c8270987e1be7832aa56659be74ecea01077d3c4397360e944fcc3efcce7cdac"
     },
+    "clean": {
+      "tree": "617c000fb191e2337a3f92387702dc7e1f6c634c",
+      "deletions": [
+        "2a7868888167553b7b646b1e2b5ec683c30cd125",
+        "ad4781890e7494ff1433f70bcae268d434f110b6"
+      ],
+      "from_tree": "c461f3ad69f2abe60c04452f2e99f388dbe58645",
+      "sha256": "f3844f2480a18c3b2f19809fde42a491bc0e6ea0c2e6c42926b8d4e8690e7410"
+    },
+    "stable": {
+      "commit": "f94344dbaa7b40cb24219681b62dfc6c35448b55",
+      "tree": "eabbd3f4c25522a0117f61b99d8aae3fb52eb5e5",
+      "from_tree": "617c000fb191e2337a3f92387702dc7e1f6c634c",
+      "sha256": "1c9338cf6951c1cf7b95310c10017e2b89decc886046117f5cb370a7d0209d59"
+    },
     "isolated": {
       "tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
       "commit": "723d27bfbbed16db976c5d487927feb5b4b2c2d3",
-      "from_tree": "c461f3ad69f2abe60c04452f2e99f388dbe58645",
-      "sha256": "b2386d05528034355ca78696c9f449e22c894016124f88df946a60f5e629d1de"
+      "from_tree": "eabbd3f4c25522a0117f61b99d8aae3fb52eb5e5",
+      "sha256": "7cbf9cca73bba2fc1953a7152c0fcc4f30087e619a11bdf26214fec28add7494"
     }
-  }
+  },
+  "expected": {
+    "base": {
+      "adapter": {
+        "archive": "86dbe6885f9e21e706ef7ef9ba549612d0ed6913159930a0be070d9c1c1c41da",
+        "scan": "fd359199895718d6aa9efc8fba263fd59c7e6c820202f6684112f5f239498bb4"
+      },
+      "links": {
+        "mixed-static": {
+          "sha": "4c1d0cd68cbabe6f6f869fbd036c91907cf58b316102d9a13d1830be38f3b6ea",
+          "text": 14004869
+        },
+        "mixed-static-gc": {
+          "sha": "c3fcf35b4ed8d049480006b2f30606fb49bec1b5ea740b157b6991648fefade2",
+          "text": 13905646
+        }
+      },
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      }
+    },
+    "stable": {
+      "adapter": {
+        "archive": "a0e7facf43b21bf1fa9279c5ba7979fa8c4995ceaae5d18635e86cf273c8bf93",
+        "scan": "fd359199895718d6aa9efc8fba263fd59c7e6c820202f6684112f5f239498bb4"
+      },
+      "links": {
+        "mixed-static": {
+          "sha": "07badf3c113ce8c2e19e71416de7cb3c3dadac516fc21a0760a6f4c68c38c84f",
+          "text": 14006550
+        },
+        "mixed-static-gc": {
+          "sha": "9a24033f1634ec1e2e06939df6feb8184dc14530d202ec30b539b06d6638053a",
+          "text": 13907543
+        }
+      },
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      }
+    },
+    "isolated": {
+      "adapter": {
+        "archive": "99fea9857609f9f6aa18a52a0529358e69f97880bf360ffb2dec10a4660709a7",
+        "scan": "fd359199895718d6aa9efc8fba263fd59c7e6c820202f6684112f5f239498bb4"
+      },
+      "links": {
+        "mixed-static": {
+          "sha": "781df80326c86b497f1f36eeef0afd2a8d1b3fa2e16c9c7d83e8b6a6a7345794",
+          "text": 14006550
+        },
+        "mixed-static-gc": {
+          "sha": "1b990cf1ca34567e44e44cc53678c0731bf8a5b50041f7245ee594d4d171bc86",
+          "text": 13907543
+        }
+      },
+      "records": {
+        "public": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ],
+        "fixed": [
+          21120,
+          17280,
+          12,
+          0,
+          12,
+          8165729711164906741
+        ]
+      }
+    }
+  },
+  "original": "a8a1a3ee017c38add4d14e1f61ee0ee3176c354bfc33f1c4adecdc737e6470cb",
+  "changes": [
+    "AArch64Mapping.c.o",
+    "PPCMapping.c.o"
+  ],
+  "contract": "Reproduce R12607 and R12610 exact complete archives, scan bytes, GNU normal and GNU GC client hashes, records and reachability. Only two members may change. Recompose new archive from previous + those two and prove equality. Clean only deletes baseline padding, not a release. Keep original 99223 result for each arm."
 }
