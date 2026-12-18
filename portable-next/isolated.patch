@@ -35,12 +35,12 @@ index 7c5356d44604f5e2da4e470eff348a4cb74d37d1..1505db78e95b6ac540f14ca693289f31
          ${CSTOOL_SRC}
          cstool/cstool_powerpc.c)
 diff --git a/Mapping.h b/Mapping.h
-index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8d1e8bf20 100644
+index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..1b604388bf0f4de90b720dd2620520b073c4159f 100644
 --- a/Mapping.h
 +++ b/Mapping.h
-@@ -158,6 +158,22 @@ void map_add_implicit_write(MCInst *MI, uint32_t Reg);
- void map_add_implicit_read(MCInst *MI, uint32_t Reg);
- void map_remove_implicit_write(MCInst *MI, uint32_t Reg);
+@@ -345,6 +345,22 @@ static inline bool map_fill_detail_ops(MCInst *MI)
+ 	return MI->fillDetailOps;
+ }
  
 +#ifndef CAPSTONE_DIET
 +/* Copy only the active prefix, in pairs and at most one leading element. */
@@ -58,9 +58,9 @@ index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8
 +}
 +#endif
 +
- void map_implicit_reads(MCInst *MI, const insn_map *imap);
+ void map_set_is_alias_insn(MCInst *MI, bool Val, uint64_t Alias);
  
- void map_implicit_writes(MCInst *MI, const insn_map *imap);
+ void map_set_alias_id(MCInst *MI, const SStream *O,
 diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
 index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455c1eb62b7 100644
 --- a/arch/AArch64/AArch64Mapping.c

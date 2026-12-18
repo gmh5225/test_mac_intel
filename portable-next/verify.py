@@ -185,6 +185,11 @@ int main(void)
                     else:
                         assert 0 < text_bytes < full_text_bytes,(tag,text_bytes,full_text_bytes)
                     print('probe-text',tag,shape,text_bytes,flush=True)
+                    save('link-'+tag+'-'+shape,dict(
+                        sha=sha(binary.read_bytes()),text=text_bytes,
+                        size=get('size','-A',binary).splitlines()[1:],
+                        definitions=[s for s in get('nm','-S','--defined-only',binary).splitlines() if
+                          any(t in s for t in ('AArch64','PPC','cs_disasm_iter','X86_decodeATT32Record','X86_disasmIterPrepared32'))]))
                 assert ('RISCV_appendRegister' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_getInstructionAfterExtensions' in direct)==want,(shape,tag,direct)
                 assert ('__wrap_X86_get_insn_id' in direct)==want,(shape,tag,direct)

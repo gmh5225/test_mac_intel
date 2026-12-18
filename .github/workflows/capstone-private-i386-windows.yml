@@ -1,7 +1,7 @@
-name: Verify joint mapping changes in eight Linux configurations with mixed static GC and LLD
+name: Retest all eight configurations after restoring Debug detail assertion locations
 on:
   push:
-    branches: [codex/retest-map-12602]
+    branches: [codex/joint-debug-12607]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: retest-map-12602-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: joint-debug-12607-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
