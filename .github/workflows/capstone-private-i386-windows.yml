@@ -1,7 +1,7 @@
-name: Check direct immediate detail and public Intel and ATT output across all eight configurations
+name: Verify disjoint SSE plans for i386 ATT output on eight profiles including both static consumers
 on:
   push:
-    branches: [codex/shapes-config-12665]
+    branches: [codex/fold-config-12691]
 permissions:
   contents: read
 jobs:
@@ -13,10 +13,13 @@ jobs:
           - { host: ubuntu-24.04, arch: x86_64, profile: clang }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 175
+    env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: http.version
+      GIT_CONFIG_VALUE_0: HTTP/1.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          sparse-checkout: portable-next
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -49,6 +52,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: shapes-config-12665-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: fold-config-12691-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
