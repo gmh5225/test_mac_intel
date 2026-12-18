@@ -34,7 +34,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 prev=objects
             else:
                 changes=sorted(k for k in prev if prev[k]!=objects[k])
-                expected={'arm':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['AArch64Mapping.c.o'],'entry':['AArch64Mapping.c.o']}
+                expected={'arm':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['AArch64Mapping.c.o'],'entry':['AArch64Mapping.c.o','PPCMapping.c.o']}
                 save('changes-'+tag,dict(expected=expected[tag],actual=changes))
                 prev=objects
         save('objects-'+tag,objects)
@@ -115,6 +115,13 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
         if tag=='entry':saved.unlink()
         check.unlink()
         save('ppc-rows-'+tag,key)
+        run('clang','-std=gnu11','-O2','-DCAPSTONE_HAS_AARCH64','-DCAPSTONE_HAS_ARM','-DCAPSTONE_HAS_X86',
+            '-DCAPSTONE_HAS_POWERPC','-DX86_MIXED_PUBLIC_ITER_ROUTE','-DCAPSTONE_HAS_MIPS','-DCAPSTONE_HAS_RISCV','-DCAPSTONE_USE_SYS_DYN_MEM',
+            '-I',base,'-I',base/'include',r/'values.c',lib,*flags,*extra,'-lm','-o',check)
+        values=list(map(int,get(check).split()))
+        assert values==[3025,4683,529,375264,0]
+        save('values-'+tag,values)
+        check.unlink()
         with (w/('api-'+tag)).open('rb') as data:
             elf=ELFFile(data)
             if host == 'x86_64':
@@ -142,7 +149,7 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 i = alias['st_value'] - sec['sh_addr']
                 functions['cs_disasm_iter_default']=sha(sec.data()[i:i+alias['st_size']])
             more={}
-            for fn in ('getA64ScanInstruction','AArch64_getInstructionDetail','AArch64_LLVM_getInstruction','AArch64_set_instr_map_data','AArch64_printer','AArch64_LLVM_printInstruction','AArch64_selectScanDecoder','AArch64_getInstruction','AArch64_reg_access','map_cs_id','map_implicit_reads','map_implicit_writes','map_groups','PPC_map_detail','PPC_printer','PPC_set_public_id','PPC_check_updates_cr0','PPC_set_short_metadata','PPC_LLVM_getInstruction','PPC_LLVM_printInst','ARM_getInstructionDetail','ARM_LLVM_getInstruction','RISCV_add_cs_detail_0','Mips_printInst','ARM_printer','ARM_printInst','X86_getInstruction','X86_disasmIterText','PPC_getInstruction','PPC_set_instr_map_data','cs_regs_access','X86_reg_access','cs_disasm_iter','cs_disasm_iter_default','Mips_getInstruction','ARM_getInstruction','RISCV_getInstruction','X86_disasmIterPacked32','X86_disasmIterPacked64','AArch64_mapping_padding','PPC_mapping_padding','PPC_short_metadata_extent'):
+            for fn in ('PPC_set_detail_op_imm','PPC_set_detail_op_reg','PPC_get_detail_op','PPC_set_detail_op_mem','getA64ScanInstruction','AArch64_getInstructionDetail','AArch64_LLVM_getInstruction','AArch64_set_instr_map_data','AArch64_printer','AArch64_LLVM_printInstruction','AArch64_selectScanDecoder','AArch64_getInstruction','AArch64_reg_access','map_cs_id','map_implicit_reads','map_implicit_writes','map_groups','PPC_map_detail','PPC_printer','PPC_set_public_id','PPC_check_updates_cr0','PPC_set_short_metadata','PPC_LLVM_getInstruction','PPC_LLVM_printInst','ARM_getInstructionDetail','ARM_LLVM_getInstruction','RISCV_add_cs_detail_0','Mips_printInst','ARM_printer','ARM_printInst','X86_getInstruction','X86_disasmIterText','PPC_getInstruction','PPC_set_instr_map_data','cs_regs_access','X86_reg_access','cs_disasm_iter','cs_disasm_iter_default','Mips_getInstruction','ARM_getInstruction','RISCV_getInstruction','X86_disasmIterPacked32','X86_disasmIterPacked64','AArch64_mapping_padding','PPC_mapping_padding','PPC_short_metadata_extent'):
                 for s in symbols.get_symbol_by_name(fn) or []:
                     if not isinstance(s['st_shndx'],int) or not s['st_size']:continue
                     sec=elf.get_section(s['st_shndx']);lo=s['st_value']-sec['sh_addr']

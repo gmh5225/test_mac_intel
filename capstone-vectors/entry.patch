@@ -172,6 +172,45 @@ index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..68c220ff32cd13b6a971979f6f80d5a6
 -#endif
 -
  #endif
+diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
+index d42ceaeae3b730cdaf852cff8c83a42d0e3224b2..668c430c8c9a44ce65bff5d72dfce609b3c5dc99 100644
+--- a/arch/PowerPC/PPCMapping.c
++++ b/arch/PowerPC/PPCMapping.c
+@@ -662,6 +662,16 @@ void PPC_set_detail_op_mem(MCInst *MI, unsigned OpNum, uint64_t Val,
+ 	op->access = map_get_op_access(MI, OpNum);
+ }
+ 
++/* With no ties the generated access needs no adjustment. */
++static inline cs_ac_type PPC_value_access(const MCInst *MI, unsigned OpNum)
++{
++#ifndef CAPSTONE_DIET
++	if (!MI->tied_op_idx_size)
++		return (cs_ac_type)map_indexed_operand(MI, OpNum)->access;
++#endif
++	return map_get_op_access(MI, OpNum);
++}
++
+ /// Adds a register PPC operand at position OpNum and increases the op_count by
+ /// one.
+ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
+@@ -675,7 +685,7 @@ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
+ 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
+ 	op->type = PPC_OP_REG;
+ 	op->reg = Reg;
+-	op->access = map_get_op_access(MI, OpNum);
++	op->access = PPC_value_access(MI, OpNum);
+ 	PPC_inc_op_count(MI);
+ }
+ 
+@@ -692,7 +702,7 @@ void PPC_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
+ 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
+ 	op->type = PPC_OP_IMM;
+ 	op->imm = Imm;
+-	op->access = map_get_op_access(MI, OpNum);
++	op->access = PPC_value_access(MI, OpNum);
+ 	PPC_inc_op_count(MI);
+ }
+ 
 diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
 index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..eb4f4e1e2827c02c4af109d5ab88c67c02170bb0 100644
 --- a/arch/X86/X86Mapping.c
@@ -198,7 +237,7 @@ index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..eb4f4e1e2827c02c4af109d5ab88c67c
  				     unsigned int id)
  {
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 155f7520fc3325ca7bde883e686d29a4cf482c6f..0ec79d9f5a02397e878a167d8e411da131f349a5 100644
+index 155f7520fc3325ca7bde883e686d29a4cf482c6f..7529b292e599068777c20a41bf72753b75fec0f0 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -551,8 +551,18 @@ decoder. Instructions requesting text or detail use the existing path.
@@ -222,6 +261,17 @@ index 155f7520fc3325ca7bde883e686d29a4cf482c6f..0ec79d9f5a02397e878a167d8e411da1
  
  The mixed static Linux x86-64 build uses the generated PowerPC
  primary-opcode mask to send ordinary instructions directly to the
+@@ -567,7 +577,9 @@ build described above, fresh detail records copy short implicit
+ register and group lists from the decoded instruction's mapping row.
+ Long lists or lists with existing entries use the common append helpers.
+ Group order, branch predicates and condition-register updates follow the
+-same mapping.
++same mapping. For register and immediate operands, the generated access
++is final when there are no operand ties. With ties, both ends still use
++the shared access adjustment.
+ 
+ The single-record x86 scan fallback in this configuration reuses the
+ batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
 diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
 index 94adb810509a6a58876376cf48b98feb0dbaecac..e3eb4e6a33a4be808a7a7fafddd73251edd5b9f0 100644
 --- a/tests/unit/aarch64_postprocess.c
@@ -355,3 +405,81 @@ index 0f827721931523b8107aa2e00a391478a60b3224..b33297f68440e2c5c7453ee1bf7c4368
  		0x12000001,
  		0x11800000,
  		0xd503201f,
+diff --git a/tests/unit/ppc_register_syntax.c b/tests/unit/ppc_register_syntax.c
+index 99772caa6bc690aaa1ba168ec102a2276fb6ac7f..cde614dcb840095aea7f7b47a15b5ba04c4c9cab 100644
+--- a/tests/unit/ppc_register_syntax.c
++++ b/tests/unit/ppc_register_syntax.c
+@@ -4,6 +4,7 @@
+ #include <capstone/capstone.h>
+ #include <stdio.h>
+ #include <string.h>
++#include "../../cs_priv.h"
+ 
+ static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
+ {
+@@ -88,6 +89,57 @@ static bool check_cr0_lists(csh handle, cs_insn *insn)
+ 	       insn->id == PPC_INS_ADD;
+ }
+ 
++/* Make the immediate a tying source and the destination a tied register.
++ * A decoder callback can supply ties even on a plain ADDI. */
++static Disasm_t ordinary;
++
++static bool decode_with_tie(csh handle, const uint8_t *code, size_t length,
++			    MCInst *mi, uint16_t *size, uint64_t address,
++			    void *info)
++{
++	if (!ordinary(handle, code, length, mi, size, address, info))
++		return false;
++	MCInst_recordTiedOperand(mi, 2, 0);
++	return true;
++}
++
++static bool check_value_access(csh handle, cs_insn *insn)
++{
++	/* addi r2, r3, -1 */
++	static const uint8_t bytes[] = { 0x38, 0x43, 0xff, 0xff };
++	cs_struct *state = (cs_struct *)(uintptr_t)handle;
++	ordinary = state->disasm;
++	const bool diet = cs_support(CS_SUPPORT_DIET);
++	for (unsigned i = 0; i < 3; ++i) {
++		const bool tied = i == 1;
++		const uint8_t *code = bytes;
++		size_t length = sizeof(bytes);
++		uint64_t address = 0x1000;
++		state->disasm = tied ? decode_with_tie : ordinary;
++		bool ok =
++			cs_disasm_iter(handle, &code, &length, &address, insn);
++		state->disasm = ordinary;
++		if (!ok || length || insn->id != PPC_INS_ADDI)
++			return false;
++		const cs_ppc *ppc = &insn->detail->ppc;
++		const cs_ppc_op *op = ppc->operands;
++		const cs_ac_type rw = CS_AC_READ | CS_AC_WRITE;
++		if (ppc->op_count != 3 || op[0].type != PPC_OP_REG ||
++		    op[0].reg != PPC_REG_R2 || op[1].type != PPC_OP_REG ||
++		    op[1].reg != PPC_REG_R3 || op[2].type != PPC_OP_IMM ||
++		    op[2].imm != -1 ||
++		    op[0].access != (diet ? CS_AC_INVALID :
++				     tied ? rw :
++					    CS_AC_WRITE) ||
++		    op[1].access != (diet ? CS_AC_INVALID : CS_AC_READ) ||
++		    op[2].access != (diet ? CS_AC_INVALID :
++				     tied ? rw :
++					    CS_AC_READ))
++			return false;
++	}
++	return true;
++}
++
+ int main(void)
+ {
+ 	csh handle;
+@@ -101,6 +153,7 @@ int main(void)
+ 	cs_insn *insn = cs_malloc(handle);
+ 	bool ok = insn && check_branch_forms(handle, insn) &&
+ 		  check_cr0_lists(handle, insn) &&
++		  check_value_access(handle, insn) &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
+ 		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&

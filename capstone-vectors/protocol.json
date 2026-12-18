@@ -16,16 +16,16 @@
       "tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce"
     },
     "arm": {
-      "commit": "f94344dbaa7b40cb24219681b62dfc6c35448b55",
-      "tree": "eabbd3f4c25522a0117f61b99d8aae3fb52eb5e5"
+      "tree": "e966a1e011d33ddbb0fc38de7058ecb99032a0f9",
+      "commit": "558ca854cb414bdca50d4e829ec7021f97f916f4"
     },
     "ppc": {
       "commit": "65b70a22888e7dd53613e282761095f03227cf31",
       "tree": "92fd183d0b84023af13c6944b1940cc937d248db"
     },
     "entry": {
-      "tree": "e966a1e011d33ddbb0fc38de7058ecb99032a0f9",
-      "commit": "558ca854cb414bdca50d4e829ec7021f97f916f4"
+      "tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
+      "commit": "723d27bfbbed16db976c5d487927feb5b4b2c2d3"
     }
   },
   "reference": [
@@ -43,7 +43,7 @@
     "x86_reg_access"
   ],
   "count": 8,
-  "models": "1-4 inclusive; 5-8 EPYC 7763 only",
+  "models": "1-4 inclusive; 5-8 EPYC 7763 or EPYC 9V74 only",
   "blocks": 35,
   "min_ms": 16,
   "comparisons": [
@@ -84,8 +84,8 @@
       5
     ]
   ],
-  "design": "Ranks: 0 next; 1 x86-only; 2 (arm) exact old joint Release image after Debug fix; 3 PPC-only; 4 candidate; 5 same file as 1. Balanced 35 mirrored random blocks, 5 rotating inodes pinned to one core. Compare candidate with each other binary. No padding. No retries. Prior joint is not AArch64-only. 2:4 is the exact scan delta.",
+  "design": "Ranks: 0 next; 1 x86-only; 2 (arm) exact prior joint with branch scan; 3 exact older PPC-only; 4 untied PPC operand writer; 5 same file as 1. Balanced 35 mirrored random blocks, 5 rotating inodes pinned to one core. No padding or retries. 2:4 only changes the PPC value writers.",
   "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb or previous joint or PPC-only, even outside affected paths. Inspect each parent independently. Require positive PPC detail evidence on all hosts and no loss in ARM64 detail. Do not reassign hosts. Diagnostic, no release on this alone.",
-  "arm_reference": "fd4b7add88ca08743e53baa40ec391672c61d89a0b65641664af33f7435c1da1",
-  "coverage": "No 7763 means missing; no replacement draws. All admitted results mandatory. Entry must beat its parent in scan on each admitted 7763 with no stable loss elsewhere."
+  "arm_reference": "0dadf1c87838387d423290ab8498414c9b6c1a9d794913dc194e1776f8be9e90",
+  "coverage": "Require both 7763 and 9V74, no replacement draws. Keep every admitted result. Require an incremental PPC detail win against the parent on each host, no stable loss elsewhere and the original independent PPC comparison. Preserve same-file control."
 }
