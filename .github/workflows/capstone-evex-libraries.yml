@@ -1,7 +1,7 @@
-name: Repeat each of five verified builds equally on AArch64 PPC64LE MIPS ARM RISCV and x86 public readers
+name: Compare the immediate writer and C1 with identical exposure on six public architectures
 on:
   push:
-    branches: [codex/abi-equal-12661]
+    branches: [codex/shapes-isa-12669]
 permissions:
   contents: read
 jobs:
@@ -90,6 +90,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: abi-equal-12661-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shapes-isa-12669-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

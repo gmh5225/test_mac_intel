@@ -34,13 +34,13 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
                 prev=objects
             else:
                 changes=sorted(k for k in prev if prev[k]!=objects[k])
-                expected={'arm':['AArch64Mapping.c.o','PPCMapping.c.o'],'ppc':['AArch64Mapping.c.o','PPCMapping.c.o'],'entry':['AArch64Mapping.c.o','PPCMapping.c.o','X86VectorOutput.c.o','X86Vex32Output.c.o']}
+                expected={'arm': ['AArch64Mapping.c.o', 'PPCMapping.c.o', 'X86VectorOutput.c.o', 'X86Vex32Output.c.o'], 'ppc': ['AArch64Mapping.c.o', 'PPCMapping.c.o', 'X86VectorOutput.c.o', 'X86Vex32Output.c.o'], 'entry': ['AArch64Mapping.c.o', 'PPCMapping.c.o', 'X86ImmediateOutput.c.o', 'X86VectorOutput.c.o', 'X86Vex32Output.c.o']}
                 assert changes==expected[tag],(tag,changes)
                 save('changes-'+tag,dict(expected=expected[tag],actual=changes))
                 prev=objects
         if tag=='arm':parent_members=objects
         if tag=='entry':
-            assert sorted(k for k in parent_members if parent_members[k]!=objects[k])==['X86VectorOutput.c.o','X86Vex32Output.c.o']
+            assert sorted(k for k in parent_members if parent_members[k]!=objects[k])==['X86ImmediateOutput.c.o']
         save('objects-'+tag,objects)
         batch = w / 'x86-batch.o'
         batch.write_bytes(sp.check_output(['ar','p',lib,'X86BatchScan.c.o']))
@@ -139,6 +139,16 @@ def group(r, w, base, build, lib, ice_lib, flags, save, m, cases):
             save('elf-'+tag,dict(sections={s.name:{'address':s['sh_addr'],'size':s['sh_size'],'sha256':sha(s.data())}
                                                  for s in elf.iter_sections() if s.name.startswith('.cs_') or s.name in ('.text','.rodata','.cs_x86_public_vex2_scan','.data.rel.ro','.eh_frame','.eh_frame_hdr','.cs_alias_pattern_rows','.cs_alias_lookup','.cs_alias_pattern_lookup','.cs_ppc_alias_text','.cs_ppc_operand_numbers','.cs_x86_i386_text','.cs_x86_att_shift','.cs_x86_att_move_text','.cs_x86_att_vex2_codecs','.cs_x86_intel32_vector','.cs_x86_intel32_word_shuffle','.cs_x86_amd64_repeat_scan','.cs_x86_pe32_fallback','.cs_riscv_mixed_scan','.cs_arm_mixed_scan','.cs_mips_mixed_scan','.cs_x86_implicit64','.cs_aarch64_mixed_scan','.cs_x86_att_word_shuffle','.cs_x86_att_plain32_text','.got','.got.plt','.cs_x86_public_iter_text','.cs_x86_public_iter_rodata','.cs_x86_amd64_immediate','.cs_x86_amd64_text','.cs_x86_amd64_rodata','.cs_x86_legacy16_text','.cs_x86_legacy16_rodata','.cs_x86_amd64_vector_entry','.cs_x86_vex3_memory_text','.cs_x86_vector_fallback64_text','.cs_x86_amd64_legacy_compare','.cs_x86_scalar64_register_miss','.cs_x86_att_vex3_lanes','.cs_x86_att_vex2_codecs','.cs_x86_att_alu','.cs_x86_single_scan','.cs_x86_early_evex_scan')},
                                       loads=[list(seg.header.values()) for seg in elf.iter_segments() if seg['p_type']=='PT_LOAD']))
+            if tag in ('arm','entry'):
+                fn,=symbols.get_symbol_by_name('X86_writeImmediateOutput')
+                sec=elf.get_section(fn['st_shndx']);assert sec.name=='.text'
+                at=fn['st_value']-sec['sh_addr'];size=fn['st_size'];blob=sec.data()
+                assert size==dict(arm=2295,entry=2296)[tag]and 0<=at and at+2304<=len(blob)
+                bounds=dict(address=fn['st_value'],start=at,end=at+2304,length=len(blob),
+                            outside=sha(blob[:at]+blob[at+2304:]))
+                if tag=='arm':common=bounds
+                else:assert bounds==common
+                save('window-'+tag,dict(bounds=bounds,size=size,inside=sha(blob[at:at+size])))
             functions = {}
             for name in ('cs_disasm_iter','X86_disasmIterPacked32','X86_disasmIterPacked64','cs_decode_full_insn','decodeScanResultFallback','decodeInstructionScan','decodeInstructionFull','X86_getInstruction','X86_getInstructionAfterExtensions','X86_scanBatch','X86_disasmIterText','AArch64_getInstruction','PPC_getInstruction','readModRM'):
                 candidates = symbols.get_symbol_by_name(name) or []

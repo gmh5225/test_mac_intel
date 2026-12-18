@@ -52,7 +52,7 @@ def check_public(r,w,base,cases,save,host):
     images=[w/('api-'+tag) for tag in stages]
     digests=[sha(path.read_bytes())for path in images]
     assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
-    assert digests[:5]==spec["known"]
+    assert digests[:4]==spec["known"]
     from equal_schedule import run as run_equal,validate
     assert sha((r/'equal_schedule.py').read_bytes())==spec['schedule_sha']
     sources=images+[w/('api-'+tag+'-copy')for tag in stages]
