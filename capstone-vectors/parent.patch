@@ -6529,7 +6529,7 @@ index b74498f7c72d69682943c549f37ffcb5ec7da080..8b39008efea6f547391ae6fa51e1912e
  			x86->addr_size = 4;
  			x86->opcode[0] = lead;
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..e14fbc152158e7756f0573fde2320795a7bd0b4d 100644
+index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
 @@ -36,6 +36,12 @@ SECTIONS
@@ -6597,7 +6597,7 @@ index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..e14fbc152158e7756f0573fde2320795
      . = . == 0 ? 0 : MAX(., 0x4690);
    }
    .cs_x86_pe32_fallback :
-@@ -434,5 +452,20 @@ SECTIONS
+@@ -434,5 +452,25 @@ SECTIONS
      *(.cs_x86_legacy16_rodata)
      *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
    }
@@ -6615,6 +6615,11 @@ index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..e14fbc152158e7756f0573fde2320795
 +  {
 +    *(.cs_x86_amd64_scatter_text)
 +    *(.cs_x86_amd64_scatter_rodata)
++  }
++  /* Keep i386 register dispatch separate from shared vector readers. */
++  .cs_x86_pe32_vex_register :
++  {
++    *(.cs_x86_pe32_vex_register_text)
 +  }
  }
  INSERT AFTER .bss;
@@ -6825,13 +6830,21 @@ index 6a5aaf211854670d86aa69cfa700ac4018aaa981..a457a78cca43637beec489845934a571
  
  /* The caller owns admission and source-extension precedence. */
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..f1f1aba244233294362e5890c5dc0fecb68a1b36 100644
+index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..d12070d6990623dc2f9757423e352dcad4122828 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -90,6 +90,28 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -90,6 +90,36 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      bool wide);
  
  #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* Same reader ABI as X86_writeVectorOutput. The i386 caller checked
++ * VEX length, prefix and register ModR/M. Only the shared register
++ * writer may decide the map, width and any trailing immediate. */
++CAPSTONE_INTERNAL bool
++X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
++			  uint16_t *insn_size,
++			  const struct X86SimpleRegister *regs, bool wide);
++
 +/* The Intel AMD64 iterator checked the live options and hooks. */
 +CAPSTONE_INTERNAL bool
 +X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
@@ -7155,7 +7168,7 @@ index 0000000000000000000000000000000000000000..d867979f729e44b62664a9a53ce8e338
 +
 +#endif
 diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index aade13d6ac5c1a913787136d16e0219de9c82fb2..abdcd64e8debbf71378dc7775988e15bcedc7a82 100644
+index aade13d6ac5c1a913787136d16e0219de9c82fb2..b72ddc27c8861108edbcfd0fcca45e00af68613b 100644
 --- a/arch/X86/X86VectorOutput.c
 +++ b/arch/X86/X86VectorOutput.c
 @@ -30,6 +30,18 @@ struct PaddingOutput {
@@ -7177,7 +7190,7 @@ index aade13d6ac5c1a913787136d16e0219de9c82fb2..abdcd64e8debbf71378dc7775988e15b
  #include "X86VectorRegisterOutput.h"
  
  #ifndef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
-@@ -482,5 +494,140 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -482,5 +494,152 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
  	return true;
  }
  
@@ -7315,6 +7328,18 @@ index aade13d6ac5c1a913787136d16e0219de9c82fb2..abdcd64e8debbf71378dc7775988e15b
 +	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
 +					 regs);
 +}
++
++CAPSTONE_INTERNAL
++__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
++X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
++			  uint16_t *insn_size,
++			  const struct X86SimpleRegister *regs, bool wide)
++{
++	(void)regs;
++	(void)wide;
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	return writeVexRegisterOutput(code, size, insn, insn_size, prefix);
++}
 +#endif
  #endif
  #endif
@@ -7367,10 +7392,22 @@ index f0d9779c46f042a710104eb6ae4bfcae0651065c..4a449415c0437f1cb1f7ceccc4c9daec
  	memcpy(&digits, x86_vector_register_digits + 2 * number, sizeof(digits));
  	const uint32_t head = (uint8_t)"xyz"[length_code] | UINT32_C(0x006d6d00) |
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 320958ecc2d87dc2cd91dcaf930f4114ce630fe0..957566b1efe91a40c351afa11054777cb3abc95b 100644
+index 320958ecc2d87dc2cd91dcaf930f4114ce630fe0..4746e554b6f1b0864707d846e31988878ef270ac 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -162,9 +162,11 @@ X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -114,7 +114,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
+ 	if (code[prefix + 1] < 0xc0)
+ 		return prefix == 2 &&
+ 		       writeVex32Memory(code, size, insn, insn_size);
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	if (!X86_writeAdmittedVector32(code, size, insn, insn_size, NULL, true))
++#else
+ 	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
++#endif
+ 		return false;
+ 	if (insn->detail) {
+ 		insn->detail->x86.rex = 0;
+@@ -162,9 +166,11 @@ X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
  #include "X86ATT32Vex3Lanes.h"
  #pragma clang section text = ".cs_x86_i386_text" rodata = ".cs_x86_i386_rodata"
  

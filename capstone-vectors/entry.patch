@@ -4755,6 +4755,116 @@ index 082f9280b75c1e041fb9c7886d71fe502e7bb07e..9dd8374537d5933f62beda0b9e04c8cd
  	},
  };
  
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..7fa52ab03c64df31ac695f3bc57b02f63bbf7a75 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,7 +10,36 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
+ 
+-#include "X86UnsignedImmediate.h"
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++#include "../../MathExtras.h"
++#define X86_MIXED_REGISTER_IMMEDIATE
++#endif
++#include "X86RegisterImmediateOutput.h"
++#undef X86_MIXED_REGISTER_IMMEDIATE
++
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* The generated PUSH row has just an immediate. ALU and shift rows
++ * have a register followed by an immediate. Skip the temporary register
++ * operand normally written in the last slot. */
++static inline void writeImmediateDetail(cs_detail *detail,
++					const struct X86SimpleOutput *row,
++					uint8_t opcode, uint8_t rex,
++					uint8_t modrm, uint16_t reg,
++					bool has_reg)
++{
++	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
++	cs_x86_op *ops = detail->x86.operands;
++	ops[0].size = row->ops[0].size;
++	ops[0].access = (cs_ac_type)row->ops[0].access;
++	if (has_reg) {
++		ops[0].type = X86_OP_REG;
++		ops[0].reg = (x86_reg)reg;
++		ops[1].size = row->ops[1].size;
++		ops[1].access = (cs_ac_type)row->ops[1].access;
++	}
++}
++#endif
+ 
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       const struct X86SimpleOutput *row, bool wide,
+@@ -29,7 +58,14 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 	}
+ 	*insn_size = insn->size = length;
+ 	insn->id = row->id;
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	if (imm8)
++		memcpy(insn->bytes, code, 2);
++	else
++		memcpy(insn->bytes, code, 5);
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -39,15 +75,18 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 	writeUnsignedImmediate(out,
+ 			       value < 0 ? (uint64_t)-value : (uint64_t)value);
+ 	if (insn->detail) {
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++		writeImmediateDetail(insn->detail, row, code[0], 0, 0, 0,
++				     false);
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, code[0], 0, 0, 0, 0);
++#endif
+ 		cs_x86_op *op = &insn->detail->x86.operands[0];
+ 		op->type = X86_OP_IMM;
+ 		op->imm = value;
+ 	}
+ }
+ 
+-#include "X86RegisterImmediateOutput.h"
+-
+ /* The /digit selects the same flags and register access as the corresponding
+  * ALU register pair. The immediate's public width follows the destination. */
+ static void writeRegisterImmediate(cs_insn *insn,
+@@ -78,7 +117,17 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 			  (uint64_t)(negative ? -immediate : immediate);
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	/* All admitted forms have at least three bytes. Without REX,
++	 * the last byte of this copy overlaps the immediate. */
++	memcpy(insn->bytes, code, 3);
++	if (imm32)
++		memcpy(insn->bytes + offset, code + offset, 4);
++	else
++		insn->bytes[offset] = code[offset];
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -90,8 +139,13 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 		*out++ = '-';
+ 	writeUnsignedImmediate(out, value);
+ 	if (insn->detail) {
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++		writeImmediateDetail(insn->detail, row, opcode, rex, modrm,
++				     reg->reg, true);
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      reg->reg, 0);
++#endif
+ 		cs_x86 *x = &insn->detail->x86;
+ 		x->operands[1].type = X86_OP_IMM;
+ 		x->operands[1].imm = logical && !wide ?
 diff --git a/arch/X86/X86Intel32Prefetch.c b/arch/X86/X86Intel32Prefetch.c
 index d7583b1dec912a50e53134ca238811752b3c5f4d..358da39dbaf8267745d957ace25bab3cd589ca69 100644
 --- a/arch/X86/X86Intel32Prefetch.c
@@ -6829,8 +6939,26 @@ index 6a5aaf211854670d86aa69cfa700ac4018aaa981..a457a78cca43637beec489845934a571
  }
  
  /* The caller owns admission and source-extension precedence. */
+diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
+index ac91ab9b9f2886f6a37ac79a4654bf8f1315def0..0b20b97288237aee9eceb04bf4b1aae02905d294 100644
+--- a/arch/X86/X86RegisterImmediateOutput.h
++++ b/arch/X86/X86RegisterImmediateOutput.h
+@@ -22,7 +22,13 @@ static inline void writeUnsignedRegisterImmediate(
+ 					((uint32_t)raw[3] << 24);
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
++#ifdef X86_MIXED_REGISTER_IMMEDIATE
++	/* B8+r has one opcode byte and optionally a REX prefix. */
++	memcpy(insn->bytes, code, 2);
++	memcpy(insn->bytes + offset, raw, imm_size);
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..d12070d6990623dc2f9757423e352dcad4122828 100644
+index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..c3dd2b6ef151e33f734cc49f156c327784ee47d8 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
 @@ -90,6 +90,36 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
@@ -6870,6 +6998,41 @@ index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..d12070d6990623dc2f9757423e352dca
  CAPSTONE_INTERNAL bool
  X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
  			      uint16_t *length,
+@@ -283,11 +313,9 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+-static inline void X86_fillSimpleDetail(cs_detail *detail,
+-					 const struct X86SimpleOutput *row,
+-					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++static inline void
++X86_fillSimpleMetadata(cs_detail *detail, const struct X86SimpleOutput *row,
++		       uint8_t opcode, uint8_t rex, uint8_t modrm)
+ {
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+@@ -305,6 +333,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
++}
++
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void X86_fillSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
++	cs_x86 *x86 = &detail->x86;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
 diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
 index 05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b..d23039d9aa08522089b94e9387b95366ea58807c 100644
 --- a/arch/X86/X86SimpleOutputImpl.h
@@ -7022,6 +7185,45 @@ index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..2c1df5bcbc1366d5900b0d922301d614
  #define CS_DECODE_OUTPUT_MISS X86_decodeOutputMiss64
  #define CS_DECODE_TRY_OUTPUT tryOutput64
  #include "../../cs_disasm_internal.h"
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..6189ff8fb8af3b886e176377e57e44b07ab1ddac 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -11,6 +11,26 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
+ 	} else {
+ 		static const char digits[] = "0123456789abcdef";
++#ifdef X86_MIXED_REGISTER_IMMEDIATE
++		/* Count once and write pairs backwards into the final buffer.
++		 * An odd leading nibble needs just one digit. */
++		memcpy(out, "0x", 2);
++		if (value < 16) {
++			out[2] = digits[value];
++			return out + 3;
++		}
++		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
++		char *const end = out + 2 + count;
++		char *dst = end;
++		while (value >= 16) {
++			*--dst = digits[value & 15];
++			*--dst = digits[(value >> 4) & 15];
++			value >>= 8;
++		}
++		if (value)
++			*--dst = digits[value];
++		return end;
++#else
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+ 		do {
+@@ -20,6 +40,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
++#endif
+ 	}
+ }
+ 
 diff --git a/arch/X86/X86VectorFallback64.c b/arch/X86/X86VectorFallback64.c
 index 113ca07a7db4fbd0194beb6c85d9eecd7c8734ca..47b1534e48f2bbdc764666b5d10658d4928b4261 100644
 --- a/arch/X86/X86VectorFallback64.c

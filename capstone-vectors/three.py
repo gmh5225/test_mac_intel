@@ -96,15 +96,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     layout(w,lambda key,value:layouts.update({key:value}))
     save('layout',layouts['layout'])
     for item in layouts['layout'].values():
-        extra='.cs_x86_pe32_vex_register'
-        assert item['count'][0]+1==item['count'][1] and list(item['functions'])==['X86_writeAdmittedVector32','tryOutput32']
-        left,right=item['functions']['tryOutput32']
-        assert left[0][:3]==right[0][:3] and left[0][1:3]==[2292,'.cs_x86_i386_text']
-        new=item['functions']['X86_writeAdmittedVector32']
-        assert new[0] is None and new[1][0][1:3]==[19,extra]
-        assert {'.cs_x86_i386_text',extra} <=set(item['sections'])<={'.cs_x86_i386_text',extra,'.eh_frame','.eh_frame_hdr','.note.gnu.build-id','.gcc_except_table'}
-        assert item['sections'][extra][0] is None and item['sections'][extra][1][0]==new[1][0][0]
-        assert all(a[:2]==b[:2]for k,(a,b) in item['sections'].items() if k!=extra)
+        assert item['count'][0]==item['count'][1] and list(item['functions'])==['X86_writeImmediateOutput']
+        left,right=item['functions']['X86_writeImmediateOutput']
+        assert left[0][0]==right[0][0] and [left[0][1],right[0][1]]==[2295,2296]
+        assert '.text'in item['sections']and not set(item['sections'])-{'.text','.eh_frame','.eh_frame_hdr','.note.gnu.build-id'}
+        assert all(a[:2]==b[:2]for a,b in item['sections'].values())
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))
     os.sched_setaffinity(0,{core})

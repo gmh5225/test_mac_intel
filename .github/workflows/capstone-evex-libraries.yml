@@ -1,7 +1,7 @@
-name: Diagnose the i386 reader using canonical comparison and snapshot clients on the stock corpus
+name: Verify bounded immediate details against the frozen stock corpus and canonical iced formatter
 on:
   push:
-    branches: [codex/abi-stock-12655]
+    branches: [codex/shapes-stock-12668]
 permissions:
   contents: read
 jobs:
@@ -82,6 +82,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: abi-stock-12655-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shapes-stock-12668-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

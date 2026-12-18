@@ -3,7 +3,7 @@
   "ordered": "f7d7d610a3496bb4d4bd09fc03245109ee16b5a5a2f0695c4b9b3007f4eae0d0",
   "result": {
     "base": "686e4c16a4d21a8ef379d2f5558c8dcf849c3f567cb94e4f249cf9481a39722a",
-    "parent": "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1"
+    "parent": "5cd396457f545cec0fec4cc8c38d8fa351d61fe686cac586323223443e288c9d"
   },
   "inputs": {
     "base": {
@@ -16,7 +16,7 @@
     },
     "parent": {
       "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
-      "libcapstone.a": "e3d7e1d7422bb95ebc5310a1f9512e5bd1d1c10eb3ebf753b574feec8aa6cf56",
+      "libcapstone.a": "6d3f022cc1b0335197be57d741580b19e5ad2c9ec9d67c078e90a6f778bb48a7",
       "libcapstone_x86_printer_access.a": "a2b3d524a7e25a6e379a8c227d6141a6ab4fb8f2796b6b9b4cc0bb134bd26cfc",
       "libZydis.a": "e41031af17c021219cbf2b5dc3db4dabf8bb17b740f390c471ebf3aeb5d4c0d1",
       "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
@@ -25,13 +25,13 @@
   },
   "snapshot": {
     "base": "624a93095b6aa686f2c7964a4c094e965ab1678625a9697208a4df425765f792",
-    "parent": "c775d75add57ec7aa4abcc12f7e4bc5f676c4195003a3ba8bc1d519e971ace67"
+    "parent": "980051f69ca0868c5f733f053733e3510ba935165dd61a8c1d28640765d672ff"
   },
   "objects": "1d524fcae553c17a68a672f8428d409a89d2c11ce8adcb27fd24f49df8774bee",
   "slots": 2,
   "blocks": 19,
   "signs": 15,
-  "rule": "Repeat R12621; first reproduce exact base and previous candidate including XED and all six inputs. Check new program layout and both symbol tables before timing, require just the call destination in tryOutput32 and one 19-byte leaf; keep all stock and paired timings including control flags.",
+  "rule": "Reproduce R12655 base and exact C1. Verify only X86_writeImmediateOutput differs on both clients; include every field snapshot and report each disagreement separately.",
   "stages": {
     "base": {
       "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
@@ -40,16 +40,16 @@
       "sha256": "b406931797399161f1e50e5e485cbb8c084b947f8fee45c3114558ceec56b1e8"
     },
     "parent": {
-      "tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
-      "commit": "723d27bfbbed16db976c5d487927feb5b4b2c2d3",
-      "from_tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76",
-      "sha256": "144e94bbbdb688526b3392f43867830d1b15091e8519d03677234ee16f87499e"
-    },
-    "entry": {
       "commit": "c1e694b0db7c437b0d407f6be283e0f2240b081f",
       "tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12",
-      "from_tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
-      "sha256": "c0c1869fcbb90366c1df02d47022a2f4553e7f2822cb3ee684b39b994b9edb15"
+      "from_tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76",
+      "sha256": "e6d871938ae04d87252e3b44b82a2eab5c543c507fece2a6b9564063157a8e44"
+    },
+    "entry": {
+      "commit": "0c7d670f12bfa05437b5f3545da9b401897ffcb0",
+      "tree": "ab383f656d1c403f462427bf689bbcc7e8a6515e",
+      "from_tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12",
+      "sha256": "895b6c95931cf19db8530a5e909db07b8b0bcf45654000f324f0d15c42a07241"
     }
   }
 }

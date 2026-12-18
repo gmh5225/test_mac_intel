@@ -18,25 +18,17 @@ def layout(w,save):
                 assert len(raw)==size
                 funcs.setdefault(symbol.name,[]).append([addr,size,s.name,sha(raw)])
             return sizes,funcs
-    def unchanged(path,dest):
-        with path.open('rb')as file:
-            elf=ELFFile(file);tab=elf.get_section_by_name('.symtab')
-            sec=elf.get_section_by_name('.cs_x86_i386_text')
-            fn,=tab.get_symbol_by_name('tryOutput32')
-            writer,=tab.get_symbol_by_name(dest)
-            off=fn['st_value']-sec['sh_addr']+1552
-            raw=sec.data()
-            assert raw[off-1]==0xe8 and fn['st_size']==2292
-            assert fn['st_value']+1556+int.from_bytes(raw[off:off+4],'little',signed=True)==writer['st_value']
-            if dest=='X86_writeAdmittedVector32':
-                tail=elf.get_section_by_name('.cs_x86_pe32_vex_register').data()
-                shared,=tab.get_symbol_by_name('writeVexRegisterOutput')
-                assert len(tail)==19 and tail[14]==0xe9
-                assert writer['st_value']+19+int.from_bytes(tail[15:19],'little',signed=True)==shared['st_value']
-            return raw[:off]+raw[off+4:]
+    def outside(path):
+        with path.open('rb')as f:
+            elf=ELFFile(f);tab=elf.get_section_by_name('.symtab')
+            sec=elf.get_section_by_name('.text')
+            fn,=tab.get_symbol_by_name('X86_writeImmediateOutput')
+            pos=fn['st_value']-sec['sh_addr'];raw=sec.data()
+            assert fn['st_size'] in [2295,2296]and 0<=pos and pos+2304<=len(raw)
+            return sha(raw[:pos]+raw[pos+2304:])
     result={}
     for tool in ['decoder-compare','decoder-snapshot']:
-        assert unchanged(w/'compare-parent'/tool,'X86_writeVectorOutput')==unchanged(w/'compare-entry'/tool,'X86_writeAdmittedVector32')
+        assert outside(w/'compare-parent'/tool)==outside(w/'compare-entry'/tool)
         a,f=info(w/'compare-parent'/tool)
         b,g=info(w/'compare-entry'/tool)
         def diff(x,y):return {k:[x.get(k),y.get(k)]for k in sorted(x.keys()|y.keys())if x.get(k)!=y.get(k)}
