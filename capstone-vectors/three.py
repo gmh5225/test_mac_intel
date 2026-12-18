@@ -72,6 +72,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     save('metadata',meta)
+    (w/'build-inputs.json').write_text(json.dumps(meta))
     from paired import compare
     images={tag:(w/('compare-'+tag.removesuffix('-copy'))/'decoder-compare').read_bytes()for tag in policy['labels']}
     compare(r,w,core,policy,images,get,save)

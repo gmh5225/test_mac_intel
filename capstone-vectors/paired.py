@@ -40,6 +40,14 @@ def compare(r,w,core,policy,images,get,save):
                 assert dig[0]==dig[1]
                 checks[key+'/'+str(att)+'/'+str(offset)]=dig[0]
     save('snapshots',checks)
+    # Same measure.py calibration, seven stock rounds including all opponents.
+    import sys
+    drivers=r.parent/'neverd-config/tools/neverd-bench/decoder-comparison'
+    manifest=[dict(name=k,path=str(fixtures[k]),bits=32)for k in ('scalar32','putty-32-0.85','jpeg-avx2-i386')]
+    (w/'manifest.json').write_text(json.dumps(manifest))
+    report=w/'report'
+    run('setarch','x86_64','-R',sys.executable,drivers/'measure.py','--baseline',w/'compare-base/decoder-compare','--candidate',w/'compare-entry/decoder-compare','--metadata',w/'build-inputs.json','--manifest',w/'manifest.json','--out',report,'--samples','7')
+    save('report',json.loads((report/'report.json').read_bytes()))
     labels=policy['labels'];assert list(images)==labels
     slots=[w/('fixed-'+str(j))for j in range(4)]
     for f in slots:f.touch(mode=0o700)
@@ -91,3 +99,7 @@ def compare(r,w,core,policy,images,get,save):
                 row['blocks'].append([seq,cases,order8,times])
     assert all(len(v['blocks'])==policy['blocks']for v in out['cases'].values())
     save('cross',out)
+
+    if os.environ['SLOT']=='1':
+        from cost import count
+        count(w,fixtures,policy,save,get)
