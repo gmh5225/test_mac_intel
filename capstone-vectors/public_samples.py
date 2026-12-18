@@ -52,7 +52,7 @@ def check_public(r,w,base,cases,save,host):
     images=[w/('api-'+tag) for tag in stages]
     digests=[sha(path.read_bytes())for path in images]
     assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
-    assert digests[:3]==spec["known"]
+    assert digests==spec["all_sha"] and digests[:3]==spec["known"]
     slots=[w/('client-'+str(i))for i in range(5)]
     active=w/'active-mixed'
     from shutil import copyfile
@@ -69,6 +69,8 @@ def check_public(r,w,base,cases,save,host):
         for mode in modes:
             lookup[key+'/'+str(mode)]=(arch,path,addr,mode)
     assert len(lookup)==80
+    lookup={k:lookup[k]for k in spec['records']}
+    assert rows['libmvec-amd64']==spec['fixture']
     def go(k,slot,reps):
         arch,path,addr,mode=lookup[k]
         active.unlink(missing_ok=True);os.link(slots[slot],active)
@@ -77,7 +79,7 @@ def check_public(r,w,base,cases,save,host):
         return v
     for k in lookup:
         warm=[go(k,i,1)for i in range(5)]
-        assert all(z[2:]==warm[0][2:]for z in warm)
+        assert all(z[2:]==spec['records'][k]for z in warm)
         n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
         truth=go(k,0,n)[2:]
         assert truth[:2]==[x*n for x in warm[0][2:4]]
@@ -92,17 +94,23 @@ def check_public(r,w,base,cases,save,host):
         for i,v in enumerate(ids):
             copyfile(images[v],slots[i])
             assert slots[i].stat().st_ino==inodes[i] and sha(slots[i].read_bytes())==digests[v]
-        keys=list(lookup);rng.shuffle(keys)
+        keys=[(k,a)for k in lookup for a in ('balanced','repeat-bb','repeat-abi')]
+        rng.shuffle(keys)
         out['epochs'].append(dict(ids=ids,order=keys))
-        for key in keys:
+        for key,arm in keys:
             rec=out['cases'][key]
-            seq=list(range(6));rng.shuffle(seq)
+            seq=list(range(5))
+            if arm!='balanced':seq.append(5)
+            rng.shuffle(seq)
             readings=[]
             for j in seq+seq[::-1]:
-                z=go(key,ids.index(1 if j==5 else j),rec['reps'])
-                assert z[2:]==rec['truth']
-                readings.append(z[:2])
-            rec['blocks'].append([seq,readings])
+                label=j if j!=5 else (1 if arm=='repeat-bb'else 3)
+                val=go(key,ids.index(label),rec['reps'])
+                assert val[2:]==rec['truth']
+                readings.append(val[:2])
+            rec['blocks'].append([arm,seq,readings])
         if b%5==4:save('trial',out)
     assert sorted(os.sched_getaffinity(0))==out['affinity']
     save('trial',out)
+    from census import census
+    census(w,images,files['libmvec-amd64'][1],files['libmvec-amd64'][2],out,get,save)

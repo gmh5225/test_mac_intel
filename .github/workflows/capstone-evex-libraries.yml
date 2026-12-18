@@ -1,7 +1,7 @@
-name: Check separate i386 VEX and AMD64 XMM deltas on AArch64 PPC64LE MIPS ARM RISCV and x86 public readers
+name: Compare both libmvec syntaxes at equal frequency and match instruction addresses on identical clients
 on:
   push:
-    branches: [codex/xmm-chain-12651]
+    branches: [codex/mvec-pcs-12652]
 permissions:
   contents: read
 jobs:
@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 105
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
+      SLOT: ${{ matrix.replica }}
       CC: ${{ matrix.cc }}
     steps:
       - name: Record CPU model before setup
@@ -30,11 +31,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='7763/9V74'
+          target='6975P-C/9V74'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
-          ok=slot<=4 or any('AMD EPYC '+model in cpu for model in target.split('/'))
+          ok=slot<=4 or any(model in cpu for model in target.split('/'))
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -90,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: xmm-chain-12651-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mvec-pcs-12652-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
