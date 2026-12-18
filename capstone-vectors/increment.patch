@@ -1,0 +1,125 @@
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index f1f1aba244233294362e5890c5dc0fecb68a1b36..1b80d78afe75532036ddbb21bf6d53fc450d1217 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -305,11 +305,10 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+-static inline void X86_fillSimpleDetail(cs_detail *detail,
+-					 const struct X86SimpleOutput *row,
+-					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++static inline void
++X86_fillSimpleDetailFields(cs_detail *detail, const struct X86SimpleOutput *row,
++			   uint8_t opcode, uint8_t rex, uint8_t modrm,
++			   uint16_t first, uint16_t second, bool paired_imm)
+ {
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+@@ -324,8 +323,32 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	x86->rex = rex;
+ 	x86->modrm = modrm;
+ 	x86->encoding.modrm_offset = row->modrm_offset;
+-	x86->encoding.imm_offset = row->imm_offset;
+-	x86->encoding.imm_size = row->imm_size;
++#if defined(X86_I386_MODRM_PLANS) && defined(X86_MIXED_PUBLIC_ITER_ROUTE)
++	if (paired_imm) {
++		/* Copy the pair through the enclosing objects, not through
++		 * a pointer to either one-byte member. */
++		_Static_assert(offsetof(struct X86SimpleOutput, imm_size) ==
++				       offsetof(struct X86SimpleOutput,
++						imm_offset) +
++					       1,
++			       "nonadjacent input encoding");
++		_Static_assert(offsetof(cs_x86_encoding, imm_size) ==
++				       offsetof(cs_x86_encoding, imm_offset) +
++					       1,
++			       "nonadjacent output encoding");
++		memcpy((char *)&x86->encoding +
++			       offsetof(cs_x86_encoding, imm_offset),
++		       (const char *)row +
++			       offsetof(struct X86SimpleOutput, imm_offset),
++		       2);
++	} else
++#else
++	(void)paired_imm;
++#endif
++	{
++		x86->encoding.imm_offset = row->imm_offset;
++		x86->encoding.imm_size = row->imm_size;
++	}
+ 	x86->op_count = row->operand_count;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+@@ -336,6 +359,18 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	}
+ }
+ 
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void
++X86_fillSimpleDetail(cs_detail *detail, const struct X86SimpleOutput *row,
++		     uint8_t opcode, uint8_t rex, uint8_t modrm, uint16_t first,
++		     uint16_t second)
++{
++	X86_fillSimpleDetailFields(detail, row, opcode, rex, modrm, first,
++				   second, false);
++}
++
+ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 					 const struct X86SimpleOutput *row,
+ 					 uint8_t opcode, uint8_t rex,
+@@ -346,4 +381,21 @@ static inline void X86_writeSimpleDetail(cs_detail *detail,
+ 	X86_fillSimpleDetail(detail, row, opcode, rex, modrm, first, second);
+ }
+ 
++#if defined(X86_I386_MODRM_PLANS) && defined(X86_MIXED_PUBLIC_ITER_ROUTE)
++/* Both direct PE32 syntax paths use the generated immediate pair.
++ * Memory writers can replace individual encoding fields. */
++static inline void X86_writeScalarDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	X86_fillSimpleDetailFields(detail, row, opcode, rex, modrm, first,
++				   second, true);
++}
++#else
++#define X86_writeScalarDetail X86_writeSimpleDetail
++#endif
++
+ #endif
+diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
+index d23039d9aa08522089b94e9387b95366ea58807c..fc0087e38126cdb4190c8ae281ea75dcb4b904fa 100644
+--- a/arch/X86/X86SimpleOutputImpl.h
++++ b/arch/X86/X86SimpleOutputImpl.h
+@@ -377,7 +377,7 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
+ 		*insn_size = insn->size = 2 + has_rex;
+ 	}
+ 	if (insn->detail) {
+-		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
++		X86_writeScalarDetail(insn->detail, row, opcode, rex, modrm,
+ 				      first, second);
+ 		if (relative) {
+ 			cs_x86 *x = &insn->detail->x86;
+diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
+index 957566b1efe91a40c351afa11054777cb3abc95b..3286590dacf2a905111871c5861ddb6e140cf6a2 100644
+--- a/arch/X86/X86Vex32Output.c
++++ b/arch/X86/X86Vex32Output.c
+@@ -285,8 +285,9 @@ bool decodeATTExtra32(cs_struct *handle, const uint8_t *code, size_t size,
+ 			return true;
+ 		}
+ 		if (row) {
+-			X86_writeSimpleDetail(detail, row, code[lead == 0x0f], 0, 0,
+-					     row->ops[0].reg, row->ops[1].reg);
++			X86_writeScalarDetail(detail, row, code[lead == 0x0f],
++					      0, 0, row->ops[0].reg,
++					      row->ops[1].reg);
+ 			if (lead == 0x0f) {
+ 				x86->opcode[0] = lead;
+ 				x86->opcode[1] = code[1];
