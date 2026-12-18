@@ -18,10 +18,10 @@ def check_public(r,w,base,cases,save,host):
             if cmd=='ls':assert sha(raw)==foreign[arch]['text'] and sha(data)==foreign[arch]['binary']
             path=w/(key+'.text');path.write_bytes(raw);files[key]=('aarch64' if arch=='arm64' else arch,path,address);rows[key]=dict(text=sha(raw),binary=sha(data),bytes=len(raw),address=address)
             checks[key]={}
-            for t in ('entry',):
+            for t in ('bb','bare','pair','entry'):
                 values=list(map(int,get(test,w/'base.so',w/(t+'.so'),path,arch).split()));assert len(values)==3 and min(values)>0
                 checks[key][t]=values
-            assert checks[key]['entry'][0] > 0
+            assert checks[key]['entry'][0] > 0 and len(set(map(tuple,checks[key].values())))==1
         deb.unlink()
     for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
         _,f,index,bits=cases[name+'/0'];addr,={int(line.split()[2])-int(line.split()[0]) for line in index.read_text().splitlines()};files[name]=('i386' if bits=='32' else 'amd64',f,addr)
@@ -46,19 +46,62 @@ def check_public(r,w,base,cases,save,host):
         files[name] = ('i386', data, address)
         files[name+'-att'] = ('att-i386', data, address)
     assert len(files) == 27 and {'vlc-x264-sse2','vlc-avcodec-avx2'} <= files.keys()
-    stages=['base','entry'];tags=[t+c for t in stages for c in ('','-copy')];fixed=FixedProgram(w,'api',save,stages);timings={}
+    stages=['base','bb','bare','pair','entry']
+    spec=rd(r/'protocol.json')
+    assert stages==spec['stages'] and host=='x86_64'
+    images=[w/('api-'+tag) for tag in stages]
+    digests=[sha(path.read_bytes())for path in images]
+    assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
+    slots=[w/('client-'+str(i))for i in range(5)]
+    active=w/'active-mixed'
+    from shutil import copyfile
+    for i,slot in enumerate(slots):copyfile(images[i],slot);slot.chmod(0o755)
+    inodes=[p.stat().st_ino for p in slots];assert len(set(inodes))==5
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
+    seed='mixed:'+os.environ['GITHUB_RUN_ID']+':'+os.environ['RUNNER_NAME']
+    rng=random.Random(seed)
+    out=dict(seed=seed,digests=digests,affinity=sorted(os.sched_getaffinity(0)),protocol=spec,
+             exact=digests[:2]==spec['reference'],inodes=inodes,cases={},epochs=[])
+    lookup={}
     for key,(arch,path,addr) in files.items():
-        current=fixed
-        for mode in (range(1,3) if arch.startswith('att-') else range(1) if key in ('vlc-x264-sse2','vlc-avcodec-avx2') else range(4 if arch in ('ppc64el','mips64el','riscv64') else 3)):
-            def visit(tag,n):
-                z=list(map(int,get('setarch',host,'-R',current.select(tag),arch,path,str(mode),str(n),str(addr),*([path.with_suffix('.tsv')] if key.startswith('vlc-') else [])).split()));assert len(z)==6 and min(z[:3])>0;return z
-            one=[visit(t,1) for t in tags];assert all(z[2:]==one[0][2:] for z in one);n=max(1,math.ceil(10e6/min(z[0] for z in one)));truth=visit('base',n)[2:]
-            k=key+'/'+str(mode);rng=random.Random(k+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']);blocks=[]
-            for _ in range(19):
-                rng.shuffle(tags);block={}
-                for t in tags+tags[::-1]:
-                    z=visit(t,n);assert z[2:]==truth
-                    v=block.setdefault(t,[0,0]);v[0]+=z[0];v[1]+=z[1]
-                blocks.append(block)
-            timings[k]=dict(one=one[0][2:],expected=truth,reps=n,blocks=blocks);save('public-timings',timings)
+        modes=range(1,3) if arch.startswith('att-') else range(1) if key in ('vlc-x264-sse2','vlc-avcodec-avx2') else range(4 if arch in ('ppc64el','mips64el','riscv64') else 3)
+        for mode in modes:
+            lookup[key+'/'+str(mode)]=(arch,path,addr,mode)
+    assert len(lookup)==80
+    def go(k,slot,reps):
+        arch,path,addr,mode=lookup[k]
+        active.unlink(missing_ok=True);os.link(slots[slot],active)
+        v=list(map(int,get('setarch',host,'-R',active,arch,path,str(mode),str(reps),str(addr),*([path.with_suffix('.tsv')] if k.startswith('vlc-') else [])).split()))
+        assert len(v)==6 and min(v[:3])>0
+        return v
+    for k in lookup:
+        warm=[go(k,i,1)for i in range(5)]
+        assert all(z[2:]==warm[0][2:]for z in warm)
+        n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
+        truth=go(k,0,n)[2:]
+        assert truth[:2]==[x*n for x in warm[0][2:4]]
+        out['cases'][k]=dict(warm=warm,reps=n,truth=truth,blocks=[])
+    save('trial',out)
+    for b in range(spec['blocks']):
+        if b%5==0:
+            perm=list(range(5));rng.shuffle(perm)
+            shifts=list(range(5));rng.shuffle(shifts)
+        ids=[perm[(j+shifts[b%5])%5]for j in range(5)]
+        active.unlink(missing_ok=True)
+        for i,v in enumerate(ids):
+            copyfile(images[v],slots[i])
+            assert slots[i].stat().st_ino==inodes[i] and sha(slots[i].read_bytes())==digests[v]
+        keys=list(lookup);rng.shuffle(keys)
+        out['epochs'].append(dict(ids=ids,order=keys))
+        for key in keys:
+            rec=out['cases'][key]
+            seq=list(range(6));rng.shuffle(seq)
+            readings=[]
+            for j in seq+seq[::-1]:
+                z=go(key,ids.index(1 if j==5 else j),rec['reps'])
+                assert z[2:]==rec['truth']
+                readings.append(z[:2])
+            rec['blocks'].append([seq,readings])
+        if b%5==4:save('trial',out)
+    assert sorted(os.sched_getaffinity(0))==out['affinity']
+    save('trial',out)

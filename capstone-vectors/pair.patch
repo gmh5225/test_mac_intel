@@ -1,32 +1,99 @@
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 461ae5e4..5a3a967d 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -11929,6 +11929,27 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 	read_count = insn->detail->regs_read_count;
- 	write_count = insn->detail->regs_write_count;
+diff --git a/Mapping.h b/Mapping.h
+index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8d1e8bf20 100644
+--- a/Mapping.h
++++ b/Mapping.h
+@@ -158,6 +158,22 @@ void map_add_implicit_write(MCInst *MI, uint32_t Reg);
+ void map_add_implicit_read(MCInst *MI, uint32_t Reg);
+ void map_remove_implicit_write(MCInst *MI, uint32_t Reg);
  
-+	// A write-only register destination starts a fresh write list.
-+	// With no implicit registers, its single source starts a fresh read list.
-+	if (read_count == 0 && write_count == 0 && x86->op_count == 2 &&
-+	    x86->operands[0].type == X86_OP_REG &&
-+	    x86->operands[0].access == CS_AC_WRITE) {
-+		const cs_x86_op *source = &x86->operands[1];
-+		const bool reg = source->type == X86_OP_REG &&
-+				 source->access == CS_AC_READ;
-+		const bool base = source->type == X86_OP_MEM &&
-+				  source->mem.segment == X86_REG_INVALID &&
-+				  source->mem.index == X86_REG_INVALID &&
-+				  source->mem.base != X86_REG_INVALID;
-+		if (reg || base) {
-+			regs_write[0] = x86->operands[0].reg;
-+			regs_read[0] = reg ? source->reg : source->mem.base;
-+			*regs_read_count = 1;
-+			*regs_write_count = 1;
++#ifndef CAPSTONE_DIET
++/* Copy only the active prefix, in pairs and at most one leading element. */
++static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
++					 uint8_t count)
++{
++	while (count) {
++		if (count == 1) {
++			dst[0] = src[0];
 +			return;
 +		}
++		count -= 2;
++		memcpy(dst + count, src + count, 2 * sizeof(*src));
 +	}
++}
++#endif
 +
- 	// implicit registers
- 	if (read_count == 1)
- 		regs_read[0] = insn->detail->regs_read[0];
+ void map_implicit_reads(MCInst *MI, const insn_map *imap);
+ 
+ void map_implicit_writes(MCInst *MI, const insn_map *imap);
+diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
+index de22d882745751394c06273e5aa75e57a55eada8..59cc3061bca3d4a6dddc221c1ecdf4e5b2f033b8 100644
+--- a/arch/AArch64/AArch64Mapping.c
++++ b/arch/AArch64/AArch64Mapping.c
+@@ -1232,22 +1232,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 			uint8_t *regs_read_count, cs_regs regs_write,
+ 			uint8_t *regs_write_count)
+ {
+-	uint8_t i;
+-	uint8_t read_count, write_count;
+-	cs_aarch64 *aarch64 = &(insn->detail->aarch64);
++	const cs_detail *detail = insn->detail;
++	const cs_aarch64 *aarch64 = &detail->aarch64;
++	uint8_t read_count = detail->regs_read_count;
++	uint8_t write_count = detail->regs_write_count;
+ 
+-	read_count = insn->detail->regs_read_count;
+-	write_count = insn->detail->regs_write_count;
+-
+-	// implicit registers
+-	memcpy(regs_read, insn->detail->regs_read,
+-	       read_count * sizeof(insn->detail->regs_read[0]));
+-	memcpy(regs_write, insn->detail->regs_write,
+-	       write_count * sizeof(insn->detail->regs_write[0]));
++	if (read_count | write_count) {
++		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
++		copyImplicitRegisters(regs_write, detail->regs_write,
++				      write_count);
++	}
+ 
+ 	// explicit registers
+-	for (i = 0; i < aarch64->op_count; i++) {
+-		cs_aarch64_op *op = &(aarch64->operands[i]);
++	for (uint8_t i = 0; i < aarch64->op_count; i++) {
++		const cs_aarch64_op *op = &aarch64->operands[i];
+ 		switch ((int)op->type) {
+ 		case AARCH64_OP_REG:
+ 			if ((op->access & CS_AC_READ) &&
+@@ -1276,7 +1274,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 				regs_read[read_count] = (uint16_t)op->mem.index;
+ 				read_count++;
+ 			}
+-			if ((insn->detail->writeback) &&
++			if (detail->writeback &&
+ 			    (op->mem.base != AARCH64_REG_INVALID) &&
+ 			    !arr_exist_inline(regs_write, write_count,
+ 					      op->mem.base)) {
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..eb4f4e1e2827c02c4af109d5ab88c67c02170bb0 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12015,20 +12015,6 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ 	return insn_ops[i].access;
+ }
+ 
+-/* Copy only the active prefix, in pairs and at most one leading element. */
+-static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+-					 uint8_t count)
+-{
+-	while (count) {
+-		if (count == 1) {
+-			dst[0] = src[0];
+-			return;
+-		}
+-		count -= 2;
+-		memcpy(dst + count, src + count, 2 * sizeof(*src));
+-	}
+-}
+-
+ static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
+ 				     unsigned int id)
+ {
