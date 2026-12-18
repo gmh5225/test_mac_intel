@@ -20,13 +20,9 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
 
     read = lambda p: json.loads(p.read_bytes())
     source = read(r / "source.json")
-    assert tuple(source) == ("base","entry")
+    assert tuple(source) == ("base","parent","entry")
     save("cpu", json.loads(get("lscpu", "--json")))
-    blas, blas_meta = openblas(w, read(r / "openblas.json"))
-    vlc, vlc_meta = vlc_cases(w, read(r / "vlc.json"))
-    selected = {k: cases[k + "/0"][1:] for k in ("putty-32-0.85", "jpeg-avx2-i386", "libmvec-amd64", "putty-complete")}
-    selected.update({k: (blas | vlc)[k] for k in ("openblas-i386-nehalem", "openblas-i386-core2", "vlc-avcodec-avx2", "vlc-x264-sse2", "vlc-avcodec-sse2")})
-    save("inputs", dict(openblas=blas_meta, vlc=vlc_meta))
+    selected = {k:cases[k+"/0"][1:]for k in ('putty-32-0.85','jpeg-avx2-i386')}
     wrappers = ["-Wl,--wrap=" + n for n in ("X86_get_op_access", "X86_option", "X86_postprinter",
                 "X86_scanNativeBatch", "X86_decodeRegisterFallback32", "X86_decodeATT32VectorMiss", "cs_option")]
     wrappers.append("-Wl,-T," + str(base / "arch/X86/X86PrinterAccess.ld"))
@@ -92,9 +88,24 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 assert {"X86_writeLegacyVectorOutput32","tryOutput32","writeIntel32Vector","x86_i386_modrm_plans"}<=symbols.keys()
                 assert 'X86_writeGatherOutput64' in symbols
                 assert 'X86_decodeATT32Record' in symbols
-                assert ('X86_writeVSIBOutput64' in symbols)==(tag=='entry')
-                assert ('.cs_x86_amd64_scatter' in allocated)==(tag=='entry')
+                assert ('X86_writeVSIBOutput64' in symbols)==(tag!='base')
+                assert ('.cs_x86_amd64_scatter' in allocated)==(tag!='base')
                 links[tag][route]=dict(sha=sha256(binary.read_bytes()).hexdigest(),sections=allocated,symbols=symbols)
+                if tag!='base':
+                    diag={}
+                    for name in ('decodeATTExtra32','writeScalarRegisters64','writeSecondaryMiss64'):
+                        for item in symtab.get_symbol_by_name(name) or []:
+                            if not item['st_size']:continue
+                            sect=image.get_section(item['st_shndx'])
+                            off=item['st_value']-sect['sh_addr']
+                            payload=sect.data()[off:off+item['st_size']]
+                            assert item['st_size']==len(payload) and name not in diag
+                            diag[name]=[item['st_value'],item['st_size'],sha256(payload).hexdigest()]
+                    assert 'decodeATTExtra32' in diag and 'writeScalarRegisters64' in diag
+                    section=image.get_section_by_name('.cs_x86_att_vex3_lanes')
+                    assert section['sh_addr']==diag['decodeATTExtra32'][0]
+                    diag['tail-sha']=sha256(section.data()[1344:]).hexdigest()
+                    save('extra-'+tag+'-'+route,diag)
         save('linked-routes',links)
         unit = w / ("unit-x86-simple-output-" + tag)
         run("clang", "-std=c11", "-O2", "-DCAPSTONE_HAS_X86", "-I", base / "include",
@@ -120,57 +131,8 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                     functions.setdefault(s.name, []).append([s["st_value"], s["st_size"]])
             images[tag] = dict(sections=sections, functions=functions)
     save("images", images)
-    assert counts['base']==counts['entry']
-    for stage in source:
-        for route in dialects:
-            binary = w / (route + "-" + stage)
-            copy = binary.with_name(binary.name + "-copy")
-            shutil.copy2(binary, copy)
-            assert sha256(binary.read_bytes()).digest() == sha256(copy.read_bytes()).digest()
-
-    times = {}
-    executing = w / 'active-benchmark'
-    for name, (buf, index, bits) in selected.items():
-        for route in dialects:
-            for mode in ((0, 1, 2) if route == "intel" else (1, 2)):
-                key = f"{name}/{route}/{mode}"
-                order = list(source) + [t+"-copy" for t in source]
-                order.append("iced")
-                order.extend("public-"+t for t in source)
-                order.extend("public-"+t+"-copy" for t in source)
-
-                def play(tag, n):
-                    if tag == "iced":
-                        exe, engine = w / "gas", ("fast" if route == "intel" else "gas")
-                    elif tag.startswith("public-"):
-                        exe, engine = w / (route + "-" + tag.removeprefix("public-")), "capstone"
-                    else:
-                        exe, engine = w / (route + "-" + tag), "private"
-                    executing.unlink(missing_ok=True)
-                    os.link(exe, executing)
-                    row = list(map(int, get("setarch", "x86_64", "-R", executing, engine,
-                                            str(mode), str(n), buf, index, bits).split()))
-                    assert len(row) == 6 and min(row[:2]) > 0
-                    return row
-
-                runs = {k: play(k, 1) for k in order}
-                assert len({tuple(v[2:]) for k,v in runs.items() if k.startswith("public-")}) <= 1, key
-                assert len({tuple(runs[t][2:]) for t in source}) == 1, key
-                assert all(z[2:5] == runs["base"][2:5] for z in runs.values()), key
-                reps = max(1, math.ceil(24e6 / min(v[0] for v in runs.values())))
-                records = {k: play(k, reps)[2:] for k in order}
-                rng = random.Random(key + os.environ["GITHUB_RUN_ID"] + os.environ["RUNNER_NAME"])
-                blocks = []
-                for _ in range(19):
-                    rng.shuffle(order)
-                    block = {k: [0, 0] for k in order}
-                    for tag in order + order[::-1]:
-                        row = play(tag, reps)
-                        assert row[2:] == records[tag]
-                        for c in (0, 1):
-                            block[tag][c] += row[c]
-                    blocks.append(block)
-                times[key] = dict(reps=reps, one={k:z[2:] for k,z in runs.items()}, records=records, blocks=blocks)
-    save("timings", times)
-    assert len(times) == 45
-    save("complete", dict(complete=True, source=source))
+    assert counts['base']==counts['parent']==counts['entry']
+    assert orig==read(r/'cross.json')['origins']
+    from cross import cross
+    cross(r,w,selected,links,save,get)
+    save("complete",dict(complete=True,source=source))

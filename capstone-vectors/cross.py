@@ -1,0 +1,88 @@
+"""Compare exact binaries at fixed rotating inodes on the same ranges."""
+from hashlib import sha256
+from pathlib import Path
+import math,random,os,json,subprocess as sp
+def cross(r,w,selected,links,save,get):
+    policy=json.loads((r/'cross.json').read_text())
+    for route in policy['keys']:
+        assert all(links[k][route]['sha']==policy['sha'][k][route]for k in ('base','parent'))
+    policy['sha']['entry']={route:links['entry'][route]['sha'] for route in policy['keys']}
+    labels=policy['labels']
+    alloc=json.loads((Path(os.environ['RUNNER_TEMP'])/'allocation.json').read_text())
+    assert alloc['fitted']
+    core=list(os.sched_getaffinity(0));assert len(core)==1
+    slots=[w/('cross-'+str(i))for i in range(4)]
+    for slot in slots:slot.touch(mode=0o700)
+    inodes=[s.stat().st_ino for s in slots];assert len(set(inodes))==4
+    active=w/'fixed-client'
+    trial=dict(policy=policy,ino=inodes,core=core,seed=os.environ['GITHUB_RUN_ID']+':'+os.environ['RUNNER_NAME'],routes={})
+    for route,keys in policy['keys'].items():
+        rec=trial['routes'][route]=dict(cases={},epochs=[])
+        data=[(w/(route+'-'+tag)).read_bytes()for tag in labels[:4]]
+        dig=[sha256(v).hexdigest()for v in data]
+        assert [links[t][route]['sha']for t in labels[:4]]==dig==[policy['sha'][t][route]for t in labels[:4]]
+        assert len(set(dig))==3
+        rec['sha']=dig
+        def install(seq):
+            active.unlink(missing_ok=True)
+            for path,inode,i in zip(slots,inodes,seq):
+                path.write_bytes(data[i])
+                assert path.stat().st_ino==inode and sha256(path.read_bytes()).hexdigest()==dig[i]
+        def play(key,i,n):
+            src,engine,m=key.split('/')
+            buf,ix,bits=selected[src]
+            q=slots[seq.index(i%4)]
+            active.unlink(missing_ok=True)
+            os.link(q,active)
+            assert os.path.samefile(active,q)
+            row=list(map(int,get('setarch','x86_64','-R',active,engine,m,str(n),buf,ix,bits).split()))
+            assert len(row)==6 and min(row[:2])>0
+            return row
+        rng=random.Random(trial['seed']+':'+route)
+        seq=list(range(4));install(seq)
+        for key,one in keys.items():
+            warm=[play(key,j,1)for j in range(len(labels))]
+            assert all(val[2:]==one for val in warm)
+            n=max(1,math.ceil(policy['ms']*1e6/min(val[0] for val in warm)))
+            truth=play(key,0,n)[2:]
+            assert truth[:2]==[v*n for v in one[:2]] and truth[3]==one[3]*n%2**64
+            rec['cases'][key]=dict(reps=n,warm=warm,truth=truth,blocks=[])
+        for rnd in range(policy['blocks']//4):
+            perm=list(range(4));rng.shuffle(perm)
+            shifts=list(range(4));rng.shuffle(shifts)
+            for k in shifts:
+                seq=perm[k:]+perm[:k];install(seq)
+                order=list(keys);rng.shuffle(order)
+                rec['epochs'].append([seq,order])
+                for key in order:
+                    case=rec['cases'][key]
+                    ids=list(range(len(labels)));rng.shuffle(ids)
+                    times=[]
+                    for j in ids+ids[::-1]:
+                        row=play(key,j,case['reps'])
+                        assert row[2:]==case['truth']
+                        times.append(row[:2])
+                    case['blocks'].append([ids,times])
+        save('cross',trial)
+    if os.environ['GITHUB_RUN_ID'] and alloc['slot']==1:
+        from cost import profile
+        opts=['valgrind','--quiet','--tool=callgrind','--dump-instr=yes','--dump-line=no','--compress-pos=no','--compress-strings=no',
+              '--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(w/'epoch'),'--log-file='+str(w/'vg.log')]
+        work={}
+        for route,engine in [('intel','capstone'),('att','capstone'),('att','private')]:
+            src='putty-32-0.85';buf,ix,bits=selected[src]
+            key=src+'/'+engine+'/1'
+            for tag in labels[:3]:
+                exe=w/(route+'-'+tag)
+                assert sha256(exe.read_bytes()).hexdigest()==policy['sha'][tag][route]
+                runs=work[route+'/'+engine+'/'+tag]=[]
+                for n in (1,2):
+                    def invoke(*flags):
+                        return list(map(int,get('setarch','x86_64','-R',*flags,exe,engine,'1',str(n),buf,ix,bits).split()))[2:]
+                    v=invoke(*opts);assert v==invoke()
+                    if n==1:assert v==policy['keys'][route][key]
+                    z=profile(w/'epoch')
+                    runs.append(dict(n=n,value=v,events=z['events'],totals=z['totals'],exclusive=z['exclusive'],calls=z['calls']))
+                    (w/'epoch').unlink()
+                    (w/'vg.log').unlink(missing_ok=True)
+                save('work',work)
