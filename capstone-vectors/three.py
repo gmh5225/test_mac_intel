@@ -29,7 +29,16 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     os.environ['PATH']=str(tools)+':'+os.environ['PATH']
     kit=w/'xed-kit'
     run(sys.executable,'mfile.py','--compiler=clang','--opt=3','--no-encoder','-j','4','--install-dir='+str(kit),'install',cwd=root/'xed')
-    xed,=kit.rglob('libxed.a')
+    raw_xed,=kit.rglob('libxed.a')
+    policy=rd(r/'canonical.json');save('canonical',policy)
+    xed=w/'ordered-xed.a'
+    raw_digest=sha(raw_xed)
+    meta=json.loads(get(sys.executable,'-B',r/'order_xed.py',raw_xed,xed))
+    assert raw_digest==meta['source_sha256']==sha(raw_xed)
+    assert sha(xed)==meta['ordered_sha256']==policy['ordered']
+    assert hashlib.sha256(json.dumps(meta['members'],sort_keys=True).encode()).hexdigest()==policy['objects']
+    assert list(meta['members'])==sorted(meta['members']) and len(meta['members'])==100
+    save('receipt',meta)
     ad=w/'public-iced'
     ad.mkdir()
     shutil.copyfile(drivers/'iced.rs',ad/'iced.rs')
@@ -70,6 +79,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             obj,=(c/'CMakeFiles'/(tool+'.dir')).glob('*.cpp.o')
             extra=[zy,corelib,xed,rust]if tool=='decoder-compare' else []
             run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),*extra,*flags,'-o',c/tool)
+            if tool=='decoder-compare':
+                assert sha(c/tool)==policy['result'][tag]
+                assert {k.name:sha(k)for k in [obj,lib,helper,zy,corelib,rust]}==policy['inputs'][tag]
+            else:
+                assert sha(c/tool)==policy['snapshot'][tag]
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))

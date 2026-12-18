@@ -1,7 +1,7 @@
-name: Check untied PPC operand change in stock decoder comparison and field snapshots
+name: Measure the two canonical ELF clients against iced on the full stock corpus
 on:
   push:
-    branches: [codex/ppc-matrix-12611]
+    branches: [codex/cli-canonical-12621]
 permissions:
   contents: read
 jobs:
@@ -78,6 +78,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-matrix-12611-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cli-canonical-12621-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

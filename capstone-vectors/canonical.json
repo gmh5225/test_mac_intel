@@ -1,0 +1,35 @@
+{
+  "tool": "e215450876607af0176ba0a5fe2d62ada8077df7",
+  "ordered": "f7d7d610a3496bb4d4bd09fc03245109ee16b5a5a2f0695c4b9b3007f4eae0d0",
+  "result": {
+    "base": "686e4c16a4d21a8ef379d2f5558c8dcf849c3f567cb94e4f249cf9481a39722a",
+    "entry": "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1"
+  },
+  "inputs": {
+    "base": {
+      "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
+      "libcapstone.a": "d87e480f31d4406fb719112b9ac042b63f59fd3dc9f2087bd15b35c33f23ffa3",
+      "libcapstone_x86_printer_access.a": "44686468155997618d3cc95879a7f72de6c48254e2050dd196a2c64ca8f479f0",
+      "libZydis.a": "e41031af17c021219cbf2b5dc3db4dabf8bb17b740f390c471ebf3aeb5d4c0d1",
+      "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
+      "libiced_compare.a": "ac2f9b0e832e51f08b54336f4055ee853830503114fa14ac9c271ff3c82f0027"
+    },
+    "entry": {
+      "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
+      "libcapstone.a": "e3d7e1d7422bb95ebc5310a1f9512e5bd1d1c10eb3ebf753b574feec8aa6cf56",
+      "libcapstone_x86_printer_access.a": "a2b3d524a7e25a6e379a8c227d6141a6ab4fb8f2796b6b9b4cc0bb134bd26cfc",
+      "libZydis.a": "e41031af17c021219cbf2b5dc3db4dabf8bb17b740f390c471ebf3aeb5d4c0d1",
+      "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
+      "libiced_compare.a": "ac2f9b0e832e51f08b54336f4055ee853830503114fa14ac9c271ff3c82f0027"
+    }
+  },
+  "snapshot": {
+    "base": "624a93095b6aa686f2c7964a4c094e965ab1678625a9697208a4df425765f792",
+    "entry": "c775d75add57ec7aa4abcc12f7e4bc5f676c4195003a3ba8bc1d519e971ace67"
+  },
+  "objects": "1d524fcae553c17a68a672f8428d409a89d2c11ce8adcb27fd24f49df8774bee",
+  "slots": 2,
+  "blocks": 19,
+  "signs": 15,
+  "rule": "R12611 timings, paired and unmodified stock clients unchanged. Pin both full R12620 ELF files and every other input before timing, on both hosts. Report every control and all timing rows. No retries, host replacement, pooling across prior CLI layouts or production push."
+}
