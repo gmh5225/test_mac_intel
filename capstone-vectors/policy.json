@@ -9,12 +9,415 @@
       "entry": "c145c5d0ee6124d15366a0d2a68737f6fdf5730532ad58521850f4809fb71c8c"
     }
   },
-  "orders": [
-    "native",
-    "same",
-    "sorted",
-    "reverse"
+  "labels": [
+    "12493/base",
+    "12493/entry",
+    "12532/base",
+    "12532/entry"
+  ],
+  "orders": {
+    "12493": [
+      "xed-iform-map-init.o",
+      "xed-operand-ctype-enum.o",
+      "xed-cpuid-group-enum.o",
+      "xed-flags-complex.o",
+      "xed-mapu-enum.o",
+      "xed-address-width-enum.o",
+      "xed-iformfl-enum.o",
+      "xed-ild-disp-l3.o",
+      "xed-operand-element-type-enum.o",
+      "xed-operand-accessors.o",
+      "xed-attributes-list.o",
+      "xed-operand-element-xtype-enum.o",
+      "xed-reg-role-enum.o",
+      "xed-iform-max.o",
+      "xed-init-inst-table-0.o",
+      "xed-reg-enum.o",
+      "xed-operand-type-enum.o",
+      "xed-init-reg-class.o",
+      "xed-flags-simple.o",
+      "xed-init-operand-type-mappings.o",
+      "xed-init-inst-table-data.o",
+      "xed-flag-enum.o",
+      "xed-attributes-init.o",
+      "xed-init-pointer-names.o",
+      "xed-machine-mode-enum.o",
+      "xed-operand-ctype-map.o",
+      "xed-init-inst-table.o",
+      "xed-iclass-enum.o",
+      "xed3-phash-lu-vv1.o",
+      "xed-convert-table-init.o",
+      "xed3-phash-lu-vv3.o",
+      "xed-chip-features-table.o",
+      "xed-ild-easz.o",
+      "xed-ild-enum.o",
+      "xed-reg-class-enum.o",
+      "xed-init-operand-data.o",
+      "xed-operand-convert-init.o",
+      "xed-init-width.o",
+      "xed-iform-enum.o",
+      "xed3-phash-lu-vv2.o",
+      "xed-operand-action-enum.o",
+      "xed3-operand-lu.o",
+      "xed-rep-map.o",
+      "xed-operand-width-enum.o",
+      "xed-category-enum.o",
+      "xed-classifiers.o",
+      "xed-cpuid-rec-enum.o",
+      "xed-iclass-string.o",
+      "xed-operand-convert-enum.o",
+      "xed-ild-eosz.o",
+      "xed-cpuid-tables.o",
+      "xed-flag-action-enum.o",
+      "xed-syntax-enum.o",
+      "xed-init-operand-sequences.o",
+      "xed-extension-enum.o",
+      "xed-chip-enum.o",
+      "xed-flags-actions.o",
+      "xed-isa-set-enum.o",
+      "xed-ild-imm-l3.o",
+      "xed-nonterminal-enum.o",
+      "xed-exception-enum.o",
+      "xed-operand-visibility-enum.o",
+      "xed-operand-enum.o",
+      "xed-attribute-enum.o",
+      "xed3-phash-lu-vv0.o",
+      "xed-error-enum.o",
+      "xed-flags.o",
+      "xed-chip-modes-override2.o",
+      "xed-reg-class.o",
+      "xed-immdis.o",
+      "xed-rep-prefix.o",
+      "xed-operand-values-interface.o",
+      "xed-immed.o",
+      "xed-decoder-modes.o",
+      "xed-version.o",
+      "xed-init.o",
+      "xed-cpuid.o",
+      "xed-portability.o",
+      "xed-chip-modes.o",
+      "xed-state.o",
+      "xed-chip-modes-override1.o",
+      "xed-table-sizes.o",
+      "xed-isa-set.o",
+      "xed-util.o",
+      "xed-operand-action.o",
+      "xed-decode.o",
+      "xed3-static-decode.o",
+      "xed-chip-features.o",
+      "xed-decode-extension.o",
+      "xed-iform-map.o",
+      "xed-ild-extension.o",
+      "xed-inst.o",
+      "xed-decoded-inst.o",
+      "xed-ild.o",
+      "xed-agen.o",
+      "xed-decoded-init.o",
+      "xed-disas-extension.o",
+      "xed-disas.o",
+      "xed3-dynamic-decode.o",
+      "xed-operand-values-interface-uisa.o"
+    ],
+    "12532": [
+      "xed-init-inst-table-0.o",
+      "xed-operand-width-enum.o",
+      "xed-exception-enum.o",
+      "xed-operand-element-type-enum.o",
+      "xed-ild-easz.o",
+      "xed3-phash-lu-vv3.o",
+      "xed-init-operand-type-mappings.o",
+      "xed-iform-enum.o",
+      "xed-operand-type-enum.o",
+      "xed-chip-enum.o",
+      "xed-init-reg-class.o",
+      "xed-attributes-init.o",
+      "xed-flag-action-enum.o",
+      "xed-nonterminal-enum.o",
+      "xed-chip-features-table.o",
+      "xed3-phash-lu-vv2.o",
+      "xed-iclass-enum.o",
+      "xed-init-pointer-names.o",
+      "xed-operand-accessors.o",
+      "xed-flags-simple.o",
+      "xed-ild-imm-l3.o",
+      "xed-flag-enum.o",
+      "xed-rep-map.o",
+      "xed-attributes-list.o",
+      "xed-ild-disp-l3.o",
+      "xed-iform-map-init.o",
+      "xed-iformfl-enum.o",
+      "xed3-phash-lu-vv0.o",
+      "xed-cpuid-group-enum.o",
+      "xed3-phash-lu-vv1.o",
+      "xed-cpuid-tables.o",
+      "xed-operand-enum.o",
+      "xed-operand-element-xtype-enum.o",
+      "xed-machine-mode-enum.o",
+      "xed-convert-table-init.o",
+      "xed-flags-actions.o",
+      "xed-operand-action-enum.o",
+      "xed-cpuid-rec-enum.o",
+      "xed-iclass-string.o",
+      "xed-init-inst-table.o",
+      "xed-init-width.o",
+      "xed-mapu-enum.o",
+      "xed-ild-enum.o",
+      "xed-operand-ctype-map.o",
+      "xed-extension-enum.o",
+      "xed-ild-eosz.o",
+      "xed-operand-visibility-enum.o",
+      "xed-classifiers.o",
+      "xed-reg-class-enum.o",
+      "xed-reg-role-enum.o",
+      "xed3-operand-lu.o",
+      "xed-operand-convert-enum.o",
+      "xed-address-width-enum.o",
+      "xed-iform-max.o",
+      "xed-init-operand-sequences.o",
+      "xed-error-enum.o",
+      "xed-init-inst-table-data.o",
+      "xed-operand-ctype-enum.o",
+      "xed-operand-convert-init.o",
+      "xed-init-operand-data.o",
+      "xed-isa-set-enum.o",
+      "xed-syntax-enum.o",
+      "xed-reg-enum.o",
+      "xed-category-enum.o",
+      "xed-attribute-enum.o",
+      "xed-flags-complex.o",
+      "xed-cpuid.o",
+      "xed-flags.o",
+      "xed-decoder-modes.o",
+      "xed-isa-set.o",
+      "xed-immed.o",
+      "xed-reg-class.o",
+      "xed-operand-values-interface.o",
+      "xed-rep-prefix.o",
+      "xed-init.o",
+      "xed-chip-modes-override1.o",
+      "xed-chip-modes.o",
+      "xed-version.o",
+      "xed-util.o",
+      "xed-operand-action.o",
+      "xed-state.o",
+      "xed-immdis.o",
+      "xed-chip-modes-override2.o",
+      "xed-portability.o",
+      "xed-table-sizes.o",
+      "xed-disas.o",
+      "xed-decode-extension.o",
+      "xed-disas-extension.o",
+      "xed-iform-map.o",
+      "xed-decoded-inst.o",
+      "xed-ild.o",
+      "xed-decode.o",
+      "xed3-dynamic-decode.o",
+      "xed-agen.o",
+      "xed-decoded-init.o",
+      "xed3-static-decode.o",
+      "xed-ild-extension.o",
+      "xed-inst.o",
+      "xed-chip-features.o",
+      "xed-operand-values-interface-uisa.o"
+    ]
+  },
+  "archives": {
+    "12493": "3e8f71e1c84b2fc056c360646e90da2855c39b4761471db59dadfb5295804cd4",
+    "12532": "666609791d60f255f67cf82c0cf0666775ed61149f170e13a3caaa6db6a9a029"
+  },
+  "inputs": {
+    "base": {
+      "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
+      "libcapstone.a": "d87e480f31d4406fb719112b9ac042b63f59fd3dc9f2087bd15b35c33f23ffa3",
+      "libcapstone_x86_printer_access.a": "44686468155997618d3cc95879a7f72de6c48254e2050dd196a2c64ca8f479f0",
+      "libZydis.a": "e41031af17c021219cbf2b5dc3db4dabf8bb17b740f390c471ebf3aeb5d4c0d1",
+      "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
+      "libiced_compare.a": "ac2f9b0e832e51f08b54336f4055ee853830503114fa14ac9c271ff3c82f0027"
+    },
+    "entry": {
+      "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
+      "libcapstone.a": "e3d7e1d7422bb95ebc5310a1f9512e5bd1d1c10eb3ebf753b574feec8aa6cf56",
+      "libcapstone_x86_printer_access.a": "a2b3d524a7e25a6e379a8c227d6141a6ab4fb8f2796b6b9b4cc0bb134bd26cfc",
+      "libZydis.a": "e41031af17c021219cbf2b5dc3db4dabf8bb17b740f390c471ebf3aeb5d4c0d1",
+      "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
+      "libiced_compare.a": "ac2f9b0e832e51f08b54336f4055ee853830503114fa14ac9c271ff3c82f0027"
+    }
+  },
+  "snapshot": {
+    "base": "624a93095b6aa686f2c7964a4c094e965ab1678625a9697208a4df425765f792",
+    "entry": "c775d75add57ec7aa4abcc12f7e4bc5f676c4195003a3ba8bc1d519e971ace67"
+  },
+  "objects": "1d524fcae553c17a68a672f8428d409a89d2c11ce8adcb27fd24f49df8774bee",
+  "fixtures": {
+    "scalar32": "4695da0079911baa99ba95efbf2b53bf2aeb82a1074ba84ee0d73267c44ff9f3",
+    "putty-32-0.85": "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953"
+  },
+  "digests": [
+    "2ba98fe2866964512e1b14bb9ffb9e0ee1ddad5e9c00f9ab2b3885bcad29883b",
+    "c145c5d0ee6124d15366a0d2a68737f6fdf5730532ad58521850f4809fb71c8c",
+    "8c8837ec6a81912a2f85bf4394ff473adbb5c152eb2a79a4ec9d292c08ade023",
+    "7d6ef61bf6a999d6edf0b809660f43519ff95f4b7864764705bc08f380dafc90"
+  ],
+  "records": {
+    "scalar32/detail": [
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "0047698d47747155"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "0047698d47747155"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "0047698d47747155"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "0047698d47747155"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "2d7f9a722dc133cf"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "2d7f9a722dc133cf"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "2d7f9a722dc133cf"
+      ],
+      [
+        5397,
+        0,
+        "8730e9ec8f6226b6",
+        "2d7f9a722dc133cf"
+      ]
+    ],
+    "putty-32-0.85/format": [
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000a430548"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000a430548"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000a430548"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000a430548"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000832afa3"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000832afa3"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000832afa3"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "000000000832afa3"
+      ]
+    ],
+    "putty-32-0.85/detail": [
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "16b8a26bd3e4289d"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "16b8a26bd3e4289d"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "16b8a26bd3e4289d"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "16b8a26bd3e4289d"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "741c567ad2e42740"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "741c567ad2e42740"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "741c567ad2e42740"
+      ],
+      [
+        282906,
+        3,
+        "381b5daec241c487",
+        "741c567ad2e42740"
+      ]
+    ]
+  },
+  "cases": [
+    "putty-32-0.85/format",
+    "putty-32-0.85/detail",
+    "scalar32/detail"
   ],
   "slots": 3,
-  "rule": "Use all three, no filtering or retry. Compare exact origin and candidate digest pairs with R12611; same-order must reproduce unmodified. Sort once by object name, reverse once as a perturbation; no variant timed. Only claim order explains the two native images if both pairs reproduced, object hash maps are identical and canonical binaries identical, with identical remaining inputs. Keep original timing strata unchanged."
+  "blocks": 64,
+  "ms": 32,
+  "directional": 49,
+  "rule": "Three unfiltered jobs, keep every result and do not replace any runner. Check exact pairs first. Fixed affinity, same four inodes, full Latin cycle every four blocks. Compare within block mirror sums. Eight clocks per sequence: base,entry with 12493 then base,entry with 12532; iced in the same four binaries. CPU and wall must independently have >=49/64 signs to call direction. Compare each candidate to its base, and both to their own iced, both layouts for each version and iced, and layout x version contrast. No pooling and no release."
 }

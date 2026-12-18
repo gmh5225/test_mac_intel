@@ -1,7 +1,7 @@
-name: Attribute the two CLI layouts by relinking the same objects with controlled XED archive order
+name: Cross both exact CLI layouts on the same core using PE32 format and detail
 on:
   push:
-    branches: [codex/cli-link-order-12617]
+    branches: [codex/cli-cross-order-12618]
 permissions:
   contents: read
 jobs:
@@ -66,7 +66,7 @@ jobs:
           ref: 1b437e409221a2b5703b4d8896baa20d43e4ba1a
           path: mbuild
           persist-credentials: false
-      - name: Relink both static clients without timing or changing source
+      - name: Reproduce both historical CLI pairs and check snapshots before timing
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
@@ -79,6 +79,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cli-link-order-12617-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: cli-cross-order-12618-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

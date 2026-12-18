@@ -50,13 +50,14 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     members=w/'members';members.mkdir()
     run('ar','x',xed,cwd=members)
     assert {p.name:sha(p)for p in members.iterdir()}==objects
-    order=dict(native=list(objects),same=list(objects),sorted=sorted(objects),reverse=sorted(objects,reverse=True))
+    order=dict(native=list(objects),**policy['orders'])
     archives={'native':xed}
-    assert list(order)==policy['orders']
+    assert hashlib.sha256(json.dumps(objects,sort_keys=True).encode()).hexdigest()==policy['objects']
     for key,names in list(order.items())[1:]:
         path=w/(key+'.a')
         run('llvm-ar','rcsD',path,*names,cwd=members)
         rebuilt=inspect(path);assert list(rebuilt)==names and rebuilt==objects
+        assert sha(path)==policy['archives'][key]
         archives[key]=path
     save('archives',{k:dict(sha=sha(v),order=order[k])for k,v in archives.items()})
     from elftools.elf.elffile import ELFFile
@@ -64,7 +65,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         with f.open('rb')as stream:
             elf=ELFFile(stream)
             return {s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&2}
-    out={}
+    out={};images={}
     programs={};mode='Release'
     for tag,node in spec.items():
         patch=r/(tag+'.patch')
@@ -86,7 +87,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             if tool!='decoder-compare':continue
             raw=sha(c/tool)
             z0=out[tag]=dict(raw=raw,inputs={k.name:sha(k)for k in [obj,lib,helper,zy,corelib,rust]},results={})
-            assert len(z0['inputs'])==6
+            assert z0['inputs']==policy['inputs'][tag]
             for kind,ar in archives.items():
                 alt=c/('linked-'+kind);mp=c/'result.map'
                 run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),zy,corelib,ar,rust,*flags,'-Wl,-Map='+str(mp),'-o',alt)
@@ -102,8 +103,14 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
                 attrs=image(alt)
                 z0['results'][kind]=dict(exe=sha(alt),sections=attrs)
                 if kind in ('native','same'):assert sha(alt)==raw and attrs==image(c/tool)
+                if kind!='native':
+                    assert sha(alt)==policy['stock'][kind][tag]
+                    images[kind+'/'+tag]=alt.read_bytes()
                 mp.unlink();alt.unlink()
             save('order-'+tag,z0)
         out[tag]['snapshot']=sha(c/'decoder-snapshot')
+        assert out[tag]['snapshot']==policy['snapshot'][tag]
+    from paired import compare
+    compare(r,w,core,policy,{k:images[k]for k in policy['labels']},get,save)
     save('complete',dict(complete=True,source=spec,cpu=rdjson(get('lscpu','--json')),results=out,clang=get('clang','--version'),rust=get('rustc','--version'),ld=get('ld','--version'),ar=get('llvm-ar','--version'),fs=get('stat','-f','-c','%T',xed)))
 def rdjson(s):return json.loads(s)
