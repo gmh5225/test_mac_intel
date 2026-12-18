@@ -1,7 +1,7 @@
-name: Measure exact i386 ATT historical readers with HTTP 1.1 transport for the pinned source checkouts
+name: Check direct register bytes and unsigned imm8 for i386 ATT legacy SSE on real kernel ranges
 on:
   push:
-    branches: [codex/nehalem-http-12675]
+    branches: [codex/prefix-legacy-12676]
 permissions:
   contents: read
 jobs:
@@ -93,6 +93,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: nehalem-http-12675-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: prefix-legacy-12676-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

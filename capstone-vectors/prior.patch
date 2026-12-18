@@ -1,365 +1,206 @@
-diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 86cc27098eaec62786afc257521ed08bc5f031b0..60616622c6f7cbbf928baa0587be8e661943b584 100644
---- a/arch/X86/X86ATT32Record.h
-+++ b/arch/X86/X86ATT32Record.h
-@@ -16,10 +16,6 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
--#if defined(__x86_64__) && !X86_ATT32_INDEXED
--	/* Preserve the original frame-record extent with DW_CFA_nop. */
--	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
--#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -99,8 +95,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
- 			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
- 	}
--	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
--	const unsigned count = recipe >> 6;
-+	/* The middle source is vvvv exactly for three operands. */
-+	const unsigned count = 2 + ((plan >> 30) & 1);
- 	const unsigned vvvv = (~flags >> 3) & 7;
- 	if (!plan)
- 		goto uncommon_form;
-@@ -137,16 +133,16 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 			memcpy(insn->bytes + X86_ATT32_DISP_OFFSET, &disp, sizeof(disp));
- 		}
- 	}
--	const struct X86ATTOutputForm *form = &att_output_forms[plan & 255];
-+	const unsigned name = plan & 0x3fff;
- 	const unsigned vector_base = wide ? 8 : 0;
- 	const unsigned regs[] = { ((modrm >> 3) & 7) + vector_base, vvvv + vector_base,
- 				  rm + vector_base };
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..7fa52ab03c64df31ac695f3bc57b02f63bbf7a75 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,7 +10,36 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
  
--	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
-+	insn->id = (plan >> 14) & 4095;
- 	*length = insn->size = X86_ATT32_HEADER_END + disp_size;
- 	memcpy(insn->bytes, &header, sizeof(header));
--	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
--	const unsigned name_size = (form->mnemonic & 31) - 1;
-+	const char *mnemonic = att_register_mnemonics + (name >> 5);
-+	const unsigned name_size = (name & 31) - 1;
- #if defined(__x86_64__) && !X86_ATT32_INDEXED
- 	/* The pool permits a 16-byte read at every mnemonic. The sliding
- 	 * mask keeps the name and clears its tab and any following bytes. */
-@@ -192,14 +188,13 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 				x86->encoding.disp_offset = X86_ATT32_DISP_OFFSET;
- 				x86->encoding.disp_size = disp_size;
- 			}
--			/* The generator checks that raw register forms leave EFLAGS
-+			/* The generator checks that these SIMD forms leave EFLAGS
- 			 * unchanged and use these operand permissions. */
--			const unsigned destination = CS_AC_WRITE |
--						     ((plan & X86_VEX_RECORD_READS_DST) ? CS_AC_READ : 0);
--			permissions = memory ? form->access :
--				      count == 3 ? CS_AC_READ | (CS_AC_READ << 2) |
--						   (CS_AC_WRITE << 4) :
--						   CS_AC_READ | (destination << 2);
-+			permissions = CS_AC_READ | (CS_AC_WRITE << 2);
-+			if (plan & X86_VEX_RECORD_READS_DST)
-+				permissions |= CS_AC_READ << 2;
-+			if (count == 3)
-+				permissions = CS_AC_READ | (CS_AC_READ << 2) | (CS_AC_WRITE << 4);
- 			detail->groups[0] = !vex ? X86_GRP_SSE2 :
- 				wide && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
- 			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
-@@ -209,6 +204,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		}
- 	}
- 
-+	/* Source 2 is r/m, source 1 is vvvv, source 0 is reg. */
-+	const unsigned recipe = (plan >> 28) & 14;
- 	char *out = insn->op_str;
- 	for (unsigned i = 0, recipe_cursor = recipe; i < count; ++i, recipe_cursor >>= 2) {
- 		if (i) {
-diff --git a/arch/X86/X86GenATT32CompactRegister.inc b/arch/X86/X86GenATT32CompactRegister.inc
-index e60296894798c1f45c87e449a94c21177ae912fb..268ed4082723f387cba52aaa7ea3ec130683a400 100644
---- a/arch/X86/X86GenATT32CompactRegister.inc
-+++ b/arch/X86/X86GenATT32CompactRegister.inc
-@@ -38,38 +38,60 @@ static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {
- struct X86ATTRegisterPlans { uint32_t vex, sse; };
- static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {
- 	{ 0 },
--	{ UINT32_C(0x1c657051), UINT32_C(0x4821c529) },
--	{ UINT32_C(0x1c657354), UINT32_C(0x4821c72c) },
--	{ UINT32_C(0x1c657152), UINT32_C(0x4821c62a) },
--	{ UINT32_C(0x1c643334), UINT32_C(0x4821820b) },
--	{ UINT32_C(0x3c645f41), UINT32_C(0x48219418) },
--	{ UINT32_C(0x3c646244), UINT32_C(0x4821961b) },
--	{ UINT32_C(0x3c646042), UINT32_C(0x48219519) },
--	{ UINT32_C(0x1c643536), UINT32_C(0x4821830d) },
--	{ UINT32_C(0x1c656c4d), UINT32_C(0x4821c225) },
--	{ UINT32_C(0x1c656f50), UINT32_C(0x4821c428) },
--	{ UINT32_C(0x1c656d4e), UINT32_C(0x4821c326) },
--	{ UINT32_C(0x1c643233), UINT32_C(0x4821810a) },
--	{ UINT32_C(0x1c657253), UINT32_C(0x4822602b) },
--	{ UINT32_C(0x1c656e4f), UINT32_C(0x48225f27) },
--	{ UINT32_C(0x08240431), UINT32_C(0x0821d407) },
--	{ UINT32_C(0x3c64593d), UINT32_C(0x48219114) },
--	{ UINT32_C(0x3c645c40), UINT32_C(0x48219317) },
--	{ UINT32_C(0x3c645a3e), UINT32_C(0x48219215) },
--	{ UINT32_C(0x3c643839), UINT32_C(0x48218610) },
--	{ UINT32_C(0x3c650d47), UINT32_C(0x4821a91e) },
--	{ UINT32_C(0x3c64443c), UINT32_C(0x48218e13) },
--	{ UINT32_C(0x3c64423b), UINT32_C(0x48218d12) },
--	{ UINT32_C(0x3c650a46), UINT32_C(0x4821a81d) },
--	{ UINT32_C(0x3c651648), UINT32_C(0x4821ab20) },
--	{ UINT32_C(0x3c657655), UINT32_C(0x4821c82e) },
--	{ UINT32_C(0x1c64cd45), UINT32_C(0x4821a01c) },
--	{ UINT32_C(0x3c655949), UINT32_C(0x4821ba21) },
--	{ UINT32_C(0x3c65604c), UINT32_C(0x4821c124) },
--	{ UINT32_C(0x3c655a4a), UINT32_C(0x4821bb22) },
--	{ UINT32_C(0x3c655b4b), UINT32_C(0x4821bc23) },
--	{ UINT32_C(0x3c643637), UINT32_C(0x4821840e) },
--	{ UINT32_C(0x3c643d3a), UINT32_C(0x48218b11) },
--	{ UINT32_C(0x3c643738), UINT32_C(0x4821850f) },
-+	{ UINT32_C(0x655c072b), UINT32_C(0x3071474a) },
-+	{ UINT32_C(0x655cc9eb), UINT32_C(0x3071ca0a) },
-+	{ UINT32_C(0x655c488b), UINT32_C(0x307188aa) },
-+	{ UINT32_C(0x650ccc8a), UINT32_C(0x30608ca9) },
-+	{ UINT32_C(0x6d17d4c9), UINT32_C(0x306514e8) },
-+	{ UINT32_C(0x6d189829), UINT32_C(0x30659848) },
-+	{ UINT32_C(0x6d1815e9), UINT32_C(0x30655608) },
-+	{ UINT32_C(0x650d4f0a), UINT32_C(0x3060cf29) },
-+	{ UINT32_C(0x655b030b), UINT32_C(0x3070832a) },
-+	{ UINT32_C(0x655bc5cb), UINT32_C(0x307105ea) },
-+	{ UINT32_C(0x655b446b), UINT32_C(0x3070c48a) },
-+	{ UINT32_C(0x650c8b4a), UINT32_C(0x30604b69) },
-+	{ UINT32_C(0x655c818c), UINT32_C(0x309801ab) },
-+	{ UINT32_C(0x655b800c), UINT32_C(0x3097c02b) },
-+	{ UINT32_C(0x21011a68), UINT32_C(0x20751a87) },
-+	{ UINT32_C(0x6d165049), UINT32_C(0x30645068) },
-+	{ UINT32_C(0x6d1713a9), UINT32_C(0x3064d3c8) },
-+	{ UINT32_C(0x6d169169), UINT32_C(0x30649188) },
-+	{ UINT32_C(0x6d0e2027), UINT32_C(0x3061a046) },
-+	{ UINT32_C(0x6d435d68), UINT32_C(0x306a5d87) },
-+	{ UINT32_C(0x6d1127c6), UINT32_C(0x3063a7e5) },
-+	{ UINT32_C(0x6d10a1e7), UINT32_C(0x30636206) },
-+	{ UINT32_C(0x6d429c68), UINT32_C(0x306a1c87) },
-+	{ UINT32_C(0x6d45ae45), UINT32_C(0x306aee64) },
-+	{ UINT32_C(0x6d5da886), UINT32_C(0x307228a5) },
-+	{ UINT32_C(0x65335949), UINT32_C(0x30681968) },
-+	{ UINT32_C(0x6d5662c7), UINT32_C(0x306ea2e6) },
-+	{ UINT32_C(0x6d582567), UINT32_C(0x30706586) },
-+	{ UINT32_C(0x6d56a3a7), UINT32_C(0x306ee3c6) },
-+	{ UINT32_C(0x6d56e487), UINT32_C(0x306f24a6) },
-+	{ UINT32_C(0x6d0d9e67), UINT32_C(0x30611e86) },
-+	{ UINT32_C(0x6d0f6107), UINT32_C(0x3062e126) },
-+	{ UINT32_C(0x6d0ddf47), UINT32_C(0x30615f66) },
-+};
-+#define X86_ATT_F3_MOVDQU UINT32_C(0x20755b87)
+-#include "X86UnsignedImmediate.h"
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++#include "../../MathExtras.h"
++#define X86_MIXED_REGISTER_IMMEDIATE
++#endif
++#include "X86RegisterImmediateOutput.h"
++#undef X86_MIXED_REGISTER_IMMEDIATE
 +
-+static const uint32_t att_memory_plan[] X86_ATT_READ_DATA = {
-+	0,
-+	UINT32_C(0x306a5d87),
-+	UINT32_C(0x3062e126),
-+	UINT32_C(0x6d0f6107),
-+	UINT32_C(0x80751a87),
-+	UINT32_C(0x80755b87),
-+	UINT32_C(0x81025b68),
-+	UINT32_C(0x81011a68),
-+	UINT32_C(0x20751a87),
-+	UINT32_C(0x20755b87),
-+	UINT32_C(0x21025b68),
-+	UINT32_C(0x21011a68),
-+	UINT32_C(0x306aee64),
-+	UINT32_C(0x30615f66),
-+	UINT32_C(0x6d0ddf47),
-+	UINT32_C(0x30681968),
-+	UINT32_C(0x65335949),
-+	UINT32_C(0x306a1c87),
-+	UINT32_C(0x6d429c68),
- };
--#define X86_ATT_F3_MOVDQU UINT32_C(0x0821d508)
-diff --git a/arch/X86/X86GenATT32SimdMemory.inc b/arch/X86/X86GenATT32SimdMemory.inc
-index 31e2d01b40d90588f507210bbb32127dc848feca..f14021e488528e8d90990fcc8ff8a9c3571b952a 100644
---- a/arch/X86/X86GenATT32SimdMemory.inc
-+++ b/arch/X86/X86GenATT32SimdMemory.inc
-@@ -1,4 +1,5 @@
- /* Packed canonical output rows for PE32 SIMD addresses. */
-+#ifdef X86_ATT_MEMORY_PLANS
- static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
- 	0,
- 	UINT32_C(0x821a967),
-@@ -20,6 +21,7 @@ static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
- 	UINT32_C(0x821a864),
- 	UINT32_C(0x3c650a63),
- };
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++/* The generated PUSH row has just an immediate. ALU and shift rows
++ * have a register followed by an immediate. Skip the temporary register
++ * operand normally written in the last slot. */
++static inline void writeImmediateDetail(cs_detail *detail,
++					const struct X86SimpleOutput *row,
++					uint8_t opcode, uint8_t rex,
++					uint8_t modrm, uint16_t reg,
++					bool has_reg)
++{
++	memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
++	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
++	cs_x86_op *ops = detail->x86.operands;
++	ops[0].size = row->ops[0].size;
++	ops[0].access = (cs_ac_type)row->ops[0].access;
++	if (has_reg) {
++		ops[0].type = X86_OP_REG;
++		ops[0].reg = (x86_reg)reg;
++		ops[1].size = row->ops[1].size;
++		ops[1].access = (cs_ac_type)row->ops[1].access;
++	}
++}
 +#endif
  
- /* Both VEX.L values use the VMOVDQA access and operand-order plan.
-  * The writer takes the operand widths from VEX.L. */
-diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index 097d86c75eb9f5cebc6aeb9944828d972522e739..8b39008efea6f547391ae6fa51e1912ec1d3c86d 100644
---- a/arch/X86/X86PrinterAccess.c
-+++ b/arch/X86/X86PrinterAccess.c
-@@ -401,19 +401,17 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- /* Keep the small lookup beside the specialized code. This page is already
-  * mapped, so the record reader leaves the end of the ELF image unchanged. */
- #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
--#define X86_VEX_RECORD_PUBLIC_SHIFT 8
--#define X86_VEX_RECORD_RECIPE_SHIFT 20
--#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
--#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
--#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 30)
-+/* Both register and memory plans store a 14-bit name, a 12-bit
-+ * public ID, three flags and the three significant order bits. */
-+#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 26)
-+#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 27)
-+#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 28)
- typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
- #include "X86GenATT32CompactRegister.inc"
- #undef X86_ATT_READ_DATA
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       const struct X86SimpleOutput *row, bool wide,
+@@ -29,7 +58,14 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 	}
+ 	*insn_size = insn->size = length;
+ 	insn->id = row->id;
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	if (imm8)
++		memcpy(insn->bytes, code, 2);
++	else
++		memcpy(insn->bytes, code, 5);
++#else
+ 	memcpy(insn->bytes, code, length);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -39,15 +75,18 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 	writeUnsignedImmediate(out,
+ 			       value < 0 ? (uint64_t)-value : (uint64_t)value);
+ 	if (insn->detail) {
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++		writeImmediateDetail(insn->detail, row, code[0], 0, 0, 0,
++				     false);
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, code[0], 0, 0, 0, 0);
++#endif
+ 		cs_x86_op *op = &insn->detail->x86.operands[0];
+ 		op->type = X86_OP_IMM;
+ 		op->imm = value;
+ 	}
+ }
  
- #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
--#define X86_ATT_MEMORY_PLANS __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
- #include "X86GenATT32SimdMemory.inc"
--#undef X86_ATT_MEMORY_PLANS
- #undef X86_ATT_READ_DATA
- 
- #define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
-diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 80948b5399d4ce3aee25cf277f73855d7ea052d9..ba0a64936d853461cc75b2aa82de7f566f1d5015 100644
---- a/docs/ARCHITECTURE.md
-+++ b/docs/ARCHITECTURE.md
-@@ -672,6 +672,13 @@ The mixed GNU link places its sliding mask after the fixed-size VEX
- and immediate tables, instead of appending NOPs to the writer.
- The ordinary and indexed readers keep their existing admission rules.
- 
-+The PE32 AT&T SIMD reader uses the same 32-bit plan for register
-+and memory output. It holds the mnemonic pool descriptor, public ID,
-+group and access flags, and the significant operand-order bits. Only
-+the three-operand order uses the middle VEX register. The generator
-+rejects other orders and permissions. The canonical address plans and
-+the full-decoder check remain independent of this projection.
-+
- The pure PE32 scan also tries the same generated VEX3 records at feature
- selection for bare C4 instructions. The record must certify the complete
- length and the public ID, and source-owned opcode families still reach
-diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
-index 0525fe0c416f2fa3dd0c1392b0e9d6982242de67..2183d5e0d3be9ee160a7b9f2b17a0fb7e50d3679 100644
---- a/suite/synctools/x86_att_register_forms.py
-+++ b/suite/synctools/x86_att_register_forms.py
-@@ -193,10 +193,53 @@ def output_rows(register_opcodes, register_forms, memory_forms, opcode_count):
-     output += ["};", "", f"static const char att_register_mnemonics[{len(pool) + 16}] X86_ATT_STRING_DATA ="]
-     output += ["\t" + json.dumps(text) for text in parts]
-     output[-1] += ";"
--    return "\n".join(output + [""])
+-#include "X86RegisterImmediateOutput.h"
 -
--
--def compact_register_plans(source, forms, accesses):
-+    return "\n".join(output + [""]), pool, rows
+ /* The /digit selects the same flags and register access as the corresponding
+  * ALU register pair. The immediate's public width follows the destination. */
+ static void writeRegisterImmediate(cs_insn *insn,
+@@ -78,7 +117,17 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 			  (uint64_t)(negative ? -immediate : immediate);
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	/* All admitted forms have at least three bytes. Without REX,
++	 * the last byte of this copy overlaps the immediate. */
++	memcpy(insn->bytes, code, 3);
++	if (imm32)
++		memcpy(insn->bytes + offset, code + offset, 4);
++	else
++		insn->bytes[offset] = code[offset];
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+@@ -90,8 +139,13 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 		*out++ = '-';
+ 	writeUnsignedImmediate(out, value);
+ 	if (insn->detail) {
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++		writeImmediateDetail(insn->detail, row, opcode, rex, modrm,
++				     reg->reg, true);
++#else
+ 		X86_writeSimpleDetail(insn->detail, row, opcode, rex, modrm,
+ 				      reg->reg, 0);
++#endif
+ 		cs_x86 *x = &insn->detail->x86;
+ 		x->operands[1].type = X86_OP_IMM;
+ 		x->operands[1].imm = logical && !wide ?
+diff --git a/arch/X86/X86RegisterImmediateOutput.h b/arch/X86/X86RegisterImmediateOutput.h
+index ac91ab9b9f2886f6a37ac79a4654bf8f1315def0..0b20b97288237aee9eceb04bf4b1aae02905d294 100644
+--- a/arch/X86/X86RegisterImmediateOutput.h
++++ b/arch/X86/X86RegisterImmediateOutput.h
+@@ -22,7 +22,13 @@ static inline void writeUnsignedRegisterImmediate(
+ 					((uint32_t)raw[3] << 24);
+ 	insn->id = row->id;
+ 	*insn_size = insn->size = (uint16_t)(offset + imm_size);
++#ifdef X86_MIXED_REGISTER_IMMEDIATE
++	/* B8+r has one opcode byte and optionally a REX prefix. */
++	memcpy(insn->bytes, code, 2);
++	memcpy(insn->bytes + offset, raw, imm_size);
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
+index d12070d6990623dc2f9757423e352dcad4122828..c3dd2b6ef151e33f734cc49f156c327784ee47d8 100644
+--- a/arch/X86/X86SimpleOutput.h
++++ b/arch/X86/X86SimpleOutput.h
+@@ -313,11 +313,9 @@ static inline char *X86_writeDisplacement(char *out, int32_t displacement)
+ #if defined(__GNUC__)
+ __attribute__((always_inline))
+ #endif
+-static inline void X86_fillSimpleDetail(cs_detail *detail,
+-					 const struct X86SimpleOutput *row,
+-					 uint8_t opcode, uint8_t rex,
+-					 uint8_t modrm, uint16_t first,
+-					 uint16_t second)
++static inline void
++X86_fillSimpleMetadata(cs_detail *detail, const struct X86SimpleOutput *row,
++		       uint8_t opcode, uint8_t rex, uint8_t modrm)
+ {
+ 	memcpy(detail->regs_read, row->reads, sizeof(row->reads));
+ 	memcpy(detail->regs_write, row->writes, sizeof(row->writes));
+@@ -335,6 +333,19 @@ static inline void X86_fillSimpleDetail(cs_detail *detail,
+ 	x86->encoding.imm_offset = row->imm_offset;
+ 	x86->encoding.imm_size = row->imm_size;
+ 	x86->op_count = row->operand_count;
++}
 +
-+
-+def compact_plan(word, text, pool, permissions):
-+    # The three possible orders (r/m, reg), (r/m, vvvv, reg) and
-+    # (reg, r/m) use the low nibbles 2, 6 and 8. The low bit is
-+    # always zero. Bit 2 of the order also encodes the third operand.
-+    recipe = (word >> 20) & 255
-+    require(recipe in (0x82, 0xc6, 0x88) and not word >> 30,
-+            "Unsupported PE32 SIMD operand order or flags")
-+    require(permissions == (1, 1, 2) if recipe == 0xc6 else
-+            permissions == (1, 2) or (recipe == 0x82 and permissions == (1, 3)),
-+            "Unsupported PE32 SIMD operand permissions")
-+    name = pool.index(text) << 5 | len(text)
-+    require(name < 1 << 14, "Compact SIMD mnemonic exceeds 14 bits")
-+    public_id = (word >> 8) & 0xfff
-+    groups = (word >> 28) & 3
-+    reads_dst = permissions[-1] == 3
-+    return (name | (public_id << 14) | (groups << 26) |
-+            (reads_dst << 28) | ((recipe & 15) << 28))
-+
-+
-+def compact_memory_plans(source, rows, pool, first):
-+    # The C verifier compares the source plans (including the width
-+    # aliases) with the full decoder. Project only their output fields.
-+    body = source.split("att_memory_plan[] X86_ATT_MEMORY_PLANS = {", 1)[1].split("};", 1)[0]
-+    values = [item.strip() for item in body.split(",")]
-+    require(values[0] == "0" and values[-1] == "" and len(values) > 2,
-+            "Expected a zero sentinel and PE32 memory plans")
-+    result = ["static const uint32_t att_memory_plan[] X86_ATT_READ_DATA = {", "\t0,"]
-+    for value in values[1:-1]:
-+        match = re.fullmatch(r"UINT32_C\((0x[0-9a-f]+)\)", value)
-+        require(match, "Malformed PE32 memory plan")
-+        word = int(match[1], 16)
-+        form = word & 255
-+        require(first <= form <= len(rows), "Unknown PE32 memory form")
-+        _, text, layout, access = rows[form - 1]
-+        count = (layout >> 2) & 3
-+        require(count == (word >> 26) & 3 and not access >> (2 * count),
-+                "PE32 memory form and operands disagree")
-+        permissions = tuple((access >> (i * 2)) & 3 for i in range(count))
-+        plan = compact_plan(word, text, pool, permissions)
-+        result.append(f"\tUINT32_C(0x{plan:08x}),")
-+    return "\n".join(result + ["};", ""])
-+
-+
-+def compact_register_plans(source, forms, accesses, pool):
-     index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
-     opcodes = {int(opcode, 16): int(row) for opcode, row in
-                re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
-@@ -227,23 +270,18 @@ def compact_register_plans(source, forms, accesses):
-         require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
-                 f"Compact register plans changed opcode 0x{opcode:02x}")
++#if defined(__GNUC__)
++__attribute__((always_inline))
++#endif
++static inline void X86_fillSimpleDetail(cs_detail *detail,
++					 const struct X86SimpleOutput *row,
++					 uint8_t opcode, uint8_t rex,
++					 uint8_t modrm, uint16_t first,
++					 uint16_t second)
++{
++	X86_fillSimpleMetadata(detail, row, opcode, rex, modrm);
++	cs_x86 *x86 = &detail->x86;
+ 	for (unsigned i = 0; i < x86->op_count; ++i) {
+ 		cs_x86_op *op = &x86->operands[i];
+ 		op->type = X86_OP_REG;
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..6189ff8fb8af3b886e176377e57e44b07ab1ddac 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -11,6 +11,26 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
+ 	} else {
+ 		static const char digits[] = "0123456789abcdef";
++#ifdef X86_MIXED_REGISTER_IMMEDIATE
++		/* Count once and write pairs backwards into the final buffer.
++		 * An odd leading nibble needs just one digit. */
++		memcpy(out, "0x", 2);
++		if (value < 16) {
++			out[2] = digits[value];
++			return out + 3;
++		}
++		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
++		char *const end = out + 2 + count;
++		char *dst = end;
++		while (value >= 16) {
++			*--dst = digits[value & 15];
++			*--dst = digits[(value >> 4) & 15];
++			value >>= 8;
++		}
++		if (value)
++			*--dst = digits[value];
++		return end;
++#else
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+ 		do {
+@@ -20,6 +40,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
++#endif
+ 	}
+ }
  
--    def with_permissions(word):
-+    def register_plan(word):
-         if not word:
-             return 0
-         first_index = (word & 255) - 1
-         require(0 <= first_index < len(forms), "Unknown raw register form")
--        _, operands, access = forms[first_index]
-+        text, operands, access = forms[first_index]
-         flags, permissions = accesses[access]
-         count = (word >> 26) & 3
--        recipe = (word >> 20) & 255
--        require(recipe in (0x82, 0xc6),
--                "Compact register forms require r/m, [vvvv], reg order")
--        order = tuple(reversed(permissions[:count]))
--        require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
--                ((count == 2 and order in ((1, 2), (1, 3))) or
--                 (count == 3 and order == (1, 1, 2))),
--                "Raw register form uses nonstandard permissions")
--        return word | (1 << 30 if count == 2 and order[1] == 3 else 0)
-+        require(len(operands) == count and int(flags, 16) == 0 and
-+                ((word >> 20) & 255) in (0x82, 0xc6),
-+                "Unexpected register operand order or flags")
-+        return compact_plan(word, text, pool, tuple(reversed(permissions[:count])))
- 
-     result = ["/* Derived from the canonical legacy and VEX register records and permissions. */",
-               "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
-@@ -253,8 +291,8 @@ def compact_register_plans(source, forms, accesses):
-                "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
-                "\t{ 0 },"]
-     for row in rows[1:]:
--        result.append(f"\t{{ UINT32_C(0x{with_permissions(row.get(1, 0)):08x}), UINT32_C(0x{with_permissions(row.get(2, 0)):08x}) }},")
--    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{with_permissions(f3[0x6f]):08x})", ""]
-+        result.append(f"\t{{ UINT32_C(0x{register_plan(row.get(1, 0)):08x}), UINT32_C(0x{register_plan(row.get(2, 0)):08x}) }},")
-+    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{register_plan(f3[0x6f]):08x})", ""]
-     return "\n".join(result)
- 
- 
-@@ -385,13 +423,16 @@ def generate(x86):
-     tables += ["};", "", f"static const char att_register_mnemonics[{pool_size + 16}] X86_ACCESS_DATA ="]
-     tables += ["\t" + json.dumps(name) for name in names]
-     tables[-1] += ";"
-+    resolved, pool, output = output_rows(register_opcodes, forms, memory_forms, len(indexes))
-+    registers = compact_register_plans(
-+        (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses, pool)
-+    memory = compact_memory_plans(
-+        (x86 / "X86GenATT32SimdMemory.inc").read_text(), output, pool, len(forms) + 1)
-     return {"X86GenPackedOpcodeAccess.inc": packed_opcode_access_rows(accesses),
-             "X86GenATTAccessRows.inc": "\n".join(rows + [""]),
-             "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
--            "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
--                                                      len(indexes)),
--            "X86GenATT32CompactRegister.inc": compact_register_plans(
--                (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
-+            "X86GenATTResolvedOutput.inc": resolved,
-+            "X86GenATT32CompactRegister.inc": registers + "\n" + memory}
- 
- 
- def main():

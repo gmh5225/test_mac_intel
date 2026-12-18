@@ -76,6 +76,7 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 wanted.update(("X86_disasmIterPacked64","X86_disasmIterPacked32","X86_readEvexScanPlan","X86_readEvexScanPlanPacked","X86_decodeEarlyEVEXScan","readEvexFmaRecord64","cs_disasm_iter_default","readPrimary","readVex2Plan","X86_decodeIntel64SseMiss","X86_selectLegacy16","writeScalarRegisters64"))
                 wanted.update(('X86_writeVSIBOutput64','X86_writeGatherOutput64','decodeIntel64RegisterMiss','X86_disasmIterPrepared32','X86_disasmIterPacked32','cs_disasm_iter_default'))
                 wanted.update(('X86_decodeATT32Record','att32_mnemonic_mask','att_registers','att_simd_register_index','att_simd_opcodes','att_output_forms','X86_decodeATT32Shift','X86_getATTOperandAccess','X86_decodeATT32Alu','decodeATT32IndexedRecord','X86_decodeATT32VectorMiss'))
+                wanted.add('X86_writeATT32Legacy')
                 for name in wanted:
                     matches=symtab.get_symbol_by_name(name) or []
                     for item in matches:
@@ -93,6 +94,13 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
                 assert 'X86_decodeATT32Record' in symbols
                 assert ('X86_writeVSIBOutput64' in symbols)==(tag!='base')
                 assert ('.cs_x86_amd64_scatter' in allocated)==(tag!='base')
+                rows,=symbols['X86_writeATT32Legacy']
+                addr,length,digest=rows
+                sec=image.get_section_by_name('.cs_x86_att_legacy32')
+                assert addr==sec['sh_addr']and sec['sh_size']==7457
+                assert length==(2658 if tag=='entry'else 2660)
+                save('legacy-'+tag+'-'+route,dict(start=addr,count=length,digest=digest,
+                       following=sha256(sec.data()[2672:]).hexdigest()))
                 links[tag][route]=dict(sha=sha256(binary.read_bytes()).hexdigest(),sections=allocated,symbols=symbols)
         save('linked-routes',links)
         unit = w / ("unit-x86-simple-output-" + tag)
