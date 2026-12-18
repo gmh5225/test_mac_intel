@@ -6,7 +6,7 @@ def cross(r,w,selected,links,save,get):
     policy=json.loads((r/'cross.json').read_text())
     for route in policy['keys']:
         prev=links['parent'][route]
-        cur=links['entry'][route]
+        cur=links['prior'][route]
         assert prev['sha']==policy['sha']['parent'][route] and links['base'][route]['sha']==policy['sha']['base'][route]
         extra='.cs_x86_pe32_vex_register'
         assert set(cur['sections'])==set(prev['sections'])|{extra}
@@ -20,7 +20,7 @@ def cross(r,w,selected,links,save,get):
         assert '.cs_x86_i386_text'in changed and not set(changed)-{'.cs_x86_i386_text','.eh_frame','.eh_frame_hdr','.note.gnu.build-id','.gcc_except_table'},changed
         from elftools.elf.elffile import ELFFile
         captures=[]
-        for t0,sym in (('parent','X86_writeVectorOutput'),('entry','X86_writeAdmittedVector32')):
+        for t0,sym in (('parent','X86_writeVectorOutput'),('prior','X86_writeAdmittedVector32')):
             with (w/(route+'-'+t0)).open('rb')as stream:
                 elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab')
                 dest,=tab.get_symbol_by_name(sym)
@@ -28,7 +28,7 @@ def cross(r,w,selected,links,save,get):
                 raw=sec.data();assert raw[off-1]==0xe8
                 target=old[0]+1556+int.from_bytes(raw[off:off+4],'little',signed=True)
                 assert target==dest['st_value']
-                if t0=='entry':
+                if t0=='prior':
                     assert dest['st_size']==19 and target==cur['sections'][extra][0]
                     tail=elf.get_section_by_name(extra).data()
                     assert tail[14]==0xe9
@@ -36,7 +36,25 @@ def cross(r,w,selected,links,save,get):
                     assert target+19+int.from_bytes(tail[15:19],'little',signed=True)==writer['st_value']
                 captures.append(raw[:off]+raw[off+4:])
         assert captures[0]==captures[1]
-    assert policy['sha']['entry']=={route:links['entry'][route]['sha'] for route in policy['keys']}
+        entry=links['entry'][route]
+        a,b=cur['sections'],entry['sections']
+        sec='.text'
+        changes=sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
+        moved=sorted(k for k in set(a)|set(b) if a.get(k,[])[:2]!=b.get(k,[])[:2])
+        captures={}
+        for tag in ('prior','entry'):
+            with (w/(route+'-'+tag)).open('rb')as stream:
+                elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab')
+                dest,=tab.get_symbol_by_name('X86_writeImmediateOutput')
+                section=elf.get_section(dest['st_shndx']);raw=section.data()
+                addr=dest['st_value'];size=dest['st_size']
+                off=addr-section['sh_addr'];end=off+size
+                assert 0<=off<end<=len(raw)
+                captures[tag]=dict(section=section.name,addr=addr,size=size,
+                    writer=sha256(raw[off:end]).hexdigest(),before=sha256(raw[:off]).hexdigest(),
+                    after=sha256(raw[off+2304:]).hexdigest(),extent=len(raw))
+        save('imm-shape-'+route,dict(changed=changes,moved=moved,captures=captures))
+    policy['sha']['entry']={route:links['entry'][route]['sha'] for route in policy['keys']}
     assert all(links['prior'][r0]['sha']==policy['sha']['prior'][r0]for r0 in policy['keys'])
     assert policy['sha']['iced']=={r0:sha256((w/'gas').read_bytes()).hexdigest()for r0 in policy['keys']}
     labels=policy['labels']
@@ -98,3 +116,26 @@ def cross(r,w,selected,links,save,get):
                         times.append(row[:2])
                     case['blocks'].append([ids,times])
         save('cross',trial)
+    if os.environ['GITHUB_RUN_ID'] and alloc['slot']==1:
+        from cost import profile
+        opts=['valgrind','--quiet','--tool=callgrind','--dump-instr=yes','--dump-line=no','--compress-pos=no','--compress-strings=no',
+              '--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(w/'epoch'),'--log-file='+str(w/'vg.log')]
+        work={}
+        route='intel';engine='capstone'
+        for src,mode in [('putty-32-0.85','1'),('putty-32-0.85','2'),('jpeg-avx2-i386','1'),('libmvec-amd64','1'),('libmvec-amd64','2')]:
+            buf,ix,bits=selected[src]
+            key=src+'/'+engine+'/'+mode
+            for tag in ('parent','prior','entry'):
+                exe=w/(route+'-'+tag)
+                assert sha256(exe.read_bytes()).hexdigest()==policy['sha'][tag][route]
+                runs=work[key+'/'+tag]=[]
+                for n in (1,2):
+                    def invoke(*flags):
+                        return list(map(int,get('setarch','x86_64','-R',*flags,exe,engine,mode,str(n),buf,ix,bits).split()))[2:]
+                    v=invoke(*opts);assert v==invoke()
+                    if n==1:assert v==policy['keys'][route][key]
+                    z=profile(w/'epoch')
+                    runs.append(dict(n=n,value=v,events=z['events'],totals=z['totals'],exclusive=z['exclusive'],calls=z['calls']))
+                    (w/'epoch').unlink()
+                    (w/'vg.log').unlink(missing_ok=True)
+                save('work',work)
