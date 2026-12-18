@@ -50,15 +50,23 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     members=w/'members';members.mkdir()
     run('ar','x',xed,cwd=members)
     assert {p.name:sha(p)for p in members.iterdir()}==objects
-    order=dict(native=list(objects),same=list(objects),sorted=sorted(objects),reverse=sorted(objects,reverse=True))
-    archives={'native':xed}
-    assert list(order)==policy['orders']
-    for key,names in list(order.items())[1:]:
+    run(sys.executable,'-B','-m','unittest','-v','test_order_xed',cwd=r)
+    sources=dict(native=xed);receipts={};archives={}
+    for key,order in policy['orders'].items():
         path=w/(key+'.a')
-        run('llvm-ar','rcsD',path,*names,cwd=members)
-        rebuilt=inspect(path);assert list(rebuilt)==names and rebuilt==objects
-        archives[key]=path
-    save('archives',{k:dict(sha=sha(v),order=order[k])for k,v in archives.items()})
+        run('llvm-ar','rcsD',path,*order,cwd=members)
+        assert sha(path)==policy['archives'][key] and inspect(path)==objects
+        sources[key]=path
+    for key,original in sources.items():
+        ordered=w/('ordered-'+key+'.a')
+        digest=sha(original)
+        meta=json.loads(get(sys.executable,'-B',r/'order_xed.py',original,ordered))
+        assert sha(original)==digest==meta['source_sha256']
+        assert sha(ordered)==meta['ordered_sha256']==policy['ordered']
+        assert meta['members']==objects and list(meta['members'])==sorted(objects)
+        new=inspect(ordered);assert list(new)==sorted(objects) and new==objects
+        archives[key]=ordered;receipts[key]=meta
+    save('receipts',receipts)
     from elftools.elf.elffile import ELFFile
     def image(f):
         with f.open('rb')as stream:
@@ -101,7 +109,7 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
                 save(tag+'-'+kind+'-rodata',sections)
                 attrs=image(alt)
                 z0['results'][kind]=dict(exe=sha(alt),sections=attrs)
-                if kind in ('native','same'):assert sha(alt)==raw and attrs==image(c/tool)
+                assert sha(alt)==policy['result'][tag]
                 mp.unlink();alt.unlink()
             save('order-'+tag,z0)
         out[tag]['snapshot']=sha(c/'decoder-snapshot')
