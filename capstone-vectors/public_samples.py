@@ -51,6 +51,7 @@ def check_public(r,w,base,cases,save,host):
     assert stages==spec['stages'] and host=='x86_64'
     images=[w/('api-'+tag) for tag in stages]
     digests=[sha(path.read_bytes())for path in images]
+    assert digests==spec["all_images"]
     assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
     slots=[w/('client-'+str(i))for i in range(5)]
     active=w/'active-mixed'
@@ -77,7 +78,7 @@ def check_public(r,w,base,cases,save,host):
     for k in lookup:
         warm=[go(k,i,1)for i in range(5)]
         assert all(z[2:]==warm[0][2:]for z in warm)
-        n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
+        n=max(1,math.ceil((spec['detail_ms'] if k.startswith(('ppc64el-','arm64-'))and k.endswith('/2')else spec['min_ms'])*1e6/min(z[0]for z in warm)))
         truth=go(k,0,n)[2:]
         assert truth[:2]==[x*n for x in warm[0][2:4]]
         out['cases'][k]=dict(warm=warm,reps=n,truth=truth,blocks=[])
