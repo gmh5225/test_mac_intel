@@ -31,13 +31,13 @@ def compare(r,w,core,policy,images,get,save):
         for att in (0,1):
             for offset in (0,1):
                 dig=[]
-                for ver in ('base','entry'):
+                for ver in ('base','parent','entry'):
                     sample=w/'snapshot.bin'
                     with sample.open('wb')as f:
                         run(w/('compare-'+ver)/'decoder-snapshot','32',str(att),str(int(mode!='scan')),str(int(mode=='detail')),str(offset),fixtures[name],stdout=f)
                     assert sample.stat().st_size
                     dig.append([sha(sample),sample.stat().st_size]);sample.unlink()
-                assert dig[0]==dig[1]
+                assert dig[0]==dig[1]==dig[2]
                 checks[key+'/'+str(att)+'/'+str(offset)]=dig[0]
     save('snapshots',checks)
     # Same measure.py calibration, seven stock rounds including all opponents.
@@ -100,6 +100,8 @@ def compare(r,w,core,policy,images,get,save):
     assert all(len(v['blocks'])==policy['blocks']for v in out['cases'].values())
     save('cross',out)
 
+    from length import diagnose
+    diagnose(w,fixtures['scalar32'],policy,get,save,out['seed'])
     if os.environ['SLOT']=='1':
         from cost import count
         count(w,fixtures,policy,save,get)

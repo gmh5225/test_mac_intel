@@ -22,7 +22,7 @@ def count(w,fixtures,policy,save,get):
                 funcs.setdefault(sym.name,[]).append((first,size,s.name,sha(raw)))
             return funcs
     blobs=dict(engine=get('valgrind','--version'),cases={},images={},opts=opts[1:-2])
-    for tag in ['base','entry']:
+    for tag in ['base','parent','entry']:
         exe=w/('compare-'+tag)/'decoder-compare'
         assert sha(exe.read_bytes())==policy['result'][tag]
         symbols=info(exe);observed=set()

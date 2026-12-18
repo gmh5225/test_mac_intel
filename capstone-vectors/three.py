@@ -64,7 +64,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
             obj,=(c/'CMakeFiles'/(tool+'.dir')).glob('*.cpp.o')
             extra=[zy,corelib,xed,rust]if tool=='decoder-compare' else []
             run('clang++','-O3',obj,lib,helper,*wrap,'-Wl,-T,'+str(base/'arch/X86/X86PrinterAccess.ld'),*extra,*flags,'-o',c/tool)
-            if tool=='decoder-compare':
+            if tag=='entry':
+                expected=policy['inputs']['parent']
+                assert all(sha(k)==expected[k.name]for k in [obj,helper,zy,corelib,rust] if k!=obj or tool=='decoder-compare')
+                assert sha(lib)!=expected[lib.name]
+            elif tool=='decoder-compare':
                 assert sha(c/tool)==policy['result'][tag]
                 assert {k.name:sha(k)for k in [obj,lib,helper,zy,corelib,rust]}==policy['inputs'][tag]
             else:
@@ -73,6 +77,11 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     save('metadata',meta)
     (w/'build-inputs.json').write_text(json.dumps(meta))
+    from linked import layout
+    layout(w,save)
+    policy['result']['entry']=programs['entry']['exe']
+    assert len(set(policy['result'].values()))==3
+    policy['digests']=[policy['result'][k.removesuffix('-copy')] for k in policy['labels']]
     from paired import compare
     images={tag:(w/('compare-'+tag.removesuffix('-copy'))/'decoder-compare').read_bytes()for tag in policy['labels']}
     compare(r,w,core,policy,images,get,save)

@@ -3,7 +3,7 @@
   "ordered": "f7d7d610a3496bb4d4bd09fc03245109ee16b5a5a2f0695c4b9b3007f4eae0d0",
   "result": {
     "base": "686e4c16a4d21a8ef379d2f5558c8dcf849c3f567cb94e4f249cf9481a39722a",
-    "entry": "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1"
+    "parent": "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1"
   },
   "inputs": {
     "base": {
@@ -14,7 +14,7 @@
       "libZycore.a": "6f3aea69390f9951b5a1f2fd7e07e9c451c57746a7e7d8b71f5109adbd4e3ba9",
       "libiced_compare.a": "ac2f9b0e832e51f08b54336f4055ee853830503114fa14ac9c271ff3c82f0027"
     },
-    "entry": {
+    "parent": {
       "compare.cpp.o": "6df71508e77846c769ef6a781a84ac8ede362af41eb06e6496765d4f3d3af1ca",
       "libcapstone.a": "e3d7e1d7422bb95ebc5310a1f9512e5bd1d1c10eb3ebf753b574feec8aa6cf56",
       "libcapstone_x86_printer_access.a": "a2b3d524a7e25a6e379a8c227d6141a6ab4fb8f2796b6b9b4cc0bb134bd26cfc",
@@ -25,18 +25,18 @@
   },
   "snapshot": {
     "base": "624a93095b6aa686f2c7964a4c094e965ab1678625a9697208a4df425765f792",
-    "entry": "c775d75add57ec7aa4abcc12f7e4bc5f676c4195003a3ba8bc1d519e971ace67"
+    "parent": "c775d75add57ec7aa4abcc12f7e4bc5f676c4195003a3ba8bc1d519e971ace67"
   },
   "objects": "1d524fcae553c17a68a672f8428d409a89d2c11ce8adcb27fd24f49df8774bee",
   "slots": 8,
   "blocks": 64,
-  "rule": "Eight precommitted allocations. Keep every AMD EPYC 9V45; slot 1 unconditional separate control for deterministic cost profiles. No substitutions. Original measure.py 7 samples on full .text first (descriptive); primary crossover on all admitted hosts exactly R12622, 64 blocks, four rotating files, sums per pair, 49 signs on both CPU and wall. Each allocation separately; publish nothing.",
+  "rule": "Eight fixed slots. Always include 1..3 and all EPYC 9V45. No replacements. All three program builds from pinned sources, base and parent binary hashes predetermined. Complete JPEG (45 functions), scalar32, PuTTY; 64 four-file Latin blocks on every admitted host. Per-block ratios 2*base/(entry+entry-copy), 2*parent/(entry+entry-copy); CPU and wall >=49 signs both; iced entry sum over entry sum. 7 CLI rounds and 16 scalar length/name/slot controls separately descriptive, no promotion.",
   "ms": 32,
   "directional": 49,
   "labels": [
     "base",
     "entry",
-    "base-copy",
+    "parent",
     "entry-copy"
   ],
   "fixtures": {
@@ -303,10 +303,9 @@
     "scalar32/format",
     "putty-32-0.85/format"
   ],
-  "digests": [
-    "686e4c16a4d21a8ef379d2f5558c8dcf849c3f567cb94e4f249cf9481a39722a",
-    "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1",
-    "686e4c16a4d21a8ef379d2f5558c8dcf849c3f567cb94e4f249cf9481a39722a",
-    "b05ca66b63559192de18f5205ab78bf8880b5b30dfd61d098dec5b68d2a31ff1"
-  ]
+  "control_reps": [
+    279,
+    1349
+  ],
+  "control_blocks": 16
 }

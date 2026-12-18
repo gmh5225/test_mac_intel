@@ -3,12 +3,9 @@
   "checkout_tree": "380957cb65443e9da3d3a6d2a0e462ed07e75c54",
   "iced_revision": "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31",
   "samples": {
+    "scalar32": "whole-text",
     "putty-32-0.85": "whole-text",
-    "putty-64-0.85": "runtime-functions",
-    "libssl3t64-amd64": "simd-functions",
-    "jpeg-avx2-i386": "simd-functions",
-    "libssl3t64-i386": "all-functions",
-    "libmvec-amd64": "whole-text"
+    "jpeg-avx2-i386": "whole-text"
   },
   "provenance": {
     "libssl3t64-amd64": {
@@ -266,7 +263,7 @@
     "driver.cpp": "aaaf219dc61e9d4d20caaa51e6b1b2f81b973c0fe5a8f95831d2d44f5805ea31",
     "iced.rs": "ce0c457e176e2da75abedfd4d3e74c116a43389ac4b6c587299fc926d1b4483a",
     "Cargo.lock": "9b61f152c26a8f5fed89748b449404a8b09248d34f72758664d2e3513ddbfebf",
-    "three.py": "7afe21e056ae01786aa79acc86d0acf1a05b55dbc98b3101c6f313590899f90c",
+    "three.py": "ab44fb6c70370f4e906d208c7dfb76cebb3819d224265d51e11def6561ccb656",
     "bridge.c": "491c86f863287b5e3388070e091ab5e11531c23e727b5c1fef0b48a5e1fbcfb5",
     "layout_effective.py": "bf64341e3f0777cc948e8884e7454a200a984d71c7a17a2cf849670d87140ed3",
     "address-compare.cpp": "d2d9085c8e21ed42b6bc5d61372393583d8ebdf53407dc81a773925492c93d91",
@@ -280,8 +277,8 @@
     "gas.cpp": "86268678a5e3509dd1b9d2f65c433f38e4999f8cdb3f2bdb89bc8649624a61a5",
     "Cargo.toml": "b5e45395f2317e02161fef5a320ac2a0a3d42a99c238014b2eedf53624fc3147",
     "base.patch": "b406931797399161f1e50e5e485cbb8c084b947f8fee45c3114558ceec56b1e8",
-    "entry.patch": "144e94bbbdb688526b3392f43867830d1b15091e8519d03677234ee16f87499e",
-    "source.json": "661f1c693bc3f2e67c86cf3366464f4639210d6c4e43bead796b2d8f2dc5cc30",
+    "entry.patch": "f0bc536b9a335f0689d944bf94e7c75a2304e2e7a0f620f3a90e2b95cd59d6e0",
+    "source.json": "1470cb70a68fd4b450c4d57fafd511715dfc073e729b7dce50395d1b7e8506d0",
     "tree.json": "671d2646751e167cd6effc421321626ce2ff321d9bec2e6368db50a7b1a40321",
     "source-parent.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "dep-pins.json": "87cd3f0f0d463f74deda3bd9cc5e695ae44c8e76010f04616fd4a0a57abaf713",
@@ -289,18 +286,21 @@
     "firmware_inputs.py": "79d14acca2266601212112ba74887aa5972002a47dc85b58f9dc87ba5069a98a",
     "boot-inputs.json": "71bdfce606050b20376029743485b2b21c5c7591fa1c05fdad6312765b503519",
     "inputs16.py": "95802a94adb1bba86506b7b7e4d18990135a33a1b91f80ecf1c760c6cac7a7e2",
-    "canonical.json": "4f1bcd21bf39613e12658173d373ce1ab9a99078a50842fb8e68808922fb4a47",
+    "canonical.json": "5c51b1bbd90778fc5b156397149a9e1f47db52773a95a591806123af0c0f187c",
     "order_xed.py": "43ff58fe3aa3be7dbd4833990341d2cf56c057f49b4f532bd3be947f5d487d45",
-    "paired.py": "f9031e0aead2ca41c0c430c5d2e5de99ce3f241633458f52201472c56c0ae2e4",
+    "paired.py": "78c569b7cbca8624f3cdd6a1bf828fede31d850ada044127180696715abb99ea",
     "measure.py": "863779d7def2583c47dfaf598055a95dac2a6136c8f3e72a8ec5782f75bbb5f9",
     "pe_panels.py": "912e4afbb92e987a9c20de1ea88ae49660d121f237370a466f9c6302dc70e33a",
     "pdata.py": "d33036026b860197080bca42ab50a64adf7fc77e29e8e8a9574453d3ae5bf5ca",
     "pe-images.json": "7a6a9d9f7d4489c5bdc4849e39d9dd221c21a98d9f3361ceb3ed45c17cee9a0b",
     "jpeg_archive.py": "13ad818841e03567b6d226b037015831b367a53aca2f04d73c687bd0dc165d0f",
-    "cost.py": "73f8b9746f6192ee0eeb527dc7a23d7645aab563ce134d7b78dcc8e2feb8363f"
+    "cost.py": "c51ecff144f327db1a8185e3a2b3ef2361fbeba480dc096e02a4b14fae293690",
+    "length.py": "fb7fecb6dfb2ca866c6111ae543d0574489c62e81103152eddd789251983306c",
+    "linked.py": "9f12dcf22d615f5772c44b671c1c9404a286d13b785b8c078beba540af99a2d6",
+    "parent.patch": "144e94bbbdb688526b3392f43867830d1b15091e8519d03677234ee16f87499e"
   },
-  "criteria": "Compare unchanged fixed iterator members with the i386-only uncommon escaped-register writer, then the previously measured two-mode writer, over the R6910 scalar, SIMD, AT&T and PE32 panel.",
-  "previous_tree": "9ee0eda7aa851918495d4ce8e4b96808685a97db",
+  "criteria": "Eight fixed slots. Always include 1..3 and all EPYC 9V45. No replacements. All three program builds from pinned sources, base and parent binary hashes predetermined. Complete JPEG (45 functions), scalar32, PuTTY; 64 four-file Latin blocks on every admitted host. Per-block ratios 2*base/(entry+entry-copy), 2*parent/(entry+entry-copy); CPU and wall >=49 signs both; iced entry sum over entry sum. 7 CLI rounds and 16 scalar length/name/slot controls separately descriptive, no promotion.",
+  "previous_tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
   "base_commit": "84a9f3dbf3e1fd0f0d3b5a7cfda14ed7e62f6c49",
   "source_patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 }

@@ -1,7 +1,7 @@
-name: Compare exact i386 CLI traversal costs and whole JPEG format on EPYC 9V45
+name: Compare admitted i386 VEX register output to parent and next on whole JPEG AVX2
 on:
   push:
-    branches: [codex/jpeg-zen-12623]
+    branches: [codex/jpeg-pair-12624]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
           target='AMD EPYC 9V45'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int(os.environ['SLOT'])
-          ok=target in cpu or slot==1
+          ok=target in cpu or slot<=3
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(slot=slot,cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -98,7 +98,11 @@ jobs:
         name: Compare the entire initialized JPEG AVX2 i386 text, PuTTY and scalar program on the pinned clients
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
-          rustup toolchain install 1.100.0 --profile minimal
+          for i in 1 2 3; do
+            if rustup toolchain install 1.100.0 --profile minimal; then break; fi
+            if [ "$i" = 3 ]; then exit 1; fi
+            sleep 8
+          done
           if ! command -v 7zz >/dev/null && ! command -v 7z >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y 7zip; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
@@ -110,6 +114,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: jpeg-zen-12623-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: jpeg-pair-12624-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
