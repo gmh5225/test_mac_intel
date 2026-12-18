@@ -1,0 +1,65 @@
+diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
+index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..996d8a2c8a98ad62d4b4ac5bd78be443cd13c372 100644
+--- a/arch/X86/X86Mapping.c
++++ b/arch/X86/X86Mapping.c
+@@ -12016,8 +12016,30 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
+ }
+ 
+ /* Copy only the active prefix, in pairs and at most one leading element. */
+-static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+-					 uint8_t count)
++static inline void copyImplicitPair(uint16_t *dst, const uint16_t *src,
++				    unsigned int offset)
++{
++	memcpy(dst + offset, src + offset, 2 * sizeof(*src));
++}
++
++/* Reads enter here at every length. Keep the index at register width so
++ * each pair can be addressed without extending a byte after subtraction. */
++static inline void copyImplicitReads(uint16_t *dst, const uint16_t *src,
++				     unsigned int count)
++{
++	while (count) {
++		if (count == 1) {
++			dst[0] = src[0];
++			return;
++		}
++		count -= 2;
++		copyImplicitPair(dst, src, count);
++	}
++}
++
++/* The common one- and two-write cases are handled by the caller. */
++static inline void copyImplicitWrites(uint16_t *dst, const uint16_t *src,
++				      uint8_t count)
+ {
+ 	while (count) {
+ 		if (count == 1) {
+@@ -12025,7 +12047,7 @@ static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
+ 			return;
+ 		}
+ 		count -= 2;
+-		memcpy(dst + count, src + count, 2 * sizeof(*src));
++		copyImplicitPair(dst, src, count);
+ 	}
+ }
+ 
+@@ -12053,15 +12075,15 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
+ 
+ 	// implicit registers
+ 	if ((read_count | write_count) != 0) {
+-		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
++		copyImplicitReads(regs_read, detail->regs_read, read_count);
+ 		if (write_count == 2)
+ 			memcpy(regs_write, detail->regs_write,
+ 			       2 * sizeof(*regs_write));
+ 		else if (write_count == 1)
+ 			regs_write[0] = detail->regs_write[0];
+ 		else
+-			copyImplicitRegisters(regs_write, detail->regs_write,
+-					      write_count);
++			copyImplicitWrites(regs_write, detail->regs_write,
++					   write_count);
+ 	} else if (remaining) {
+ 		/* With no implicit accesses the first register is new. A
+ 		 * memory operand without a segment or index adds at most
