@@ -100,6 +100,20 @@ try:
                     run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
                     signatures[filename]=sha(dest.read_bytes())
                 elif config=='Release':signatures[filename]=sha(obj.read_bytes())
+            if linux:
+                imm=[x for x in cmds if Path(x['file']).name=='X86ImmediateOutput.c']
+                if imm:
+                    entry,=imm
+                    cmd=shlex.split(entry['command'])
+                    obj=Path(entry['directory'])/cmd[cmd.index('-o')+1]
+                    dest=w/'immediate.o'
+                    run('objcopy','--strip-debug','--remove-section=.comment',obj,dest)
+                    save('immediate-'+tag+'-'+shape,dict(sha=sha(dest.read_bytes()),
+                       nm=[v for v in get('nm','-S',obj).splitlines() if v.endswith(' X86_writeImmediateOutput')],
+                       route=any(z.startswith('-DX86_MIXED_PUBLIC_ITER_ROUTE') for z in cmd),
+                       reloc=[v for v in get('objdump','-r',obj).splitlines() if 'memcpy' in v]))
+                else:
+                    save('immediate-'+tag+'-'+shape,dict(absent=True))
             if config=='Debug': assert not carries('-DX86_AMD64_EARLY_BARE_SCAN') and not carries('-DRISCV_MIXED_GROUP_PREFIX') and not carries('-DPPC_MIXED_SHORT_METADATA')
             if config=='Debug': assert not carries('-DARM_MIXED_A32_SCAN') and not carries('-DAARCH64_MIXED_CLOSED_DETAIL')
             assert bool(carries('-DRISCV_MIXED_COMPRESSED_SCAN_ROWS')) == (shape in ('mixed-static','mixed-static-lld','mixed-static-gc')), (shape, tag)
@@ -179,6 +193,44 @@ int main(void)
                 live=shape=='mixed-static' or (shape=='mixed-static-gc' and prepared)
                 assert ('X86_decodeATT32Record' in direct)==live,(shape,tag,direct)
                 if want:
+                    for sym in ('X86_writeAdmittedVector32',):
+                        assert (sym in defined)==(tag=='isolated'),(sym,tag,shape)
+                    assert sha((r/'vex-public.c').read_bytes())==manifest['vex']['driver']
+                    assert sha((r/'undo-vex.patch').read_bytes())==manifest['vex']['reverse']
+                    if tag=='isolated':
+                        def hash_client(exe):
+                            with sp.Popen([exe],stdout=sp.PIPE,stderr=sp.PIPE)as process:
+                                digest=hashlib.file_digest(process.stdout,'sha256').hexdigest()
+                                stats=list(map(int,process.stderr.read().split()))
+                                assert process.wait()==0 and len(stats)==5 and stats[0]==502912 and stats[1]==sum(stats[2:4])and stats[1]+stats[4]==stats[0]and min(stats)>0,stats
+                            return dict(sha=digest,counts=stats)
+                        def client(proj,tree):
+                            if not proj.exists():
+                                proj.mkdir();shutil.copyfile(probe/'probe.c',proj/'probe.c');(proj/'CMakeLists.txt').write_text((probe/'CMakeLists.txt').read_text().replace(str(src),str(tree)))
+                            with (proj/'CMakeLists.txt').open('a')as handle:
+                                handle.write('add_executable(vex_public "'+str(r/'vex-public.c')+'")\ntarget_link_libraries(vex_public PRIVATE capstone_static m)\n')
+                            cfg=list(pre);cfg[cfg.index('-S')+1]=proj;cfg[cfg.index('-B')+1]=proj/'build'
+                            run(*cfg,*['-DCAPSTONE_'+a+'_SUPPORT=ON' for a in archs])
+                            run('cmake','--build',proj/'build','--parallel','4','--target','vex_public')
+                            return hash_client(proj/'build/vex_public')
+                        oracle=w/'vex-parent'
+                        if not oracle.exists():
+                            oracle.mkdir()
+                            env=dict(os.environ,GIT_INDEX_FILE=str(w/'parent.index'))
+                            def index(*args):
+                                return sp.check_output(['git','-C',src,*args],env=env,text=True).strip()
+                            index('read-tree',node['tree'])
+                            index('apply','--cached',r/'undo-vex.patch')
+                            assert index('write-tree')==manifest['vex']['oracle']['tree']
+                            index('checkout-index','--all','--prefix='+str(oracle)+'/')
+                        prev=client(w/('parent-'+shape),oracle)
+                        changed=client(probe,src)
+                        save('public-'+shape,dict(previous=prev,entry=changed))
+                        assert prev==changed
+                    body=get('objdump','-d','--disassemble=X86_writeImmediateOutput',binary)
+                    nm=[v for v in get('nm','-S','--defined-only',binary).splitlines() if v.endswith(' X86_writeImmediateOutput')]
+                    save('imm-link-'+tag+'-'+shape,dict(nm=nm,body=sha(body[body.find('<X86_writeImmediateOutput>:'):].encode()),
+                          memcpy=[v for v in body.splitlines() if 'memcpy' in v]))
                     text_bytes=int(get('size',binary).splitlines()[1].split()[0])
                     if shape=='mixed-static':
                         full_text_bytes=text_bytes

@@ -1,0 +1,80 @@
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 8869f8bf8351f4a482af045764349e3cad85f181..45de9b87660f33a46180797cc84363ebe4d95e97 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,12 +10,7 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
+ 
+-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-#include "../../MathExtras.h"
+-#define X86_IMMEDIATE_VALUE_HEX
+-#endif
+ #include "X86UnsignedImmediate.h"
+-#undef X86_IMMEDIATE_VALUE_HEX
+ 
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       const struct X86SimpleOutput *row, bool wide,
+@@ -32,8 +27,7 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       (uint32_t)code[4] << 24;
+ 		value = wide ? (int64_t)(int32_t)raw : (int64_t)raw;
+ 	}
+-	insn->size = length;
+-	*insn_size = length;
++	*insn_size = insn->size = length;
+ 	insn->id = row->id;
+ 	memcpy(insn->bytes, code, length);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+@@ -83,19 +77,8 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 				  (uint32_t)immediate) :
+ 			  (uint64_t)(negative ? -immediate : immediate);
+ 	insn->id = row->id;
+-	insn->size = (uint16_t)(offset + imm_size);
+-	*insn_size = insn->size;
+-#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
+-	/* All admitted forms have at least three bytes. Without REX,
+-	 * the last byte of this copy overlaps the immediate. */
+-	memcpy(insn->bytes, code, 3);
+-	if (imm32)
+-		memcpy(insn->bytes + offset, code + offset, 4);
+-	else
+-		insn->bytes[offset] = code[offset];
+-#else
++	*insn_size = insn->size = (uint16_t)(offset + imm_size);
+ 	memcpy(insn->bytes, code, insn->size);
+-#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 0247fea55a021af47d389d27c1d6b91014469432..6f3953cc6cf22be377c2430004ce9802bbcf74b8 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -11,19 +11,6 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
+ 	} else {
+ 		static const char digits[] = "0123456789abcdef";
+-#ifdef X86_IMMEDIATE_VALUE_HEX
+-		/* Only nonzero values reach the hex path. Count before writing
+-		 * backwards so the digits land directly in the operand buffer. */
+-		memcpy(out, "0x", 2);
+-		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
+-		char *const end = out + 2 + count;
+-		char *dst = end;
+-		do {
+-			*--dst = digits[value & 15];
+-			value >>= 4;
+-		} while (value);
+-		return end;
+-#else
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+ 		do {
+@@ -33,7 +20,6 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
+-#endif
+ 	}
+ }
+ 
