@@ -1,7 +1,7 @@
-name: Verify disjoint SSE plans for i386 ATT output on eight profiles including both static consumers
+name: Validate the same Capstone tree on Linux Arm64 Clang, Linux x86-64 GCC, and Windows MSVC
 on:
   push:
-    branches: [codex/fold-config-12691]
+    branches: [codex/fold-ports-12703]
 permissions:
   contents: read
 jobs:
@@ -10,9 +10,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { host: ubuntu-24.04, arch: x86_64, profile: clang }
+          - { host: ubuntu-24.04-arm, arch: arm64, profile: arm-clang }
+          - { host: ubuntu-24.04, arch: x64, profile: gcc }
+          - { host: ubuntu-24.04, arch: x64, profile: gcc-diet }
+          - { host: windows-2022, arch: x64, profile: msvc }
+          - { host: windows-2022, arch: x64, profile: msvc-diet }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 175
+    timeout-minutes: 35
     env:
       GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: http.version
@@ -31,27 +35,14 @@ jobs:
         if: runner.os == 'Windows'
         with:
           arch: ${{ matrix.arch }}
-      - name: Make LLVM lld available for the fallback configuration
-        run: |
-          if ! command -v ld.lld >/dev/null; then
-            for tool in /usr/lib/llvm-18/bin/ld.lld /usr/bin/ld.lld-18 /usr/bin/ld.lld-19 /usr/bin/ld.lld-20; do
-              if test -x "$tool"; then sudo ln -s "$tool" /usr/local/bin/ld.lld; break; fi
-            done
-          fi
-          if ! command -v ld.lld >/dev/null; then
-            sudo apt-get -o Acquire::Retries=3 update
-            sudo apt-get -y install lld-18
-            sudo ln -s /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
-          fi
-          ld.lld --version
-      - name: Compare original and candidate bytes and native tests
+      - name: Build exact Release units and run native field checks
         env:
-          PORTABLE_SHAPE: ${{ matrix.subset }}
           SCAN_PROFILE: ${{ matrix.profile }}
-        run: python -B portable-next/verify.py
+          PYTHONDONTWRITEBYTECODE: 1
+        run: python -B portable-next/ports.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: fold-config-12691-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: fold-ports-12703-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
