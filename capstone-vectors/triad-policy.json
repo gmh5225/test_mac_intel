@@ -1,0 +1,36 @@
+{
+  "keys": [
+    "putty-32-0.85/intel/2",
+    "jpeg-avx2-i386/intel/2",
+    "openblas-i386-core2/intel/2",
+    "openblas-i386-nehalem/intel/2",
+    "vlc-x264-sse2/intel/2",
+    "vlc-avcodec-sse2/intel/2",
+    "vlc-avcodec-avx2/intel/2",
+    "libmvec-amd64/intel/2",
+    "putty-complete/intel/2",
+    "putty-32-0.85/att/2",
+    "putty-complete/att/2",
+    "vlc-x264-sse2/att/2",
+    "vlc-avcodec-avx2/att/2"
+  ],
+  "next": {
+    "commit": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
+    "tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76"
+  },
+  "parent": {
+    "commit": "a4aea6024c04b1ff69d1204aed5e21ecd565595b",
+    "tree": "527bb2eba297ebbb45df75c814cd13de2632b35d"
+  },
+  "parent_role": "a4aea6024 sibling control; git base is 578522663",
+  "candidate": {
+    "commit": "5af4341bedcbe28db472601a9176be6d6b0dfbb7",
+    "tree": "9a830ba5f749d1855461f76f85462c1d67911592"
+  },
+  "blocks": 41,
+  "min_ms": 24,
+  "slots": 3,
+  "comparison": "next, a4aea6024 sibling control, candidate on the same three files per block. Three iced copies, equal exposure. Symmetric random permutations; median of per-block ratios of sums; CPU and wall separately; at least 34 of 41 on both clocks. No host pooling. Keep 33/41 warnings.",
+  "target": "PE32 and PE64 PuTTY Intel details. Require both to improve, no significant losses, all iced comparisons positive; retain all warnings, all slot controls; only a diagnostic, not release.",
+  "control": "All masks, SHA and run order recorded outside measurements; every block measures each version twice on each of the three fixed files. All 3 iced files timed twice per block."
+}
