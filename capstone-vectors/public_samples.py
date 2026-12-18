@@ -52,11 +52,15 @@ def check_public(r,w,base,cases,save,host):
     images=[w/('api-'+tag) for tag in stages]
     digests=[sha(path.read_bytes())for path in images]
     assert len(set(digests))==5 and all(sha((w/('api-'+t+'-copy')).read_bytes())==h for t,h in zip(stages,digests))
-    slots=[w/('client-'+str(i))for i in range(5)]
+    assert digests[:5]==spec["known"]
+    from equal_schedule import run as run_equal,validate
+    assert sha((r/'equal_schedule.py').read_bytes())==spec['schedule_sha']
+    sources=images+[w/('api-'+tag+'-copy')for tag in stages]
+    slots=[w/('client-'+str(i))for i in range(10)]
     active=w/'active-mixed'
     from shutil import copyfile
-    for i,slot in enumerate(slots):copyfile(images[i],slot);slot.chmod(0o755)
-    inodes=[p.stat().st_ino for p in slots];assert len(set(inodes))==5
+    for i,slot in enumerate(slots):copyfile(sources[i],slot);slot.chmod(0o755)
+    inodes=[p.stat().st_ino for p in slots];assert len(set(inodes))==10
     os.sched_setaffinity(0,{min(os.sched_getaffinity(0))})
     seed='mixed:'+os.environ['GITHUB_RUN_ID']+':'+os.environ['RUNNER_NAME']
     rng=random.Random(seed)
@@ -75,33 +79,23 @@ def check_public(r,w,base,cases,save,host):
         assert len(v)==6 and min(v[:3])>0
         return v
     for k in lookup:
-        warm=[go(k,i,1)for i in range(5)]
+        warm=[go(k,i,1)for i in range(10)]
         assert all(z[2:]==warm[0][2:]for z in warm)
         n=max(1,math.ceil(spec['min_ms']*1e6/min(z[0]for z in warm)))
         truth=go(k,0,n)[2:]
         assert truth[:2]==[x*n for x in warm[0][2:4]]
         out['cases'][k]=dict(warm=warm,reps=n,truth=truth,blocks=[])
     save('trial',out)
-    for b in range(spec['blocks']):
-        if b%5==0:
-            perm=list(range(5));rng.shuffle(perm)
-            shifts=list(range(5));rng.shuffle(shifts)
-        ids=[perm[(j+shifts[b%5])%5]for j in range(5)]
+    def install(ids):
         active.unlink(missing_ok=True)
-        for i,v in enumerate(ids):
-            copyfile(images[v],slots[i])
-            assert slots[i].stat().st_ino==inodes[i] and sha(slots[i].read_bytes())==digests[v]
-        keys=list(lookup);rng.shuffle(keys)
-        out['epochs'].append(dict(ids=ids,order=keys))
-        for key in keys:
-            rec=out['cases'][key]
-            seq=list(range(6));rng.shuffle(seq)
-            readings=[]
-            for j in seq+seq[::-1]:
-                z=go(key,ids.index(1 if j==5 else j),rec['reps'])
-                assert z[2:]==rec['truth']
-                readings.append(z[:2])
-            rec['blocks'].append([seq,readings])
-        if b%5==4:save('trial',out)
+        assert sorted(ids)==list(range(10))
+        for i,label in enumerate(ids):
+            copyfile(sources[label],slots[i])
+            assert slots[i].stat().st_ino==inodes[i] and sha(slots[i].read_bytes())==digests[label%5]
+    def checkpoint(groups):
+        out['epochs']=groups
+        save('trial',out)
+    groups=run_equal(seed,out['cases'],install,go,checkpoint)
+    assert len(groups)==spec['blocks'] and len(validate(seed,list(lookup),groups))==80
     assert sorted(os.sched_getaffinity(0))==out['affinity']
-    save('trial',out)
+    checkpoint(groups)
