@@ -1,7 +1,7 @@
-name: Exercise public mixed i386 SSE output with old cache, live detail and section GC
+name: Check original NeverD field serialization on pinned OpenBLAS extents with and without section GC
 on:
   push:
-    branches: [codex/fold-iterator-12697]
+    branches: [codex/fold-fields-12699]
 permissions:
   contents: read
 jobs:
@@ -44,14 +44,20 @@ jobs:
             sudo ln -s /usr/bin/ld.lld-18 /usr/local/bin/ld.lld
           fi
           ld.lld --version
-      - name: Check initialized bytes and both cache lifetimes at the public iterator
+      - name: Compare prior and entry at each instruction and every byte offset
         env:
           PORTABLE_SHAPE: ${{ matrix.subset }}
           SCAN_PROFILE: ${{ matrix.profile }}
-        run: python -B portable-next/consumer.py
+        run: |
+          set -eu
+          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
+          trap 'rm -rf "$RUNNER_TEMP/fold-fields-venv"' EXIT
+          python3 -m venv "$RUNNER_TEMP/fold-fields-venv"
+          "$RUNNER_TEMP/fold-fields-venv/bin/pip" install --no-cache-dir pyelftools==0.32
+          "$RUNNER_TEMP/fold-fields-venv/bin/python" -B portable-next/fields.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: fold-iterator-12697-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: fold-fields-12699-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7

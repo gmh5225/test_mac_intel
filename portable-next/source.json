@@ -40,5 +40,39 @@
       690176
     ],
     "tables": "31ca00882f7a27eda0acf73fa1d0e6693ed03f8b290f102387d62bea530998b3"
+  },
+  "fields": {
+    "counts": {
+      "openblas-i386-nehalem": [
+        5776,
+        0
+      ],
+      "openblas-i386-core2": [
+        5086,
+        0
+      ],
+      "openblas-amd64-core2": [
+        17494,
+        0
+      ],
+      "openblas-amd64-haswell": [
+        27653,
+        0
+      ],
+      "openblas-amd64-skylakex": [
+        77947,
+        0
+      ]
+    },
+    "hashes": {
+      "openblas.py": "2ba35c2248a6fe7ff3e0951defd3222c61fcdf8fed67f399765aa30a055a596c",
+      "openblas.json": "73996b79d8954664c665ebd511b3fc04b3e884ae4e3178d590a54208e75595ba",
+      "snapshot.cpp": "729616c5e1d04fcfd234ed4289b8ee3222e49f1077356b4b39a9997f1506fc01"
+    },
+    "dev": "7967d4eac64cce240e9a5c8b3ec314087a207c89",
+    "tables": {
+      "prior": "d9b4e790d5a1972884c19ffa53cc72bda91a4595571eb0def07cba9ec07d692c",
+      "entry": "31ca00882f7a27eda0acf73fa1d0e6693ed03f8b290f102387d62bea530998b3"
+    }
   }
 }
