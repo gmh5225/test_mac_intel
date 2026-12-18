@@ -1,7 +1,7 @@
-name: Retest all eight configurations after restoring Debug detail assertion locations
+name: Check untied PPC operand change in all eight configurations including mixed static GC
 on:
   push:
-    branches: [codex/joint-debug-12607]
+    branches: [codex/ppc-matrix-12610]
 permissions:
   contents: read
 jobs:
@@ -49,6 +49,6 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         if: always()
         with:
-          name: joint-debug-12607-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
+          name: ppc-matrix-12610-${{ matrix.host }}-${{ matrix.arch }}-${{ matrix.profile }}-${{ matrix.subset || 'all' }}
           path: evidence
           retention-days: 7
