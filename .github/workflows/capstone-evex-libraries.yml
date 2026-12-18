@@ -1,7 +1,7 @@
-name: Retest mixed public APIs after x86 register access cursor changes on four fresh hosts
+name: Cross independent PowerPC detail dispatch and AArch64 empty mapping paths
 on:
   push:
-    branches: [codex/access-countdown-mixed-12583]
+    branches: [codex/mixed-route-12601]
 permissions:
   contents: read
 jobs:
@@ -59,6 +59,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-mixed-12583-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: mixed-route-12601-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
