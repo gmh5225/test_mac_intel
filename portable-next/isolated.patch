@@ -1210,6 +1210,58 @@ index 7f928a15c16563cb94f561cec46f794cd1cfebc2..2c1df5bcbc1366d5900b0d922301d614
  	if (insn->detail) {
  		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
  				      (uint16_t)(X86_REG_XMM0 + first),
+diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
+index abdcd64e8debbf71378dc7775988e15bcedc7a82..d197f0e2476e3b003c814a3dab8e409890680d20 100644
+--- a/arch/X86/X86VectorOutput.c
++++ b/arch/X86/X86VectorOutput.c
+@@ -348,20 +348,35 @@ bool X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+ 			   uint16_t *insn_size,
+ 			   const struct X86SimpleRegister *regs, bool wide)
+ {
+-	if (code[0] == 0x0f || code[0] == 0xf3 ||
+-	    (code[0] == 0x66 && size >= 2 &&
+-	     (code[1] == 0x90 ||
+-	      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
+-		return writePaddingOutput(code, size, insn, insn_size, wide);
+-	if (code[0] == 0x66)
+-		return writeLegacyRegisterOutput(code, size, insn, insn_size,
+-						 wide);
+-	if (code[0] == 0x62)
+-		return writeEvexOutput(code, size, insn, insn_size, regs);
+-	if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
+-		return writeVexRipLoad(code, size, insn, insn_size);
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	/* The i386 reader passes no address registers after checking the
++	 * VEX prefix, length and register ModR/M. It still needs the common
++	 * map, operand width and trailing immediate checks. */
++	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
++	if (regs)
++#endif
++	{
++		if (code[0] == 0x0f || code[0] == 0xf3 ||
++		    (code[0] == 0x66 && size >= 2 &&
++		     (code[1] == 0x90 ||
++		      (size >= 3 && code[1] == 0x0f && code[2] == 0x1f))))
++			return writePaddingOutput(code, size, insn, insn_size,
++						  wide);
++		if (code[0] == 0x66)
++			return writeLegacyRegisterOutput(code, size, insn,
++							 insn_size, wide);
++		if (code[0] == 0x62)
++			return writeEvexOutput(code, size, insn, insn_size,
++					       regs);
++		if (code[0] == 0xc5 && size >= 4 && (code[3] & 0xc7) == 5)
++			return writeVexRipLoad(code, size, insn, insn_size);
++	}
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	if (!regs || (size >= prefix + 2 && code[prefix + 1] >= 0xc0))
++#else
+ 	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
+ 	if (size >= prefix + 2 && code[prefix + 1] >= 0xc0)
++#endif
+ 		return writeVexRegisterOutput(code, size, insn, insn_size,
+ 					      prefix);
+ 	return writeVexIndexedOutput(code, size, insn, insn_size, regs);
 diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
 index f0d9779c46f042a710104eb6ae4bfcae0651065c..4a449415c0437f1cb1f7ceccc4c9daec4a2c25ac 100644
 --- a/arch/X86/X86VectorRegisterWriter.h
