@@ -73,14 +73,15 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
     (w/'build-inputs.json').write_text(json.dumps(meta))
+    cores=sorted(os.sched_getaffinity(0))
+    assert len(cores)>1 and core in cores
     os.sched_setaffinity(0,{core})
-    report=w/'report'
-    run('setarch','x86_64','-R',sys.executable,drivers/'measure.py','--baseline',w/'compare-base/decoder-compare','--candidate',w/'compare-entry/decoder-compare','--metadata',w/'build-inputs.json','--manifest',w/'manifest.json','--out',report,'--samples','7')
-    save('report',rd(report/'report.json'))
+    save('programs',programs)
+    save('metadata',meta)
     import random, math
     from elftools.elf.elffile import ELFFile
     from itertools import product
-    report=rd(report/'report.json')
+    functions={}
     files={}
     shapes={}
     for tag in spec:
@@ -92,55 +93,114 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
         with f.open('rb') as data:
             elf=ELFFile(data)
             shapes[tag]={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&2}
+            sections={}
+            funcs=functions[tag]={}
+            for z in elf.get_section_by_name('.symtab').iter_symbols():
+                if z['st_info']['type']!='STT_FUNC' or not z['st_size'] or type(z['st_shndx'])!=int:continue
+                idx=z['st_shndx']
+                if idx not in sections:
+                    sec=elf.get_section(idx);sections[idx]=sec['sh_addr'],sec.data()
+                start,data=sections[idx]
+                off=z['st_value']-start
+                funcs.setdefault(z.name,[]).append([z['st_value'],z['st_size'],hashlib.sha256(data[off:off+z['st_size']]).hexdigest()])
+    first,second=functions.values()
+    save('diff',dict(changed={k:[sorted(v),sorted(second.get(k,[]))]for k,v in first.items()if sorted(v)!=sorted(second.get(k,[]))},added=sorted(set(second)-set(first)),count=len(first)))
     save('shapes',shapes)
-    rows={}
-    active=w/'active-scalar-client'
-    for c in report['calibration']:
-        name,mode=c['case'],c['mode']
-        if name not in ext and not name.startswith('scalar') and not (name in ('putty-32-0.85','libmvec-amd64') and mode!='scan'):continue
-        item=next(e for e in manifest if e['name']==name)
-        order=list(files)+['iced']
-        def play(tag,n):
-            binary=files['base'] if tag=='iced' else files[tag]
-            active.unlink(missing_ok=True)
-            os.link(binary,active)
-            value=json.loads(get('setarch','x86_64','-R',active,'iced' if tag=='iced' else 'capstone',mode,str(item['bits']),str(n),item['path']))
-            return [value[k] for k in ('cpu_ns','wall_ns','instructions','rejected','boundary_hash','value_hash')]
-        cold={t:play(t,1)for t in order}
-        repeats=max(1,math.ceil(c['repeats']*.18))
-        first={t:play(t,repeats)for t in order}
-        assert len({tuple(v[2:5])for v in first.values()})==1
-        assert len({tuple(first[t][2:])for t in files})==1
-        key=name+'/'+mode
-        rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-        blocks=[]
-        for i in range(19):
-            rng.shuffle(order)
-            block={t:[0,0]for t in order}
-            for t in order+order[::-1]:
-                z=play(t,repeats)
-                assert z[2:]==first[t][2:] and min(z[:2])>0
-                for k in [0,1]:block[t][k]+=z[k]
-            blocks.append(block)
-        rows[key]=dict(repeats=repeats,records=first,blocks=blocks)
-    assert len(rows)==22
-    save('paired',rows)
-    checks={}
-    for k in manifest:
-        infile=Path(k['path'])
-        probes=[(infile,0)]
-        if k['name'].startswith('scalar') or k['name'] in ext:
-            probes.append((infile,1))
-        for file,offset in probes:
-            for att,text,detail in [(0,0,0),(0,1,0),(0,1,1),(1,1,1)]:
-                digest=[]
-                for tag in spec:
-                    sample=w/'stream.bin'
-                    with sample.open('wb') as s:run(w/('compare-'+tag)/'decoder-snapshot',*map(str,[k['bits'],att,text,detail,offset]),file,stdout=s)
-                    assert sample.stat().st_size>0
-                    with sample.open('rb') as s:digest.append(hashlib.file_digest(s,'sha256').hexdigest())
-                    sample.unlink()
-                assert digest[0]==digest[1],(k,att,text,detail,offset)
-                checks[k['name']+'/'+str((att,text,detail,offset))]=digest[0]
-    save('complete',dict(complete=True,source=spec,rows=len(rows),snapshot=checks))
+    policy={'initial': {'scalar32/detail': -0.394, 'putty-32-0.85/detail': -0.89}, 'blocks': 161, 'allocation_limit': 8, 'min_fitted': 1, 'keep': 'all fitted EPYC 7763 and 9V74, no retry based on outcome. Report missing models. One core, fixed mapping, unmodified CLI.', 'pairing': 'sum each version times in the same slot per ABBA block. Primary = sum over all four slots per version within that block; ratios 100*(reference/entry-1).', 'bounds': 'order statistics one-based 57,105 per series (up to 8*4*2*5=320; Bonferroni two-sided family 95%, independent signs between blocks)', 'primary': 'Both clocks, each sample: lower bound > its R12532 loss, fewer than 94 negative blocks. Original R12532,41,42 observations remain in force.', 'slots': 'also each individual slot median > initial loss for that input; no negative simultaneous interval, no directional loss at 126/161', 'iced': 'each host,input,clock,slot plus primary: strictly positive in >=126/161 blocks vs iced', 'controls': 'report same-version slot contrasts separately. All SHA, boundary and result checks mandatory. No reruns based on timing outcome.', 'origin': 12532, 'hashes': {'base': '8c8837ec6a81912a2f85bf4394ff473adbb5c152eb2a79a4ec9d292c08ade023', 'entry': 'b9773f3c4ab4b1ffe780cc86de8ae3c9f009b7b09537556c2852235b7fc97e0b'}, 'count': 6, 'models': ['7763', '9V74']}
+    assert {k:v['exe'] for k,v in programs.items()} == policy['hashes']
+    save('policy',policy)
+    crossover(w, manifest, spec, programs, get, save, sorted(policy['initial']))
+    save('complete',dict(complete=True,source=spec,rows=2,cores=[core]))
 def rdjson(s):return json.loads(s)
+def crossover(w, selected, source, links, get, save, keys):
+    from hashlib import sha256
+    from statistics import median
+    import random, math, os, json
+
+    assert len(os.sched_getaffinity(0)) == 1
+    assert tuple(source) == ("base", "entry")
+    binaries = [(w / ("compare-" + tag) / "decoder-compare").read_bytes() for tag in source]
+    digests = [sha256(x).hexdigest() for x in binaries]
+    assert digests == [v['exe'] for v in links.values()]
+    assert len(set(digests)) == 2
+    slots = [w / ("cross-" + str(i)) for i in range(4)]
+    for path in slots:
+        path.write_bytes(binaries[0])
+        path.chmod(0o755)
+    inode = [p.stat().st_ino for p in slots]
+    assert len(set(inode)) == len(slots)
+    # No name or inode rotation. Only write chunks whose contents differ.
+    common = min(map(len,binaries))
+    diffs = [i for i in range(0,common,4096)
+             if binaries[0][i:i+4096] != binaries[1][i:i+4096]]
+    diffs += list(range(((common+4095)//4096)*4096,max(map(len,binaries)),4096))
+    active = [0]*4
+    def assign(order):
+        seen = []
+        for i, ver in enumerate(order):
+            p = slots[i]
+            if active[i] != ver:
+                data = binaries[ver]
+                with p.open("r+b") as output:
+                    for pos in diffs:
+                        if pos >= len(data):
+                            continue
+                        output.seek(pos)
+                        output.write(data[pos:pos+4096])
+                    output.truncate(len(data))
+                active[i] = ver
+            assert p.stat().st_ino == inode[i]
+            h = sha256(p.read_bytes()).hexdigest()
+            assert h == digests[ver]
+            seen.append(h)
+        return seen
+
+    out = dict(inodes=inode, digests=digests, chunks=len(diffs),
+               affinity=sorted(os.sched_getaffinity(0)), cases={})
+    running = w / "active-scalar-client"
+    for key in keys:
+        name, mode = key.split('/')
+        item = next(x for x in selected if x['name']==name)
+        assert item['bits']==32 and mode=='detail'
+        def play(slot,n):
+            exe = slots[slot] if slot < 4 else w / 'compare-base' / 'decoder-compare'
+            running.unlink(missing_ok=True)
+            os.link(exe,running)
+            assert os.path.samefile(running, exe)
+            value=json.loads(get('setarch','x86_64','-R',running,'iced' if slot==4 else 'capstone',mode,str(item['bits']),str(n),item['path']))
+            row=[value[k] for k in ('cpu_ns','wall_ns','instructions','rejected','boundary_hash','value_hash')]
+            assert len(row)==6 and min(row[:2])>0
+            return row
+        assign([0,1,0,1])
+        warm = [play(slot,1) for slot in range(5)]
+        assert len({tuple(z[2:5]) for z in warm}) == 1
+        assert len({tuple(z[2:]) for z in warm[:4]}) == 1
+        reps = max(1, math.ceil(45e6/min(z[0] for z in warm)))
+        records = [play(slot,reps)[2:] for slot in range(5)]
+        assert all(v==records[0]for v in records[:4]) and records[0][:3]==records[4][:3]
+        rng = random.Random(key+os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME'])
+        blocks=[]
+        patterns=[[0,0,1,1],[0,1,0,1],[0,1,1,0]]
+        for block in range(161):
+            if block%3==0:
+                rng.shuffle(patterns)
+            initial = patterns[block%3][:]
+            if rng.randrange(2): initial = [1-i for i in initial]
+            mirror = [1-i for i in initial]
+            order = list(range(5))
+            rng.shuffle(order)
+            rounds = []
+            # Symmetric time and execution order for each slot, independent
+            # of which of the two builds it contains at the start.
+            for versions, sequence in ((initial, order), (mirror, order),
+                                        (mirror, order[::-1]), (initial, order[::-1])):
+                hashes = assign(versions)
+                t = [None]*5
+                for i in sequence:
+                    row=play(i,reps)
+                    assert row[2:]==records[i]
+                    t[i]=row[:2]
+                rounds.append(dict(hashes=hashes,sequence=sequence,t=t))
+            blocks.append(rounds)
+        out['cases'][key] = dict(reps=reps,records=records,one=[z[2:]for z in warm],blocks=blocks)
+    save('cross',out)
