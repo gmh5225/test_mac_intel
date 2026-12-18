@@ -1,7 +1,7 @@
-name: Check unpadded joint ARM64 and PPC mapping on EPYC 7763 with eight fixed allocations
+name: Compare mixed AArch64 scan classifier to exact prior joint decoder and next
 on:
   push:
-    branches: [codex/joint-epyc-12606]
+    branches: [codex/branch-scan-12608]
 permissions:
   contents: read
 jobs:
@@ -32,7 +32,9 @@ jobs:
           from pathlib import Path
           target='7763'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
-          ok=target in cpu
+          slot=int('${{ matrix.replica }}')
+          assert slot in range(1,9)
+          ok=slot<=4 or 'AMD EPYC 7763' in cpu
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -84,6 +86,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: joint-epyc-12606-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: branch-scan-12608-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

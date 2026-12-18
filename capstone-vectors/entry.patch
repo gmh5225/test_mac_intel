@@ -19,12 +19,12 @@ index 8702d797afbbf3b447d59d26acc323a47aef494c..1505db78e95b6ac540f14ca693289f31
          ${CSTOOL_SRC}
          cstool/cstool_aarch64.c)
 diff --git a/Mapping.h b/Mapping.h
-index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8d1e8bf20 100644
+index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..1b604388bf0f4de90b720dd2620520b073c4159f 100644
 --- a/Mapping.h
 +++ b/Mapping.h
-@@ -158,6 +158,22 @@ void map_add_implicit_write(MCInst *MI, uint32_t Reg);
- void map_add_implicit_read(MCInst *MI, uint32_t Reg);
- void map_remove_implicit_write(MCInst *MI, uint32_t Reg);
+@@ -345,6 +345,22 @@ static inline bool map_fill_detail_ops(MCInst *MI)
+ 	return MI->fillDetailOps;
+ }
  
 +#ifndef CAPSTONE_DIET
 +/* Copy only the active prefix, in pairs and at most one leading element. */
@@ -42,11 +42,11 @@ index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..279abf82be81daa94e20d3d1173306d8
 +}
 +#endif
 +
- void map_implicit_reads(MCInst *MI, const insn_map *imap);
+ void map_set_is_alias_insn(MCInst *MI, bool Val, uint64_t Alias);
  
- void map_implicit_writes(MCInst *MI, const insn_map *imap);
+ void map_set_alias_id(MCInst *MI, const SStream *O,
 diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
-index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455c1eb62b7 100644
+index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..68c220ff32cd13b6a971979f6f80d5a601a36184 100644
 --- a/arch/AArch64/AArch64Mapping.c
 +++ b/arch/AArch64/AArch64Mapping.c
 @@ -924,9 +924,17 @@ static void AArch64_add_not_defined_ops(MCInst *MI, const SStream *OS)
@@ -67,7 +67,51 @@ index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455
  }
  
  
-@@ -1232,22 +1240,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+@@ -935,25 +943,33 @@ void AArch64_set_instr_map_data(MCInst *MI)
+  * scan, the table's internal opcode suffices for the normal public mapper. */
+ static unsigned scanImmediateOpcode(uint32_t word)
+ {
+-	if ((word & 0x7c000000) == 0x14000000)
+-		return word >> 31 ? AArch64_BL : AArch64_B;
+-	if ((word & 0x1f000000) == 0x10000000)
+-		return word >> 31 ? AArch64_ADRP : AArch64_ADR;
+-	if ((word & 0x7e000000) == 0x34000000) {
+-		static const unsigned opcodes[2][2] = {
+-			{ AArch64_CBZW, AArch64_CBNZW },
+-			{ AArch64_CBZX, AArch64_CBNZX },
++	const unsigned top = word >> 24;
++	if ((top & 0x7c) == 0x14)
++		return top >> 7 ? AArch64_BL : AArch64_B;
++	if ((top & 0x7c) == 0x34) {
++		/* Bit 31 selects the register width; bits 25:24 select
++		 * compare/test and zero/nonzero. */
++		static const uint16_t opcodes[2][4] = {
++			{ AArch64_CBZW, AArch64_CBNZW, AArch64_TBZW,
++			  AArch64_TBNZW },
++			{ AArch64_CBZX, AArch64_CBNZX, AArch64_TBZX,
++			  AArch64_TBNZX },
+ 		};
+-		return opcodes[word >> 31][(word >> 24) & 1];
++		return opcodes[top >> 7][top & 3];
+ 	}
++	if ((top & 0x1f) == 0x10)
++		return top >> 7 ? AArch64_ADRP : AArch64_ADR;
+ 	if ((word & 0x1f800000) == 0x11000000) {
+ 		static const unsigned opcodes[8] = {
+ 			AArch64_ADDWri,	 AArch64_ADDSWri, AArch64_SUBWri,
+ 			AArch64_SUBSWri, AArch64_ADDXri,  AArch64_ADDSXri,
+ 			AArch64_SUBXri,	 AArch64_SUBSXri,
+ 		};
+-		return opcodes[word >> 29];
++		return opcodes[top >> 5];
+ 	}
++	/* Bit 4 selects BC.cond, which requires a feature check. */
++	if (top == 0x54)
++		return (word & 0x10) ? 0 : AArch64_Bcc;
+ 	return 0;
+ }
+ #endif
+@@ -1232,22 +1248,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
  			uint8_t *regs_read_count, cs_regs regs_write,
  			uint8_t *regs_write_count)
  {
@@ -101,7 +145,7 @@ index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455
  		switch ((int)op->type) {
  		case AARCH64_OP_REG:
  			if ((op->access & CS_AC_READ) &&
-@@ -1276,7 +1282,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
+@@ -1276,7 +1290,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
  				regs_read[read_count] = (uint16_t)op->mem.index;
  				read_count++;
  			}
@@ -110,7 +154,7 @@ index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..c7fffcd72cb92ac9b01e61dd69fb1455
  			    (op->mem.base != AARCH64_REG_INVALID) &&
  			    !arr_exist_inline(regs_write, write_count,
  					      op->mem.base)) {
-@@ -3107,17 +3113,4 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
+@@ -3107,17 +3121,4 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
  	insert_op(MI, index, op);
  }
  
@@ -154,23 +198,30 @@ index 3bcf9770e1d49b2ac8679469c0dc5a52ceb32064..eb4f4e1e2827c02c4af109d5ab88c67c
  				     unsigned int id)
  {
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 155f7520fc3325ca7bde883e686d29a4cf482c6f..c30eadd58fab80608cfdce08604ec65c305b58c2 100644
+index 155f7520fc3325ca7bde883e686d29a4cf482c6f..0ec79d9f5a02397e878a167d8e411da131f349a5 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -554,6 +554,13 @@ the AArch64 decoder classifies common little-endian immediate instructions
- without building operands. Text and detail requests, big-endian mode
- and the remaining instruction forms use the ordinary AArch64 decoder.
+@@ -551,8 +551,18 @@ decoder. Instructions requesting text or detail use the existing path.
  
+ When text and details are disabled in the mixed static x86-64 build,
+ the AArch64 decoder classifies common little-endian immediate instructions
+-without building operands. Text and detail requests, big-endian mode
+-and the remaining instruction forms use the ordinary AArch64 decoder.
++without building operands. Compare-and-branch and test-and-branch share
++one opcode table indexed by register width and branch kind. B.cond uses
++the same public ID mapping as the full decoder; BC.cond keeps its feature
++check in the full decoder. Text and detail requests, big-endian mode in
++this build and the remaining forms use the ordinary AArch64 decoder.
++
 +AArch64 maps the public instruction ID before inspecting the implicit
 +register and group lists. If all three lists are empty, there is nothing
 +to append. Otherwise the normal append operations preserve existing entries.
 +AArch64 and x86 register queries copy the active implicit prefixes before
 +appending explicit operands. The unused tails of the output arrays are
 +not part of either copy.
-+
+ 
  The mixed static Linux x86-64 build uses the generated PowerPC
  primary-opcode mask to send ordinary instructions directly to the
- 32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
 diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
 index 94adb810509a6a58876376cf48b98feb0dbaecac..e3eb4e6a33a4be808a7a7fafddd73251edd5b9f0 100644
 --- a/tests/unit/aarch64_postprocess.c
@@ -269,3 +320,38 @@ index 94adb810509a6a58876376cf48b98feb0dbaecac..e3eb4e6a33a4be808a7a7fafddd73251
  		goto done;
  	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
  		goto done;
+diff --git a/tests/unit/aarch64_scan.c b/tests/unit/aarch64_scan.c
+index 0f827721931523b8107aa2e00a391478a60b3224..b33297f68440e2c5c7453ee1bf7c436884e22f33 100644
+--- a/tests/unit/aarch64_scan.c
++++ b/tests/unit/aarch64_scan.c
+@@ -68,6 +68,16 @@ static bool check_mode(cs_mode mode)
+ 		0x3500001f,
+ 		0xb4000021,
+ 		0xb5fffffe,
++		/* TBZ/TBNZ: W/X, bits 0, 31, 32 and 63, Rt including ZR. */
++		0x36000000,
++		0x37fffffe,
++		0xb604001f,
++		0xb7ffffff,
++		/* B.cond: both displacement signs and all condition bits set. */
++		0x54000000,
++		0x547fffee,
++		0x54800001,
++		0x54ffffef,
+ 		/* Immediate arithmetic, both widths, with flags, SP/ZR and LSL. */
+ 		0x117fffff,
+ 		0x3100001f,
+@@ -79,6 +89,13 @@ static bool check_mode(cs_mode mode)
+ 		0xf17fffff,
+ 	};
+ 	static const uint32_t others[] = {
++		/* BC.cond and adjacent non-B.cond encodings must fall back. */
++		0x54000010,
++		0x54ffffff,
++		0x55000000,
++		0x56000000,
++		0xd4000001,
++		/* Other decoder classes and an unallocated word. */
+ 		0x12000001,
+ 		0x11800000,
+ 		0xd503201f,

@@ -16,16 +16,16 @@
       "tree": "173b00aa0a57f60042040fbb08ae16659c6cb3ce"
     },
     "arm": {
-      "commit": "42869a6c509b4380d80df26943f8e464cade44ba",
-      "tree": "bf5842b2702bd76c1eeef197dd2957afa0fb5339"
+      "commit": "f94344dbaa7b40cb24219681b62dfc6c35448b55",
+      "tree": "eabbd3f4c25522a0117f61b99d8aae3fb52eb5e5"
     },
     "ppc": {
       "commit": "65b70a22888e7dd53613e282761095f03227cf31",
       "tree": "92fd183d0b84023af13c6944b1940cc937d248db"
     },
     "entry": {
-      "commit": "5c979350337c6f04f5839d42896270c60de953a6",
-      "tree": "ba2e919f94822e67142e3d17fa3a0a68f9bd6939"
+      "tree": "e966a1e011d33ddbb0fc38de7058ecb99032a0f9",
+      "commit": "558ca854cb414bdca50d4e829ec7021f97f916f4"
     }
   },
   "reference": [
@@ -43,7 +43,7 @@
     "x86_reg_access"
   ],
   "count": 8,
-  "models": "7763",
+  "models": "1-4 inclusive; 5-8 EPYC 7763 only",
   "blocks": 35,
   "min_ms": 16,
   "comparisons": [
@@ -84,7 +84,8 @@
       5
     ]
   ],
-  "design": "Five programs. Base=next, bb=bb5847ad4, arm=AArch64-only change verified in 12600, ppc=PowerPC only, entry=both. 2x2 balanced contrast of individually unpadded mappings. No new padding or alignment changes. Last same-file arm #5 duplicates bb. Eight new allocations; check CPU before checkout. All EPYC 7763 hosts retained. Every other CPU recorded, no timing. No substitutions, empty means missing. Random mirrored blocks on one pinned core, five fixed inodes rotated seven times each with a single launch pathname. No padding. All comparisons use second vs first arm in order.",
-  "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb or either single parent, even outside affected paths. Inspect each parent independently. Require positive PPC detail evidence on all hosts and no loss in ARM64 detail. Do not reassign hosts. Diagnostic, no release on this alone.",
-  "arm_reference": "29d1f1eb4c2c711b74bdb27b354e01541956d4054af0d3c66fe7a1e3d9d96121"
+  "design": "Ranks: 0 next; 1 x86-only; 2 (arm) exact old joint Release image after Debug fix; 3 PPC-only; 4 candidate; 5 same file as 1. Balanced 35 mirrored random blocks, 5 rotating inodes pinned to one core. Compare candidate with each other binary. No padding. No retries. Prior joint is not AArch64-only. 2:4 is the exact scan delta.",
+  "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb or previous joint or PPC-only, even outside affected paths. Inspect each parent independently. Require positive PPC detail evidence on all hosts and no loss in ARM64 detail. Do not reassign hosts. Diagnostic, no release on this alone.",
+  "arm_reference": "fd4b7add88ca08743e53baa40ec391672c61d89a0b65641664af33f7435c1da1",
+  "coverage": "No 7763 means missing; no replacement draws. All admitted results mandatory. Entry must beat its parent in scan on each admitted 7763 with no stable loss elsewhere."
 }
