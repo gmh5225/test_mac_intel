@@ -99,6 +99,20 @@ def storage(file):
         buf[addr:addr+size]=b[pos:pos+size]
     return bytes(buf[0x1000:0x1000+144040])
 
+def variadic():
+    for args in ([], ["/Zc:preprocessor-"], ["/Zc:preprocessor"]):
+        cl = ["cl", "/std:c++20", "/nologo", *args, "variadic.cpp"]
+        old = sp.run([*cl, "/DBEFORE"], capture_output=True, timeout=60)
+        diag = (old.stdout + old.stderr).decode(errors="replace")
+        print("X64 variadic", args, "original", old.returncode, diag[:380], flush=True)
+        if old.returncode:
+            assert "C2660" in diag
+        elif args == ["/Zc:preprocessor-"]:
+            raise RuntimeError("expected the legacy preprocessor to drop the empty argument")
+        command(*cl)
+        assert execute("variadic") == (0, "")
+    print("VERDICT variadic lists verified with both MSVC preprocessors and default", flush=True)
+
 if __name__ == "__main__":
     vswhere = Path(os.environ["ProgramFiles(x86)"], "Microsoft Visual Studio", "Installer", "vswhere.exe")
     vs = command(str(vswhere), "-latest", "-products", "*", "-requires",
@@ -117,6 +131,7 @@ if __name__ == "__main__":
                 if k and sep:
                     os.environ[k] = v
             print(command("clang", "--version"), flush=True)
+            variadic()
             destructor()
             rust()
             print("VERDICT native x64 outcomes match", flush=True)
