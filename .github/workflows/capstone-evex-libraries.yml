@@ -1,7 +1,7 @@
-name: Diagnose the ABI-preserving reader on PE32 and SIMD clients vs iced
+name: Check direct immediate details on PE32 and SIMD clients vs iced
 on:
   push:
-    branches: [codex/abi-matrix-12653]
+    branches: [codex/shapes-matrix-12666]
 permissions:
   contents: read
 jobs:
@@ -64,6 +64,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: abi-matrix-12653-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: shapes-matrix-12666-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
