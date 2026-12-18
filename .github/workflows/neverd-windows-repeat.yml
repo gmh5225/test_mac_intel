@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: d4386c982910b7702f26d8bfe8ef2c3cd9c5974d
+          ref: c9935f391c43274db820cf9a3377a0491e930df1
           persist-credentials: false
       - name: Initialize pinned dependencies and record revisions
         run: |
