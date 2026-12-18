@@ -1,7 +1,7 @@
-name: Measure the two canonical ELF clients against iced on the full stock corpus
+name: Cross pinned whole-section i386 JPEG AVX2 and scalar clients through identical file slots
 on:
   push:
-    branches: [codex/cli-canonical-12621]
+    branches: [codex/jpeg-slots-12622]
 permissions:
   contents: read
 jobs:
@@ -12,8 +12,10 @@ jobs:
         include:
           - { host: ubuntu-24.04, cc: clang, replica: 1 }
           - { host: ubuntu-24.04, cc: clang, replica: 2 }
+          - { host: ubuntu-24.04, cc: clang, replica: 3 }
+          - { host: ubuntu-24.04, cc: clang, replica: 4 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 105
+    timeout-minutes: 36
     env:
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
@@ -65,7 +67,7 @@ jobs:
           ref: 1b437e409221a2b5703b4d8896baa20d43e4ba1a
           path: mbuild
           persist-credentials: false
-      - name: Build from source and time only verified common function boundaries
+      - name: Compare the entire initialized JPEG AVX2 i386 text, PuTTY and scalar program on the pinned clients
         run: |
           if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           rustup toolchain install 1.100.0 --profile minimal
@@ -78,6 +80,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cli-canonical-12621-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: jpeg-slots-12622-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

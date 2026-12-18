@@ -46,21 +46,6 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
     (ad/'Cargo.toml').write_text((r/'Cargo.toml').read_text().replace('ICED_ROOT',str(root/'iced-source')).replace(',"gas"','').replace(',"fast_fmt"',''))
     run('cargo','build','--locked','--release',cwd=ad)
     rust=ad/'target/release/libiced_compare.a'
-    from inputs16 import extra
-    ext=extra(r,w,save)
-    manifest=[]
-    def add(k,path,bits):
-        manifest.append(dict(name=k,path=str(path),bits=int(bits)))
-    for name,(flat,bin,idx) in ext.items():add(name,flat,16)
-    for bits in (16,32,64):
-        obj=w/('scalar'+str(bits)+'.o')
-        run('clang','-O2','-ffreestanding','-fno-vectorize','-fno-slp-vectorize','-m'+str(bits),'-c',r/'scalar.c','-o',obj)
-        text=obj.with_suffix('.text')
-        run('objcopy','-O','binary','-j','.text',obj,text)
-        add('scalar'+str(bits),text,bits)
-    for name in ('putty-32-0.85','putty-64-0.85','jpeg-avx2-i386','libmvec-amd64'):
-        _,f,index,bits=cases[name+'/0'];add(name,f,bits)
-    (w/'manifest.json').write_text(json.dumps(manifest))
     programs={};mode='Release'
     for tag,node in spec.items():
         patch=r/(tag+'.patch')
@@ -86,75 +71,9 @@ def group(r,w,base,build,lib,ice,flags,save,m,cases):
                 assert sha(c/tool)==policy['snapshot'][tag]
         programs[tag]=dict(exe=sha(c/'decoder-compare'),snapshot=sha(c/'decoder-snapshot'),lib=sha(lib),helper=sha(helper),args=list(map(str,command)),wraps=wrap)
     meta=dict(source=spec,others=deps,programs=programs,compiler=get('clang','--version'),rust=get('rustc','--version'),neverd=m['neverd'],iced=m['iced_revision'],cpu=get('lscpu','--json'),build='Release -O3 no LTO',dirty=False)
-    (w/'build-inputs.json').write_text(json.dumps(meta))
-    os.sched_setaffinity(0,{core})
-    report=w/'report'
-    run('setarch','x86_64','-R',sys.executable,drivers/'measure.py','--baseline',w/'compare-base/decoder-compare','--candidate',w/'compare-entry/decoder-compare','--metadata',w/'build-inputs.json','--manifest',w/'manifest.json','--out',report,'--samples','7')
-    save('report',rd(report/'report.json'))
-    import random, math
-    from elftools.elf.elffile import ELFFile
-    from itertools import product
-    report=rd(report/'report.json')
-    files={}
-    shapes={}
-    for tag in spec:
-        f=w/('compare-'+tag)/'decoder-compare'
-        files[tag]=f
-        files[tag+'-copy']=w/(tag+'-copy')
-        shutil.copy2(f,files[tag+'-copy'])
-        assert sha(f)==sha(files[tag+'-copy'])
-        with f.open('rb') as data:
-            elf=ELFFile(data)
-            shapes[tag]={s.name:[s['sh_addr'],s['sh_size'],hashlib.sha256(s.data()).hexdigest()] for s in elf.iter_sections() if s['sh_flags']&2}
-    save('shapes',shapes)
-    rows={}
-    active=w/'active-scalar-client'
-    for c in report['calibration']:
-        name,mode=c['case'],c['mode']
-        if name not in ext and not name.startswith('scalar') and not (name in ('putty-32-0.85','libmvec-amd64') and mode!='scan'):continue
-        item=next(e for e in manifest if e['name']==name)
-        order=list(files)+['iced']
-        def play(tag,n):
-            binary=files['base'] if tag=='iced' else files[tag]
-            active.unlink(missing_ok=True)
-            os.link(binary,active)
-            value=json.loads(get('setarch','x86_64','-R',active,'iced' if tag=='iced' else 'capstone',mode,str(item['bits']),str(n),item['path']))
-            return [value[k] for k in ('cpu_ns','wall_ns','instructions','rejected','boundary_hash','value_hash')]
-        cold={t:play(t,1)for t in order}
-        repeats=max(1,math.ceil(c['repeats']*.18))
-        first={t:play(t,repeats)for t in order}
-        assert len({tuple(v[2:5])for v in first.values()})==1
-        assert len({tuple(first[t][2:])for t in files})==1
-        key=name+'/'+mode
-        rng=random.Random(os.environ['GITHUB_RUN_ID']+os.environ['RUNNER_NAME']+key)
-        blocks=[]
-        for i in range(19):
-            rng.shuffle(order)
-            block={t:[0,0]for t in order}
-            for t in order+order[::-1]:
-                z=play(t,repeats)
-                assert z[2:]==first[t][2:] and min(z[:2])>0
-                for k in [0,1]:block[t][k]+=z[k]
-            blocks.append(block)
-        rows[key]=dict(repeats=repeats,records=first,blocks=blocks)
-    assert len(rows)==22
-    save('paired',rows)
-    checks={}
-    for k in manifest:
-        infile=Path(k['path'])
-        probes=[(infile,0)]
-        if k['name'].startswith('scalar') or k['name'] in ext:
-            probes.append((infile,1))
-        for file,offset in probes:
-            for att,text,detail in [(0,0,0),(0,1,0),(0,1,1),(1,1,1)]:
-                digest=[]
-                for tag in spec:
-                    sample=w/'stream.bin'
-                    with sample.open('wb') as s:run(w/('compare-'+tag)/'decoder-snapshot',*map(str,[k['bits'],att,text,detail,offset]),file,stdout=s)
-                    assert sample.stat().st_size>0
-                    with sample.open('rb') as s:digest.append(hashlib.file_digest(s,'sha256').hexdigest())
-                    sample.unlink()
-                assert digest[0]==digest[1],(k,att,text,detail,offset)
-                checks[k['name']+'/'+str((att,text,detail,offset))]=digest[0]
-    save('complete',dict(complete=True,source=spec,rows=len(rows),snapshot=checks))
+    save('metadata',meta)
+    from paired import compare
+    images={tag:(w/('compare-'+tag.removesuffix('-copy'))/'decoder-compare').read_bytes()for tag in policy['labels']}
+    compare(r,w,core,policy,images,get,save)
+    save('complete',dict(complete=True,source=spec,programs=programs))
 def rdjson(s):return json.loads(s)
