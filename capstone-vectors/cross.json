@@ -1,0 +1,96 @@
+{
+  "keys": {
+    "intel": {
+      "putty-32-0.85/capstone/1": [
+        282906,
+        3,
+        11842629017100553864,
+        172164424
+      ],
+      "putty-32-0.85/private/1": [
+        282906,
+        3,
+        11842629017100553864,
+        172164424
+      ],
+      "putty-32-0.85/capstone/2": [
+        282906,
+        3,
+        11842629017100553864,
+        1637237186117884061
+      ],
+      "jpeg-avx2-i386/capstone/1": [
+        7764,
+        0,
+        5440596104452698824,
+        8205934
+      ]
+    },
+    "att": {
+      "putty-32-0.85/capstone/1": [
+        282906,
+        3,
+        11842629017100553864,
+        172124634
+      ],
+      "putty-32-0.85/private/1": [
+        282906,
+        3,
+        11842629017100553864,
+        172124634
+      ],
+      "putty-32-0.85/capstone/2": [
+        282906,
+        3,
+        11842629017100553864,
+        1637237186117839273
+      ],
+      "jpeg-avx2-i386/capstone/1": [
+        7764,
+        0,
+        5440596104452698824,
+        8208568
+      ]
+    }
+  },
+  "origins": {
+    "putty-32-0.85": [
+      "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
+      "97406df7c16774b041a2a9e9352c3f69845f8e4aaab322f2f3a4a911abb28dd4",
+      32
+    ],
+    "jpeg-avx2-i386": [
+      "4d879d6881a2ee0c2e1b48456ef0153149f788674220dfd89ec0da7c60064a1d",
+      "9d41a35a2ee1832768ce9d30b0728176d50fa840f339e8c3729095fef75b4429",
+      32
+    ]
+  },
+  "sha": {
+    "base": {
+      "intel": "6f63418e0e2b31965ec046c63ea68a5eb2887daacd1105a0eb5a42f8ce551ff9",
+      "att": "90c86c714a5df6795fe21e28499b9e9cffb273b41dfc9e515826fcc97d9cde77"
+    },
+    "parent": {
+      "intel": "f01ccede543600ca44fe7cadabab53e8e35e505e7e6fc4deb7fcc56f503ea700",
+      "att": "a6f551f2677a79c3b52661ff98f7ff9ca3593ff6fe6b01e9242fb74b7531a631"
+    },
+    "entry": {
+      "intel": "a945f804e377629b9748e818d6f4a2738cec19a7169db4fa7c2f7039ac1096f1",
+      "att": "daecaa21847b2549799c744b33b8fbbcf3beac9e1724c6154a2f8637bfcb85ba"
+    }
+  },
+  "slots": 8,
+  "blocks": 64,
+  "signs": 49,
+  "ms": 24,
+  "labels": [
+    "base",
+    "parent",
+    "entry",
+    "entry",
+    "base",
+    "parent"
+  ],
+  "decision": "No pooling. Every host: both CPU and wall >=49/64 equal direction. Compare both entry copies vs next and parent. Keep all same-file and distinct-file controls, per-inode and half signs. Any loss retained. 9V74 must be present for coverage. Never replace R12626 or authorize promotion.",
+  "design": "1-3 always, 4-8 EPYC 9V74 only. 4 fixed files, 16 rotations each. Labels 4,5 repeat inodes 0 and 1. Exact R12612 and R12626 public and private clients. Slot 1 Callgrind only after timings."
+}
