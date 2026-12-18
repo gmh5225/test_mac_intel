@@ -1,7 +1,7 @@
-name: Measure untied PPC register and immediate detail against its exact parent on mixed hosts
+name: Validate AArch64 and PPC public readers on wc, sort and od against the original three utilities
 on:
   push:
-    branches: [codex/ppc-values-12609]
+    branches: [codex/isa-holdout-12619]
 permissions:
   contents: read
 jobs:
@@ -15,13 +15,9 @@ jobs:
           - { host: ubuntu-24.04, cc: clang, replica: 3 }
           - { host: ubuntu-24.04, cc: clang, replica: 4 }
           - { host: ubuntu-24.04, cc: clang, replica: 5 }
-          - { host: ubuntu-24.04, cc: clang, replica: 6 }
-          - { host: ubuntu-24.04, cc: clang, replica: 7 }
-          - { host: ubuntu-24.04, cc: clang, replica: 8 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 105
+    timeout-minutes: 36
     env:
-      RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
       - name: Record CPU model before setup
@@ -30,11 +26,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='7763/9V74'
+          target='all'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
-          assert slot in range(1,9)
-          ok=slot<=4 or any('AMD EPYC '+model in cpu for model in target.split('/'))
+          assert slot in range(1,6)
+          ok=True
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -63,29 +59,18 @@ jobs:
             cmake/NeverDCapstoneCompilerOptions.inc
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - if: steps.allocation.outputs.admit == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          repository: NeverSight/iced
-          ref: 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
-          path: iced-source
-          sparse-checkout: src/rust/iced-x86
-          persist-credentials: false
-      - if: steps.allocation.outputs.admit == 'true'
-        name: Build from source and time only verified common function boundaries
+      - name: Verify public records and compare the fixed images across both corpora
         run: |
-          rustup toolchain install 1.100.0 --profile minimal
-          if ! command -v valgrind >/dev/null; then sudo apt-get -qq update && sudo apt-get -qq install -y valgrind; fi
           python3 -m venv "$RUNNER_TEMP/capstone-elf-venv"
           "$RUNNER_TEMP/capstone-elf-venv/bin/pip" install pyelftools==0.32 zstandard==0.23.0
           "$RUNNER_TEMP/capstone-elf-venv/bin/python" capstone-vectors/measure.py
       - if: always()
-        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config" "$GITHUB_WORKSPACE/iced-source"
+        run: rm -rf -- "$RUNNER_TEMP/capstone-elf-venv" "$GITHUB_WORKSPACE/source" "$GITHUB_WORKSPACE/neverd-config"
       - if: always()
         run: mkdir -p evidence && mv "$RUNNER_TEMP/allocation.json" evidence/
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-values-12609-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: isa-holdout-12619-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

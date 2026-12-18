@@ -1,0 +1,113 @@
+{
+  "description": "Lock three extra binaries on each ISA before any timing. Never execute an input.",
+  "complete": true,
+  "files": {
+    "arm64-ls": {
+      "text": "1c1aa3b8788108c32a6303fd28eb49cc665b635cfd1512aaddab1bb2c01e6e59",
+      "binary": "0c062cc32ec13a8b0542c25659bd52faec0659f49b9efdd45eb383b26f1e10f5",
+      "bytes": 95892,
+      "address": 17536
+    },
+    "arm64-cat": {
+      "text": "1b7305952e4ab3e4b158e8d15e39c09e7da1b85418807acb818606614eed38df",
+      "binary": "0d5a5dd543ed8d31220320eb513e4680ab303e48cb22a5edbf27a5a91561a71e",
+      "bytes": 23764,
+      "address": 8512
+    },
+    "arm64-cp": {
+      "text": "1a666908633014a2da302c3b6ff3dafceb512889485efec3dc79fc0e0461fe23",
+      "binary": "175656d7957b42e9be1dadce5621cdc3c8ba76a552f9c84a2457f287618fc5a0",
+      "bytes": 92340,
+      "address": 17792
+    },
+    "arm64-wc": {
+      "text": "90ad111de76b04b8198a6976764c27194647a275606aaace5dffbe0b25915580",
+      "binary": "067f08d102fefbcb16fce1c3832136fa964a41e39b7a9570172c1e07ec6adba4",
+      "bytes": 31764,
+      "address": 9664
+    },
+    "arm64-sort": {
+      "text": "dc294089d4cfe7b832bb045015981f02a8f85e7de744883756a6deb6b672d73b",
+      "binary": "5cce41d5c496065cae95bae390c0798b53928156c8487258ffbe0d795886d381",
+      "bytes": 73780,
+      "address": 15232
+    },
+    "arm64-od": {
+      "text": "2b5d0911df32495b4b074a6eb18fadcc227b5f019c9504065324579afc6399af",
+      "binary": "7f2a4cb682a2e7a6d678d5a368793f87bb9ee266bb9a734c31eba65ffcd3bf6e",
+      "bytes": 52884,
+      "address": 9728
+    },
+    "ppc64el-ls": {
+      "text": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
+      "binary": "06dfde4dd819e77111e7402332bab5300b03b95373efc085f176cd01f598fae5",
+      "bytes": 145872,
+      "address": 14592
+    },
+    "ppc64el-cat": {
+      "text": "c3bc92689830baf2fa4d644a878f95941474e32076c44523612621cd67cc42b8",
+      "binary": "d5605fe7f0f3c41bfc0d29075d3572d8eaedc2c1e393d3c1e2006a369a90c707",
+      "bytes": 36080,
+      "address": 6752
+    },
+    "ppc64el-cp": {
+      "text": "2d343f9f02856a0fdc78d59701931dc3f50dce1a474b10c3440a703aee601c61",
+      "binary": "ac6e09081f735b4d3703cf5d634a09687f38c19a49840b141bc8e98abc28c5da",
+      "bytes": 131336,
+      "address": 13920
+    },
+    "ppc64el-wc": {
+      "text": "7b7c7cfc3c1dfe052ba2c5663f10d508671eadea35f3c35f91ae65862671c126",
+      "binary": "6cdb6c9ec1a8371556f6d4d4450c5cafbd4803e354923c13722f48753452f2f4",
+      "bytes": 48136,
+      "address": 7712
+    },
+    "ppc64el-sort": {
+      "text": "01d010a1a2aa03b88f91dc97f49d10705994fdfb8bf3858e4b931041f6e11a26",
+      "binary": "dc13dd7da3406c330453c85ffc9d4b4e1b252c4e111570853835af15cdb065eb",
+      "bytes": 106448,
+      "address": 12032
+    },
+    "ppc64el-od": {
+      "text": "389e8c82493b68a7c1ee2c1e8aac903a037752db684ed3065f392471c1f62695",
+      "binary": "975e388b39aa6944d809bedab12dae4f4a82e891aff93fb082b191b67c8a71eb",
+      "bytes": 71488,
+      "address": 7776
+    }
+  },
+  "packages": {
+    "arm64": {
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_arm64.deb",
+      "package_sha256": "99b2531e8d16e4f2d3f239ae3cb57913ec1f43764d2d6cd5c69154cbb1e57f3e",
+      "kind": "deb",
+      "name": "arm64-cat",
+      "arch": "arm64",
+      "command": "cat",
+      "use": "holdout"
+    },
+    "ppc64el": {
+      "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_ppc64el.deb",
+      "package_sha256": "e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124",
+      "kind": "deb",
+      "name": "ppc64el-cat",
+      "arch": "ppc64el",
+      "command": "cat",
+      "use": "holdout"
+    }
+  },
+  "old": [
+    "ls",
+    "cat",
+    "cp"
+  ],
+  "new": [
+    "wc",
+    "sort",
+    "od"
+  ],
+  "arches": [
+    "arm64",
+    "ppc64el"
+  ],
+  "removed": 5990296
+}

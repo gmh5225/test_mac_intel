@@ -42,10 +42,10 @@
     "ppc_register_syntax",
     "x86_reg_access"
   ],
-  "count": 8,
-  "models": "1-4 inclusive; 5-8 EPYC 7763 or EPYC 9V74 only",
+  "count": 5,
+  "models": "Five unfiltered ubuntu-24.04 jobs. No replacement draws or timing-based retries. Report 7763 and 9V74 coverage independently; no pooling across models.",
   "blocks": 35,
-  "min_ms": 16,
+  "min_ms": 32,
   "comparisons": [
     [
       0,
@@ -87,5 +87,38 @@
   "design": "Ranks: 0 next; 1 x86-only; 2 (arm) exact prior joint with branch scan; 3 exact older PPC-only; 4 untied PPC operand writer; 5 same file as 1. Balanced 35 mirrored random blocks, 5 rotating inodes pinned to one core. No padding or retries. 2:4 only changes the PPC value writers.",
   "decision": "35 paired blocks per host and sample. Require 30/35 signs on CPU and wall, retain 29/35 warnings. Record slot and half medians, same-file contrasts. Exact older client hashes, all records and tests required. Reject for any stable loss against next or bb or previous joint or PPC-only, even outside affected paths. Inspect each parent independently. Require positive PPC detail evidence on all hosts and no loss in ARM64 detail. Do not reassign hosts. Diagnostic, no release on this alone.",
   "arm_reference": "0dadf1c87838387d423290ab8498414c9b6c1a9d794913dc194e1776f8be9e90",
-  "coverage": "Require both 7763 and 9V74, no replacement draws. Keep every admitted result. Require an incremental PPC detail win against the parent on each host, no stable loss elsewhere and the original independent PPC comparison. Preserve same-file control."
+  "coverage": "Keep every host; focus on wc, sort, od. Each host must show incremental PPC detail (/2) evidence on the new commands and gains versus next in A64 scan, A64 detail, PPC detail and PPC detail without regs_access. Keep old controls and every veto, including on reference commands. Does not amend R12609 or R12615 coverage. No release.",
+  "images": [
+    "731db416aa6ba9c33313070d74f91195ad041b52fc04fe6ad8d5a53341b5d4f4",
+    "2d5b7cd97ea76c078bd0317f34ddd8b43b199bc4c31abd03362559fa513209e2",
+    "0dadf1c87838387d423290ab8498414c9b6c1a9d794913dc194e1776f8be9e90",
+    "b31dcb15972df1834313796586a829685bba5d1f26cfe4d128b2570af4df3b9f",
+    "97f69840f48f50b5dd7d1c6cb01342df6184d58f2e9a51b296e00f9a4c1068d5"
+  ],
+  "keys": [
+    "arm64-ls/0",
+    "arm64-ls/2",
+    "arm64-cat/0",
+    "arm64-cat/2",
+    "arm64-cp/0",
+    "arm64-cp/2",
+    "arm64-wc/0",
+    "arm64-wc/2",
+    "arm64-sort/0",
+    "arm64-sort/2",
+    "arm64-od/0",
+    "arm64-od/2",
+    "ppc64el-ls/2",
+    "ppc64el-ls/3",
+    "ppc64el-cat/2",
+    "ppc64el-cat/3",
+    "ppc64el-cp/2",
+    "ppc64el-cp/3",
+    "ppc64el-wc/2",
+    "ppc64el-wc/3",
+    "ppc64el-sort/2",
+    "ppc64el-sort/3",
+    "ppc64el-od/2",
+    "ppc64el-od/3"
+  ]
 }
