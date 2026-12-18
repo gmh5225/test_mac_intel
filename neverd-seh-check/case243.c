@@ -463,7 +463,6 @@ extern void _initterm(void (**)(void), void (**)(void));
 extern int32_t _initterm_e(int32_t (**)(void), int32_t (**)(void));
 extern int _local_unwind4();
 extern void _longjmpex(int32_t *, int32_t) __attribute__((noreturn));
-extern void __cdecl __neverd_eh_resume_jump(int32_t *, int32_t) __asm__("__longjmpex");
 extern int32_t _register_onexit_function(struct _onexit_table_t *, int32_t (*)(void));
 extern void _register_thread_local_exe_atexit_callback(_tls_callback_type);
 extern int32_t _seh_filter_dll(unsigned long, struct _EXCEPTION_POINTERS *);
@@ -473,31 +472,6 @@ extern void _set_app_type(enum _crt_app_type);
 extern int32_t _set_fmode(int32_t);
 extern int32_t _set_new_mode(int32_t);
 extern __attribute__((returns_twice)) int32_t _setjmp3(int32_t *, int32_t, ...);
-
-#ifndef __NEVERD_REGISTRATION_CAPTURE
-#define __NEVERD_REGISTRATION_CAPTURE
-#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
-extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
-static void __stdcall __neverd_parent_unwind(void *context) {
-    uint32_t local[16];
-    __builtin_memcpy(local, context, sizeof(local));
-    if (local[6] && local[6] != UINT32_MAX)
-        local[0] = local[6] + 16;
-    __neverd_eh3_unwind(local);
-}
-static int __neverd_current_level(void) {
-    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
-    return ((volatile int *)registration)[3];
-}
-#define __neverd_eh3_setjmp(buf, count, unwind, level) \
-    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
-#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
-    __neverd_eh3_setjmp(buf, count, unwind, level)
-#else
-#define __neverd_eh3_setjmp _setjmp3
-#define __neverd_eh4_setjmp _setjmp3
-#endif
-#endif
 extern void terminate(void) __attribute__((noreturn));
 
 extern unsigned char __ImageBase[];
@@ -993,7 +967,7 @@ int32_t sub_4011C0(int32_t arg0, void* arg1) {
             var_m30 = 0;
             var_m34 = 0;
             var_m38 = 0;
-            _imp__RaiseException(0xC0000095, var_m38, var_m34, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)var_m30);
+            _imp__RaiseException(0xC0000095, var_m38, var_m34, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)var_m30);
         } __finally {
             /* finally handler @ 0x40122B */
             t22_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -1116,7 +1090,7 @@ int32_t sub_401430(void* arg0) {
         var_m30 = 0;
         var_m34 = 0;
         var_m38 = 0;
-        _imp__RaiseException(0xC0000095, var_m38, var_m34, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)var_m30);
+        _imp__RaiseException(0xC0000095, var_m38, var_m34, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)var_m30);
     } __except (sub_4013B0(GetExceptionInformation(), (void*)(uintptr_t)(arg0))) {
         t23_11 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
         *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t23_11 + 7;
@@ -1145,12 +1119,17 @@ void sub_4014E0(void* arg0) {
     uint32_t t19_5;
     uint32_t t19_8;
 
-    { volatile unsigned char __neverd_once = 0;
+    #if defined(__clang__) && defined(_MSC_VER)
+    { volatile unsigned char __neverd_seh_cleaned = 0;
+    #endif
     __try {
-        extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
-        extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
-        int __neverd_seh_state[16];
-        if (__neverd_seh_save(__neverd_seh_state, 0)) return;
+        #if defined(__clang__) && defined(_MSC_VER)
+        {
+            extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
+            extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
+            int __neverd_seh_state[16];
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
+        #endif
         __try {
             t19_5 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_5 + 1;
@@ -1158,16 +1137,30 @@ void sub_4014E0(void* arg0) {
             /* finally handler @ 0x40153C */
             t19_8 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_8 + 1;
+            #if defined(__clang__) && defined(_MSC_VER)
             __neverd_seh_restore(__neverd_seh_state, 1);
+            #else
+            return;
+            #endif
         }
+        #if defined(__clang__) && defined(_MSC_VER)
+        }
+        #endif
     } __finally {
-        if (!__neverd_once) { __neverd_once=1;
         /* finally handler @ 0x401570 */
+        #if defined(__clang__) && defined(_MSC_VER)
+        if (!__neverd_seh_cleaned) {
+            __neverd_seh_cleaned = 1;
+        #endif
         t19_14 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
         *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t19_14 + 1;
+        #if defined(__clang__) && defined(_MSC_VER)
         }
+        #endif
     }
+    #if defined(__clang__) && defined(_MSC_VER)
     }
+    #endif
     return;
 }
 
@@ -1583,6 +1576,36 @@ double sub_4015A0(int32_t arg0, int32_t arg1) {
  * registration.state_store[273]: store=0x40468E, end=0x404695, level=-2, width=4
  * registration.cookies: magic=0x0, gs=-28, gs_xor=0, eh=-308, eh_xor=0
  */
+
+#ifndef __NEVERD_REGISTRATION_CAPTURE
+#define __NEVERD_REGISTRATION_CAPTURE
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+extern void __stdcall __neverd_eh3_unwind(void *) __asm__("__seh_longjmp_unwind@4");
+static void __stdcall __neverd_parent_unwind(void *context) {
+    uint32_t local[16];
+    __builtin_memcpy(local, context, sizeof(local));
+    if (local[6] && local[6] != UINT32_MAX)
+        local[0] = local[6] + 16;
+    __neverd_eh3_unwind(local);
+}
+static int __neverd_current_level(void) {
+    uintptr_t registration = *(volatile unsigned __attribute__((address_space(257))) *)0;
+    return ((volatile int *)registration)[3];
+}
+#define __neverd_eh3_setjmp(buf, count, unwind, level) \
+    _setjmp3((buf), 2, (uint32_t)(void *)__neverd_parent_unwind, __neverd_current_level())
+#define __neverd_eh4_setjmp(buf, count, unwind, level, cookie) \
+    __neverd_eh3_setjmp(buf, count, unwind, level)
+#else
+#define __neverd_eh3_setjmp _setjmp3
+#define __neverd_eh4_setjmp _setjmp3
+#endif
+#endif
+#if defined(__clang__) && defined(_MSC_VER) && defined(__i386__)
+extern void __cdecl __neverd_eh_resume_jump(int32_t *, int32_t) __asm__("__longjmpex");
+#else
+#define __neverd_eh_resume_jump _longjmpex
+#endif
 #if defined(__clang__) && defined(_MSC_VER)
 __attribute__((optnone))
 #endif
@@ -1815,7 +1838,7 @@ int32_t sub_4015E0(void) {
         *(uint32_t *)&stack_storage->var_m140 = 0;
         stack_storage->var_m144 = 0;
         stack_storage->var_m148 = 0xC0000095;
-        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         __asm { fwait };
     } __except ((int32_t)stack_storage->var_m64) {
         stack_storage->var_m64 = stack_storage->var_m64 - 1;
@@ -1839,7 +1862,7 @@ int32_t sub_4015E0(void) {
         *(uint32_t *)&stack_storage->var_m140 = 0;
         stack_storage->var_m144 = 0;
         stack_storage->var_m148 = 0xC0000095;
-        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         __asm { fwait };
     } __except ((int32_t)stack_storage->var_m64) {
         stack_storage->var_m64 = stack_storage->var_m64 + 1;
@@ -1888,7 +1911,7 @@ int32_t sub_4015E0(void) {
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
             stack_storage->var_m148 = 0xC0000095;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
             __asm { fwait };
             stack_storage->var_mC4 = 0;
         } __finally {
@@ -2432,7 +2455,7 @@ L_4021B7:
                 *(uint32_t *)&stack_storage->var_m140 = 0;
                 stack_storage->var_m144 = 0;
                 stack_storage->var_m148 = 0xC0000095;
-                _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+                _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
                 __asm { fwait };
             } __finally {
                 /* finally handler @ 0x402522 */
@@ -2479,7 +2502,7 @@ L_402566:
                         *(uint32_t *)&stack_storage->var_m140 = 0;
                         stack_storage->var_m144 = 0;
                         stack_storage->var_m148 = 0xC0000095;
-                        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+                        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
                         __asm { fwait };
                     } __finally {
                         /* finally handler @ 0x402611 */
@@ -3850,7 +3873,7 @@ L_403DDC:
         *(uint32_t *)&stack_storage->var_m140 = 0;
         stack_storage->var_m144 = 0;
         stack_storage->var_m148 = 0xC0000095;
-        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         __asm { fwait };
     } __except ((int32_t)stack_storage->var_m64) {
         __asm { fwait };
@@ -3927,7 +3950,7 @@ L_403DDC:
         *(uint32_t *)&stack_storage->var_m140 = 0;
         stack_storage->var_m144 = 0;
         stack_storage->var_m148 = 0xC0000095;
-        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         __asm { fwait };
     } __except ((int32_t)stack_storage->var_m64) {
         __asm { fwait };
@@ -3937,7 +3960,7 @@ L_403DDC:
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
             stack_storage->var_m148 = 0xC0000095;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
             __asm { fwait };
         } __except (stack_storage->var_m64 - 3) {
             stack_storage->var_m64 = stack_storage->var_m64 + 5;
@@ -3967,7 +3990,7 @@ L_403DDC:
         *(uint32_t *)&stack_storage->var_m140 = 0;
         stack_storage->var_m144 = 0;
         stack_storage->var_m148 = 0xC0000095;
-        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+        _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         __asm { fwait };
     } __except (EXCEPTION_EXECUTE_HANDLER) {
         stack_storage->var_m64 = stack_storage->var_m64 + 3;
@@ -4046,7 +4069,7 @@ L_403DDC:
             *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = 0;
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         }
         __asm { fwait };
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -4073,7 +4096,7 @@ L_403DDC:
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
             stack_storage->var_m148 = 0xC0000095;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
             __asm { fwait };
         } __finally {
             /* finally handler @ 0x404354 */
@@ -4081,7 +4104,7 @@ L_403DDC:
             *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = 0;
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         }
         __asm { fwait };
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -4213,7 +4236,7 @@ L_403DDC:
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
             stack_storage->var_m148 = 0xC0000095;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
             __asm { fwait };
         } __finally {
             /* finally handler @ 0x404628 */
@@ -4234,7 +4257,7 @@ L_403DDC:
             *(uint32_t *)((uint8_t *)&stack_storage->var_m140 + 4) = 0;
             *(uint32_t *)&stack_storage->var_m140 = 0;
             stack_storage->var_m144 = 0;
-            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (const __typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0)) *)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
+            _imp__RaiseException(0xC0000095, stack_storage->var_m144, *(int32_t *)&stack_storage->var_m140, (__typeof__(__builtin_choose_expr(sizeof(unsigned long) == 4, (unsigned long)0, (uint32_t)0))*)(uintptr_t)*(int32_t *)((uint8_t *)&stack_storage->var_m140 + 4));
         }
         __asm { fwait };
     } __except (EXCEPTION_EXECUTE_HANDLER) {
@@ -4414,7 +4437,9 @@ void sub_4049B0(void* arg0, void* arg1) {
     uint32_t t23_5;
 
     __try {
-        { volatile unsigned char __neverd_once = 0;
+        #if defined(__clang__) && defined(_MSC_VER)
+        { volatile unsigned char __neverd_seh_cleaned = 0;
+        #endif
         __try {
             var_m28 = 1;
             #if defined(__clang__) && defined(_MSC_VER)
@@ -4450,8 +4475,11 @@ void sub_4049B0(void* arg0, void* arg1) {
             #endif
             var_m28 = 0;
         } __finally {
-            if (!__neverd_once) { __neverd_once=1;
             /* finally handler @ 0x404A83 */
+            #if defined(__clang__) && defined(_MSC_VER)
+            if (!__neverd_seh_cleaned) {
+                __neverd_seh_cleaned = 1;
+            #endif
             if (var_m28) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) != 6) {
                     t23_25 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -4461,9 +4489,13 @@ void sub_4049B0(void* arg0, void* arg1) {
                     *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t23_22 + 3;
                 }
             }
+            #if defined(__clang__) && defined(_MSC_VER)
             }
+            #endif
         }
+        #if defined(__clang__) && defined(_MSC_VER)
         }
+        #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_404790()) : (EXCEPTION_CONTINUE_SEARCH)) {
         t23_35 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t23_35 + 1;
@@ -4505,7 +4537,9 @@ void sub_404B10(void* arg0, void* arg1) {
     uint32_t t23_5;
 
     __try {
-        { volatile unsigned char __neverd_once = 0;
+        #if defined(__clang__) && defined(_MSC_VER)
+        { volatile unsigned char __neverd_seh_cleaned = 0;
+        #endif
         __try {
             var_m28 = 1;
             #if defined(__clang__) && defined(_MSC_VER)
@@ -4541,8 +4575,11 @@ void sub_404B10(void* arg0, void* arg1) {
             #endif
             var_m28 = 0;
         } __finally {
-            if (!__neverd_once) { __neverd_once=1;
             /* finally handler @ 0x404BE3 */
+            #if defined(__clang__) && defined(_MSC_VER)
+            if (!__neverd_seh_cleaned) {
+                __neverd_seh_cleaned = 1;
+            #endif
             if (var_m28) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) != 8) {
                     t23_25 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -4553,9 +4590,13 @@ void sub_404B10(void* arg0, void* arg1) {
                     sub_404790();
                 }
             }
+            #if defined(__clang__) && defined(_MSC_VER)
             }
+            #endif
         }
+        #if defined(__clang__) && defined(_MSC_VER)
         }
+        #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 4) ? (EXCEPTION_EXECUTE_HANDLER) : (EXCEPTION_CONTINUE_SEARCH)) {
         t23_35 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t23_35 + 1;

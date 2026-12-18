@@ -46,6 +46,9 @@ def build(k,level='Od',align=0):
     name='actual'+k+level+'a'+str(align)
     src=root/('case'+k+'.c')
     flags=['-mlong-double-80','-msse2','-ffreestanding','-fasync-exceptions','-fexceptions','-fwrapv','-fno-strict-aliasing','-fno-delete-null-pointer-checks','-fno-builtin','-std=gnu11']
+    if level=="O2ni":
+        level="O2"
+        flags+=["-fno-inline-functions"]
     if align:flags+=['-mstack-alignment='+str(align)]
     cmd=[cc,'--target=i686-pc-windows-msvc','/nologo','/EHa','/volatile:iso','/TC','/GS-','/U__LDBL_MANT_DIG__','/D__LDBL_MANT_DIG__=64','/w','/'+level,'/c','/Fo'+name+'.obj',*['/clang:'+x for x in flags],'--',str(src)]
     call(cmd)
@@ -88,7 +91,7 @@ if __name__=='__main__':
             assert not status and len(lines(text))==90
             expected[k]=text
             print('ORIGINAL',k,row['sha'],row['case'],sha(text.encode()),repr(text[:60]),repr(text[-50:]),flush=True)
-        tasks.extend((k,l,a)for l,a in [('Od',0),('O2',16)])
+        tasks.extend((k,l,a)for l in ['Od','O1','O2','Ox','O2ni'] for a in [0,4,8,16,32])
     with cf.ThreadPoolExecutor(3)as pool:results=list(pool.map(check,tasks))
     print('VERDICT',sum(results),'/',len(tasks),flush=True)
     assert all(results)
