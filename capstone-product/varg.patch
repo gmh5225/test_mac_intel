@@ -1,21 +1,3 @@
-diff --git a/tools/neverd/CMakeLists.txt b/tools/neverd/CMakeLists.txt
-index dfb4b67cb5c65a6e1e46be9f245520bf497589ca..c07ec16ec5c575c4c1b4308acfc33ab17d054073 100644
---- a/tools/neverd/CMakeLists.txt
-+++ b/tools/neverd/CMakeLists.txt
-@@ -179,7 +179,12 @@ add_custom_command(TARGET neverd POST_BUILD
- # itself, and Windows does not auto-export them.  Link the implementation into
- # the CLI on both platforms.  macOS instead resolves support helpers through
- # the dylib to preserve its single LLVM command-line registry.
--if(NOT APPLE)
-+if(APPLE)
-+  # The NE code listing is CLI-only, so the SDK does not pull its object
-+  # from NeverDLoader. Link the archive without its static LLVM dependencies.
-+  target_link_libraries(neverd PRIVATE "$<TARGET_FILE:NeverDLoader>")
-+  add_dependencies(neverd NeverDLoader)
-+else()
-   target_link_libraries(neverd PRIVATE NeverDSupport)
- endif()
- 
 diff --git a/docs/architecture.md b/docs/architecture.md
 index c2c3efe4a6f1d883a555523cdd310a8ee1d5aff1..1f8705ddd352971ca45bf9ac6ccbea99d0ecfd09 100644
 --- a/docs/architecture.md
