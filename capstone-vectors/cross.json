@@ -178,20 +178,16 @@
       "att": "90c86c714a5df6795fe21e28499b9e9cffb273b41dfc9e515826fcc97d9cde77"
     },
     "parent": {
-      "intel": "161b8c7726b2208cce8cf72a14d6866110aab962e053f22db80d0668696ea7cf",
-      "att": "f0976d4e92685dd16d926a4452e2332e0314f61fe32ea78d021f7c9d42797040"
+      "intel": "918adac5144cc4a80badb22d6c0bc49ce19ed6c9a9c813a4d62fb70267d6d7e6",
+      "att": "d209743ed9ce1a087b2195ce4cfd990a7df89f1d84c565a61ec6fe7806148559"
     },
     "prior": {
-      "intel": "291281d68ea7c78c3dd6a1f9e2e2d2ec00bef3d55c99b3fa13633d9e7184b2ac",
-      "att": "f436583df0d3695adf5e9f529f82af57191d5595e2937036d759cf879939b6bb"
+      "intel": "b13ee4441846d59634e1047ce712903e879f4460d6ca044e292d6690acdfc470",
+      "att": "eb2afe18d16ef679817c4a5ff28d568f0db8668ebc60c1f4d92c5340b654b7b6"
     },
     "iced": {
       "intel": "e022e31edbfa198c6beeb669e0fe466df1f83a59f188d892dca8b4d9dc2c1d09",
       "att": "e022e31edbfa198c6beeb669e0fe466df1f83a59f188d892dca8b4d9dc2c1d09"
-    },
-    "entry": {
-      "intel": "b13ee4441846d59634e1047ce712903e879f4460d6ca044e292d6690acdfc470",
-      "att": "eb2afe18d16ef679817c4a5ff28d568f0db8668ebc60c1f4d92c5340b654b7b6"
     }
   },
   "slots": 8,
@@ -210,6 +206,6 @@
     "iced",
     "iced"
   ],
-  "design": "base=next, parent=0e412fa34 before AT&T SIMD plan, prior=85cda6cad after only that plan, entry=0c7d670f1, iced=8cfc5f57. All exact historical hashes, both copies per version. Two arbitrary CPUs then only EPYC 7763, no substitution.",
-  "decision": "70 mirrored blocks; 54 of 70 signs both clocks per copy, retain all four contrasts, A/A, max/max and min/min. Always report next to candidate on both Nehalem and Core2 AT&T format; compare the single SIMD plan separately. No automatic promotion."
+  "design": "base=next, parent=C1, prior=0c7, entry=175a, iced=frozen fork. Same paired trials, preflight slots 1-2 any CPU then EPYC 7763 only. Preserve every result.",
+  "decision": "Primary: AT&T Nehalem and Core2 format and detail versus next and 0c7. Same 70 mirrors/54 signs both clocks, four copy contrasts; no loss versus next, all faster than iced, retain Intel and AVX2 and all A/A. Separate per-CPU and counters. Preflight requires 7763, no A/A calls, no directional losses vs next, C1, 0c7, or iced. Require AT&T format and detail gains vs 0c7 on both kernels on every 7763. Retain single-pair warnings, even if inconclusive. No promotion here."
 }
