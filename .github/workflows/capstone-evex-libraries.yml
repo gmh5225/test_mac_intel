@@ -1,7 +1,7 @@
-name: Retest PuTTY PE32 with scalar code unchanged and dispatched vectors against both reference clients
+name: Check the independent i386 register reader against prior dispatch and iced
 on:
   push:
-    branches: [codex/pe-core-12632]
+    branches: [codex/pe-abi-12645]
 permissions:
   contents: read
 jobs:
@@ -30,11 +30,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='9V74'
+          target='9V74/6975P-C/6973P-C'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
-          ok=slot<=3 or any('AMD EPYC '+model in cpu for model in target.split('/'))
+          ok=slot<=4 or any(model in cpu for model in target.split('/'))
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,slot=slot,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -91,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: pe-core-12632-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: pe-abi-12645-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

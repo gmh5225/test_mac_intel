@@ -11,10 +11,16 @@
     "from_tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76",
     "sha256": "144e94bbbdb688526b3392f43867830d1b15091e8519d03677234ee16f87499e"
   },
-  "entry": {
+  "prior": {
     "commit": "01410d8463de87c168603887791a9d0e652add44",
     "tree": "4bcf5a407a2a0a4d4f5e3e32cd2f86da4cd17726",
     "from_tree": "b0e0520b51efbe07d7b70633a3202c3f20b2295b",
     "sha256": "ea4051c5ace5cbc70fcfa9f157e57f33fc2700f17a01fd8cabb1a6e6da9d47de"
+  },
+  "entry": {
+    "commit": "c1e694b0db7c437b0d407f6be283e0f2240b081f",
+    "tree": "bcec12f6adf7c03a5475e37dde22c4b68be3dc12",
+    "from_tree": "4bcf5a407a2a0a4d4f5e3e32cd2f86da4cd17726",
+    "sha256": "cc15283a092df1e46321f9417ea7272a0b483bad9a57eea8d5697a123a39a463"
   }
 }

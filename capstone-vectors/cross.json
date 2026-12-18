@@ -7,12 +7,6 @@
         11842629017100553864,
         172164424
       ],
-      "putty-32-0.85/private/1": [
-        282906,
-        3,
-        11842629017100553864,
-        172164424
-      ],
       "putty-32-0.85/capstone/2": [
         282906,
         3,
@@ -24,16 +18,28 @@
         0,
         5440596104452698824,
         8205934
+      ],
+      "jpeg-avx2-i386/capstone/2": [
+        7764,
+        0,
+        5440596104452698824,
+        4337828780744762
+      ],
+      "libmvec-amd64/capstone/1": [
+        25021,
+        0,
+        3078101593487102317,
+        21599611
+      ],
+      "libmvec-amd64/capstone/2": [
+        25021,
+        0,
+        3078101593487102317,
+        34227633385390121
       ]
     },
     "att": {
       "putty-32-0.85/capstone/1": [
-        282906,
-        3,
-        11842629017100553864,
-        172124634
-      ],
-      "putty-32-0.85/private/1": [
         282906,
         3,
         11842629017100553864,
@@ -50,6 +56,102 @@
         0,
         5440596104452698824,
         8208568
+      ],
+      "jpeg-avx2-i386/capstone/2": [
+        7764,
+        0,
+        5440596104452698824,
+        4337828780747378
+      ],
+      "libmvec-amd64/capstone/1": [
+        25021,
+        0,
+        3078101593487102317,
+        21231008
+      ],
+      "libmvec-amd64/capstone/2": [
+        25021,
+        0,
+        3078101593487102317,
+        34227633385018101
+      ]
+    }
+  },
+  "iced": {
+    "intel": {
+      "putty-32-0.85/capstone/1": [
+        282906,
+        3,
+        11842629017100553864,
+        139073059
+      ],
+      "putty-32-0.85/capstone/2": [
+        282906,
+        3,
+        11842629017100553864,
+        8923326973845257664
+      ],
+      "jpeg-avx2-i386/capstone/1": [
+        7764,
+        0,
+        5440596104452698824,
+        11007735
+      ],
+      "jpeg-avx2-i386/capstone/2": [
+        7764,
+        0,
+        5440596104452698824,
+        2301901595586304289
+      ],
+      "libmvec-amd64/capstone/1": [
+        25021,
+        0,
+        3078101593487102317,
+        31581600
+      ],
+      "libmvec-amd64/capstone/2": [
+        25021,
+        0,
+        3078101593487102317,
+        4712870003184203519
+      ]
+    },
+    "att": {
+      "putty-32-0.85/capstone/1": [
+        282906,
+        3,
+        11842629017100553864,
+        135074579
+      ],
+      "putty-32-0.85/capstone/2": [
+        282906,
+        3,
+        11842629017100553864,
+        8923326973841259184
+      ],
+      "jpeg-avx2-i386/capstone/1": [
+        7764,
+        0,
+        5440596104452698824,
+        10927198
+      ],
+      "jpeg-avx2-i386/capstone/2": [
+        7764,
+        0,
+        5440596104452698824,
+        2301901595586223752
+      ],
+      "libmvec-amd64/capstone/1": [
+        25021,
+        0,
+        3078101593487102317,
+        31148370
+      ],
+      "libmvec-amd64/capstone/2": [
+        25021,
+        0,
+        3078101593487102317,
+        4712870003183770289
       ]
     }
   },
@@ -63,6 +165,11 @@
       "4d879d6881a2ee0c2e1b48456ef0153149f788674220dfd89ec0da7c60064a1d",
       "9d41a35a2ee1832768ce9d30b0728176d50fa840f339e8c3729095fef75b4429",
       32
+    ],
+    "libmvec-amd64": [
+      "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
+      "dac79dc51a209fe81bc3cb357d0182adfeb87da3a87f0dedf76477da03c75305",
+      64
     ]
   },
   "sha": {
@@ -73,20 +180,24 @@
     "parent": {
       "intel": "f01ccede543600ca44fe7cadabab53e8e35e505e7e6fc4deb7fcc56f503ea700",
       "att": "a6f551f2677a79c3b52661ff98f7ff9ca3593ff6fe6b01e9242fb74b7531a631"
+    },
+    "prior": {
+      "intel": "2eef061b02090131b47ce6183e5e81f2fb932fa847a1161b8f1bde3c7c7cd413",
+      "att": "04eaed2360b6a2fe848d586944df68d049a1bd88a59c3020f34bab51f1ffccec"
     }
   },
   "slots": 8,
-  "blocks": 64,
-  "signs": 49,
+  "blocks": 66,
+  "signs": 51,
   "ms": 24,
   "labels": [
     "base",
     "parent",
+    "prior",
     "entry",
     "entry",
-    "base",
-    "parent"
+    "iced"
   ],
-  "decision": "No pooling. Every host: both CPU and wall >=49/64 equal direction. Compare both entry copies vs next and parent. Keep all same-file and distinct-file controls, per-inode and half signs. Any loss retained. 9V74 must be present for coverage. Never replace R12626 or authorize promotion. Coverage requires 9V74. Require zero negatives, no stable controls and an Intel JPEG gain over both versions before proceeding.",
-  "design": "1-3 always, 4-8 EPYC 9V74 only. 4 fixed files, 16 rotations each. Labels 4,5 repeat inodes 0 and 1. Reproduce next and R12612 parent, keep all previous functions and section addresses except the vector dispatcher. The same new hash required on every machine. Slot 1 Callgrind only after timings."
+  "design": "1-4 always, 5-8 9V74/6975P-C/6973P-C. 6 files rotated 11 times each, exact three references. Same new client hashes required across hosts. Slot 1 profile after timing.",
+  "decision": "Per-host mirrored CPU+wall 51/66, no pooling. Require 9V74, report missing 6973P-C separately. Both copies vs next, K, VC and iced including slow-copy sensitivity. No negatives against Capstone or stable copy contrasts. Preserve JPEG Intel format gains vs next and K. Check legacy work against K and VC. Diagnostic only."
 }
