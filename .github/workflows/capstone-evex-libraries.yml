@@ -1,7 +1,7 @@
-name: Measure remaining-operand traversal with unmodified AMD64 and scalar public and private clients
+name: Verify joint mapping changes in AMD64 and scalar clients vs iced
 on:
   push:
-    branches: [codex/access-countdown-matrix-12587-verified]
+    branches: [codex/retest-map-12605]
 permissions:
   contents: read
 jobs:
@@ -60,6 +60,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: access-countdown-matrix-12587-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: retest-map-12605-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
