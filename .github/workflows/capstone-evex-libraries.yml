@@ -1,7 +1,7 @@
-name: Measure exact i386 ATT historical readers with HTTP 1.1 transport for the pinned source checkouts
+name: Check disjoint i386 AT and T rows and ModRM dispatch on frozen real SSE ranges
 on:
   push:
-    branches: [codex/nehalem-http-12675]
+    branches: [codex/fold-legacy-12690]
 permissions:
   contents: read
 jobs:
@@ -93,6 +93,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: nehalem-http-12675-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: fold-legacy-12690-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

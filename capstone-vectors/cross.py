@@ -4,10 +4,17 @@ from pathlib import Path
 import math,random,os,json,subprocess as sp
 def cross(r,w,selected,links,save,get):
     policy=json.loads((r/'cross.json').read_text())
-    assert all(links[tag][k]['sha']==policy['sha'][tag][k] for tag in links for k in ('intel','att'))
+    assert all(links[tag][k]['sha']==policy['sha'][tag][k] for tag in ('base','parent','prior') for k in ('intel','att'))
     policy['sha']['entry']={route:links['entry'][route]['sha'] for route in policy['keys']}
     assert all(links['prior'][r0]['sha']==policy['sha']['prior'][r0]for r0 in policy['keys'])
     assert policy['sha']['iced']=={r0:sha256((w/'gas').read_bytes()).hexdigest()for r0 in policy['keys']}
+    for rt in ('intel','att'):
+        a,b=[links[k][rt]['sections']for k in ('prior','entry')]
+        assert set(a)==set(b)and all(a[k][:2]==b[k][:2]for k in a)
+        delta={k for k in a if a[k]!=b[k]}
+        assert '.cs_x86_att_legacy32' in delta and not delta-{'.cs_x86_att_legacy32','.note.gnu.build-id'},delta
+        left,right=[links[k][rt]['symbols']for k in ('prior','entry')]
+        assert set(left)==set(right)and {k for k in left if left[k]!=right[k]}=={'X86_writeATT32Legacy'}
     labels=policy['labels']
     alloc=json.loads((Path(os.environ['RUNNER_TEMP'])/'allocation.json').read_text())
     assert alloc['fitted']
@@ -87,8 +94,8 @@ def cross(r,w,selected,links,save,get):
                     stream.seek(sec['sh_offset']+start);body=stream.read(size)
                     records.setdefault(sym.name,[]).append([pc,size,sec.name,sha256(body).hexdigest()])
                 versions[tag]=records
-            dis=get('objdump','-dw','--disassemble=X86_decodeATT32Record',path)
-            assert '<X86_decodeATT32Record>:'in dis
+            dis=get('objdump','-dw','--disassemble=X86_writeATT32Legacy',path)
+            assert '<X86_writeATT32Legacy>:'in dis
             save('record-'+tag,dis)
         save('functions',versions)
         for src,mode in [('openblas-i386-nehalem','1'),('openblas-i386-nehalem','2'),('openblas-i386-core2','1'),('jpeg-avx2-i386','1')]:
