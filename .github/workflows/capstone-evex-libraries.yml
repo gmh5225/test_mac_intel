@@ -1,7 +1,7 @@
-name: Fetch the test tree without a lazy second checkout and profile the pinned 7763 AT and T clients
+name: Measure exact i386 ATT historical readers with HTTP 1.1 transport for the pinned source checkouts
 on:
   push:
-    branches: [codex/nehalem-source-12673]
+    branches: [codex/nehalem-http-12675]
 permissions:
   contents: read
 jobs:
@@ -21,6 +21,9 @@ jobs:
     runs-on: ${{ matrix.host }}
     timeout-minutes: 105
     env:
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: http.version
+      GIT_CONFIG_VALUE_0: HTTP/1.1
       RUSTUP_TOOLCHAIN: 1.100.0
       CC: ${{ matrix.cc }}
     steps:
@@ -90,6 +93,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: nehalem-source-12673-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: nehalem-http-12675-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14
