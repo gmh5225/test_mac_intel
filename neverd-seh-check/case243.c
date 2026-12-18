@@ -1014,10 +1014,8 @@ void sub_401280(int32_t arg0, void* arg1) {
         t23_17 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t23_17 + 1;
     }
-    goto L_401344;
+    return;
 L_40131F:
-    ;
-L_401344:
     ;
     return;
 }
@@ -4375,7 +4373,7 @@ void sub_4048B0(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404992;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m24 = 1;
@@ -4390,7 +4388,7 @@ void sub_4048B0(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_404992;
+                    return;
                     #endif
                 }
                 t19_12 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -4402,10 +4400,8 @@ void sub_4048B0(void* arg0, void* arg1) {
         #endif
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 2), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 2) ? (EXCEPTION_EXECUTE_HANDLER) : (EXCEPTION_CONTINUE_SEARCH)) {
         t19_22 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
-        *(uint32_t *)((uint32_t)((uintptr_t)arg1)) = t19_22 + 1;
+        *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t19_22 + 1;
     }
-L_404992:
-    ;
     return;
 }
 
@@ -4499,12 +4495,10 @@ void sub_4049B0(void* arg0, void* arg1) {
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 3), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 3) ? (sub_404790()) : (EXCEPTION_CONTINUE_SEARCH)) {
         t23_35 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t23_35 + 1;
-        goto L_404AF8;
+        return;
     }
-    goto L_404AF8;
+    return;
 L_404A59:
-    ;
-L_404AF8:
     ;
     return;
 }
@@ -4600,12 +4594,10 @@ void sub_404B10(void* arg0, void* arg1) {
     } __except ((*(uint32_t *)((uint32_t)((uintptr_t)arg0)) = *(uint32_t *)((uint32_t)((uintptr_t)arg0)) + 4), (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 4) ? (EXCEPTION_EXECUTE_HANDLER) : (EXCEPTION_CONTINUE_SEARCH)) {
         t23_35 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t23_35 + 1;
-        goto L_404C5D;
+        return;
     }
-    goto L_404C5D;
+    return;
 L_404BB9:
-    ;
-L_404C5D:
     ;
     return;
 }
@@ -4644,7 +4636,7 @@ void sub_404C70(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404DA9;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m28 = 1;
@@ -4671,15 +4663,15 @@ void sub_404C70(void* arg0, void* arg1) {
             if (var_m28) {
                 if (*(int32_t *)((uint32_t)((uintptr_t)arg0)) == 10) {
                     t20_20 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
-                    *(uint32_t *)((uint32_t)((uintptr_t)arg0)) = t20_20 + 5;
+                    *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t20_20 + 5;
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_404DA9;
+                    return;
                     #endif
                 }
                 t20_24 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
-                *(uint32_t *)((uint32_t)((uintptr_t)arg1)) = t20_24 + 1;
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t20_24 + 1;
             }
         }
         #if defined(__clang__) && defined(_MSC_VER)
@@ -4689,8 +4681,6 @@ void sub_404C70(void* arg0, void* arg1) {
         t20_34 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t20_34 + 1;
     }
-L_404DA9:
-    ;
     return;
 }
 
@@ -4728,7 +4718,7 @@ void sub_404DC0(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_404EFD;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m28 = 1;
@@ -4760,11 +4750,11 @@ void sub_404DC0(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_404EFD;
+                    return;
                     #endif
                 }
                 t20_24 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
-                *(uint32_t *)((uint32_t)((uintptr_t)arg1)) = t20_24 + 1;
+                *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t20_24 + 1;
             }
         }
         #if defined(__clang__) && defined(_MSC_VER)
@@ -4774,8 +4764,6 @@ void sub_404DC0(void* arg0, void* arg1) {
         t20_34 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t20_34 + 1;
     }
-L_404EFD:
-    ;
     return;
 }
 
@@ -4819,7 +4807,7 @@ void sub_404F10(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_4050A6;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m2C = 1;
@@ -4857,7 +4845,7 @@ void sub_404F10(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_4050A6;
+                    return;
                     #endif
                 }
                 t21_37 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -4871,8 +4859,6 @@ void sub_404F10(void* arg0, void* arg1) {
         t21_47 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_47 + 1;
     }
-L_4050A6:
-    ;
     return;
 }
 
@@ -4916,7 +4902,7 @@ void sub_4050C0(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_40525A;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m2C = 1;
@@ -4955,7 +4941,7 @@ void sub_4050C0(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_40525A;
+                    return;
                     #endif
                 }
                 t21_37 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -4969,8 +4955,6 @@ void sub_4050C0(void* arg0, void* arg1) {
         t21_47 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_47 + 1;
     }
-L_40525A:
-    ;
     return;
 }
 
@@ -5014,7 +4998,7 @@ void sub_405270(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_405406;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m2C = 1;
@@ -5052,7 +5036,7 @@ void sub_405270(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_405406;
+                    return;
                     #endif
                 }
                 t21_37 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -5066,8 +5050,6 @@ void sub_405270(void* arg0, void* arg1) {
         t21_47 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_47 + 1;
     }
-L_405406:
-    ;
     return;
 }
 
@@ -5111,7 +5093,7 @@ void sub_405420(void* arg0, void* arg1) {
             extern __attribute__((returns_twice)) int __cdecl __neverd_seh_save(int *, int, ...) __asm__("__setjmp3");
             extern void __cdecl __neverd_seh_restore(void *, int) __asm__("_longjmp");
             int __neverd_seh_state[16];
-            if (__neverd_seh_save(__neverd_seh_state, 0)) goto L_4055BA;
+            if (__neverd_seh_save(__neverd_seh_state, 0)) return;
         #endif
         __try {
             var_m2C = 1;
@@ -5150,7 +5132,7 @@ void sub_405420(void* arg0, void* arg1) {
                     #if defined(__clang__) && defined(_MSC_VER)
                     __neverd_seh_restore(__neverd_seh_state, 1);
                     #else
-                    goto L_4055BA;
+                    return;
                     #endif
                 }
                 t21_37 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
@@ -5164,8 +5146,6 @@ void sub_405420(void* arg0, void* arg1) {
         t21_47 = *(uint32_t *)((uint32_t)((uintptr_t)arg1));
         *(int32_t *)((uint32_t)((uintptr_t)arg1)) = t21_47 + 1;
     }
-L_4055BA:
-    ;
     return;
 }
 
@@ -5603,10 +5583,8 @@ void sub_405E50(void* arg0) {
             *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t21_14 + 1;
         }
     }
-    goto L_405F26;
+    return;
 L_405ED8:
-    ;
-L_405F26:
     ;
     return;
 }
@@ -5803,10 +5781,8 @@ void sub_406130(void* arg0) {
         t20_21 = *(uint32_t *)((uint32_t)((uintptr_t)arg0));
         *(int32_t *)((uint32_t)((uintptr_t)arg0)) = t20_21 + 1;
     }
-    goto L_40628D;
+    return;
 L_4061CD:
-    ;
-L_40628D:
     ;
     return;
 }
