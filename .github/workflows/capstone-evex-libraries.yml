@@ -1,7 +1,7 @@
-name: Pair immediate operand shapes with direct hex, original readers and iced on identical PE32 and AMD64 ranges
+name: Isolate the 7763 i386 OpenBLAS AT and T formatting loss across the shared name plan and the shipping reader
 on:
   push:
-    branches: [codex/imm-shapes-12664]
+    branches: [codex/nehalem-att-12672]
 permissions:
   contents: read
 jobs:
@@ -30,11 +30,11 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='9V74/6973P-C/8573C/7763'
+          target='7763'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
-          ok=slot<=4 or any(model in cpu for model in target.split('/'))
+          ok=slot<=2 or any(model in cpu for model in target.split('/'))
           tmp=Path(os.environ['RUNNER_TEMP'])
           (tmp/'allocation.json').write_text(json.dumps(dict(cpu=cpu,model=target,slot=slot,fitted=ok)))
           with open(os.environ['GITHUB_OUTPUT'],'a') as stream:
@@ -91,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: imm-shapes-12664-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: nehalem-att-12672-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

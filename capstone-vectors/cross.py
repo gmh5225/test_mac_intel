@@ -4,29 +4,7 @@ from pathlib import Path
 import math,random,os,json,subprocess as sp
 def cross(r,w,selected,links,save,get):
     policy=json.loads((r/'cross.json').read_text())
-    for route in policy['keys']:
-        prev=links['parent'][route]
-        cur=links['prior'][route]
-        assert prev['sha']==policy['sha']['parent'][route] and links['base'][route]['sha']==policy['sha']['base'][route]
-        from elftools.elf.elffile import ELFFile
-        entry=links['entry'][route]
-        a,b=cur['sections'],entry['sections']
-        sec='.text'
-        changes=sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
-        moved=sorted(k for k in set(a)|set(b) if a.get(k,[])[:2]!=b.get(k,[])[:2])
-        captures={}
-        for tag in ('parent','prior','entry'):
-            with (w/(route+'-'+tag)).open('rb')as stream:
-                elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab')
-                dest,=tab.get_symbol_by_name('X86_writeImmediateOutput')
-                section=elf.get_section(dest['st_shndx']);raw=section.data()
-                addr=dest['st_value'];size=dest['st_size']
-                off=addr-section['sh_addr'];end=off+size
-                assert 0<=off<end<=len(raw)
-                captures[tag]=dict(section=section.name,addr=addr,size=size,
-                    writer=sha256(raw[off:end]).hexdigest(),before=sha256(raw[:off]).hexdigest(),
-                    after=sha256(raw[off+2304:]).hexdigest(),extent=len(raw))
-        save('imm-shape-'+route,dict(changed=changes,moved=moved,captures=captures))
+    assert all(links[tag][k]['sha']==policy['sha'][tag][k] for tag in links for k in ('intel','att'))
     policy['sha']['entry']={route:links['entry'][route]['sha'] for route in policy['keys']}
     assert all(links['prior'][r0]['sha']==policy['sha']['prior'][r0]for r0 in policy['keys'])
     assert policy['sha']['iced']=={r0:sha256((w/'gas').read_bytes()).hexdigest()for r0 in policy['keys']}
@@ -94,11 +72,29 @@ def cross(r,w,selected,links,save,get):
         opts=['valgrind','--quiet','--tool=callgrind','--dump-instr=yes','--dump-line=no','--compress-pos=no','--compress-strings=no',
               '--cache-sim=yes','--branch-sim=yes','--callgrind-out-file='+str(w/'epoch'),'--log-file='+str(w/'vg.log')]
         work={}
-        route='intel';engine='capstone'
-        for src,mode in [('putty-32-0.85','1'),('putty-32-0.85','2'),('jpeg-avx2-i386','1'),('libmvec-amd64','1'),('libmvec-amd64','2')]:
+        route='att';engine='capstone'
+        from elftools.elf.elffile import ELFFile
+        versions={}
+        for tag in ('base','parent','prior','entry'):
+            path=w/(route+'-'+tag)
+            with path.open('rb')as stream:
+                elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab');records={}
+                for sym in tab.iter_symbols():
+                    if sym['st_info']['type']!='STT_FUNC' or not sym['st_size'] or not isinstance(sym['st_shndx'],int):continue
+                    sec=elf.get_section(sym['st_shndx'])
+                    pc=sym['st_value'];size=sym['st_size'];start=pc-sec['sh_addr']
+                    assert 0<=start and start+size<=sec['sh_size']
+                    stream.seek(sec['sh_offset']+start);body=stream.read(size)
+                    records.setdefault(sym.name,[]).append([pc,size,sec.name,sha256(body).hexdigest()])
+                versions[tag]=records
+            dis=get('objdump','-dw','--disassemble=X86_decodeATT32Record',path)
+            assert '<X86_decodeATT32Record>:'in dis
+            save('record-'+tag,dis)
+        save('functions',versions)
+        for src,mode in [('openblas-i386-nehalem','1'),('openblas-i386-nehalem','2'),('openblas-i386-core2','1'),('jpeg-avx2-i386','1')]:
             buf,ix,bits=selected[src]
             key=src+'/'+engine+'/'+mode
-            for tag in ('parent','prior','entry'):
+            for tag in ('base','parent','prior','entry'):
                 exe=w/(route+'-'+tag)
                 assert sha256(exe.read_bytes()).hexdigest()==policy['sha'][tag][route]
                 runs=work[key+'/'+tag]=[]

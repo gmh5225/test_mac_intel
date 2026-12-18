@@ -1,434 +1,17 @@
-diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 7c5356d44604f5e2da4e470eff348a4cb74d37d1..1505db78e95b6ac540f14ca693289f3122f35866 100644
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
-@@ -502,15 +502,6 @@ endif()
- 
- if(CAPSTONE_AARCH64_SUPPORT)
-     add_definitions(-DCAPSTONE_HAS_AARCH64)
--    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
--       AND CAPSTONE_ARM_SUPPORT AND CAPSTONE_MIPS_SUPPORT AND CAPSTONE_PPC_SUPPORT
--       AND CAPSTONE_X86_SUPPORT AND CAPSTONE_RISCV_SUPPORT AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
--       AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
--       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
--       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64|x86_64|amd64|AMD64)$")
--        set_property(SOURCE arch/AArch64/AArch64Mapping.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_AARCH64_DETAIL_LAYOUT>")
--    endif()
-     set(CSTOOL_SRC
-         ${CSTOOL_SRC}
-         cstool/cstool_aarch64.c)
-@@ -597,15 +588,6 @@ endif()
- 
- if(CAPSTONE_PPC_SUPPORT)
-     add_definitions(-DCAPSTONE_HAS_POWERPC)
--    if(CAPSTONE_BUILD_STATIC_LIBS AND NOT CAPSTONE_BUILD_SHARED_LIBS AND NOT CAPSTONE_BUILD_DIET
--       AND CAPSTONE_ARM_SUPPORT AND CAPSTONE_AARCH64_SUPPORT AND CAPSTONE_MIPS_SUPPORT
--       AND CAPSTONE_X86_SUPPORT AND CAPSTONE_RISCV_SUPPORT AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
--       AND CMAKE_C_COMPILER_ID STREQUAL "Clang" AND CMAKE_C_COMPILER_VERSION VERSION_GREATER_EQUAL 18
--       AND CMAKE_C_COMPILER_VERSION VERSION_LESS 19 AND CMAKE_SIZEOF_VOID_P EQUAL 8
--       AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
--        set_property(SOURCE arch/PowerPC/PPCMapping.c APPEND PROPERTY
--            COMPILE_DEFINITIONS "$<$<CONFIG:Release>:CAPSTONE_PPC_DETAIL_SLOT_LAYOUT>")
--    endif()
-     set(CSTOOL_SRC
-         ${CSTOOL_SRC}
-         cstool/cstool_powerpc.c)
-diff --git a/Mapping.h b/Mapping.h
-index 3107dc4d9d5ee5276a4304774272efa72c82d4d7..1b604388bf0f4de90b720dd2620520b073c4159f 100644
---- a/Mapping.h
-+++ b/Mapping.h
-@@ -345,6 +345,22 @@ static inline bool map_fill_detail_ops(MCInst *MI)
- 	return MI->fillDetailOps;
- }
- 
-+#ifndef CAPSTONE_DIET
-+/* Copy only the active prefix, in pairs and at most one leading element. */
-+static inline void copyImplicitRegisters(uint16_t *dst, const uint16_t *src,
-+					 uint8_t count)
-+{
-+	while (count) {
-+		if (count == 1) {
-+			dst[0] = src[0];
-+			return;
-+		}
-+		count -= 2;
-+		memcpy(dst + count, src + count, 2 * sizeof(*src));
-+	}
-+}
-+#endif
-+
- void map_set_is_alias_insn(MCInst *MI, bool Val, uint64_t Alias);
- 
- void map_set_alias_id(MCInst *MI, const SStream *O,
-diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c
-index 5cc52a52fcfe66cd82863d3904fba196ff5512d2..68c220ff32cd13b6a971979f6f80d5a601a36184 100644
---- a/arch/AArch64/AArch64Mapping.c
-+++ b/arch/AArch64/AArch64Mapping.c
-@@ -924,9 +924,17 @@ static void AArch64_add_not_defined_ops(MCInst *MI, const SStream *OS)
- void AArch64_set_instr_map_data(MCInst *MI)
- {
- 	map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));
-+#ifndef CAPSTONE_DIET
-+	if (!MI->flat_insn->detail)
-+		return;
-+	const insn_map *row = &aarch64_insns[MCInst_getOpcode(MI)];
-+	/* Generated lists are zero-terminated. An empty row appends nothing. */
-+	if (!(row->regs_use[0] | row->regs_mod[0] | row->groups[0]))
-+		return;
- 	map_implicit_reads(MI, aarch64_insns);
- 	map_implicit_writes(MI, aarch64_insns);
- 	map_groups(MI, aarch64_insns);
-+#endif
- }
- 
- 
-@@ -935,25 +943,33 @@ void AArch64_set_instr_map_data(MCInst *MI)
-  * scan, the table's internal opcode suffices for the normal public mapper. */
- static unsigned scanImmediateOpcode(uint32_t word)
- {
--	if ((word & 0x7c000000) == 0x14000000)
--		return word >> 31 ? AArch64_BL : AArch64_B;
--	if ((word & 0x1f000000) == 0x10000000)
--		return word >> 31 ? AArch64_ADRP : AArch64_ADR;
--	if ((word & 0x7e000000) == 0x34000000) {
--		static const unsigned opcodes[2][2] = {
--			{ AArch64_CBZW, AArch64_CBNZW },
--			{ AArch64_CBZX, AArch64_CBNZX },
-+	const unsigned top = word >> 24;
-+	if ((top & 0x7c) == 0x14)
-+		return top >> 7 ? AArch64_BL : AArch64_B;
-+	if ((top & 0x7c) == 0x34) {
-+		/* Bit 31 selects the register width; bits 25:24 select
-+		 * compare/test and zero/nonzero. */
-+		static const uint16_t opcodes[2][4] = {
-+			{ AArch64_CBZW, AArch64_CBNZW, AArch64_TBZW,
-+			  AArch64_TBNZW },
-+			{ AArch64_CBZX, AArch64_CBNZX, AArch64_TBZX,
-+			  AArch64_TBNZX },
- 		};
--		return opcodes[word >> 31][(word >> 24) & 1];
-+		return opcodes[top >> 7][top & 3];
- 	}
-+	if ((top & 0x1f) == 0x10)
-+		return top >> 7 ? AArch64_ADRP : AArch64_ADR;
- 	if ((word & 0x1f800000) == 0x11000000) {
- 		static const unsigned opcodes[8] = {
- 			AArch64_ADDWri,	 AArch64_ADDSWri, AArch64_SUBWri,
- 			AArch64_SUBSWri, AArch64_ADDXri,  AArch64_ADDSXri,
- 			AArch64_SUBXri,	 AArch64_SUBSXri,
- 		};
--		return opcodes[word >> 29];
-+		return opcodes[top >> 5];
- 	}
-+	/* Bit 4 selects BC.cond, which requires a feature check. */
-+	if (top == 0x54)
-+		return (word & 0x10) ? 0 : AArch64_Bcc;
- 	return 0;
- }
- #endif
-@@ -1232,22 +1248,20 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
- 			uint8_t *regs_read_count, cs_regs regs_write,
- 			uint8_t *regs_write_count)
- {
--	uint8_t i;
--	uint8_t read_count, write_count;
--	cs_aarch64 *aarch64 = &(insn->detail->aarch64);
--
--	read_count = insn->detail->regs_read_count;
--	write_count = insn->detail->regs_write_count;
-+	const cs_detail *detail = insn->detail;
-+	const cs_aarch64 *aarch64 = &detail->aarch64;
-+	uint8_t read_count = detail->regs_read_count;
-+	uint8_t write_count = detail->regs_write_count;
- 
--	// implicit registers
--	memcpy(regs_read, insn->detail->regs_read,
--	       read_count * sizeof(insn->detail->regs_read[0]));
--	memcpy(regs_write, insn->detail->regs_write,
--	       write_count * sizeof(insn->detail->regs_write[0]));
-+	if (read_count | write_count) {
-+		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
-+		copyImplicitRegisters(regs_write, detail->regs_write,
-+				      write_count);
-+	}
- 
- 	// explicit registers
--	for (i = 0; i < aarch64->op_count; i++) {
--		cs_aarch64_op *op = &(aarch64->operands[i]);
-+	for (uint8_t i = 0; i < aarch64->op_count; i++) {
-+		const cs_aarch64_op *op = &aarch64->operands[i];
- 		switch ((int)op->type) {
- 		case AARCH64_OP_REG:
- 			if ((op->access & CS_AC_READ) &&
-@@ -1276,7 +1290,7 @@ void AArch64_reg_access(const cs_insn *insn, cs_regs regs_read,
- 				regs_read[read_count] = (uint16_t)op->mem.index;
- 				read_count++;
- 			}
--			if ((insn->detail->writeback) &&
-+			if (detail->writeback &&
- 			    (op->mem.base != AARCH64_REG_INVALID) &&
- 			    !arr_exist_inline(regs_write, write_count,
- 					      op->mem.base)) {
-@@ -3107,17 +3121,4 @@ void AArch64_insert_detail_op_sme(MCInst *MI, unsigned index,
- 	insert_op(MI, index, op);
- }
- 
--#ifdef CAPSTONE_AARCH64_DETAIL_LAYOUT
--/* Keep decoder entry offsets in the mixed Clang 18 link after shortening
-- * the operand writers. */
--static __attribute__((used, naked, aligned(4))) void AArch64_mapping_padding(void)
--{
--#if defined(__aarch64__)
--	__asm__(".space 204");
--#else
--	__asm__(".space 192");
--#endif
--}
--#endif
--
- #endif
-diff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c
-index 05a8f40d4270b98e48d6b44f1f3cf94043d39c9b..668c430c8c9a44ce65bff5d72dfce609b3c5dc99 100644
---- a/arch/PowerPC/PPCMapping.c
-+++ b/arch/PowerPC/PPCMapping.c
-@@ -144,18 +144,15 @@ void PPC_check_updates_cr0(MCInst *MI)
- #endif // CAPSTONE_DIET
- }
- 
-+#ifndef CAPSTONE_DIET
- /// Parses and adds the branch predicate information and the BH field.
- static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
--				      size_t BytesLen)
-+				      size_t BytesLen, ppc_insn_form form)
- {
--	if (!detail_is_set(MI))
--		return;
--#ifndef CAPSTONE_DIET
- 	CS_ASSERT_RET(MI && Bytes);
- 	if (BytesLen < 4)
- 		return;
- 
--	ppc_insn_form form = ppc_insns[MI->Opcode].suppl_info.ppc.form;
- 	bool b_form = ppc_is_b_form(form);
- 	if (!(b_form || form == PPC_INSN_FORM_XLFORM_2))
- 		return;
-@@ -209,8 +206,8 @@ static void PPC_add_branch_predicates(MCInst *MI, const uint8_t *Bytes,
- 		PPC_get_detail(MI)->bc.bh = PPC_BH_NOT_PREDICTABLE;
- 		break;
- 	}
--#endif // CAPSTONE_DIET
- }
-+#endif // CAPSTONE_DIET
- 
- #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
- __attribute__((noinline, nouwtable, section(".cs_ppc_public_id_text")))
-@@ -258,6 +255,35 @@ static void PPC_set_short_metadata(MCInst *MI)
- }
- #endif
- 
-+#ifndef CAPSTONE_DIET
-+#ifdef PPC_MIXED_SHORT_METADATA
-+/* Keep branch parsing and register saves off the ID-only path. */
-+__attribute__((noinline))
-+#endif
-+static void PPC_map_detail(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
-+{
-+	const insn_map *row = &ppc_insns[MCInst_getOpcode(MI)];
-+	/* Empty rows append nothing, including to a partially filled record. */
-+	if (row->regs_use[0] | row->regs_mod[0] | row->groups[0]) {
-+#ifdef PPC_MIXED_SHORT_METADATA
-+		PPC_set_short_metadata(MI);
-+#else
-+		map_implicit_reads(MI, ppc_insns);
-+		map_implicit_writes(MI, ppc_insns);
-+		map_groups(MI, ppc_insns);
-+#endif
-+	}
-+	const ppc_insn_form form = row->suppl_info.ppc.form;
-+	/* The cache can outlive CS_OPT_DETAIL. Only derive predicates and CR0
-+	 * while the option is active, as in the individual checks. */
-+	if (detail_is_set(MI)) {
-+		PPC_add_branch_predicates(MI, Bytes, BytesLen, form);
-+		PPC_check_updates_cr0(MI);
-+	}
-+	PPC_get_detail(MI)->format = form;
-+}
-+#endif
-+
- void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
- {
- #ifdef PPC_MIXED_DIRECT_PUBLIC_ID
-@@ -265,40 +291,12 @@ void PPC_set_instr_map_data(MCInst *MI, const uint8_t *Bytes, size_t BytesLen)
- #else
- 	map_cs_id(MI, ppc_insns, ARR_SIZE(ppc_insns));
- #endif
--#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
--	if (!MI->flat_insn->detail)
--		return;
--#endif
--#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
--	if (!MI->flat_insn->detail)
--		return;
--	PPC_set_short_metadata(MI);
--#else
--	map_implicit_reads(MI, ppc_insns);
--	map_implicit_writes(MI, ppc_insns);
--	map_groups(MI, ppc_insns);
--#endif
--	PPC_add_branch_predicates(MI, Bytes, BytesLen);
--	PPC_check_updates_cr0(MI);
--#if defined(CAPSTONE_PPC_DEDICATED_MAPPING) && !defined(CAPSTONE_DIET)
--	PPC_get_detail(MI)->format = ppc_insns[MI->Opcode].suppl_info.ppc.form;
--#else
--	const ppc_suppl_info *suppl_info = map_get_suppl_info(MI, ppc_insns);
--	if (suppl_info) {
--		PPC_get_detail(MI)->format = suppl_info->form;
--	}
-+#ifndef CAPSTONE_DIET
-+	if (MI->flat_insn->detail)
-+		PPC_map_detail(MI, Bytes, BytesLen);
- #endif
- }
- 
--#if defined(PPC_MIXED_SHORT_METADATA) && !defined(CAPSTONE_DIET)
--/* Keep the following mixed-library entry points at their measured offsets. */
--__attribute__((used, naked, aligned(1), nouwtable))
--static void PPC_short_metadata_extent(void)
--{
--	__asm__(".space 16");
--}
--#endif
--
- /// Initialize PPCs detail.
- void PPC_init_cs_detail(MCInst *MI)
- {
-@@ -664,6 +662,16 @@ void PPC_set_detail_op_mem(MCInst *MI, unsigned OpNum, uint64_t Val,
- 	op->access = map_get_op_access(MI, OpNum);
- }
- 
-+/* With no ties the generated access needs no adjustment. */
-+static inline cs_ac_type PPC_value_access(const MCInst *MI, unsigned OpNum)
-+{
-+#ifndef CAPSTONE_DIET
-+	if (!MI->tied_op_idx_size)
-+		return (cs_ac_type)map_indexed_operand(MI, OpNum)->access;
-+#endif
-+	return map_get_op_access(MI, OpNum);
-+}
-+
- /// Adds a register PPC operand at position OpNum and increases the op_count by
- /// one.
- void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
-@@ -677,7 +685,7 @@ void PPC_set_detail_op_reg(MCInst *MI, unsigned OpNum, ppc_reg Reg)
- 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
- 	op->type = PPC_OP_REG;
- 	op->reg = Reg;
--	op->access = map_get_op_access(MI, OpNum);
-+	op->access = PPC_value_access(MI, OpNum);
- 	PPC_inc_op_count(MI);
- }
- 
-@@ -694,7 +702,7 @@ void PPC_set_detail_op_imm(MCInst *MI, unsigned OpNum, int64_t Imm)
- 	cs_ppc_op *op = PPC_get_detail_op(MI, 0);
- 	op->type = PPC_OP_IMM;
- 	op->imm = Imm;
--	op->access = map_get_op_access(MI, OpNum);
-+	op->access = PPC_value_access(MI, OpNum);
- 	PPC_inc_op_count(MI);
- }
- 
-@@ -759,12 +767,3 @@ void PPC_insert_detail_op_imm_at(MCInst *MI, unsigned index, int64_t Val,
- }
- 
- #endif
--
--#ifdef CAPSTONE_PPC_DETAIL_SLOT_LAYOUT
--/* The checked slot is reused within an update. Keep later decoders at
-- * their existing offsets in the measured mixed Clang link. */
--static __attribute__((used, naked, aligned(1))) void PPC_mapping_padding(void)
--{
--	__asm__(".space 80");
--}
--#endif
 diff --git a/arch/X86/X86ATT32Record.h b/arch/X86/X86ATT32Record.h
-index 7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7..60616622c6f7cbbf928baa0587be8e661943b584 100644
+index 7dfbe38dd104e7b048eb990c7a28dcc95fb18bb7..86cc27098eaec62786afc257521ed08bc5f031b0 100644
 --- a/arch/X86/X86ATT32Record.h
 +++ b/arch/X86/X86ATT32Record.h
-@@ -16,10 +16,6 @@ X86_ATT32_RECORD_STORAGE CS_PRESERVE_MOST bool
- X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		     cs_insn *insn, uint16_t *length, cs_record_request request)
- {
--#if defined(__x86_64__) && !X86_ATT32_INDEXED
--	/* Preserve the original frame-record extent with DW_CFA_nop. */
--	__asm__(".cfi_escape 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0");
--#endif
- #if X86_ATT32_INDEXED
- 	/* The ordinary reader already validated the mode, prefix, and ModR/M. */
- 	if (size < X86_ATT32_HEADER_END)
-@@ -99,8 +95,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		plan = vex ? plans->vex : first == 0x66 ? plans->sse :
- 			      opcode == 0x6f ? X86_ATT_F3_MOVDQU : 0;
- 	}
--	const unsigned recipe = (plan >> X86_VEX_RECORD_RECIPE_SHIFT) & 255;
--	const unsigned count = recipe >> 6;
-+	/* The middle source is vvvv exactly for three operands. */
-+	const unsigned count = 2 + ((plan >> 30) & 1);
- 	const unsigned vvvv = (~flags >> 3) & 7;
- 	if (!plan)
- 		goto uncommon_form;
-@@ -137,17 +133,16 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -137,8 +137,7 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
  			memcpy(insn->bytes + X86_ATT32_DISP_OFFSET, &disp, sizeof(disp));
  		}
  	}
 -	const unsigned form_index = (plan & 255) - (memory ? 0 : X86_ATT_REGISTER_FIRST - 1);
 -	const struct X86ATTOutputForm *form = &att_output_forms[form_index];
-+	const unsigned name = plan & 0x3fff;
++	const struct X86ATTOutputForm *form = &att_output_forms[plan & 255];
  	const unsigned vector_base = wide ? 8 : 0;
  	const unsigned regs[] = { ((modrm >> 3) & 7) + vector_base, vvvv + vector_base,
  				  rm + vector_base };
- 
--	insn->id = (plan >> X86_VEX_RECORD_PUBLIC_SHIFT) & 4095;
-+	insn->id = (plan >> 14) & 4095;
- 	*length = insn->size = X86_ATT32_HEADER_END + disp_size;
- 	memcpy(insn->bytes, &header, sizeof(header));
--	const char *mnemonic = att_register_mnemonics + (form->mnemonic >> 5);
--	const unsigned name_size = (form->mnemonic & 31) - 1;
-+	const char *mnemonic = att_register_mnemonics + (name >> 5);
-+	const unsigned name_size = (name & 31) - 1;
- #if defined(__x86_64__) && !X86_ATT32_INDEXED
- 	/* The pool permits a 16-byte read at every mnemonic. The sliding
- 	 * mask keeps the name and clears its tab and any following bytes. */
-@@ -193,14 +188,13 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 				x86->encoding.disp_offset = X86_ATT32_DISP_OFFSET;
- 				x86->encoding.disp_size = disp_size;
- 			}
--			/* The generator checks that raw register forms leave EFLAGS
-+			/* The generator checks that these SIMD forms leave EFLAGS
- 			 * unchanged and use these operand permissions. */
--			const unsigned destination = CS_AC_WRITE |
--						     ((plan & X86_VEX_RECORD_READS_DST) ? CS_AC_READ : 0);
--			permissions = memory ? form->access :
--				      count == 3 ? CS_AC_READ | (CS_AC_READ << 2) |
--						   (CS_AC_WRITE << 4) :
--						   CS_AC_READ | (destination << 2);
-+			permissions = CS_AC_READ | (CS_AC_WRITE << 2);
-+			if (plan & X86_VEX_RECORD_READS_DST)
-+				permissions |= CS_AC_READ << 2;
-+			if (count == 3)
-+				permissions = CS_AC_READ | (CS_AC_READ << 2) | (CS_AC_WRITE << 4);
- 			detail->groups[0] = !vex ? X86_GRP_SSE2 :
- 				wide && (plan & X86_VEX_RECORD_AVX2) ? X86_GRP_AVX2 : X86_GRP_AVX;
- 			const bool no_vlx = (plan & X86_VEX_RECORD_NOVLX) != 0;
-@@ -210,6 +204,8 @@ X86_ATT32_RECORD(cs_struct *handle, const uint8_t *code, size_t size,
- 		}
- 	}
- 
-+	/* Source 2 is r/m, source 1 is vvvv, source 0 is reg. */
-+	const unsigned recipe = (plan >> 28) & 14;
- 	char *out = insn->op_str;
- 	for (unsigned i = 0, recipe_cursor = recipe; i < count; ++i, recipe_cursor >>= 2) {
- 		if (i) {
 diff --git a/arch/X86/X86ATTPlainEvexOutput.c b/arch/X86/X86ATTPlainEvexOutput.c
 index 56666fa634422c3d0406e2f92897f18c2af704fc..6edf4a88fed4a9c7a982b1eb34aff5a066f88c1c 100644
 --- a/arch/X86/X86ATTPlainEvexOutput.c
@@ -968,10 +551,10 @@ index fcc61c54e564ef403af6992faa8c9b81d6326143..80159112bf4cf672341a2b491a1a2167
 +	return writeVSIB(handle, code, size, insn, length, regs, true, scatter);
 +}
 diff --git a/arch/X86/X86GenATT32CompactRegister.inc b/arch/X86/X86GenATT32CompactRegister.inc
-index adfe7304de2836cfeea31afc0c48dd82333e5a0b..268ed4082723f387cba52aaa7ea3ec130683a400 100644
+index adfe7304de2836cfeea31afc0c48dd82333e5a0b..e60296894798c1f45c87e449a94c21177ae912fb 100644
 --- a/arch/X86/X86GenATT32CompactRegister.inc
 +++ b/arch/X86/X86GenATT32CompactRegister.inc
-@@ -38,38 +38,60 @@ static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {
+@@ -38,38 +38,38 @@ static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {
  struct X86ATTRegisterPlans { uint32_t vex, sse; };
  static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {
  	{ 0 },
@@ -1008,82 +591,42 @@ index adfe7304de2836cfeea31afc0c48dd82333e5a0b..268ed4082723f387cba52aaa7ea3ec13
 -	{ UINT32_C(0x3c6436db), UINT32_C(0x482184b2) },
 -	{ UINT32_C(0x3c643dde), UINT32_C(0x48218bb5) },
 -	{ UINT32_C(0x3c6437dc), UINT32_C(0x482185b3) },
-+	{ UINT32_C(0x655c072b), UINT32_C(0x3071474a) },
-+	{ UINT32_C(0x655cc9eb), UINT32_C(0x3071ca0a) },
-+	{ UINT32_C(0x655c488b), UINT32_C(0x307188aa) },
-+	{ UINT32_C(0x650ccc8a), UINT32_C(0x30608ca9) },
-+	{ UINT32_C(0x6d17d4c9), UINT32_C(0x306514e8) },
-+	{ UINT32_C(0x6d189829), UINT32_C(0x30659848) },
-+	{ UINT32_C(0x6d1815e9), UINT32_C(0x30655608) },
-+	{ UINT32_C(0x650d4f0a), UINT32_C(0x3060cf29) },
-+	{ UINT32_C(0x655b030b), UINT32_C(0x3070832a) },
-+	{ UINT32_C(0x655bc5cb), UINT32_C(0x307105ea) },
-+	{ UINT32_C(0x655b446b), UINT32_C(0x3070c48a) },
-+	{ UINT32_C(0x650c8b4a), UINT32_C(0x30604b69) },
-+	{ UINT32_C(0x655c818c), UINT32_C(0x309801ab) },
-+	{ UINT32_C(0x655b800c), UINT32_C(0x3097c02b) },
-+	{ UINT32_C(0x21011a68), UINT32_C(0x20751a87) },
-+	{ UINT32_C(0x6d165049), UINT32_C(0x30645068) },
-+	{ UINT32_C(0x6d1713a9), UINT32_C(0x3064d3c8) },
-+	{ UINT32_C(0x6d169169), UINT32_C(0x30649188) },
-+	{ UINT32_C(0x6d0e2027), UINT32_C(0x3061a046) },
-+	{ UINT32_C(0x6d435d68), UINT32_C(0x306a5d87) },
-+	{ UINT32_C(0x6d1127c6), UINT32_C(0x3063a7e5) },
-+	{ UINT32_C(0x6d10a1e7), UINT32_C(0x30636206) },
-+	{ UINT32_C(0x6d429c68), UINT32_C(0x306a1c87) },
-+	{ UINT32_C(0x6d45ae45), UINT32_C(0x306aee64) },
-+	{ UINT32_C(0x6d5da886), UINT32_C(0x307228a5) },
-+	{ UINT32_C(0x65335949), UINT32_C(0x30681968) },
-+	{ UINT32_C(0x6d5662c7), UINT32_C(0x306ea2e6) },
-+	{ UINT32_C(0x6d582567), UINT32_C(0x30706586) },
-+	{ UINT32_C(0x6d56a3a7), UINT32_C(0x306ee3c6) },
-+	{ UINT32_C(0x6d56e487), UINT32_C(0x306f24a6) },
-+	{ UINT32_C(0x6d0d9e67), UINT32_C(0x30611e86) },
-+	{ UINT32_C(0x6d0f6107), UINT32_C(0x3062e126) },
-+	{ UINT32_C(0x6d0ddf47), UINT32_C(0x30615f66) },
-+};
-+#define X86_ATT_F3_MOVDQU UINT32_C(0x20755b87)
-+
-+static const uint32_t att_memory_plan[] X86_ATT_READ_DATA = {
-+	0,
-+	UINT32_C(0x306a5d87),
-+	UINT32_C(0x3062e126),
-+	UINT32_C(0x6d0f6107),
-+	UINT32_C(0x80751a87),
-+	UINT32_C(0x80755b87),
-+	UINT32_C(0x81025b68),
-+	UINT32_C(0x81011a68),
-+	UINT32_C(0x20751a87),
-+	UINT32_C(0x20755b87),
-+	UINT32_C(0x21025b68),
-+	UINT32_C(0x21011a68),
-+	UINT32_C(0x306aee64),
-+	UINT32_C(0x30615f66),
-+	UINT32_C(0x6d0ddf47),
-+	UINT32_C(0x30681968),
-+	UINT32_C(0x65335949),
-+	UINT32_C(0x306a1c87),
-+	UINT32_C(0x6d429c68),
++	{ UINT32_C(0x1c657051), UINT32_C(0x4821c529) },
++	{ UINT32_C(0x1c657354), UINT32_C(0x4821c72c) },
++	{ UINT32_C(0x1c657152), UINT32_C(0x4821c62a) },
++	{ UINT32_C(0x1c643334), UINT32_C(0x4821820b) },
++	{ UINT32_C(0x3c645f41), UINT32_C(0x48219418) },
++	{ UINT32_C(0x3c646244), UINT32_C(0x4821961b) },
++	{ UINT32_C(0x3c646042), UINT32_C(0x48219519) },
++	{ UINT32_C(0x1c643536), UINT32_C(0x4821830d) },
++	{ UINT32_C(0x1c656c4d), UINT32_C(0x4821c225) },
++	{ UINT32_C(0x1c656f50), UINT32_C(0x4821c428) },
++	{ UINT32_C(0x1c656d4e), UINT32_C(0x4821c326) },
++	{ UINT32_C(0x1c643233), UINT32_C(0x4821810a) },
++	{ UINT32_C(0x1c657253), UINT32_C(0x4822602b) },
++	{ UINT32_C(0x1c656e4f), UINT32_C(0x48225f27) },
++	{ UINT32_C(0x08240431), UINT32_C(0x0821d407) },
++	{ UINT32_C(0x3c64593d), UINT32_C(0x48219114) },
++	{ UINT32_C(0x3c645c40), UINT32_C(0x48219317) },
++	{ UINT32_C(0x3c645a3e), UINT32_C(0x48219215) },
++	{ UINT32_C(0x3c643839), UINT32_C(0x48218610) },
++	{ UINT32_C(0x3c650d47), UINT32_C(0x4821a91e) },
++	{ UINT32_C(0x3c64443c), UINT32_C(0x48218e13) },
++	{ UINT32_C(0x3c64423b), UINT32_C(0x48218d12) },
++	{ UINT32_C(0x3c650a46), UINT32_C(0x4821a81d) },
++	{ UINT32_C(0x3c651648), UINT32_C(0x4821ab20) },
++	{ UINT32_C(0x3c657655), UINT32_C(0x4821c82e) },
++	{ UINT32_C(0x1c64cd45), UINT32_C(0x4821a01c) },
++	{ UINT32_C(0x3c655949), UINT32_C(0x4821ba21) },
++	{ UINT32_C(0x3c65604c), UINT32_C(0x4821c124) },
++	{ UINT32_C(0x3c655a4a), UINT32_C(0x4821bb22) },
++	{ UINT32_C(0x3c655b4b), UINT32_C(0x4821bc23) },
++	{ UINT32_C(0x3c643637), UINT32_C(0x4821840e) },
++	{ UINT32_C(0x3c643d3a), UINT32_C(0x48218b11) },
++	{ UINT32_C(0x3c643738), UINT32_C(0x4821850f) },
  };
 -#define X86_ATT_F3_MOVDQU UINT32_C(0x0821d5ac)
-diff --git a/arch/X86/X86GenATT32SimdMemory.inc b/arch/X86/X86GenATT32SimdMemory.inc
-index 31e2d01b40d90588f507210bbb32127dc848feca..f14021e488528e8d90990fcc8ff8a9c3571b952a 100644
---- a/arch/X86/X86GenATT32SimdMemory.inc
-+++ b/arch/X86/X86GenATT32SimdMemory.inc
-@@ -1,4 +1,5 @@
- /* Packed canonical output rows for PE32 SIMD addresses. */
-+#ifdef X86_ATT_MEMORY_PLANS
- static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
- 	0,
- 	UINT32_C(0x821a967),
-@@ -20,6 +21,7 @@ static const uint32_t att_memory_plan[] X86_ATT_MEMORY_PLANS = {
- 	UINT32_C(0x821a864),
- 	UINT32_C(0x3c650a63),
- };
-+#endif
- 
- /* Both VEX.L values use the VMOVDQA access and operand-order plan.
-  * The writer takes the operand widths from VEX.L. */
++#define X86_ATT_F3_MOVDQU UINT32_C(0x0821d508)
 diff --git a/arch/X86/X86GenATT32VexRegister.inc b/arch/X86/X86GenATT32VexRegister.inc
 index dfacf7227118bfdbb9f47f474c197477b3e46d71..cc95773db2c7e9a566170c1cb129af93d952cf1a 100644
 --- a/arch/X86/X86GenATT32VexRegister.inc
@@ -4807,119 +4350,6 @@ index d7583b1dec912a50e53134ca238811752b3c5f4d..358da39dbaf8267745d957ace25bab3c
  	__attribute__((musttail)) return X86_writeIntel32LegacyMissBase(
  		code, size, insn, length, lead);
  }
-diff --git a/arch/X86/X86Intel32SseOutput.h b/arch/X86/X86Intel32SseOutput.h
-index 806ce0facdd715396e965aa2d3cd273a3a671b67..223f6c6165d390f7e82e5b8ea40ca247228a75f5 100644
---- a/arch/X86/X86Intel32SseOutput.h
-+++ b/arch/X86/X86Intel32SseOutput.h
-@@ -6,18 +6,31 @@
- 
- #include "X86LegacyVectorRow32.h"
- 
-+CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
-+
-+enum X86Legacy32Form {
-+	X86_LEGACY32_GENERAL,
-+	X86_LEGACY32_MEMORY,
-+	X86_LEGACY32_PAIR,
-+};
-+
- static inline __attribute__((always_inline)) bool
- writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn,
- 				 uint16_t *length, unsigned header, unsigned plan,
- 				 const struct X86LegacyVectorRow32 rows[][2], bool vex,
--				 unsigned bank, bool primary)
-+				 unsigned bank, enum X86Legacy32Form form)
- {
-+	const bool primary = form != X86_LEGACY32_GENERAL;
- 	const unsigned opcode = code[header - 2];
- 	if (!plan)
- 		return false;
- 	const unsigned modrm = code[header - 1];
- 	const unsigned mod = modrm >> 6, rm = modrm & 7;
- 	const bool memory = mod != 3, sib = memory && rm == 4;
-+	/* writeIntel32Vector selects the form from this same ModR/M byte
-+	 * after checking the entire header. Other callers use GENERAL. */
-+	if (primary)
-+		__builtin_assume((form == X86_LEGACY32_PAIR) != memory);
- 	const bool absolute = !mod && rm == 5;
- 	const struct X86LegacyVectorRow32 *row = &rows[plan][memory];
- 	const unsigned offset = header + sib;
-@@ -88,6 +101,14 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 					const char name[3] = { 'm', 'm', (char)('0' + regs[i]) };
- 					memcpy(out, name, sizeof(name));
- 					out += sizeof(name);
-+				} else if (primary) {
-+					/* In both memory orders the XMM operand is
-+					 * ModR/M.reg, always a single digit. */
-+					uint32_t name;
-+					memcpy(&name, "xmm0", sizeof(name));
-+					name |= (uint32_t)field << 24;
-+					memcpy(out, &name, sizeof(name));
-+					out += sizeof(name);
- 				} else {
- 					out = writeVectorRegister(out, 0, regs[i]);
- 				}
-@@ -102,7 +123,10 @@ writeLegacy32VectorRecordForBank(const uint8_t *code, size_t size, cs_insn *insn
- 				out += 11;
- 			}
- 			if (absolute) {
--				out = writeUnsignedImmediate(out, (uint32_t)disp);
-+				/* op_str is already clear, including the unused digits
-+				 * after a short absolute address. */
-+				out = primary ? X86_writeVex32Absolute(out, (uint32_t)disp) :
-+						writeUnsignedImmediate(out, (uint32_t)disp);
- 			} else {
- 				memcpy(out, base->name, sizeof(base->name));
- 				out += base->length;
-@@ -183,7 +207,8 @@ writeLegacy32VectorRecord(const uint8_t *code, size_t size, cs_insn *insn,
- 			  const struct X86LegacyVectorRow32 rows[][2], bool vex)
- {
- 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header, plan,
--						rows, vex, X86_REG_XMM0, false);
-+						rows, vex, X86_REG_XMM0,
-+						X86_LEGACY32_GENERAL);
- }
- 
- #define X86_INTEL32_VECTOR_ROWS __attribute__((section(".cs_x86_intel32_vector_rodata")))
-@@ -260,7 +285,8 @@ writeIntel32MMX(const uint8_t *code, size_t size, cs_insn *insn, uint16_t *lengt
- 		unsigned plan)
- {
- 	return writeLegacy32VectorRecordForBank(code, size, insn, length, 3, plan,
--						intel32_mmx_rows, false, X86_REG_MM0, false);
-+						intel32_mmx_rows, false, X86_REG_MM0,
-+						X86_LEGACY32_GENERAL);
- }
- 
- #define X86_INTEL32_WORD_SHUFFLE_ROWS __attribute__((section(".cs_x86_intel32_word_shuffle_rodata")))
-@@ -348,8 +374,15 @@ static bool writeIntel32Vector(const uint8_t *code, size_t size, cs_insn *insn,
- 		__attribute__((musttail)) return X86_writeIntel32LegacyMiss(
- 			code, size, insn, length, lead);
- 	}
-+	/* Specialize the same writer for each form so a register pair
-+	 * never has to plan a SIB or displacement. */
-+	if (modrm < 0xc0)
-+		return writeLegacy32VectorRecordForBank(
-+			code, size, insn, length, header, plan, rows, false,
-+			X86_REG_XMM0, X86_LEGACY32_MEMORY);
- 	return writeLegacy32VectorRecordForBank(code, size, insn, length, header,
--						plan, rows, false, X86_REG_XMM0, true);
-+						plan, rows, false, X86_REG_XMM0,
-+						X86_LEGACY32_PAIR);
- }
- 
- #endif
-diff --git a/arch/X86/X86Intel32VectorOutput.c b/arch/X86/X86Intel32VectorOutput.c
-index 71ad11b593b16a0e5c6c393cea46fa9bdc7f3a97..562f4c6426327f7a889b9e6c451ca17bb22c7d56 100644
---- a/arch/X86/X86Intel32VectorOutput.c
-+++ b/arch/X86/X86Intel32VectorOutput.c
-@@ -21,7 +21,6 @@ static bool writeIntel32Vex2ShortMove(const uint8_t *code, size_t size, cs_insn
-                                     uint16_t *length);
- #define X86_VEX32_INDEXED_OUTPUT
- #define X86_VEX32_DISPLACEMENT X86_writePaddedDisplacement
--CAPSTONE_INTERNAL char *X86_writeVex32Absolute(char *out, uint32_t value);
- #define X86_VEX32_ABSOLUTE X86_writeVex32Absolute
- #define X86_VEX32_MEMORY_WRITE X86_writeVex32IndexedMemory
- #include "X86Vex32MemoryOutput.h"
 diff --git a/arch/X86/X86Intel64ScalarMiss.c b/arch/X86/X86Intel64ScalarMiss.c
 index 9c57d58dabebd5014a5dc0b40a37d65d6f8cda69..751daed49145b67b7bdea0b1db573ace8c34a0ad 100644
 --- a/arch/X86/X86Intel64ScalarMiss.c
@@ -5483,128 +4913,6 @@ index 0000000000000000000000000000000000000000..b09c5fd59a1535cf5766fa035ee26298
 +#undef X86_PREFETCH_ROWS
 +
 +#endif
-diff --git a/arch/X86/X86Mapping.c b/arch/X86/X86Mapping.c
-index 1d4ca02257bd282bc2fd381c5ec2e9e6ddd6777e..eb4f4e1e2827c02c4af109d5ab88c67c02170bb0 100644
---- a/arch/X86/X86Mapping.c
-+++ b/arch/X86/X86Mapping.c
-@@ -12015,42 +12015,78 @@ const uint8_t *X86_get_op_access(cs_struct *h, unsigned int id,
- 	return insn_ops[i].access;
- }
- 
-+static inline bool hasAccessRegister(const uint16_t *regs, unsigned int count,
-+				     unsigned int id)
-+{
-+	while (count) {
-+		if (regs[--count] == id)
-+			return true;
-+	}
-+	return false;
-+}
-+
- void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 		    uint8_t *regs_read_count, cs_regs regs_write,
- 		    uint8_t *regs_write_count)
- {
--	uint8_t i;
--	uint8_t read_count, write_count;
--	cs_x86 *x86 = &(insn->detail->x86);
-+	const cs_detail *detail = insn->detail;
-+	const cs_x86 *x86 = &detail->x86;
- 
--	read_count = insn->detail->regs_read_count;
--	write_count = insn->detail->regs_write_count;
-+	uint8_t read_count = detail->regs_read_count;
-+	uint8_t write_count = detail->regs_write_count;
-+	const cs_x86_op *op = x86->operands;
-+	unsigned int remaining = x86->op_count;
- 
- 	// implicit registers
--	if (read_count == 1)
--		regs_read[0] = insn->detail->regs_read[0];
--	else if (read_count != 0)
--		memcpy(regs_read, insn->detail->regs_read,
--		       read_count * sizeof(insn->detail->regs_read[0]));
--	if (write_count == 1)
--		regs_write[0] = insn->detail->regs_write[0];
--	else if (write_count != 0)
--		memcpy(regs_write, insn->detail->regs_write,
--		       write_count * sizeof(insn->detail->regs_write[0]));
-+	if ((read_count | write_count) != 0) {
-+		copyImplicitRegisters(regs_read, detail->regs_read, read_count);
-+		if (write_count == 2)
-+			memcpy(regs_write, detail->regs_write,
-+			       2 * sizeof(*regs_write));
-+		else if (write_count == 1)
-+			regs_write[0] = detail->regs_write[0];
-+		else
-+			copyImplicitRegisters(regs_write, detail->regs_write,
-+					      write_count);
-+	} else if (remaining) {
-+		/* With no implicit accesses the first register is new. A
-+		 * memory operand without a segment or index adds at most
-+		 * one base read; leave complex addresses to the loop. */
-+		if (op->type == X86_OP_REG) {
-+			if (op->access & CS_AC_READ) {
-+				regs_read[0] = op->reg;
-+				read_count = 1;
-+			}
-+			if (op->access & CS_AC_WRITE) {
-+				regs_write[0] = op->reg;
-+				write_count = 1;
-+			}
-+			++op;
-+			--remaining;
-+		} else if (op->type == X86_OP_MEM &&
-+			   op->mem.segment == X86_REG_INVALID &&
-+			   op->mem.index == X86_REG_INVALID) {
-+			read_count = op->mem.base != X86_REG_INVALID;
-+			if (read_count)
-+				regs_read[0] = op->mem.base;
-+			++op;
-+			--remaining;
-+		}
-+	}
- 
- 	// explicit registers
--	for (i = 0; i < x86->op_count; i++) {
--		cs_x86_op *op = &(x86->operands[i]);
-+	for (; remaining; --remaining, ++op) {
- 		switch ((int)op->type) {
- 		case X86_OP_REG:
- 			if ((op->access & CS_AC_READ) &&
--			    !arr_exist_inline(regs_read, read_count, op->reg)) {
-+			    !hasAccessRegister(regs_read, read_count,
-+					       op->reg)) {
- 				regs_read[read_count] = op->reg;
- 				read_count++;
- 			}
- 			if ((op->access & CS_AC_WRITE) &&
--			    !arr_exist_inline(regs_write, write_count,
--					      op->reg)) {
-+			    !hasAccessRegister(regs_write, write_count,
-+					       op->reg)) {
- 				regs_write[write_count] = op->reg;
- 				write_count++;
- 			}
-@@ -12062,14 +12098,14 @@ void X86_reg_access(const cs_insn *insn, cs_regs regs_read,
- 				read_count++;
- 			}
- 			if ((op->mem.base != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.base)) {
-+			    !hasAccessRegister(regs_read, read_count,
-+					       op->mem.base)) {
- 				regs_read[read_count] = op->mem.base;
- 				read_count++;
- 			}
- 			if ((op->mem.index != X86_REG_INVALID) &&
--			    !arr_exist_inline(regs_read, read_count,
--					      op->mem.index)) {
-+			    !hasAccessRegister(regs_read, read_count,
-+					       op->mem.index)) {
- 				regs_read[read_count] = op->mem.index;
- 				read_count++;
- 			}
 diff --git a/arch/X86/X86MappingInsnOp.inc b/arch/X86/X86MappingInsnOp.inc
 index e670816edf0d64724649d417d76b74642336f7d5..402883fa1316240a7e9c1a33f0d92d01549835b8 100644
 --- a/arch/X86/X86MappingInsnOp.inc
@@ -6443,7 +5751,7 @@ index e58aea0cbfc52f8fc3cb7ec45b52592ca9c227d4..c33625f2bd52d28a86cdf733204c6bb1
  		op->mem.base = rip ? X86_REG_RIP : (x86_reg)base->reg;
  #ifdef X86_LEGACY_INDEXED_MEMORY
 diff --git a/arch/X86/X86PrinterAccess.c b/arch/X86/X86PrinterAccess.c
-index b74498f7c72d69682943c549f37ffcb5ec7da080..8b39008efea6f547391ae6fa51e1912ec1d3c86d 100644
+index b74498f7c72d69682943c549f37ffcb5ec7da080..097d86c75eb9f5cebc6aeb9944828d972522e739 100644
 --- a/arch/X86/X86PrinterAccess.c
 +++ b/arch/X86/X86PrinterAccess.c
 @@ -47,6 +47,13 @@ struct X86ATTAccess {
@@ -6478,32 +5786,7 @@ index b74498f7c72d69682943c549f37ffcb5ec7da080..8b39008efea6f547391ae6fa51e1912e
  		x86->eflags = access_row_flags(row);
  		/* The generator verifies one access entry per printed operand. */
  		memcpy(x86->prefix, mi->x86_prefix, sizeof(x86->prefix));
-@@ -394,19 +401,17 @@ cs_err __wrap_X86_option(cs_struct *handle, cs_opt_type type, size_t value)
- /* Keep the small lookup beside the specialized code. This page is already
-  * mapped, so the record reader leaves the end of the ELF image unchanged. */
- #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
--#define X86_VEX_RECORD_PUBLIC_SHIFT 8
--#define X86_VEX_RECORD_RECIPE_SHIFT 20
--#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 28)
--#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 29)
--#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 30)
-+/* Both register and memory plans store a 14-bit name, a 12-bit
-+ * public ID, three flags and the three significant order bits. */
-+#define X86_VEX_RECORD_AVX2 (UINT32_C(1) << 26)
-+#define X86_VEX_RECORD_NOVLX (UINT32_C(1) << 27)
-+#define X86_VEX_RECORD_READS_DST (UINT32_C(1) << 28)
- typedef char X86VexRecordIdFits[(X86_INS_ENDING <= 4096) ? 1 : -1];
- #include "X86GenATT32CompactRegister.inc"
- #undef X86_ATT_READ_DATA
- 
- #define X86_ATT_READ_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
--#define X86_ATT_MEMORY_PLANS __attribute__((section(".cs_x86_att_before_riscv"), aligned(4)))
- #include "X86GenATT32SimdMemory.inc"
--#undef X86_ATT_MEMORY_PLANS
- #undef X86_ATT_READ_DATA
- 
- #define X86_ATT_SHORT_DATA __attribute__((section(".cs_x86_att_before_riscv"), aligned(8)))
-@@ -696,14 +701,6 @@ static const uint8_t att32_mnemonic_mask[32]
+@@ -696,14 +703,6 @@ static const uint8_t att32_mnemonic_mask[32]
  };
  #endif
  
@@ -6518,7 +5801,7 @@ index b74498f7c72d69682943c549f37ffcb5ec7da080..8b39008efea6f547391ae6fa51e1912e
  #define X86_ATT32_INDEXED 0
  #define X86_ATT32_RECORD_STORAGE CAPSTONE_INTERNAL X86_ATT_RECORD_CODE
  #define X86_ATT32_RECORD X86_decodeATT32Record
-@@ -903,7 +900,8 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -903,7 +902,8 @@ bool X86_decodeATT32Alu(cs_struct *handle, const uint8_t *code, size_t size,
  		memset(detail, 0, offsetof(cs_detail, x86) + sizeof(cs_x86));
  		if (handle->detail_opt & CS_OPT_ON) {
  			cs_x86 *x86 = &detail->x86;
@@ -6529,7 +5812,7 @@ index b74498f7c72d69682943c549f37ffcb5ec7da080..8b39008efea6f547391ae6fa51e1912e
  			x86->addr_size = 4;
  			x86->opcode[0] = lead;
 diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
+index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..e14fbc152158e7756f0573fde2320795a7bd0b4d 100644
 --- a/arch/X86/X86PrinterAccess.ld
 +++ b/arch/X86/X86PrinterAccess.ld
 @@ -36,6 +36,12 @@ SECTIONS
@@ -6597,7 +5880,7 @@ index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..c4845a3ac64ee6f7d480fa58efacc505
      . = . == 0 ? 0 : MAX(., 0x4690);
    }
    .cs_x86_pe32_fallback :
-@@ -434,5 +452,25 @@ SECTIONS
+@@ -434,5 +452,20 @@ SECTIONS
      *(.cs_x86_legacy16_rodata)
      *libcapstone.a:X86PublicPackedIterator.c.o(.rodata .rodata.*)
    }
@@ -6615,11 +5898,6 @@ index c3dcb1de31b2e49808d0d0e1fbba5a7c6e37534b..c4845a3ac64ee6f7d480fa58efacc505
 +  {
 +    *(.cs_x86_amd64_scatter_text)
 +    *(.cs_x86_amd64_scatter_rodata)
-+  }
-+  /* Keep i386 register dispatch separate from shared vector readers. */
-+  .cs_x86_pe32_vex_register :
-+  {
-+    *(.cs_x86_pe32_vex_register_text)
 +  }
  }
  INSERT AFTER .bss;
@@ -6830,21 +6108,13 @@ index 6a5aaf211854670d86aa69cfa700ac4018aaa981..a457a78cca43637beec489845934a571
  
  /* The caller owns admission and source-extension precedence. */
 diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..d12070d6990623dc2f9757423e352dcad4122828 100644
+index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..f1f1aba244233294362e5890c5dc0fecb68a1b36 100644
 --- a/arch/X86/X86SimpleOutput.h
 +++ b/arch/X86/X86SimpleOutput.h
-@@ -90,6 +90,36 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -90,6 +90,28 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
  		      bool wide);
  
  #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+/* Same reader ABI as X86_writeVectorOutput. The i386 caller checked
-+ * VEX length, prefix and register ModR/M. Only the shared register
-+ * writer may decide the map, width and any trailing immediate. */
-+CAPSTONE_INTERNAL bool
-+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
-+			  uint16_t *insn_size,
-+			  const struct X86SimpleRegister *regs, bool wide);
-+
 +/* The Intel AMD64 iterator checked the live options and hooks. */
 +CAPSTONE_INTERNAL bool
 +X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
@@ -6870,37 +6140,11 @@ index e6cec0b7d3e5ac99ccac455ace2723fe1892dd7c..d12070d6990623dc2f9757423e352dca
  CAPSTONE_INTERNAL bool
  X86_writeLegacyVectorOutput32(const uint8_t *code, size_t size, cs_insn *insn,
  			      uint16_t *length,
-diff --git a/arch/X86/X86SimpleOutputImpl.h b/arch/X86/X86SimpleOutputImpl.h
-index 05d1ac3a0d78f39f7e1605a3dafc133fe9950f3b..d23039d9aa08522089b94e9387b95366ea58807c 100644
---- a/arch/X86/X86SimpleOutputImpl.h
-+++ b/arch/X86/X86SimpleOutputImpl.h
-@@ -284,9 +284,13 @@ bool X86_trySimpleOutput(cs_struct *handle, const uint8_t *code, size_t size,
- 		return false;
- 	uint64_t target = 0;
- 	uint16_t first = row->ops[0].reg, second = row->ops[1].reg;
-+#ifdef X86_AMD64_PACKED_HEX
-+	writeSimpleHeader64(insn, row);
-+#else
- 	insn->id = row->id;
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
-+#endif
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	insn->bytes[0] = code[0];
- 	if (form == X86_SIMPLE_FIXED) {
 diff --git a/arch/X86/X86Sse64Output.c b/arch/X86/X86Sse64Output.c
-index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..2c1df5bcbc1366d5900b0d922301d614be45f4dd 100644
+index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..7f928a15c16563cb94f561cec46f794cd1cfebc2 100644
 --- a/arch/X86/X86Sse64Output.c
 +++ b/arch/X86/X86Sse64Output.c
-@@ -20,7 +20,6 @@ __asm__(".pushsection .cs_x86_amd64_text,\"ax\",@progbits\n"
- #endif
- #ifdef X86_AMD64_PACKED_HEX
- #define X86_AMD64_REGISTER_HEX
--#define X86_AMD64_COPY_LEGACY_SSE
- #endif
- #include "../../cs_priv.h"
- #include "X86ScanAdapter.h"
-@@ -128,6 +127,12 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -128,6 +128,12 @@ static bool writeIndirect64(const uint8_t *code, size_t size, cs_insn *insn,
  #define X86_FIXED_INDIRECT writeIndirect64
  #endif
  
@@ -6913,7 +6157,7 @@ index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..2c1df5bcbc1366d5900b0d922301d614
  /* Only the bare VEX2 opcode plan enters here. Packed base-relative
   * loads and stores share their address and detail construction with SSE. */
  static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
-@@ -168,8 +173,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
+@@ -168,8 +174,8 @@ static bool writeVex2Output64(cs_struct *handle, const uint8_t *code,
  					      size, true))
  			return true;
  	}
@@ -6924,86 +6168,7 @@ index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..2c1df5bcbc1366d5900b0d922301d614
  }
  
  #ifdef X86_MIXED_PUBLIC_AMD64_TEXT
-@@ -222,6 +227,49 @@ writeScalarImmediate64(cs_struct *handle, const uint8_t *code, size_t size,
- #pragma clang section text = ".cs_x86_amd64_text"
- #endif
- 
-+#ifdef X86_AMD64_PACKED_HEX
-+/* The first 16 bytes contain the ID followed by the complete spelling.
-+ * Shifting the ID away also supplies the four trailing zero bytes without
-+ * loading any operand data. Keep the rest of the public field cleared. */
-+static inline void writeSimpleHeader64(cs_insn *insn,
-+					 const struct X86SimpleOutput *row)
-+{
-+	_Static_assert(offsetof(struct X86SimpleOutput, mnemonic) == 4 &&
-+		       sizeof(row->mnemonic) == 12 && sizeof(insn->mnemonic) == 32,
-+		       "simple mnemonic layout");
-+	__m128i entry;
-+	memcpy(&entry, row, sizeof(entry));
-+	insn->id = (unsigned)_mm_cvtsi128_si32(entry);
-+	entry = _mm_srli_si128(entry, 4);
-+	memcpy(insn->mnemonic, &entry, sizeof(entry));
-+	memset(insn->mnemonic + sizeof(entry), 0,
-+	       sizeof(insn->mnemonic) - sizeof(entry));
-+}
-+
-+static inline void writeLegacyXMMPair(cs_insn *insn, unsigned first,
-+				      unsigned second)
-+{
-+	/* Both XMM numbers are in [0, 15]. The shared table stores
-+	 * decimal pairs, zero-extending a single digit. */
-+	uint16_t a, b;
-+	memcpy(&a, x86_vector_register_digits + 2 * first, sizeof(a));
-+	memcpy(&b, x86_vector_register_digits + 2 * second, sizeof(b));
-+	/* Insert the first digits at byte 3. The low word then ends in
-+	 * either ", xm" or ", x"; the high word starts with "m" or "mm". */
-+	uint64_t low;
-+	uint16_t mm;
-+	memcpy(&low, first >= 10 ? "xmm\0\0, x" : "xmm\0, xm", sizeof(low));
-+	memcpy(&mm, "mm", sizeof(mm));
-+	low |= (uint64_t)a << 24;
-+	const uint32_t suffix = mm | ((uint32_t)b << 16);
-+	const uint32_t high = first >= 10 ? suffix : suffix >> 8;
-+	const __m128i pair = _mm_unpacklo_epi64(
-+		_mm_cvtsi64_si128((int64_t)low), _mm_cvtsi32_si128((int)high));
-+	memcpy(insn->op_str, &pair, sizeof(pair));
-+	memset(insn->op_str + sizeof(pair), 0, sizeof(insn->op_str) - sizeof(pair));
-+}
-+#endif
-+
- /* The scalar plans have already declined this instruction. A single opcode
-  * lookup supplies the mnemonic, operand order and all implicit effects. */
- static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
-@@ -293,23 +341,25 @@ static bool writeExtraOutput64(cs_struct *handle, const uint8_t *code,
- 	const unsigned first = entry->reverse ? rm : reg,
- 		       second = entry->reverse ? reg : rm;
- 	*insn_size = insn->size = (uint16_t)length;
--	insn->id = row->id;
--#ifdef X86_AMD64_COPY_LEGACY_SSE
-+#ifdef X86_AMD64_PACKED_HEX
- 	if (has_rex)
- 		memcpy(insn->bytes, code, 4);
- 	else {
- 		memcpy(insn->bytes, code, 2);
- 		insn->bytes[2] = mr;
- 	}
-+	writeSimpleHeader64(insn, row);
-+	writeLegacyXMMPair(insn, first, second);
- #else
-+	insn->id = row->id;
- 	memcpy(insn->bytes, code, length);
--#endif
- 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
- 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
- 	memset(insn->op_str, 0, sizeof(insn->op_str));
- 	char *next = writeVectorRegister(insn->op_str, 0, first);
- 	memcpy(next, ", ", 2);
- 	writeVectorRegister(next + 2, 0, second);
-+#endif
- 	if (insn->detail) {
- 		X86_writeSimpleDetail(insn->detail, row, 0x0f, rex, mr,
- 				      (uint16_t)(X86_REG_XMM0 + first),
-@@ -389,8 +439,8 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -389,8 +395,8 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
  	}
  	if (lead == 0x62 && size >= 6 && code[5] >= 0xc0 && (code[3] & 0x10))
  		return writeRoundedRegisters(code, insn, insn_size);
@@ -7014,7 +6179,7 @@ index 7cd8c9a262fb01c6f017d69249a23d5d9f38ef21..2c1df5bcbc1366d5900b0d922301d614
  }
  #undef X86_DIRECT_VECTOR_ENTRY
  #endif
-@@ -398,6 +448,7 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -398,6 +404,7 @@ tryOutput64(cs_struct *handle, const uint8_t *code, size_t size,
  #if defined(X86_AMD64_MODRM_PLANS) && defined(X86_AMD64_PACKED_HEX)
  #define CS_DECODE_FIXED_TEXT_ITERATOR
  #endif
@@ -7168,7 +6333,7 @@ index 0000000000000000000000000000000000000000..d867979f729e44b62664a9a53ce8e338
 +
 +#endif
 diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index aade13d6ac5c1a913787136d16e0219de9c82fb2..b72ddc27c8861108edbcfd0fcca45e00af68613b 100644
+index aade13d6ac5c1a913787136d16e0219de9c82fb2..abdcd64e8debbf71378dc7775988e15bcedc7a82 100644
 --- a/arch/X86/X86VectorOutput.c
 +++ b/arch/X86/X86VectorOutput.c
 @@ -30,6 +30,18 @@ struct PaddingOutput {
@@ -7190,7 +6355,7 @@ index aade13d6ac5c1a913787136d16e0219de9c82fb2..b72ddc27c8861108edbcfd0fcca45e00
  #include "X86VectorRegisterOutput.h"
  
  #ifndef CAPSTONE_X86_EVEX_MEMORY_OUTPUT
-@@ -482,5 +494,152 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
+@@ -482,5 +494,140 @@ static bool writeEvexBroadcast(const uint8_t *code, size_t size, cs_insn *insn,
  	return true;
  }
  
@@ -7328,18 +6493,6 @@ index aade13d6ac5c1a913787136d16e0219de9c82fb2..b72ddc27c8861108edbcfd0fcca45e00
 +	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
 +					 regs);
 +}
-+
-+CAPSTONE_INTERNAL
-+__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
-+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
-+			  uint16_t *insn_size,
-+			  const struct X86SimpleRegister *regs, bool wide)
-+{
-+	(void)regs;
-+	(void)wide;
-+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-+	return writeVexRegisterOutput(code, size, insn, insn_size, prefix);
-+}
 +#endif
  #endif
  #endif
@@ -7372,42 +6525,11 @@ index 734f1e255854d9938c639d256d26de9440896a1c..38dd00f2cf10df3c00736bf81cada2a8
  }
  
  #ifdef X86_MIXED_EVEX_REGISTER_WIDTHS
-diff --git a/arch/X86/X86VectorRegisterWriter.h b/arch/X86/X86VectorRegisterWriter.h
-index f0d9779c46f042a710104eb6ae4bfcae0651065c..4a449415c0437f1cb1f7ceccc4c9daec4a2c25ac 100644
---- a/arch/X86/X86VectorRegisterWriter.h
-+++ b/arch/X86/X86VectorRegisterWriter.h
-@@ -5,12 +5,13 @@
- #define CS_X86_VECTOR_REGISTER_WRITER_H
- 
- #if defined(X86_AMD64_PACKED_VECTOR_REGISTER_NAME) && defined(X86_AMD64_PACKED_HEX)
-+extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
-+
- static inline char *writePackedVectorRegister(char *out, unsigned length_code,
- 					      unsigned number)
- {
- 	/* The SIMD banks use at most two decimal digits. Write the whole
- 	 * name at once and leave the byte after single-digit names zero. */
--	extern CAPSTONE_INTERNAL const char x86_vector_register_digits[64];
- 	uint16_t digits;
- 	memcpy(&digits, x86_vector_register_digits + 2 * number, sizeof(digits));
- 	const uint32_t head = (uint8_t)"xyz"[length_code] | UINT32_C(0x006d6d00) |
 diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 320958ecc2d87dc2cd91dcaf930f4114ce630fe0..4746e554b6f1b0864707d846e31988878ef270ac 100644
+index 320958ecc2d87dc2cd91dcaf930f4114ce630fe0..957566b1efe91a40c351afa11054777cb3abc95b 100644
 --- a/arch/X86/X86Vex32Output.c
 +++ b/arch/X86/X86Vex32Output.c
-@@ -114,7 +114,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 	if (code[prefix + 1] < 0xc0)
- 		return prefix == 2 &&
- 		       writeVex32Memory(code, size, insn, insn_size);
-+#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+	if (!X86_writeAdmittedVector32(code, size, insn, insn_size, NULL, true))
-+#else
- 	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
-+#endif
- 		return false;
- 	if (insn->detail) {
- 		insn->detail->x86.rex = 0;
-@@ -162,9 +166,11 @@ X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
+@@ -162,9 +162,11 @@ X86_decodeATTWordShuffle32(cs_struct *handle, const uint8_t *code, size_t size,
  #include "X86ATT32Vex3Lanes.h"
  #pragma clang section text = ".cs_x86_i386_text" rodata = ".cs_x86_i386_rodata"
  
@@ -7600,32 +6722,10 @@ index 50657bae99a1232ce1d2d65a53b8768a0031db61..c47404748c20e4841d7d13c8462a847b
 +}
 +#endif
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 3a2e86c55d82e2644010247cb940c424dc276ecd..7529b292e599068777c20a41bf72753b75fec0f0 100644
+index 3a2e86c55d82e2644010247cb940c424dc276ecd..80948b5399d4ce3aee25cf277f73855d7ea052d9 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -234,10 +234,17 @@ standalone register queries retain their existing external calls. Queries keep
- their unsigned width and empty lists require no array access. Architecture
- mapping functions still own insertion order and duplicate handling.
- 
--x86 register-access queries skip empty implicit-register copies and assign
--single entries directly. Longer lists retain the existing bounded `memcpy`.
--The read list is copied before the write list; explicit-operand insertion,
--duplicate handling, and unused output entries keep their existing behavior.
-+x86 register-access queries copy implicit reads before writes. They copy
-+pairs from the end of each active list and assign a remaining first entry
-+directly. The common one- and two-write cases use fixed-size copies.
-+With both implicit lists empty, a leading register needs no duplicate check.
-+A leading memory operand without a segment or index contributes at most
-+one base read. Both cases advance the operand pointer and reduce the number
-+left to visit. The regular loop handles all other operands, including complex
-+addresses in the first position. It checks explicit registers, bases and
-+indices against the corresponding output list before appending them. Segment
-+reads are appended without this check. Insertion order and unused output
-+entries are unchanged.
- 
- RISC-V's generated instruction mapping includes every opcode in order, including
- pseudo instructions. `RISCV_get_insn_id` indexes that original table directly;
-@@ -478,6 +485,11 @@ the vector output generator. A byte-sized opcode index selects a compact
+@@ -478,6 +478,11 @@ the vector output generator. A byte-sized opcode index selects a compact
  map/length/ID plan; W and vector length select the canonical public ID.
  The shared prefix predicate and extract-source checks retain reserved-field
  validation, and immediate forms require their final byte before admission.
@@ -7637,48 +6737,7 @@ index 3a2e86c55d82e2644010247cb940c424dc276ecd..7529b292e599068777c20a41bf72753b
  Successful plans return only the compact ID and length; they do not construct
  operands or text. Installed scan adapters retain precedence, and every miss
  returns to the existing extension and generated decoders. Non-EVEX and
-@@ -539,20 +551,35 @@ decoder. Instructions requesting text or detail use the existing path.
- 
- When text and details are disabled in the mixed static x86-64 build,
- the AArch64 decoder classifies common little-endian immediate instructions
--without building operands. Text and detail requests, big-endian mode
--and the remaining instruction forms use the ordinary AArch64 decoder.
-+without building operands. Compare-and-branch and test-and-branch share
-+one opcode table indexed by register width and branch kind. B.cond uses
-+the same public ID mapping as the full decoder; BC.cond keeps its feature
-+check in the full decoder. Text and detail requests, big-endian mode in
-+this build and the remaining forms use the ordinary AArch64 decoder.
-+
-+AArch64 maps the public instruction ID before inspecting the implicit
-+register and group lists. If all three lists are empty, there is nothing
-+to append. Otherwise the normal append operations preserve existing entries.
-+AArch64 and x86 register queries copy the active implicit prefixes before
-+appending explicit operands. The unused tails of the output arrays are
-+not part of either copy.
- 
- The mixed static Linux x86-64 build uses the generated PowerPC
- primary-opcode mask to send ordinary instructions directly to the
- 32-bit decoder table. Prefix instructions and majors used by QPX, SPE or
- paired singles keep the existing feature and table checks.
- 
--PowerPC's mapping in this build returns after setting the public ID when
--no detail record is active. Fresh detail records copy short implicit
-+PowerPC maps the public ID before doing any work specific to detail
-+records. Empty implicit lists need no appends. The same mapping row
-+supplies the instruction format and branch form; branch predicates and
-+CR0 updates also require the live detail option. In the mixed static
-+build described above, fresh detail records copy short implicit
- register and group lists from the decoded instruction's mapping row.
- Long lists or lists with existing entries use the common append helpers.
- Group order, branch predicates and condition-register updates follow the
--same mapping.
-+same mapping. For register and immediate operands, the generated access
-+is final when there are no operand ties. With ties, both ends still use
-+the shared access adjustment.
- 
- The single-record x86 scan fallback in this configuration reuses the
- batch reader's generated F2/F3 mandatory-prefix plans for AMD64.
-@@ -627,11 +654,53 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
+@@ -627,11 +632,46 @@ The ModR/M byte selects MOVHLPS or MOVLHPS for a register source and
  MOVLPS or MOVHPS for a memory source. The generator fills only the
  unprefixed register slots; the 66-prefixed loads still require memory.
  
@@ -7722,17 +6781,10 @@ index 3a2e86c55d82e2644010247cb940c424dc276ecd..7529b292e599068777c20a41bf72753b
 +and immediate tables, instead of appending NOPs to the writer.
 +The ordinary and indexed readers keep their existing admission rules.
 +
-+The PE32 AT&T SIMD reader uses the same 32-bit plan for register
-+and memory output. It holds the mnemonic pool descriptor, public ID,
-+group and access flags, and the significant operand-order bits. Only
-+the three-operand order uses the middle VEX register. The generator
-+rejects other orders and permissions. The canonical address plans and
-+the full-decoder check remain independent of this projection.
-+
  The pure PE32 scan also tries the same generated VEX3 records at feature
  selection for bare C4 instructions. The record must certify the complete
  length and the public ID, and source-owned opcode families still reach
-@@ -1036,6 +1105,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
+@@ -1036,6 +1076,10 @@ EFLAGS table. The resolver restores the zero terminator when copying the
  access values and preserves EFLAGS for a missing row. The printer writes
  flags and operand access at the usual points, which preserves the detail
  visible to custom formatters.
@@ -8208,7 +7260,7 @@ index 0000000000000000000000000000000000000000..ffb3002381456e614358a72b506f50be
 ++	{ CS_AC_WRITE, CS_AC_READ | CS_AC_WRITE, CS_AC_READ, 0 }
 + },
 diff --git a/suite/synctools/x86_att_register_forms.py b/suite/synctools/x86_att_register_forms.py
-index 42c3bb804da8535b8d2355158f83237143be86af..2183d5e0d3be9ee160a7b9f2b17a0fb7e50d3679 100644
+index 42c3bb804da8535b8d2355158f83237143be86af..0525fe0c416f2fa3dd0c1392b0e9d6982242de67 100644
 --- a/suite/synctools/x86_att_register_forms.py
 +++ b/suite/synctools/x86_att_register_forms.py
 @@ -104,7 +104,7 @@ def memory_layout(steps):
@@ -8228,107 +7280,16 @@ index 42c3bb804da8535b8d2355158f83237143be86af..2183d5e0d3be9ee160a7b9f2b17a0fb7
                f"#define X86_ATT_MEMORY_FIRST {memory_first}",
                "static const uint8_t att_output_index[448] X86_ATT_INDEX_DATA = {"]
      output += [f"\t[{slot}] = {entry}," for slot, entry in sorted(index.items())]
-@@ -194,10 +193,53 @@ def output_rows(register_opcodes, register_forms, memory_forms, access_count, op
-     output += ["};", "", f"static const char att_register_mnemonics[{len(pool) + 16}] X86_ATT_STRING_DATA ="]
-     output += ["\t" + json.dumps(text) for text in parts]
-     output[-1] += ";"
--    return "\n".join(output + [""])
--
--
--def compact_register_plans(source, forms, accesses):
-+    return "\n".join(output + [""]), pool, rows
-+
-+
-+def compact_plan(word, text, pool, permissions):
-+    # The three possible orders (r/m, reg), (r/m, vvvv, reg) and
-+    # (reg, r/m) use the low nibbles 2, 6 and 8. The low bit is
-+    # always zero. Bit 2 of the order also encodes the third operand.
-+    recipe = (word >> 20) & 255
-+    require(recipe in (0x82, 0xc6, 0x88) and not word >> 30,
-+            "Unsupported PE32 SIMD operand order or flags")
-+    require(permissions == (1, 1, 2) if recipe == 0xc6 else
-+            permissions == (1, 2) or (recipe == 0x82 and permissions == (1, 3)),
-+            "Unsupported PE32 SIMD operand permissions")
-+    name = pool.index(text) << 5 | len(text)
-+    require(name < 1 << 14, "Compact SIMD mnemonic exceeds 14 bits")
-+    public_id = (word >> 8) & 0xfff
-+    groups = (word >> 28) & 3
-+    reads_dst = permissions[-1] == 3
-+    return (name | (public_id << 14) | (groups << 26) |
-+            (reads_dst << 28) | ((recipe & 15) << 28))
-+
-+
-+def compact_memory_plans(source, rows, pool, first):
-+    # The C verifier compares the source plans (including the width
-+    # aliases) with the full decoder. Project only their output fields.
-+    body = source.split("att_memory_plan[] X86_ATT_MEMORY_PLANS = {", 1)[1].split("};", 1)[0]
-+    values = [item.strip() for item in body.split(",")]
-+    require(values[0] == "0" and values[-1] == "" and len(values) > 2,
-+            "Expected a zero sentinel and PE32 memory plans")
-+    result = ["static const uint32_t att_memory_plan[] X86_ATT_READ_DATA = {", "\t0,"]
-+    for value in values[1:-1]:
-+        match = re.fullmatch(r"UINT32_C\((0x[0-9a-f]+)\)", value)
-+        require(match, "Malformed PE32 memory plan")
-+        word = int(match[1], 16)
-+        form = word & 255
-+        require(first <= form <= len(rows), "Unknown PE32 memory form")
-+        _, text, layout, access = rows[form - 1]
-+        count = (layout >> 2) & 3
-+        require(count == (word >> 26) & 3 and not access >> (2 * count),
-+                "PE32 memory form and operands disagree")
-+        permissions = tuple((access >> (i * 2)) & 3 for i in range(count))
-+        plan = compact_plan(word, text, pool, permissions)
-+        result.append(f"\tUINT32_C(0x{plan:08x}),")
-+    return "\n".join(result + ["};", ""])
-+
-+
-+def compact_register_plans(source, forms, accesses, pool):
-     index, bodies = source.split("static const uint32_t att_simd_opcodes", 1)
-     opcodes = {int(opcode, 16): int(row) for opcode, row in
-                re.findall(r"\[(0x[0-9a-f]+)\] = (\d+),", index)}
-@@ -228,23 +270,18 @@ def compact_register_plans(source, forms, accesses):
-         require(all(old.get(kind, 0) == word for kind, word in enumerate(expanded)),
-                 f"Compact register plans changed opcode 0x{opcode:02x}")
- 
--    def with_permissions(word):
-+    def register_plan(word):
+@@ -231,7 +230,7 @@ def compact_register_plans(source, forms, accesses):
+     def with_permissions(word):
          if not word:
              return 0
 -        first_index = (word & 255) - len(accesses)
 +        first_index = (word & 255) - 1
          require(0 <= first_index < len(forms), "Unknown raw register form")
--        _, operands, access = forms[first_index]
-+        text, operands, access = forms[first_index]
+         _, operands, access = forms[first_index]
          flags, permissions = accesses[access]
-         count = (word >> 26) & 3
--        recipe = (word >> 20) & 255
--        require(recipe in (0x82, 0xc6),
--                "Compact register forms require r/m, [vvvv], reg order")
--        order = tuple(reversed(permissions[:count]))
--        require(len(operands) == count and not word >> 30 and int(flags, 16) == 0 and
--                ((count == 2 and order in ((1, 2), (1, 3))) or
--                 (count == 3 and order == (1, 1, 2))),
--                "Raw register form uses nonstandard permissions")
--        return word | (1 << 30 if count == 2 and order[1] == 3 else 0)
-+        require(len(operands) == count and int(flags, 16) == 0 and
-+                ((word >> 20) & 255) in (0x82, 0xc6),
-+                "Unexpected register operand order or flags")
-+        return compact_plan(word, text, pool, tuple(reversed(permissions[:count])))
- 
-     result = ["/* Derived from the canonical legacy and VEX register records and permissions. */",
-               "static const uint16_t att_simd_register_index[64] X86_ATT_READ_DATA = {"]
-@@ -254,8 +291,8 @@ def compact_register_plans(source, forms, accesses):
-                "static const struct X86ATTRegisterPlans att_simd_opcodes[] X86_ATT_READ_DATA = {",
-                "\t{ 0 },"]
-     for row in rows[1:]:
--        result.append(f"\t{{ UINT32_C(0x{with_permissions(row.get(1, 0)):08x}), UINT32_C(0x{with_permissions(row.get(2, 0)):08x}) }},")
--    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{with_permissions(f3[0x6f]):08x})", ""]
-+        result.append(f"\t{{ UINT32_C(0x{register_plan(row.get(1, 0)):08x}), UINT32_C(0x{register_plan(row.get(2, 0)):08x}) }},")
-+    result += ["};", f"#define X86_ATT_F3_MOVDQU UINT32_C(0x{register_plan(f3[0x6f]):08x})", ""]
-     return "\n".join(result)
- 
- 
-@@ -269,7 +306,9 @@ def packed_opcode_access_rows(accesses):
+@@ -269,7 +268,9 @@ def packed_opcode_access_rows(accesses):
      rows.extend(f"\tUINT64_C({flags})," for flags in flags_values)
      rows += ["};", "",
               "static const struct X86OpcodeAccess x86_access_rows[] X86_ACCESS_ROW_DATA = {"]
@@ -8339,7 +7300,7 @@ index 42c3bb804da8535b8d2355158f83237143be86af..2183d5e0d3be9ee160a7b9f2b17a0fb7
          require(all(value in (0, 1, 2, 3, 128) for value in values), "Unexpected opcode permissions")
          row = ", ".join(map(str, values))
          rows.append(f"\t{{ {flags_values.index(flags)}, {{ {row} }} }},")
-@@ -307,6 +346,11 @@ def generate(x86):
+@@ -307,6 +308,11 @@ def generate(x86):
          implicit.update(re.findall(r"\{\s*X86_(\w+),", block))
      att = (x86 / "X86ATTInstPrinter.c").read_text()
      special = set(re.findall(r"case X86_(\w+):", att)) | {"UD1", "CALLpcrel32"}
@@ -8351,27 +7312,15 @@ index 42c3bb804da8535b8d2355158f83237143be86af..2183d5e0d3be9ee160a7b9f2b17a0fb7
      features = (x86 / "X86FeatureExtension.h").read_text()
      feature_start = int(re.search(r"#define X86_FEATURE_OPCODE_BASE (0x[0-9a-f]+)U", features)[1], 16)
  
-@@ -379,13 +423,16 @@ def generate(x86):
-     tables += ["};", "", f"static const char att_register_mnemonics[{pool_size + 16}] X86_ACCESS_DATA ="]
-     tables += ["\t" + json.dumps(name) for name in names]
-     tables[-1] += ";"
-+    resolved, pool, output = output_rows(register_opcodes, forms, memory_forms, len(indexes))
-+    registers = compact_register_plans(
-+        (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses, pool)
-+    memory = compact_memory_plans(
-+        (x86 / "X86GenATT32SimdMemory.inc").read_text(), output, pool, len(forms) + 1)
-     return {"X86GenPackedOpcodeAccess.inc": packed_opcode_access_rows(accesses),
+@@ -383,7 +389,7 @@ def generate(x86):
              "X86GenATTAccessRows.inc": "\n".join(rows + [""]),
              "X86GenATTVectorRows.inc": "\n".join(tables + [""]),
--            "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
+             "X86GenATTResolvedOutput.inc": output_rows(register_opcodes, forms, memory_forms,
 -                                                      len(accesses), len(indexes)),
--            "X86GenATT32CompactRegister.inc": compact_register_plans(
--                (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
-+            "X86GenATTResolvedOutput.inc": resolved,
-+            "X86GenATT32CompactRegister.inc": registers + "\n" + memory}
++                                                      len(indexes)),
+             "X86GenATT32CompactRegister.inc": compact_register_plans(
+                 (x86 / "X86GenATT32VexRegister.inc").read_text(), forms, accesses)}
  
- 
- def main():
 diff --git a/suite/synctools/x86_att_register_records.c b/suite/synctools/x86_att_register_records.c
 index 70267c6b3b05ccb7339ca4e3fe3569fc111ca1ce..806aa5d4c79fd1ac43876428d5a1777f44b5fddc 100644
 --- a/suite/synctools/x86_att_register_records.c
@@ -8513,352 +7462,11 @@ index 61f48d3a8fa8b8a446ab80f941c0e83b01d41160..beeb5bca8f05fedb721aa3ea635cefda
  	std::fprintf(stderr, "%llu ordinary decoder probes\n",
  		     static_cast<unsigned long long>(decoder.probes));
  }
-diff --git a/tests/unit/aarch64_postprocess.c b/tests/unit/aarch64_postprocess.c
-index 94adb810509a6a58876376cf48b98feb0dbaecac..e3eb4e6a33a4be808a7a7fafddd73251edd5b9f0 100644
---- a/tests/unit/aarch64_postprocess.c
-+++ b/tests/unit/aarch64_postprocess.c
-@@ -37,6 +37,82 @@ static bool check_unused_operand_defaults(csh handle, cs_insn *insn)
- 	return true;
- }
- 
-+static bool check_register_lists(csh handle)
-+{
-+	if (cs_support(CS_SUPPORT_DIET))
-+		return true;
-+	cs_detail detail = { 0 };
-+	cs_insn insn = { 0 };
-+	insn.id = AARCH64_INS_LDR;
-+	insn.detail = &detail;
-+	detail.writeback = true;
-+	detail.regs_read[0] = AARCH64_REG_NZCV;
-+	detail.regs_read[1] = AARCH64_REG_X2;
-+	detail.regs_read[2] = AARCH64_REG_X3;
-+	detail.regs_read_count = 3;
-+	detail.regs_write[0] = AARCH64_REG_X4;
-+	detail.regs_write_count = 1;
-+	detail.aarch64.op_count = 2;
-+	cs_aarch64_op *ops = detail.aarch64.operands;
-+	ops[0].type = AARCH64_OP_REG;
-+	ops[0].reg = AARCH64_REG_X4;
-+	ops[0].access = CS_AC_WRITE;
-+	ops[1].type = AARCH64_OP_MEM;
-+	ops[1].mem.base = AARCH64_REG_X2;
-+	ops[1].mem.index = AARCH64_REG_X5;
-+
-+	cs_regs reads, writes;
-+	memset(reads, 0xa5, sizeof(reads));
-+	memset(writes, 0xa5, sizeof(writes));
-+	uint8_t nr = 0, nw = 0;
-+	const uint16_t expected_reads[] = { AARCH64_REG_NZCV, AARCH64_REG_X2,
-+					    AARCH64_REG_X3, AARCH64_REG_X5 };
-+	const uint16_t expected_writes[] = { AARCH64_REG_X4, AARCH64_REG_X2 };
-+	return cs_regs_access(handle, &insn, reads, &nr, writes, &nw) ==
-+		       CS_ERR_OK &&
-+	       nr == ARR_SIZE(expected_reads) &&
-+	       nw == ARR_SIZE(expected_writes) &&
-+	       !memcmp(reads, expected_reads, sizeof(expected_reads)) &&
-+	       !memcmp(writes, expected_writes, sizeof(expected_writes)) &&
-+	       reads[nr] == 0xa5a5 && writes[nw] == 0xa5a5;
-+}
-+
-+static bool check_mapping_prefixes(csh handle, cs_insn *insn)
-+{
-+	if (cs_support(CS_SUPPORT_DIET))
-+		return true;
-+	static const uint8_t code[] = {
-+		0x20, 0x00, 0x02, 0x9a, /* adc x0, x1, x2 */
-+		0x20, 0x00, 0x02, 0xab, /* adds x0, x1, x2 */
-+		0x02, 0x00, 0x00, 0x14, /* b .+8 */
-+		0x20, 0x00, 0x02, 0x8b, /* add x0, x1, x2 */
-+	};
-+	const uint8_t *next = code;
-+	size_t remaining = sizeof(code);
-+	uint64_t address = 0x1000;
-+	const cs_detail *d = insn->detail;
-+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
-+	    insn->id != AARCH64_INS_ADC || d->regs_read_count != 1 ||
-+	    d->regs_read[0] != AARCH64_REG_NZCV || d->regs_write_count ||
-+	    d->groups_count)
-+		return false;
-+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
-+	    insn->id != AARCH64_INS_ADDS || d->regs_write_count != 1 ||
-+	    d->regs_write[0] != AARCH64_REG_NZCV || !d->aarch64.update_flags ||
-+	    d->regs_read_count || d->groups_count)
-+		return false;
-+	if (!cs_disasm_iter(handle, &next, &remaining, &address, insn) ||
-+	    insn->id != AARCH64_INS_B || d->regs_read_count ||
-+	    d->regs_write_count || d->groups_count != 2 ||
-+	    d->groups[0] != AARCH64_GRP_JUMP ||
-+	    d->groups[1] != AARCH64_GRP_BRANCH_RELATIVE)
-+		return false;
-+	return cs_disasm_iter(handle, &next, &remaining, &address, insn) &&
-+	       insn->id == AARCH64_INS_ADD && !d->regs_read_count &&
-+	       !d->regs_write_count && !d->groups_count &&
-+	       !d->aarch64.update_flags && remaining == 0;
-+}
-+
- static bool check_addressing_details(void)
- {
- 	static const struct {
-@@ -182,7 +258,9 @@ static bool check_addressing_details(void)
- 	    cs_option(handle, CS_OPT_DETAIL, CS_OPT_ON) != CS_ERR_OK)
- 		goto done;
- 	insn = cs_malloc(handle);
--	if (!insn || !check_unused_operand_defaults(handle, insn))
-+	if (!insn || !check_register_lists(handle) ||
-+	    !check_mapping_prefixes(handle, insn) ||
-+	    !check_unused_operand_defaults(handle, insn))
- 		goto done;
- 	if (cs_option(handle, CS_OPT_DETAIL, CS_OPT_OFF) != CS_ERR_OK)
- 		goto done;
-diff --git a/tests/unit/aarch64_scan.c b/tests/unit/aarch64_scan.c
-index 0f827721931523b8107aa2e00a391478a60b3224..b33297f68440e2c5c7453ee1bf7c436884e22f33 100644
---- a/tests/unit/aarch64_scan.c
-+++ b/tests/unit/aarch64_scan.c
-@@ -68,6 +68,16 @@ static bool check_mode(cs_mode mode)
- 		0x3500001f,
- 		0xb4000021,
- 		0xb5fffffe,
-+		/* TBZ/TBNZ: W/X, bits 0, 31, 32 and 63, Rt including ZR. */
-+		0x36000000,
-+		0x37fffffe,
-+		0xb604001f,
-+		0xb7ffffff,
-+		/* B.cond: both displacement signs and all condition bits set. */
-+		0x54000000,
-+		0x547fffee,
-+		0x54800001,
-+		0x54ffffef,
- 		/* Immediate arithmetic, both widths, with flags, SP/ZR and LSL. */
- 		0x117fffff,
- 		0x3100001f,
-@@ -79,6 +89,13 @@ static bool check_mode(cs_mode mode)
- 		0xf17fffff,
- 	};
- 	static const uint32_t others[] = {
-+		/* BC.cond and adjacent non-B.cond encodings must fall back. */
-+		0x54000010,
-+		0x54ffffff,
-+		0x55000000,
-+		0x56000000,
-+		0xd4000001,
-+		/* Other decoder classes and an unallocated word. */
- 		0x12000001,
- 		0x11800000,
- 		0xd503201f,
-diff --git a/tests/unit/ppc_register_syntax.c b/tests/unit/ppc_register_syntax.c
-index 488c31c09fe6cf4fae83db00f472d0c8c9ceaa46..cde614dcb840095aea7f7b47a15b5ba04c4c9cab 100644
---- a/tests/unit/ppc_register_syntax.c
-+++ b/tests/unit/ppc_register_syntax.c
-@@ -4,6 +4,7 @@
- #include <capstone/capstone.h>
- #include <stdio.h>
- #include <string.h>
-+#include "../../cs_priv.h"
- 
- static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
- {
-@@ -35,6 +36,110 @@ static bool check(csh handle, cs_insn *insn, size_t syntax, const char *text)
- 	return true;
- }
- 
-+static bool check_branch_forms(csh handle, cs_insn *insn)
-+{
-+	if (cs_support(CS_SUPPORT_DIET))
-+		return true;
-+	static const uint8_t code[] = {
-+		0x41, 0x82, 0x00, 0x08, /* beq */
-+		0x4e, 0x80, 0x00, 0x20, /* blr */
-+		0x7c, 0x43, 0x22, 0x14, /* add */
-+	};
-+	const uint8_t *next = code;
-+	size_t size = sizeof(code);
-+	uint64_t address = 0x1000;
-+	const cs_ppc *ppc = &insn->detail->ppc;
-+	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
-+	    !ppc_is_b_form(ppc->format) || ppc->bc.bo != 12 || ppc->bc.bi != 2)
-+		return false;
-+	if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
-+	    ppc->format != PPC_INSN_FORM_XLFORM_2 || ppc->bc.bo != 20 ||
-+	    ppc->bc.bi != 0 || ppc->bc.bh != PPC_BH_SUBROUTINE_RET)
-+		return false;
-+	return cs_disasm_iter(handle, &next, &size, &address, insn) &&
-+	       size == 0 && ppc->format == PPC_INSN_FORM_XOFORM_1 &&
-+	       ppc->bc.bh == PPC_BH_INVALID && ppc->bc.bi == UINT8_MAX;
-+}
-+
-+static bool check_cr0_lists(csh handle, cs_insn *insn)
-+{
-+	if (cs_support(CS_SUPPORT_DIET))
-+		return true;
-+	static const uint8_t code[] = {
-+		0x7c, 0x43, 0x22, 0x15, /* add. */
-+		0x7c, 0x43, 0x26, 0x15, /* addo. */
-+		0x7c, 0x43, 0x24, 0x15, /* addco. */
-+		0x7c, 0x43, 0x22, 0x14, /* add */
-+	};
-+	static const uint16_t writes[] = { PPC_REG_CARRY, PPC_REG_XER,
-+					   PPC_REG_CR0 };
-+	const uint8_t *next = code;
-+	size_t size = sizeof(code);
-+	uint64_t address = 0x1000;
-+	const cs_detail *detail = insn->detail;
-+	for (unsigned int n = 1; n <= 3; ++n) {
-+		if (!cs_disasm_iter(handle, &next, &size, &address, insn) ||
-+		    detail->regs_write_count != n || !detail->ppc.update_cr0 ||
-+		    memcmp(detail->regs_write, writes + (3 - n),
-+			   n * sizeof(*writes)))
-+			return false;
-+	}
-+	return cs_disasm_iter(handle, &next, &size, &address, insn) && !size &&
-+	       !detail->ppc.update_cr0 && !detail->regs_write_count &&
-+	       insn->id == PPC_INS_ADD;
-+}
-+
-+/* Make the immediate a tying source and the destination a tied register.
-+ * A decoder callback can supply ties even on a plain ADDI. */
-+static Disasm_t ordinary;
-+
-+static bool decode_with_tie(csh handle, const uint8_t *code, size_t length,
-+			    MCInst *mi, uint16_t *size, uint64_t address,
-+			    void *info)
-+{
-+	if (!ordinary(handle, code, length, mi, size, address, info))
-+		return false;
-+	MCInst_recordTiedOperand(mi, 2, 0);
-+	return true;
-+}
-+
-+static bool check_value_access(csh handle, cs_insn *insn)
-+{
-+	/* addi r2, r3, -1 */
-+	static const uint8_t bytes[] = { 0x38, 0x43, 0xff, 0xff };
-+	cs_struct *state = (cs_struct *)(uintptr_t)handle;
-+	ordinary = state->disasm;
-+	const bool diet = cs_support(CS_SUPPORT_DIET);
-+	for (unsigned i = 0; i < 3; ++i) {
-+		const bool tied = i == 1;
-+		const uint8_t *code = bytes;
-+		size_t length = sizeof(bytes);
-+		uint64_t address = 0x1000;
-+		state->disasm = tied ? decode_with_tie : ordinary;
-+		bool ok =
-+			cs_disasm_iter(handle, &code, &length, &address, insn);
-+		state->disasm = ordinary;
-+		if (!ok || length || insn->id != PPC_INS_ADDI)
-+			return false;
-+		const cs_ppc *ppc = &insn->detail->ppc;
-+		const cs_ppc_op *op = ppc->operands;
-+		const cs_ac_type rw = CS_AC_READ | CS_AC_WRITE;
-+		if (ppc->op_count != 3 || op[0].type != PPC_OP_REG ||
-+		    op[0].reg != PPC_REG_R2 || op[1].type != PPC_OP_REG ||
-+		    op[1].reg != PPC_REG_R3 || op[2].type != PPC_OP_IMM ||
-+		    op[2].imm != -1 ||
-+		    op[0].access != (diet ? CS_AC_INVALID :
-+				     tied ? rw :
-+					    CS_AC_WRITE) ||
-+		    op[1].access != (diet ? CS_AC_INVALID : CS_AC_READ) ||
-+		    op[2].access != (diet ? CS_AC_INVALID :
-+				     tied ? rw :
-+					    CS_AC_READ))
-+			return false;
-+	}
-+	return true;
-+}
-+
- int main(void)
- {
- 	csh handle;
-@@ -46,7 +151,9 @@ int main(void)
- 		return 1;
- 	}
- 	cs_insn *insn = cs_malloc(handle);
--	bool ok = insn &&
-+	bool ok = insn && check_branch_forms(handle, insn) &&
-+		  check_cr0_lists(handle, insn) &&
-+		  check_value_access(handle, insn) &&
- 		  check(handle, insn, CS_OPT_SYNTAX_DEFAULT, "r2, r3, r4") &&
- 		  check(handle, insn, CS_OPT_SYNTAX_PERCENT, "%r2, %r3, %r4") &&
- 		  check(handle, insn, CS_OPT_SYNTAX_NOREGNAME, "2, 3, 4") &&
 diff --git a/tests/unit/x86_reg_access.c b/tests/unit/x86_reg_access.c
-index 0f5b61999eb4e532c5576d121fc5c19777517e4d..6d394f771cba667fd06cb7f2be5415e630c0a15d 100644
+index 0f5b61999eb4e532c5576d121fc5c19777517e4d..8f96c0697b3ecbdbc28bc109fbe5da181995e2a2 100644
 --- a/tests/unit/x86_reg_access.c
 +++ b/tests/unit/x86_reg_access.c
-@@ -607,6 +607,61 @@ static bool check_vector_compare_flags(void)
- 	return true;
- }
- 
-+static bool check_mov_access(csh handle, cs_mode mode, bool att)
-+{
-+	const uint16_t base = mode == CS_MODE_32 ? X86_REG_EAX : X86_REG_RAX;
-+	const uint16_t index = mode == CS_MODE_32 ? X86_REG_ECX : X86_REG_RCX;
-+	const struct {
-+		uint8_t code[7], size, nread;
-+		uint16_t reads[3];
-+	} cases[] = {
-+		{ { 0x8b, 0x10 }, 2, 1, { base } },
-+		{ { 0x8b, 0x14, 0x00 }, 3, 1, { base } },
-+		{ { 0x8b, 0x14, 0x08 }, 3, 2, { base, index } },
-+		{ { 0x64, 0x8b, 0x10 }, 3, 2, { X86_REG_FS, base } },
-+		{ { 0x8b, 0x14, 0x25, 4, 0, 0, 0 }, 7, 0, { 0 } },
-+		/* Both operands of a store contribute to the read list. */
-+		{ { 0x89, 0x10 },
-+		  2,
-+		  2,
-+		  { att ? X86_REG_EDX : base, att ? base : X86_REG_EDX } },
-+		{ { 0x89, 0x14, 0x08 },
-+		  3,
-+		  3,
-+		  { att ? X86_REG_EDX : base, att ? base : index,
-+		    att ? index : X86_REG_EDX } },
-+	};
-+	for (unsigned i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
-+		const bool store = cases[i].code[0] == 0x89;
-+		// Intel lists the destination first, AT&T the source.
-+		const unsigned mem_op = store ? att : !att;
-+		cs_insn *insn = NULL;
-+		if (cs_disasm(handle, cases[i].code, cases[i].size, 0, 1,
-+			      &insn) != 1)
-+			return false;
-+		cs_regs reads, writes;
-+		uint8_t nr, nw;
-+		const cs_x86 *x86 = &insn->detail->x86;
-+		const bool ok =
-+			insn->id == X86_INS_MOV &&
-+			insn->size == cases[i].size && x86->op_count == 2 &&
-+			x86->operands[mem_op].type == X86_OP_MEM &&
-+			cs_regs_access(handle, insn, reads, &nr, writes, &nw) ==
-+				CS_ERR_OK &&
-+			nr == cases[i].nread &&
-+			(store ? nw == 0 :
-+				 nw == 1 && writes[0] == X86_REG_EDX) &&
-+			!memcmp(reads, cases[i].reads, nr * sizeof(reads[0]));
-+		cs_free(insn, 1);
-+		if (!ok) {
-+			fprintf(stderr, "MOV access: mode=%u AT&T=%u case=%u\n",
-+				mode, att, i);
-+			return false;
-+		}
-+	}
-+	return true;
-+}
-+
- static bool check_scalar_segment_reads(void)
- {
- 	const cs_mode modes[] = { CS_MODE_16, CS_MODE_32, CS_MODE_64 };
-@@ -635,6 +690,11 @@ static bool check_scalar_segment_reads(void)
- 				ok = false;
- 				break;
- 			}
-+			if (modes[mode] != CS_MODE_16 &&
-+			    !check_mov_access(h, modes[mode], att)) {
-+				ok = false;
-+				break;
-+			}
- 			const uint8_t strings[][3] = {
- 				{ 0xa4 },	{ 0xa5 },	{ 0xa6 },
- 				{ 0xa7 },	{ 0x66, 0xa5 }, { 0x66, 0xa7 },
-@@ -1320,6 +1380,111 @@ done:
+@@ -1320,6 +1320,111 @@ done:
  #endif
  
  #ifndef CAPSTONE_X86_REDUCE
@@ -8970,7 +7578,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..6d394f771cba667fd06cb7f2be5415e6
  static bool check_evex_getexp_access(csh handle, cs_mode mode, bool att)
  {
  	const unsigned ids[] = { X86_INS_VGETEXPPS, X86_INS_VGETEXPPD };
-@@ -1397,6 +1562,89 @@ done:
+@@ -1397,6 +1502,89 @@ done:
  #endif
  
  #ifndef CAPSTONE_X86_REDUCE
@@ -9060,7 +7668,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..6d394f771cba667fd06cb7f2be5415e6
  static bool check_gather_access(csh handle, cs_mode mode, bool att)
  {
  	static const unsigned ids[4][2] = {
-@@ -1521,7 +1769,9 @@ int main(void)
+@@ -1521,7 +1709,9 @@ int main(void)
  		success &= check_evex_logical_access(handle, mode, false);
  		success &= check_evex_float_arithmetic(handle, mode, false);
  		success &= check_evex_arithmetic_rounding(handle, mode, false);
@@ -9070,7 +7678,7 @@ index 0f5b61999eb4e532c5576d121fc5c19777517e4d..6d394f771cba667fd06cb7f2be5415e6
  		success &= check_gather_access(handle, mode, false);
  #ifndef CAPSTONE_X86_ATT_DISABLE
  		cs_option(handle, CS_OPT_SYNTAX, CS_OPT_SYNTAX_ATT);
-@@ -1530,7 +1780,9 @@ int main(void)
+@@ -1530,7 +1720,9 @@ int main(void)
  		success &= check_evex_logical_access(handle, mode, true);
  		success &= check_evex_float_arithmetic(handle, mode, true);
  		success &= check_evex_arithmetic_rounding(handle, mode, true);

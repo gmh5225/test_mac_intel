@@ -1,17 +1,29 @@
 {
   "keys": {
     "intel": {
-      "putty-32-0.85/capstone/1": [
-        282906,
-        3,
-        11842629017100553864,
-        172164424
+      "openblas-i386-nehalem/capstone/1": [
+        5776,
+        0,
+        9955507232753087953,
+        3464052
       ],
-      "putty-32-0.85/capstone/2": [
-        282906,
-        3,
-        11842629017100553864,
-        1637237186117884061
+      "openblas-i386-nehalem/capstone/2": [
+        5776,
+        0,
+        9955507232753087953,
+        2597892162793115
+      ],
+      "openblas-i386-core2/capstone/1": [
+        5086,
+        0,
+        14257323840775012107,
+        2997413
+      ],
+      "openblas-i386-core2/capstone/2": [
+        5086,
+        0,
+        14257323840775012107,
+        2686256597511479
       ],
       "jpeg-avx2-i386/capstone/1": [
         7764,
@@ -24,32 +36,32 @@
         0,
         5440596104452698824,
         4337828780744762
-      ],
-      "libmvec-amd64/capstone/1": [
-        25021,
-        0,
-        3078101593487102317,
-        21599611
-      ],
-      "libmvec-amd64/capstone/2": [
-        25021,
-        0,
-        3078101593487102317,
-        34227633385390121
       ]
     },
     "att": {
-      "putty-32-0.85/capstone/1": [
-        282906,
-        3,
-        11842629017100553864,
-        172124634
+      "openblas-i386-nehalem/capstone/1": [
+        5776,
+        0,
+        9955507232753087953,
+        3433504
       ],
-      "putty-32-0.85/capstone/2": [
-        282906,
-        3,
-        11842629017100553864,
-        1637237186117839273
+      "openblas-i386-nehalem/capstone/2": [
+        5776,
+        0,
+        9955507232753087953,
+        2597892162762510
+      ],
+      "openblas-i386-core2/capstone/1": [
+        5086,
+        0,
+        14257323840775012107,
+        2950573
+      ],
+      "openblas-i386-core2/capstone/2": [
+        5086,
+        0,
+        14257323840775012107,
+        2686256597464621
       ],
       "jpeg-avx2-i386/capstone/1": [
         7764,
@@ -62,34 +74,34 @@
         0,
         5440596104452698824,
         4337828780747378
-      ],
-      "libmvec-amd64/capstone/1": [
-        25021,
-        0,
-        3078101593487102317,
-        21231008
-      ],
-      "libmvec-amd64/capstone/2": [
-        25021,
-        0,
-        3078101593487102317,
-        34227633385018101
       ]
     }
   },
   "iced": {
     "intel": {
-      "putty-32-0.85/capstone/1": [
-        282906,
-        3,
-        11842629017100553864,
-        139073059
+      "openblas-i386-nehalem/capstone/1": [
+        5776,
+        0,
+        9955507232753087953,
+        7121014
       ],
-      "putty-32-0.85/capstone/2": [
-        282906,
-        3,
-        11842629017100553864,
-        8923326973845257664
+      "openblas-i386-nehalem/capstone/2": [
+        5776,
+        0,
+        9955507232753087953,
+        14656845388744572021
+      ],
+      "openblas-i386-core2/capstone/1": [
+        5086,
+        0,
+        14257323840775012107,
+        5836499
+      ],
+      "openblas-i386-core2/capstone/2": [
+        5086,
+        0,
+        14257323840775012107,
+        13327156507530716211
       ],
       "jpeg-avx2-i386/capstone/1": [
         7764,
@@ -102,32 +114,32 @@
         0,
         5440596104452698824,
         2301901595586304289
-      ],
-      "libmvec-amd64/capstone/1": [
-        25021,
-        0,
-        3078101593487102317,
-        31581600
-      ],
-      "libmvec-amd64/capstone/2": [
-        25021,
-        0,
-        3078101593487102317,
-        4712870003184203519
       ]
     },
     "att": {
-      "putty-32-0.85/capstone/1": [
-        282906,
-        3,
-        11842629017100553864,
-        135074579
+      "openblas-i386-nehalem/capstone/1": [
+        5776,
+        0,
+        9955507232753087953,
+        7043107
       ],
-      "putty-32-0.85/capstone/2": [
-        282906,
-        3,
-        11842629017100553864,
-        8923326973841259184
+      "openblas-i386-nehalem/capstone/2": [
+        5776,
+        0,
+        9955507232753087953,
+        14656845388744494114
+      ],
+      "openblas-i386-core2/capstone/1": [
+        5086,
+        0,
+        14257323840775012107,
+        5772765
+      ],
+      "openblas-i386-core2/capstone/2": [
+        5086,
+        0,
+        14257323840775012107,
+        13327156507530652477
       ],
       "jpeg-avx2-i386/capstone/1": [
         7764,
@@ -140,36 +152,24 @@
         0,
         5440596104452698824,
         2301901595586223752
-      ],
-      "libmvec-amd64/capstone/1": [
-        25021,
-        0,
-        3078101593487102317,
-        31148370
-      ],
-      "libmvec-amd64/capstone/2": [
-        25021,
-        0,
-        3078101593487102317,
-        4712870003183770289
       ]
     }
   },
   "origins": {
-    "putty-32-0.85": [
-      "f9269b449a06aac5daf0082b2fd07fbb6bfad5d99a6864b6a584e3b71c010953",
-      "97406df7c16774b041a2a9e9352c3f69845f8e4aaab322f2f3a4a911abb28dd4",
+    "openblas-i386-nehalem": [
+      "32be12a22fea602feede65134f8c37dbd438645872773434ca612830d822304e",
+      "431441b11c9955da8827276a7b235152889e694c651ca3760de4551c6183892f",
+      32
+    ],
+    "openblas-i386-core2": [
+      "73d5a514d1cfbe9a64c1f846dfea60112ffdc864d0003fa93bd9796d754b8343",
+      "313f2246909c79106aa0ad4b5f4eab1003f3fba97fc03013c4aba4b84e8fb499",
       32
     ],
     "jpeg-avx2-i386": [
       "4d879d6881a2ee0c2e1b48456ef0153149f788674220dfd89ec0da7c60064a1d",
       "9d41a35a2ee1832768ce9d30b0728176d50fa840f339e8c3729095fef75b4429",
       32
-    ],
-    "libmvec-amd64": [
-      "f09973df8e1b3d5c6b650f2b9af977a635eeb0f9621bcc45b4c38cb8686a1cc1",
-      "dac79dc51a209fe81bc3cb357d0182adfeb87da3a87f0dedf76477da03c75305",
-      64
     ]
   },
   "sha": {
@@ -178,16 +178,20 @@
       "att": "90c86c714a5df6795fe21e28499b9e9cffb273b41dfc9e515826fcc97d9cde77"
     },
     "parent": {
-      "intel": "918adac5144cc4a80badb22d6c0bc49ce19ed6c9a9c813a4d62fb70267d6d7e6",
-      "att": "d209743ed9ce1a087b2195ce4cfd990a7df89f1d84c565a61ec6fe7806148559"
+      "intel": "161b8c7726b2208cce8cf72a14d6866110aab962e053f22db80d0668696ea7cf",
+      "att": "f0976d4e92685dd16d926a4452e2332e0314f61fe32ea78d021f7c9d42797040"
     },
     "prior": {
-      "intel": "7efbd1c0b7edfc3059820c17223e7b18de65acbbc9a59e32e9449368f150c2fe",
-      "att": "1ec87700d5d7fc600b7b4016a139716950db152fe7e9c07b6c4d7248fd9bad5a"
+      "intel": "291281d68ea7c78c3dd6a1f9e2e2d2ec00bef3d55c99b3fa13633d9e7184b2ac",
+      "att": "f436583df0d3695adf5e9f529f82af57191d5595e2937036d759cf879939b6bb"
     },
     "iced": {
       "intel": "e022e31edbfa198c6beeb669e0fe466df1f83a59f188d892dca8b4d9dc2c1d09",
       "att": "e022e31edbfa198c6beeb669e0fe466df1f83a59f188d892dca8b4d9dc2c1d09"
+    },
+    "entry": {
+      "intel": "b13ee4441846d59634e1047ce712903e879f4460d6ca044e292d6690acdfc470",
+      "att": "eb2afe18d16ef679817c4a5ff28d568f0db8668ebc60c1f4d92c5340b654b7b6"
     }
   },
   "slots": 8,
@@ -206,6 +210,6 @@
     "iced",
     "iced"
   ],
-  "design": "1-4 always, 5-8 9V74/6973P-C/8573C/7763. Ten slots for four pinned images and the candidate (require identical hashes on every host); random permutation and full rotation seven times, independent per-key mirrored timing. Two copies per image.",
-  "decision": "Diagnostic only. Both clocks >=54/70, by host and workload. Require four copy contrasts to agree, separately compare slower/slower and faster/faster, and check five same-image controls. Retain slower/single as asymmetric bias probe, including the mirror on the reference side. Report prior missing hosts and every negative. Not a replacement for R12645 or release verification. Compare base=next, parent=C1, prior=direct, entry=explicit and iced. Require positive PuTTY Intel both modes against C1 on every host; retain every prior comparison and require no losses, no control signal, and all contrasts with iced positive. Report each of 9V74/6973P-C/8573C/7763 separately; do not certify missing models."
+  "design": "base=next, parent=0e412fa34 before AT&T SIMD plan, prior=85cda6cad after only that plan, entry=0c7d670f1, iced=8cfc5f57. All exact historical hashes, both copies per version. Two arbitrary CPUs then only EPYC 7763, no substitution.",
+  "decision": "70 mirrored blocks; 54 of 70 signs both clocks per copy, retain all four contrasts, A/A, max/max and min/min. Always report next to candidate on both Nehalem and Core2 AT&T format; compare the single SIMD plan separately. No automatic promotion."
 }

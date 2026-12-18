@@ -22,7 +22,10 @@ def group(r, w, base, build, lib, ice, flags, save, config, cases):
     source = read(r / "source.json")
     assert tuple(source) == ("base","parent","prior","entry")
     save("cpu", json.loads(get("lscpu", "--json")))
-    selected = {k:cases[k+"/0"][1:]for k in ('putty-32-0.85', 'jpeg-avx2-i386', 'libmvec-amd64')}
+    blas,blas_meta=openblas(w,read(r/'openblas.json'))
+    selected={k:blas[k]for k in ('openblas-i386-nehalem','openblas-i386-core2')}
+    selected['jpeg-avx2-i386']=cases['jpeg-avx2-i386/0'][1:]
+    save('openblas',blas_meta)
     wrappers = ["-Wl,--wrap=" + n for n in ("X86_get_op_access", "X86_option", "X86_postprinter",
                 "X86_scanNativeBatch", "X86_decodeRegisterFallback32", "X86_decodeATT32VectorMiss", "cs_option")]
     wrappers.append("-Wl,-T," + str(base / "arch/X86/X86PrinterAccess.ld"))
