@@ -8,41 +8,14 @@ def cross(r,w,selected,links,save,get):
         prev=links['parent'][route]
         cur=links['prior'][route]
         assert prev['sha']==policy['sha']['parent'][route] and links['base'][route]['sha']==policy['sha']['base'][route]
-        extra='.cs_x86_pe32_vex_register'
-        assert set(cur['sections'])==set(prev['sections'])|{extra}
-        assert cur['sections'][extra][1]==19 and extra not in prev['sections']
-        assert all(v[:2]==cur['sections'][k][:2]for k,v in prev['sections'].items())
-        assert set(cur['symbols'])==set(prev['symbols'])
-        assert [k for k,v in cur['symbols'].items()if v!=prev['symbols'][k]]==['tryOutput32']
-        old,new=[v['symbols']['tryOutput32'][0]for v in (prev,cur)]
-        assert old[:2]==new[:2] and old[1]==2292
-        changed=[k for k,v in prev['sections'].items()if v!=cur['sections'][k]]
-        assert '.cs_x86_i386_text'in changed and not set(changed)-{'.cs_x86_i386_text','.eh_frame','.eh_frame_hdr','.note.gnu.build-id','.gcc_except_table'},changed
         from elftools.elf.elffile import ELFFile
-        captures=[]
-        for t0,sym in (('parent','X86_writeVectorOutput'),('prior','X86_writeAdmittedVector32')):
-            with (w/(route+'-'+t0)).open('rb')as stream:
-                elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab')
-                dest,=tab.get_symbol_by_name(sym)
-                sec=elf.get_section_by_name('.cs_x86_i386_text');off=old[0]-sec['sh_addr']+1552
-                raw=sec.data();assert raw[off-1]==0xe8
-                target=old[0]+1556+int.from_bytes(raw[off:off+4],'little',signed=True)
-                assert target==dest['st_value']
-                if t0=='prior':
-                    assert dest['st_size']==19 and target==cur['sections'][extra][0]
-                    tail=elf.get_section_by_name(extra).data()
-                    assert tail[14]==0xe9
-                    writer,=tab.get_symbol_by_name('writeVexRegisterOutput')
-                    assert target+19+int.from_bytes(tail[15:19],'little',signed=True)==writer['st_value']
-                captures.append(raw[:off]+raw[off+4:])
-        assert captures[0]==captures[1]
         entry=links['entry'][route]
         a,b=cur['sections'],entry['sections']
         sec='.text'
         changes=sorted(k for k in set(a)|set(b) if a.get(k)!=b.get(k))
         moved=sorted(k for k in set(a)|set(b) if a.get(k,[])[:2]!=b.get(k,[])[:2])
         captures={}
-        for tag in ('prior','entry'):
+        for tag in ('parent','prior','entry'):
             with (w/(route+'-'+tag)).open('rb')as stream:
                 elf=ELFFile(stream);tab=elf.get_section_by_name('.symtab')
                 dest,=tab.get_symbol_by_name('X86_writeImmediateOutput')

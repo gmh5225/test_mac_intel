@@ -1,7 +1,7 @@
-name: Measure bounded immediate stores and direct hex output on PE32 and AMD64
+name: Pair immediate operand shapes with direct hex, original readers and iced on identical PE32 and AMD64 ranges
 on:
   push:
-    branches: [codex/imm-holdout-12663]
+    branches: [codex/imm-shapes-12664]
 permissions:
   contents: read
 jobs:
@@ -30,7 +30,7 @@ jobs:
           python3 - <<'PYTHON'
           import json, os, subprocess
           from pathlib import Path
-          target='9V74/6973P-C/8573C'
+          target='9V74/6973P-C/8573C/7763'
           cpu=next(v['data'] for v in json.loads(subprocess.check_output(['lscpu','--json']))['lscpu'] if v['field']=='Model name:')
           slot=int('${{ matrix.replica }}')
           assert slot in range(1,9)
@@ -91,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: imm-holdout-12663-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
+          name: imm-shapes-12664-${{ matrix.host }}-${{ matrix.cc }}-${{ matrix.replica }}
           path: evidence/
           retention-days: 14

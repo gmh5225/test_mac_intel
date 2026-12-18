@@ -178,12 +178,12 @@
       "att": "90c86c714a5df6795fe21e28499b9e9cffb273b41dfc9e515826fcc97d9cde77"
     },
     "parent": {
-      "intel": "f01ccede543600ca44fe7cadabab53e8e35e505e7e6fc4deb7fcc56f503ea700",
-      "att": "a6f551f2677a79c3b52661ff98f7ff9ca3593ff6fe6b01e9242fb74b7531a631"
-    },
-    "prior": {
       "intel": "918adac5144cc4a80badb22d6c0bc49ce19ed6c9a9c813a4d62fb70267d6d7e6",
       "att": "d209743ed9ce1a087b2195ce4cfd990a7df89f1d84c565a61ec6fe7806148559"
+    },
+    "prior": {
+      "intel": "7efbd1c0b7edfc3059820c17223e7b18de65acbbc9a59e32e9449368f150c2fe",
+      "att": "1ec87700d5d7fc600b7b4016a139716950db152fe7e9c07b6c4d7248fd9bad5a"
     },
     "iced": {
       "intel": "e022e31edbfa198c6beeb669e0fe466df1f83a59f188d892dca8b4d9dc2c1d09",
@@ -206,6 +206,6 @@
     "iced",
     "iced"
   ],
-  "design": "1-4 always, 5-8 9V74/6973P-C. Ten slots for four pinned images and the candidate (require identical hashes on every host); random permutation and full rotation seven times, independent per-key mirrored timing. Two copies per image.",
-  "decision": "Diagnostic only. Both clocks >=54/70, by host and workload. Require four copy contrasts to agree, separately compare slower/slower and faster/faster, and check five same-image controls. Retain slower/single as asymmetric bias probe, including the mirror on the reference side. Report prior missing hosts and every negative. Not a replacement for R12645 or release verification. Require positive Intel PuTTY PE32 vs prior on both modes, no pair losses and no control signals to advance. Audit the held-out 9V74, 6973P-C and 8573C on their own; missing machines are not wins."
+  "design": "1-4 always, 5-8 9V74/6973P-C/8573C/7763. Ten slots for four pinned images and the candidate (require identical hashes on every host); random permutation and full rotation seven times, independent per-key mirrored timing. Two copies per image.",
+  "decision": "Diagnostic only. Both clocks >=54/70, by host and workload. Require four copy contrasts to agree, separately compare slower/slower and faster/faster, and check five same-image controls. Retain slower/single as asymmetric bias probe, including the mirror on the reference side. Report prior missing hosts and every negative. Not a replacement for R12645 or release verification. Compare base=next, parent=C1, prior=direct, entry=explicit and iced. Require positive PuTTY Intel both modes against C1 on every host; retain every prior comparison and require no losses, no control signal, and all contrasts with iced positive. Report each of 9V74/6973P-C/8573C/7763 separately; do not certify missing models."
 }

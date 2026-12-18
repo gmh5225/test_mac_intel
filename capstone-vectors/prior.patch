@@ -1,73 +1,80 @@
-diff --git a/arch/X86/X86PrinterAccess.ld b/arch/X86/X86PrinterAccess.ld
-index e14fbc152158e7756f0573fde2320795a7bd0b4d..c4845a3ac64ee6f7d480fa58efacc505bceb0488 100644
---- a/arch/X86/X86PrinterAccess.ld
-+++ b/arch/X86/X86PrinterAccess.ld
-@@ -467,5 +467,10 @@ SECTIONS
-     *(.cs_x86_amd64_scatter_text)
-     *(.cs_x86_amd64_scatter_rodata)
-   }
-+  /* Keep i386 register dispatch separate from shared vector readers. */
-+  .cs_x86_pe32_vex_register :
-+  {
-+    *(.cs_x86_pe32_vex_register_text)
-+  }
- }
- INSERT AFTER .bss;
-diff --git a/arch/X86/X86SimpleOutput.h b/arch/X86/X86SimpleOutput.h
-index f1f1aba244233294362e5890c5dc0fecb68a1b36..d12070d6990623dc2f9757423e352dcad4122828 100644
---- a/arch/X86/X86SimpleOutput.h
-+++ b/arch/X86/X86SimpleOutput.h
-@@ -90,6 +90,14 @@ X86_writeVectorOutput(const uint8_t *code, size_t size, cs_insn *insn,
- 		      bool wide);
+diff --git a/arch/X86/X86ImmediateOutput.c b/arch/X86/X86ImmediateOutput.c
+index 45de9b87660f33a46180797cc84363ebe4d95e97..8869f8bf8351f4a482af045764349e3cad85f181 100644
+--- a/arch/X86/X86ImmediateOutput.c
++++ b/arch/X86/X86ImmediateOutput.c
+@@ -10,7 +10,12 @@
+ 	!defined(_WIN32_WCE)
+ #include "X86SimpleOutput.h"
  
- #ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+/* Same reader ABI as X86_writeVectorOutput. The i386 caller checked
-+ * VEX length, prefix and register ModR/M. Only the shared register
-+ * writer may decide the map, width and any trailing immediate. */
-+CAPSTONE_INTERNAL bool
-+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
-+			  uint16_t *insn_size,
-+			  const struct X86SimpleRegister *regs, bool wide);
-+
- /* The Intel AMD64 iterator checked the live options and hooks. */
- CAPSTONE_INTERNAL bool
- X86_writeAdmittedVector64(const uint8_t *code, size_t size, cs_insn *insn,
-diff --git a/arch/X86/X86VectorOutput.c b/arch/X86/X86VectorOutput.c
-index abdcd64e8debbf71378dc7775988e15bcedc7a82..b72ddc27c8861108edbcfd0fcca45e00af68613b 100644
---- a/arch/X86/X86VectorOutput.c
-+++ b/arch/X86/X86VectorOutput.c
-@@ -628,6 +628,18 @@ CAPSTONE_INTERNAL
- 	return X86_writeAdmittedMemory64(code, size, prefix, insn, length,
- 					 regs);
- }
-+
-+CAPSTONE_INTERNAL
-+__attribute__((nouwtable, section(".cs_x86_pe32_vex_register_text"))) bool
-+X86_writeAdmittedVector32(const uint8_t *code, size_t size, cs_insn *insn,
-+			  uint16_t *insn_size,
-+			  const struct X86SimpleRegister *regs, bool wide)
-+{
-+	(void)regs;
-+	(void)wide;
-+	const unsigned prefix = code[0] == 0xc5 ? 2 : 3;
-+	return writeVexRegisterOutput(code, size, insn, insn_size, prefix);
-+}
- #endif
- #endif
- #endif
-diff --git a/arch/X86/X86Vex32Output.c b/arch/X86/X86Vex32Output.c
-index 957566b1efe91a40c351afa11054777cb3abc95b..4746e554b6f1b0864707d846e31988878ef270ac 100644
---- a/arch/X86/X86Vex32Output.c
-+++ b/arch/X86/X86Vex32Output.c
-@@ -114,7 +114,11 @@ static bool writeExtraOutput32(cs_struct *handle, const uint8_t *code,
- 	if (code[prefix + 1] < 0xc0)
- 		return prefix == 2 &&
- 		       writeVex32Memory(code, size, insn, insn_size);
 +#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
-+	if (!X86_writeAdmittedVector32(code, size, insn, insn_size, NULL, true))
-+#else
- 	if (!X86_writeVectorOutput(code, size, insn, insn_size, NULL, true))
++#include "../../MathExtras.h"
++#define X86_IMMEDIATE_VALUE_HEX
 +#endif
- 		return false;
- 	if (insn->detail) {
- 		insn->detail->x86.rex = 0;
+ #include "X86UnsignedImmediate.h"
++#undef X86_IMMEDIATE_VALUE_HEX
+ 
+ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       const struct X86SimpleOutput *row, bool wide,
+@@ -27,7 +32,8 @@ static void writePushImmediate(cs_insn *insn, const uint8_t *code,
+ 			       (uint32_t)code[4] << 24;
+ 		value = wide ? (int64_t)(int32_t)raw : (int64_t)raw;
+ 	}
+-	*insn_size = insn->size = length;
++	insn->size = length;
++	*insn_size = length;
+ 	insn->id = row->id;
+ 	memcpy(insn->bytes, code, length);
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+@@ -77,8 +83,19 @@ static void writeRegisterImmediate(cs_insn *insn,
+ 				  (uint32_t)immediate) :
+ 			  (uint64_t)(negative ? -immediate : immediate);
+ 	insn->id = row->id;
+-	*insn_size = insn->size = (uint16_t)(offset + imm_size);
++	insn->size = (uint16_t)(offset + imm_size);
++	*insn_size = insn->size;
++#ifdef X86_MIXED_PUBLIC_ITER_ROUTE
++	/* All admitted forms have at least three bytes. Without REX,
++	 * the last byte of this copy overlaps the immediate. */
++	memcpy(insn->bytes, code, 3);
++	if (imm32)
++		memcpy(insn->bytes + offset, code + offset, 4);
++	else
++		insn->bytes[offset] = code[offset];
++#else
+ 	memcpy(insn->bytes, code, insn->size);
++#endif
+ 	memset(insn->mnemonic, 0, sizeof(insn->mnemonic));
+ 	memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));
+ 	memset(insn->op_str, 0, sizeof(insn->op_str));
+diff --git a/arch/X86/X86UnsignedImmediate.h b/arch/X86/X86UnsignedImmediate.h
+index 6f3953cc6cf22be377c2430004ce9802bbcf74b8..0247fea55a021af47d389d27c1d6b91014469432 100644
+--- a/arch/X86/X86UnsignedImmediate.h
++++ b/arch/X86/X86UnsignedImmediate.h
+@@ -11,6 +11,19 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		return out + 1;
+ 	} else {
+ 		static const char digits[] = "0123456789abcdef";
++#ifdef X86_IMMEDIATE_VALUE_HEX
++		/* Only nonzero values reach the hex path. Count before writing
++		 * backwards so the digits land directly in the operand buffer. */
++		memcpy(out, "0x", 2);
++		const unsigned count = 16 - CountLeadingZeros_64(value) / 4;
++		char *const end = out + 2 + count;
++		char *dst = end;
++		do {
++			*--dst = digits[value & 15];
++			value >>= 4;
++		} while (value);
++		return end;
++#else
+ 		char temp[16], *end = temp + sizeof(temp), *start = end;
+ 		uint64_t n = value;
+ 		do {
+@@ -20,6 +33,7 @@ static char *writeUnsignedImmediate(char *out, uint64_t value)
+ 		memcpy(out, "0x", 2);
+ 		memcpy(out + 2, start, end - start);
+ 		return out + 2 + (end - start);
++#endif
+ 	}
+ }
+ 
