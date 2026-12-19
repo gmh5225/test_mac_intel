@@ -122,15 +122,32 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import json
+          import sys
+          import unittest
           import xml.etree.ElementTree as ET
           from scripts.check_capabilities import parse_python_unittest_result
 
+          def test_ids(suite):
+              for test in suite:
+                  if isinstance(test, unittest.TestSuite):
+                      yield from test_ids(test)
+                  else:
+                      yield test.id()
+
+          # Discover the same suite as CTest and require every identity in the log.
+          sys.path.insert(0, str(Path("pluginsdk/python").resolve()))
+          sdk = unittest.TestLoader().discover("pluginsdk/python/tests", pattern="test*.py")
+          ids = set(test_ids(sdk))
+          if len(ids) != sdk.countTestCases() or len(ids) < 275:
+              raise SystemExit("Missing or duplicate Python SDK registrations")
           folder = Path("build-ci/evidence")
           doc = ET.parse(folder / "sdk.xml")
           reports = {t.get("name"): t.findtext("system-out") for t in doc.iter("testcase")}
           counts = {}
-          for name, expected in (("NeverDPythonSDKUnitTests", 274), ("NeverDSimplifySurfaceAgreement", 3)):
+          for name, expected in (("NeverDPythonSDKUnitTests", len(ids)), ("NeverDSimplifySurfaceAgreement", 3)):
               suite = parse_python_unittest_result(reports[name])
+              if name == "NeverDPythonSDKUnitTests" and set(suite.runtime_names) != ids:
+                  raise SystemExit(f"SDK discovery and execution differ: {sorted(ids ^ set(suite.runtime_names))}")
               counts[name] = dict(tests=suite.tests, failures=suite.failures, errors=suite.errors,
                                   skipped=suite.skipped, names=sorted(suite.runtime_names))
               if (suite.tests != expected or len(set(suite.runtime_names)) != expected
