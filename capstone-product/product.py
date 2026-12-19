@@ -94,11 +94,30 @@ try:
     targets=("NeverDFunctionDisasmCAPITests","NeverDSessionFunctionDiscoveryTests","NeverDSessionCAPITests")
     reg="FunctionDisasm|SessionFunctionDiscovery|OperandFormat|OperandEnums|Disassembly|InstructionFlow|ReferencePagesReuse"
     tests,images,libs={}, {}, {}
+    guard=("NeverDFastDecompileTests","NeverDLanguageEHTests","NeverDCOFFExceptionModelTests","NeverDTypesTests","NeverDReturnContractTests","NeverDX86VirtualizationSourceTests","NeverDLLVMCValueTests")
+    namesets={}
+    def grid(stage,name,groups,pattern=None):
+        report=out/(stage+"-"+name+".xml")
+        cmd=["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4",
+             "--output-on-failure","--output-junit",report,"-L","^("+"|".join(groups)+")$"]
+        if pattern:cmd+=["-R",pattern]
+        print(stage,name,flush=True)
+        with (out/(stage+"-"+name+".log")).open("w") as log:
+            status=sp.run(cmd,stdout=log,stderr=sp.STDOUT).returncode
+        tests=ET.parse(report).findall(".//testcase")
+        keys=sorted(i.attrib["name"]for i in tests)
+        assert len(keys)==len(set(keys)) and keys
+        failed=[z.attrib["name"]for z in tests if any(z.find(k)is not None for k in ("error","failure","skipped"))]
+        namesets[stage+"-"+name]=dict(total=len(keys),digest=hashlib.sha256(json.dumps(keys).encode()).hexdigest(),failed=failed,rc=status)
+        save("full-grid",namesets)
+        print(stage,name,len(keys),failed[:10],flush=True)
+    assert shutil.which("ld.lld")
+
     for stage in ("base","entry"):
         run(["git","apply","--whitespace=error","--index",root/(stage+".patch")],"apply-"+stage,neverd)
         assert git(neverd,"write-tree")==meta[stage+"_tree"]
         run([sys.executable,neverd/"scripts/build.py",build,"--target","LLVMSwiftDemangle",
-            "neverd_shared",*targets,*contract,"--parallel",str(min(8,os.cpu_count() or 1))],"build-"+stage,neverd)
+            "neverd_shared",*targets,*contract,*guard,"NeverDSemanticTests","--parallel",str(min(6,os.cpu_count() or 1))],"build-"+stage,neverd)
         assert git(neverd,"write-tree")==meta[stage+"_tree"]
         assert not git(neverd,"diff","--name-only","--","lib","unittests")
         assert git(capstone,"rev-parse","HEAD")==meta["checkout"] and not git(capstone,"diff","--name-only")
@@ -119,6 +138,8 @@ try:
         shutil.copyfile(library,libs[stage])
         images[stage]=dict(tree=meta[stage+"_tree"],sha256=hashlib.sha256(library.read_bytes()).hexdigest())
         save("images",images)
+        grid(stage,"controls",guard,r"(FastDecompile|FastX86Windows|ExceptionFunctionStorage|COFFExceptionModel|ARMEHABI)[.]|KernelStringArgumentsRequireAnExclusiveStringConsumer|CallbackThroughNamedArgumentOfVariadicOwner|AResultUsedByTheNextCallKeepsItsSsaDefinition|OptionalNameFormatStillUsesAContextVaList|I386TraceAndPerfQueriesReturnBothWords|I386RepeatedOmittedLeafProvesTheReusedIp|I386PciIrqRoutingHasThreeRegisterArguments|I386SeekForwardsOffsetAndStackWhenceThroughThunk|NullFormatDoesNotAliasAnotherEntryAtZero|GovernorStopPartRetainsOnlyThePolicy|EfiPrmRequiresTheSameParameterRecord|NativeEfiCallsUseTheSelectedServicePrototype|SparseKernelArgumentsKeepTheirRegisterPositions")
+        grid(stage,"default",("NeverDSemanticTests",))
     assert images["base"]["sha256"]!=images["entry"]["sha256"]
     assert checks["entry-contract"]==checks["base-contract"]
     summary={}
@@ -127,6 +148,9 @@ try:
         save("timing-summary",summary)
     assert tests["base"]==tests["entry"] and not tests["base"]["failed"] and not tests["base"]["rc"]
     assert all(any(term in name for name in tests["base"]["names"])for term in ("RawAndRecoveredRows","LinearListingUsesFirstExact","OperandEnums","InstructionFlow"))
+    assert namesets["entry-default"]["total"]>=16009 and namesets["entry-controls"]["total"]>=275
+    for key in ("default","controls"):
+        assert namesets["entry-"+key]==namesets["base-"+key] and not namesets["entry-"+key]["rc"] and not namesets["entry-"+key]["failed"]
     save("complete",dict(complete=True,timing=summary,llvm=remote,patch_hashes=meta["patches"]))
 finally:
     size = sum(f.stat().st_size for f in work.rglob("*") if f.is_file() and not f.is_symlink())
