@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: 2788f46568f1e11a875b7627057b6a53898440da
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
