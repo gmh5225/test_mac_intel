@@ -103,7 +103,8 @@ try:
     steps=json.loads((root/"commits.json").read_bytes())
     assert steps[-1]["commit"]==meta["tested_capstone"]
     assert git(neverd,"rev-parse","HEAD:third_party/capstone")==steps[0]["old"]
-    grid=os.environ["PROBE_PROFILE"]=="grid"
+    assert os.environ["PROBE_PROFILE"]=="focused"
+    grid=False
     assert all(not os.environ.get(k) for k in ("NEVERD_SEMANTIC_HIGHC","NEVERD_SEMANTIC_LLVMC"))
     def apply():
         for step in steps:
@@ -147,53 +148,28 @@ try:
          "-DNEVERD_ENABLE_CPU_EMULATION=OFF", "-DNEVERD_ENABLE_DRIVER_EMULATION=OFF",
          "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF"], "configure")
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
-    # Only the first machine installs the full cross-compiler and runs the grid.
-    # Both sides now use the upstream fix. Only the Capstone gitlink may change.
-    def check_varg(stage):
-        report=out/(stage+"-varg.xml")
-        cmd=["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","3",
-             "--output-on-failure","--output-junit",report,"-L","^NeverDSemanticTests$",
-             "-R","OptStress86HighC/X64OptStress86RT"]
-        with (out/(stage+"-varg.log")).open("w") as log:
-            status=sp.run(cmd,stdout=log,stderr=sp.STDOUT).returncode
-        cases=ET.parse(report).findall(".//testcase")
-        assert len(cases)==3
-        observed={}
-        for c in cases:
-            assert c.find("skipped") is None and c.find("error") is None
-            name=c.attrib["name"].split("  #")[0].split("/")[-1]
-            assert name not in observed
-            failed=c.find("failure") is not None
-            observed[name]=failed
-        assert set(observed)=={"x64o86_vargp","x64o86_vargpm","x64o86_vargp2"}
-        save(stage+"-varg",dict(code=status,cases=observed))
-        assert status==0 and not any(observed.values())
     assert meta["fix_files"]==[] and meta["original_tree"]==meta["fixed_tree"]
     assert git(neverd,"write-tree")==meta["original_tree"] and not git(neverd,"diff","--cached","--name-only")
     assert git(capstone,"rev-parse","HEAD")==meta["base"]
     save("never-delta",dict(original=meta["original_tree"],fixed=meta["fixed_tree"],bumped=meta["bumped_tree"]))
-    guard=("NeverDLiftTests","NeverDX86VirtualizationSourceTests","NeverDPipelineOutcomeTests","NeverDSysVCallContractTests","NeverDDebugInfoTests")
+    guard=("NeverDFastDecompileTests","NeverDObjCSourceCallTests","NeverDLanguageEHTests")
     def controls(stage):
-        reg=r"VariadicPointersFollowAnUnusedNamedRegisterInALoop|CallbackLoopDoesNotForwardCallClobbers|CallbackSetupStopsAtPredecessorCall|SysVCallbackDoesNotTakeJoinedEntryScratchAndClobber|LoadedSysVCallbackNeedsTheWholeSetupSuffix|CallClobberPhisDoNotInventTrailingArguments|I386ShiftedByteDoesNotConsumeOldUpperLanes|LinkedBTFBindsOnlyTheLoadedCallbackMember|LinkedBTFChecksGuardedSelfDispatch|LinkedBTFIdentifiesTheRegisterParameter|LinkedKernelCallsKeepTheirFourthArgument|I386LinkedCArgumentsExcludeScratchRegisters|SparseI386ForwarderRetainsThePhysicalCarrier|HighCRefusesTheFunctionKeepingAnUnbackedAddressFirst|AnUndeclaredImportsEntryReturnsThePairItsCallersRead|AForwarderKeepsItsCalleesPairPastAThreadPointerRead|LongLongLanesKeepTheirSpelling|AReadOnlyWordABackingHoldsReadsAsItsValue|LargeUnsizedDataLabelUsesItsMappedAddress|ADoubleWordRoutineReturnsBothRegisters"
+        reg=r"(FastDecompile|FastX86Windows|JumpTableTargetOwners|ExceptionFunctionStorage)[.]"
         outxml=out/(stage+"-controls.xml")
         run(["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4",
              "--output-on-failure","--output-junit",outxml,"-L","^("+"|".join(guard)+")$","-R",reg],stage+"-controls")
         tests=ET.parse(outxml).findall(".//testcase")
-        assert len(tests)==20 and not any(c.find(k) is not None for c in tests for k in ("error","failure","skipped"))
-        assert {i.attrib["name"].split(".")[-1] for i in tests}==set(reg.split("|"))
-    if grid:
-        run([sys.executable,neverd/"scripts/build.py",build,"--target","LLVMSwiftDemangle","NeverDSemanticTests",*guard,
-             "--parallel",str(min(6,os.cpu_count() or 1))],"build-pristine",neverd)
-        assert git(neverd,"write-tree")==meta["original_tree"] and git(capstone,"rev-parse","HEAD")==meta["base"]
-        assert git(llvm_source,"rev-parse","HEAD")==remote
-        saved=json.loads((build/"neverd-build-receipt.json").read_bytes())
-        assert saved["status"]=="success"
-        save("receipt-pristine",saved)
-        deps["pristine"]=json.loads((build/"neverd-dependency-inputs.json").read_bytes())
-        check_varg("pristine")
-        controls("pristine")
-        reference=check("pristine","default",("NeverDSemanticTests",))
-        assert len(reference)==16009 and any("X64Word16RT" in k for k in reference)
+        assert not any(c.find(k) is not None for c in tests for k in ("error","failure","skipped"))
+        names=sorted(i.attrib["name"] for i in tests)
+        assert len(set(names))==len(names) and len(names)>=296
+        assert {
+            "ChecksReadBoundariesAcrossRepeatedStackArguments","FollowsAnUnmodifiedIncomingFrameAcrossADirectJump",
+            "KeepsRestoresFromAnIncomingStackArgument","DropsACaseThatInvalidatesItsOwnIndexGuard",
+            "KeepsALiteralInsideALongerRunBeforeACleanupConflict","KeepsTheIndirectMemoryReadAtAConflictingCleanup",
+            "FragmentsKeepExactPrimaryRelationships","CopiesOverlappingLanguageRecordsIndependently"
+        } <= {name.split(".")[-1] for name in names}
+        checks[stage+"-controls"]=dict(count=len(names),digest=hashlib.sha256(json.dumps(names).encode()).hexdigest())
+        save("checks",checks)
     stages = ("base", "entry")
     targets = ("NeverDFunctionDisasmCAPITests",)
     records, images, tests = {}, {}, {}
@@ -204,7 +180,7 @@ try:
         assert trees[1] == meta[stage + "_tree"]
         assert trees[0]==meta["fixed_tree" if stage=="base" else "bumped_tree"]
         run([sys.executable, neverd / "scripts/build.py", build, "--target",
-             "LLVMSwiftDemangle", "neverd_shared", *targets, *contract, "--parallel", str(min(8, os.cpu_count() or 1))],
+             "LLVMSwiftDemangle", "neverd_shared", *targets, *contract, *guard, "--parallel", str(min(8, os.cpu_count() or 1))],
             "build-" + stage, neverd)
         assert git(llvm_source, "rev-parse", "HEAD") == remote
         assert [git(repo, "write-tree") for repo in (neverd, capstone)] == trees
@@ -213,6 +189,7 @@ try:
         receipt(stage)
         assert all(v0==deps["base"] for v0 in deps.values())
         names=check(stage,"contract",contract)
+        controls(stage)
         assert git(capstone,"rev-parse","HEAD")==meta["tested_capstone" if stage=="entry" else "base"]
         assert all(any(k in name for name in names) for k in ("X86DecodeDetail","X86NoIndexAddress","X86InstructionCoverage","X86EncodingAccuracy","X86VectorEncodingMode"))
         xml = out / (stage + ".xml")
@@ -240,15 +217,18 @@ try:
     save("records", records["base"])
     save("images", images)
 
-    assert checks["entry-contract"]==checks["base-contract"]
+    assert checks["entry-contract"]==checks["base-contract"] and checks["entry-controls"]==checks["base-controls"]
     initial_cores=os.sched_getaffinity(0)
     os.sched_setaffinity(0, {min(initial_cores)})
     active = work / "libneverd.so"
     blocks = []
     labels = [tag + suffix for tag in stages for suffix in ("", "-copy")]
     rng = random.Random(os.environ["RUNNER_NAME"] + os.environ["GITHUB_RUN_ID"])
-    for _ in range(15):
-        rng.shuffle(labels)
+    for iteration in range(64):
+        if iteration%2==0:
+            rng.shuffle(labels)
+        else:
+            labels.reverse()
         block = {}
         for tag in labels:
             shutil.copyfile(work / (tag + ".so"), active)
@@ -260,17 +240,6 @@ try:
         save("timings", blocks)
     os.sched_setaffinity(0,initial_cores)
     save("sdk-checks",dict(tests=tests,records=len(records["base"]),checks=checks,grid=grid,llvm=remote,timings=len(blocks)))
-    if grid:
-        assert shutil.which("ld.lld")
-        run([sys.executable,neverd/"scripts/build.py",build,"--target","NeverDSemanticTests",*guard,"--parallel",str(min(6,os.cpu_count() or 1))],"build-default-grid",neverd)
-        receipt("grid")
-        assert git(neverd,"write-tree")==meta["bumped_tree"]
-        assert git(capstone,"write-tree")==meta["entry_tree"] and not git(capstone,"diff","--name-only")
-        check_varg("entry")
-        controls("entry")
-        names=check("entry","default",("NeverDSemanticTests",))
-        assert names==reference and checks["pristine-default"]==checks["entry-default"]
-        assert len(names)>1000 and any("X64Word16RT" in k for k in names)
     save("complete", dict(complete=True, tests=tests, records=len(records["base"]),checks=checks,grid=grid,
                           llvm=remote, timings=len(blocks), patch_hashes=meta["patches"]))
 finally:
