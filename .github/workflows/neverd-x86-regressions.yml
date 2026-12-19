@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: c9935f391c43274db820cf9a3377a0491e930df1
+          ref: 386f7a73e33fa314336775c2d701d07d362a769b
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,44 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "Win64CallContract.ADeclaredRecordResultIsNoFloatTheBodyLeaves",
+              "Win64CallContract.AMemberWithAnUndeclaredInputBindsItsResultPointer",
+              "X86LinuxKernelSource.CallbackLoopDoesNotForwardCallClobbers",
+              "X86LinuxKernelSource.CallbackSetupStopsAtPredecessorCall",
+              "X86LinuxKernelSource.ColdFrameChecksBothCpuFeaturePaths",
+              "X86LinuxKernelSource.ColdFrameChecksBothJumpLabelStates",
+              "X86LinuxKernelSource.ColdFrameCrossesOnlyVerifiedParavirtSlots",
+              "X86LinuxKernelSource.ColdFrameDistinguishesSiblingAndInternalEdges",
+              "X86LinuxKernelSource.ColdFrameDistinguishesTerminalBugFromWarning",
+              "X86LinuxKernelSource.ColdFrameFollowsInternalColdEdgesOnI386",
+              "X86LinuxKernelSource.ColdFrameReadsTheWholeInheritedWord",
+              "X86LinuxKernelSource.ColdFrameRespectsTerminalCallContracts",
+              "X86LinuxKernelSource.HighByteDoesNotRequireAnExistingDwordRead",
+              "X86LinuxKernelSource.I386ForwardedHighWordIsNotCallScratch",
+              "X86LinuxKernelSource.I386FourthWordAfterSavedEBXIsOnTheStack",
+              "X86LinuxKernelSource.I386LinkedCArgumentsExcludeScratchRegisters",
+              "X86LinuxKernelSource.I386OmittedForwarderKeepsSecondWordAfterWideSibling",
+              "X86LinuxKernelSource.I386PCIIdentityStillTakesADevice",
+              "X86LinuxKernelSource.I386PairForwardsFirstAndStacksSecondOperand",
+              "X86LinuxKernelSource.I386PairKeepsUntouchedInputExit",
+              "X86LinuxKernelSource.I386PairResourceCallsRequireWidePhysicalStorage",
+              "X86LinuxKernelSource.I386PairTimeConversionForwardsBothWords",
+              "X86LinuxKernelSource.I386PairToSequenceWriterUsesTheStack",
+              "X86LinuxKernelSource.I386PathFlagSurvivesSelectionOfTheWrapper",
+              "X86LinuxKernelSource.I386PredicateDoesNotAcquireAnEBXParameter",
+              "X86LinuxKernelSource.I386PredicateDoesNotReadTheRestOfECX",
+              "X86LinuxKernelSource.I386ShiftedByteDoesNotConsumeOldUpperLanes",
+              "X86LinuxKernelSource.I386WholeRecordsKeepTheirRegisterPrefix",
+              "X86LinuxKernelSource.KernelLogDistinguishesWordFromIdenticalStringAddress",
+              "X86LinuxKernelSource.LinkedBTFBindsGlobalTableSlotsNotInitialTargets",
+              "X86LinuxKernelSource.LinkedBTFChecksGuardedSelfDispatch",
+              "X86LinuxKernelSource.LinkedBTFRequiresExplicitEmptyCPrototype",
+              "X86LinuxKernelSource.LinkedKernelCallsKeepTheirFourthArgument",
+              "X86LinuxKernelSource.LoopNonzeroSourceDoesNotConsumeOldScanDestination",
+              "X86LinuxKernelSource.SparseI386ForwarderRetainsThePhysicalCarrier",
+              "X86LinuxKernelSource.StackedAllocatorDescriptorDoesNotConsumeMoreRegisters",
+              "X86LinuxKernelSource.SysVStackWordJoinsAtTheCall",
+              "X86LinuxKernelSource.VaListClockAllocationKeepsTheListUpdate",
               "X86LinuxKernelSource.Amd64UserStoreBindsTheValueAndReturnsCX",
               "X86LinuxKernelSource.BalancedLoopReadsAnIncomingStackWord",
               "X86LinuxKernelSource.ColdBranchInheritsNarrowRegisterValue",
@@ -205,7 +243,6 @@ jobs:
               "X86LinuxKernelSource.I386ParamCallbackUsesBufferAndParameter",
               "X86LinuxKernelSource.I386ParavirtCalleeSaveKeepsOnlyCX",
               "X86LinuxKernelSource.I386SinglePointerPairUsesProvenPhysicalWidth",
-              "X86LinuxKernelSource.I386TimeAddForwardsPairAndStacksSecondOperand",
               "X86LinuxKernelSource.I386UserStoreKeepsPairAndReturnsPointerStatus",
               "X86LinuxKernelSource.InheritedFrameKeepsOnlyForwardedRegparmWords",
               "X86LinuxKernelSource.InterruptedWordsAreNotMissingOutgoingStores",
@@ -320,11 +357,11 @@ jobs:
           }
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
-          # Check the 29 new kernel cases along with all prior regressions.
-          # The sorted name lists have 1,238 entries and 1,564 on Linux.
-          inventory = "7d7df96662179662b232011632b7984798d2ef88a254b7d57aecd54c80fb1acc"
+          # Include the new kernel and Win64 cases and the renamed i386 pair test.
+          # The sorted name lists have 1,275 entries and 1,601 on Linux.
+          inventory = "4959782637c39b6f1aac1d112d726cd5fb43494575fe322c720a5315046161f6"
           if system == "Linux":
-              inventory = "9cdad0e3b1d87a03053ea88e4ee40308755087515d08670e9c805d8940951cb7"
+              inventory = "31eb56ed54b826097af647a320cd1b9fe5b498cb256f389088579d00bd5c1b83"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
@@ -401,7 +438,7 @@ jobs:
             --parallel "$PARALLEL" --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/pointer-x87.xml"
 
-      - name: Check all 1909 registrations and require the corrected cases to execute
+      - name: Check all 1913 registrations and require the corrected cases to execute
         if: ${{ !cancelled() && steps.pointer_run.outcome != 'skipped' }}
         run: |
           python - <<'PY'
@@ -417,7 +454,7 @@ jobs:
           # Full Release inventory, retaining both copies of every common test.
           # The changed test now checks the call and stored value at O0 and O2.
           inventory = hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
-          expected = "5fd5260ed032a78ef42e07c10224a1eb8afb60ffdac12dd1dc24b8f1c9d09d87"
+          expected = "6d6fa8b3b48ad8389726cb1514bb78e8520a8dad6f44b02a17b74a8e7c3ea964"
           # LLVMCFrameAccess belongs only to the projection program. The
           # HighC cases also run through the aggregate lift program.
           registrations = []
@@ -426,10 +463,12 @@ jobs:
               labels = sorted(prop.get("value").split(";")) if prop is not None else []
               registrations.append(test.get("name") + "\t" + ";".join(labels))
           identities = hashlib.sha256("\n".join(sorted(registrations)).encode()).hexdigest()
-          expected_identities = "912fb1ac0be3bb7aa69a4ca222dd54cb864aafbd98f7225b124d7035a7a81345"
+          expected_identities = "e7cd23e4e389126af2dcff0a1b09f81fab2d9c8bf97e74611722a3420152f634"
           guarded = "LLVMCPointerAddresses.PreservesConditionalCallAndEscapedStore"
           required = Counter({
               guarded: 2,
+              "HighCPointerAddresses.AMemberOfNoSpelledTypePassesByACast": 2,
+              "HighCPointerAddresses.IfCallReturnPreservesTheUnusedGsRead": 2,
               "HighCPointerAddresses.AFloatingLocalPassesItsBitsToAPointerParameter": 2,
               "HighCPointerAddresses.AMemberOfAnotherRecordReadsThroughItsPointer": 2,
               "HighCPointerAddresses.AParameterOfAnotherPointerTypeIsConverted": 2,
@@ -523,7 +562,7 @@ jobs:
           (results / "pointer-x87.json").write_text(json.dumps(report, indent=2) + "\n")
           print(report)
           pointer = "NeverDCPointerProjectionTests"
-          if (inventory != expected or identities != expected_identities or len(names) != 1909 or
+          if (inventory != expected or identities != expected_identities or len(names) != 1913 or
                   failed or required - passed or len(corpus_cases) != 46 or
                   sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
               raise SystemExit("Incomplete pointer projection or x87 documentation verification")
