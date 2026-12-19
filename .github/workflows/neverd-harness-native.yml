@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: e79b1fb0cad23a883bd4923f9763f3cc399bb2ef
+          ref: 323d08462fa207cb48645756791f488a3f84eaec
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -83,7 +83,8 @@ jobs:
           from pathlib import Path
           folder = Path(os.environ["RUNNER_TEMP"])
           source = folder / "assign.py"
-          source.write_text("KEY = 17\nvalue = KEY + 1\n", encoding="utf-8")
+          # Sequence matching leaves the module as instructions with constants.
+          source.write_text("KEY = 17\nmatch [KEY]:\n    case [item]:\n        value = item\n", encoding="utf-8")
           py_compile.compile(str(source), cfile=str(folder / "assign.pyc"), dfile=source.name, doraise=True)
           PY
           # The ARM function has no mapping symbols or program entry mode.
@@ -99,18 +100,25 @@ jobs:
             pop {r4, pc}
           .size add, .-add
           ASM
-          ld.lld-18 -Ttext=0x10000 -e 0 --strip-all "$RUNNER_TEMP/add.o" -o "$RUNNER_TEMP/add.elf"
+          # LLD maps the read-only ELF headers at 0x10000.
+          ld.lld-18 -Ttext=0x20000 -e 0 --strip-all "$RUNNER_TEMP/add.o" -o "$RUNNER_TEMP/add.elf"
           export NEVERD_HARNESS_TEST_WORKER="$PWD/build-qt/bin/neverd-worker"
           export NEVERD_HARNESS_TEST_PYTHON="$RUNNER_TEMP/assign.pyc"
           export NEVERD_HARNESS_TEST_ARM_BINARY="$RUNNER_TEMP/add.elf"
-          export NEVERD_HARNESS_TEST_ARM_FUNCTION=0x10000:arm
+          export NEVERD_HARNESS_TEST_ARM_FUNCTION=0x20000:arm
           status=0
           timeout 150s build-qt/bin/NeverDHarnessTests nativeWorkerKeepsFunctionModes \
             -o results/workspace.xml,xml -o -,txt || status=$?
-          timeout 360s build-qt/bin/NeverDHarnessModelTests \
-            nativeWorkerReadsAFileItCannotLoad nativeWorkerReadsPythonBytecode \
-            nativeWorkerReadsAWasmModuleAsC nativeWorkerDecodesWithAssumedModes \
-            nativeWorkerSolvesAConstraintSystem -o results/readers.xml,xml -o -,txt || status=$?
+          readers=(nativeWorkerReadsAFileItCannotLoad nativeWorkerReadsPythonBytecode
+                   nativeWorkerReadsAWasmModuleAsC nativeWorkerDecodesWithAssumedModes
+                   nativeWorkerSolvesAConstraintSystem)
+          for test_name in "${readers[@]}"; do
+            timeout 150s build-qt/bin/NeverDHarnessModelTests "$test_name" \
+              -o "results/$test_name.xml,xml" -o -,txt || status=$?
+          done
+          # Also check teardown between consecutive tests in a shared Qt event loop.
+          timeout 360s build-qt/bin/NeverDHarnessModelTests "${readers[@]}" \
+            -o results/readers.xml,xml -o -,txt || status=$?
           exit "$status"
       - name: Test settings with synthetic entries in a disposable Linux keyring
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -132,20 +140,23 @@ jobs:
             modelSettingsWaitForCredentialCommitAndReload -o results/settings.xml,xml -o -,txt
           SESSION
       - name: Require each data row and all test functions to pass
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           python - <<'PY'
           from xml.etree import ElementTree as ET
+          readers = {"nativeWorkerReadsAFileItCannotLoad": 1,
+                     "nativeWorkerReadsPythonBytecode": 1,
+                     "nativeWorkerReadsAWasmModuleAsC": 1,
+                     "nativeWorkerDecodesWithAssumedModes": 1,
+                     "nativeWorkerSolvesAConstraintSystem": 1}
           for stem, expected in [
               ("native", {"nativeWorkerReadsWithTheSameToolInBothModes": 3,
                           "nativeWorkerAnswersNameFilesNotFolders": 1,
                           "builtinsUseTheNativeToolLoop": 3,
                           "searchKeepsPathsRelativeThroughALinkedParent": 1}),
               ("workspace", {"nativeWorkerKeepsFunctionModes": 1}),
-              ("readers", {"nativeWorkerReadsAFileItCannotLoad": 1,
-                           "nativeWorkerReadsPythonBytecode": 1,
-                           "nativeWorkerReadsAWasmModuleAsC": 1,
-                           "nativeWorkerDecodesWithAssumedModes": 1,
-                           "nativeWorkerSolvesAConstraintSystem": 1}),
+              *((name, {name: 1}) for name in readers),
+              ("readers", readers),
               ("settings", {"nativeCredentialsRoundTrip": 1, "modelSettingsWaitForCredentialCommitAndReload": 1}),
           ]:
               observed = {t.get("name"): [i.get("type") for i in t.findall("Incident")]
