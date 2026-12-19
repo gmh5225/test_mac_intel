@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 2788f46568f1e11a875b7627057b6a53898440da
+          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -566,6 +566,30 @@ jobs:
                   failed or required - passed or len(corpus_cases) != 46 or
                   sorted(labels) != [[pointer], [pointer, "NeverDLiftTests"]]):
               raise SystemExit("Incomplete pointer projection or x87 documentation verification")
+          PY
+      - name: Check both registrations of the unprototyped MinGW pointer conversion
+        if: runner.os == 'Windows'
+        run: |
+          x86_64-w64-mingw32-gcc --version | tee build-ci/results/mingw.txt
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target NeverDNativePointerRelocationBoundaryTests
+          ctest --test-dir build-ci/unittests/lift -C Release --no-tests=error \
+            -R '^NativePointerRelocationBoundary[.]AnUnprototypedPointerResultConvertsToAnInteger$' \
+            --parallel 1 --output-on-failure \
+            --output-junit "$GITHUB_WORKSPACE/build-ci/results/proc-address.xml"
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          rows = ET.parse("build-ci/results/proc-address.xml").findall(".//testcase")
+          labels = []
+          for row in rows:
+              if row.get("status") != "run" or any(row.find(k) is not None for k in ("failure", "error", "skipped")):
+                  raise SystemExit(f"MinGW conversion did not pass: {row.get('name')}")
+              prop = row.find("./properties/property[@name='cmake_labels']")
+              labels.append(sorted(prop.get("value").split(";")))
+          target = "NeverDNativePointerRelocationBoundaryTests"
+          if sorted(labels) != [["NeverDLiftTests", target], [target]]:
+              raise SystemExit(f"Missing grouped or standalone registration: {labels}")
           PY
       - name: Upload the source revision and original CTest results
         if: ${{ !cancelled() }}
