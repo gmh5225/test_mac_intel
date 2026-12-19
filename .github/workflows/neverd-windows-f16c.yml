@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 323d08462fa207cb48645756791f488a3f84eaec
+          ref: b3766df177edfe131da882fd17ed82fafd7689da
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -39,7 +39,7 @@ jobs:
       - name: Check source and history before initializing dependencies
         run: |
           python -B scripts/check_source_provenance.py --history-commits 16 | tee "$RUNNER_TEMP/x86-provenance.log"
-          git submodule update --init --depth 1 third_party/capstone signatures unittests/corpus
+          git submodule update --init --depth 1 third_party/capstone third_party/unicorn signatures unittests/corpus
           test "$(git rev-parse HEAD:unittests/corpus)" = "$(git -C unittests/corpus rev-parse HEAD)"
           for line in windows-eh rust-eh go-eh cxx-itanium-eh objc-eh ada-d-eh; do
             test -s "unittests/corpus/manifests/$line.json"
@@ -99,7 +99,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX" \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON -DNEVERD_BUILD_GUI=OFF \
-            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
+            -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON -DNEVERD_ENABLE_CPU_EMULATION=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${args[@]}"
           python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
             --target neverd neverd_shared copy_sigs NeverDX86F16CStateTests NeverDX64FPTests NeverDLinuxProcessTests
