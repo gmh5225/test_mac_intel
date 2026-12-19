@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: 42269c30e4c99696b3adbc37b0c2290e3836145f
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -162,6 +162,23 @@ jobs:
           TMPDIR="$scratch/alias" ctest --test-dir build-gui --no-tests=error --output-on-failure \
             -R '^NeverDWorkerToolSession$' --repeat until-fail:10 \
             --output-junit "$GITHUB_WORKSPACE/results/tool-session-link.xml"
+      - name: Check isolated Windows clients before running all fixtures
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os == 'Windows' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_FORCE_STDERR_LOGGING: "1"
+        run: |
+          ctest --test-dir build-gui --no-tests=error --output-on-failure \
+            -R '^NeverDHarness\.(Appearance|client_registration)$' \
+            --output-junit "$GITHUB_WORKSPACE/results/client-tests.xml"
+      - name: Retain the early Windows client results
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: qt-windows-clients
+          path: results/client-tests.xml
+          if-no-files-found: error
       - name: Run every offscreen desktop fixture test
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -223,7 +240,12 @@ jobs:
           inventory = json.loads((out / "inventory.json").read_bytes())["tests"]
           test, = [t for t in inventory if t["name"] == "NeverDHarness.ChatReplay"]
           props = {p["name"]: p["value"] for p in test["properties"]}
-          cmd = [*test["command"], "--group", "saved_replies"]
+          # The registered command selects the full replay suite. A focused
+          # replay selects one group in its place, with the same CLI and flags.
+          if test["command"][-2:] != ["--suite", "replay"]:
+              raise SystemExit("Unexpected ChatReplay registration")
+          replay = test["command"][:-2]
+          cmd = [*replay, "--group", "saved_replies"]
           rows = []
           for n in range(10 if sys.platform == "win32" else 2):
               child = subprocess.run(cmd, cwd=props["WORKING_DIRECTORY"],
@@ -243,7 +265,7 @@ jobs:
               journals = []
               for n in range(5):
                   for group, count in (("quality", 8), ("recovery", 4)):
-                      child = subprocess.run([*test["command"], "--group", group],
+                      child = subprocess.run([*replay, "--group", group],
                                              cwd=props["WORKING_DIRECTORY"],
                                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                              timeout=props["TIMEOUT"])
@@ -313,6 +335,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import sys
           from collections import Counter
           from pathlib import Path
           from xml.etree import ElementTree as ET
@@ -323,19 +346,31 @@ jobs:
           actual = Counter(t.get("name") for t in tests)
           required = {"NeverDGuiAppearance", "NeverDGuiUnits",
                       "NeverDGuiController", "NeverDGuiPlugins",
-                      "NeverDGuiLanguages", "NeverDMcpQt"}
+                      "NeverDGuiLanguages", "NeverDMcpQt", "NeverDHarness.Appearance",
+                      "NeverDHarness.client_registration", "NeverDHarness.Models"}
           passed = {t.get("name") for t in tests if t.get("status") == "run" and
                     all(t.find(tag) is None for tag in ("skipped", "error", "failure"))}
+          # The Linux guest fixture needs Unix symlinks. Its Windows entry
+          # explicitly returns 77. Require the real fixture on both Unix hosts.
+          platform_skips = set()
+          guest, = [t for t in tests if t.get("name") == "NeverDWorkerLinuxGuest"]
+          if sys.platform != "win32":
+              required.add(guest.get("name"))
+          elif (guest.get("status") == "notrun" and guest.find("error") is None
+                and guest.find("failure") is None and guest.find("skipped") is not None
+                and guest.find("skipped").get("message") == "SKIP_RETURN_CODE=77"):
+              platform_skips.add(guest.get("name"))
           for name, count in (("project-watches", 5), ("analysis-reads", 4), ("fast-and-paths", 3)):
               functions = ET.parse(root / (name + ".xml")).findall(".//TestFunction")
               observed = [t for t in functions if t.get("name") not in ("initTestCase", "cleanupTestCase")]
               if len(observed) != count or any([i.get("type") for i in t.findall("Incident")] != ["pass"] for t in observed):
                   raise SystemExit("Incomplete focused Qt checks in " + name)
           summary = dict(selected=expected.total(), passed=len(passed),
+                         platform_skips=sorted(platform_skips),
                          missing=sorted(required - passed), unpassed=sorted(set(actual) - passed))
           print(summary)
           (root / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-          if expected != actual or required - passed or len(passed) != len(tests):
+          if expected != actual or required - passed or len(passed | platform_skips) != len(tests):
               raise SystemExit("Incomplete Qt fixture results")
           PY
       - name: Save controller diagnostics on failure
@@ -364,7 +399,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: 42269c30e4c99696b3adbc37b0c2290e3836145f
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
