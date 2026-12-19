@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 323d08462fa207cb48645756791f488a3f84eaec
+          ref: b3766df177edfe131da882fd17ed82fafd7689da
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -117,8 +117,10 @@ jobs:
               -o "results/$test_name.xml,xml" -o -,txt || status=$?
           done
           # Also check teardown between consecutive tests in a shared Qt event loop.
-          timeout 360s build-qt/bin/NeverDHarnessModelTests "${readers[@]}" \
-            -o results/readers.xml,xml -o -,txt || status=$?
+          for i in 1 2 3 4 5; do
+            timeout 360s build-qt/bin/NeverDHarnessModelTests "${readers[@]}" \
+              -o "results/readers-$i.xml,xml" -o -,txt || { status=$?; break; }
+          done
           exit "$status"
       - name: Test settings with synthetic entries in a disposable Linux keyring
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
@@ -156,7 +158,7 @@ jobs:
                           "searchKeepsPathsRelativeThroughALinkedParent": 1}),
               ("workspace", {"nativeWorkerKeepsFunctionModes": 1}),
               *((name, {name: 1}) for name in readers),
-              ("readers", readers),
+              *((f"readers-{i}", readers) for i in range(1, 6)),
               ("settings", {"nativeCredentialsRoundTrip": 1, "modelSettingsWaitForCredentialCommitAndReload": 1}),
           ]:
               observed = {t.get("name"): [i.get("type") for i in t.findall("Incident")]
