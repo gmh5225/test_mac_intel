@@ -22,7 +22,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: b3766df177edfe131da882fd17ed82fafd7689da
+          ref: 5751eece5d9bb645fc44acd599b6052f705d6d80
           persist-credentials: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -206,6 +206,35 @@ jobs:
               seen[row.get("name")] += 1
           if expected != seen:
               raise SystemExit(f"MinGW inventory differs: {expected - seen}, {seen - expected}")
+          PY
+
+      - name: Verify MSVC header ownership and imported data bindings
+        run: |
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target NeverDSourceEntryBindingTests NeverDLLVMCValueTests NeverDWin64CallContractTests
+          python3 - <<'PY'
+          import re
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          names = {
+              "HighCSourceCalls.RuntimeHeaderOwnsItsEnumerationDefinitions",
+              "HighCSourceCalls.I386DataImportKeepsItsLinkNameBesideCRTDeclarations",
+              "LLVMCValues.WindowsCRTEnumsAndCallbacksAgreeWithHeaderDeclarations",
+              "Win64CallContract.ADataImportReadsAsItsSlot",
+          }
+          results = Path("build-ci/evidence/crt.xml").resolve()
+          selection = "^(" + "|".join(re.escape(name) for name in sorted(names)) + ")$"
+          subprocess.run(["ctest", "--test-dir", "build-ci/unittests/lift", "-C", "Release",
+                          "-R", selection, "--no-tests=error", "--output-on-failure", "--parallel", "1",
+                          "--output-junit", str(results)], check=True)
+          rows = ET.parse(results).findall(".//testcase")
+          if {row.get("name") for row in rows} != names:
+              raise SystemExit("Missing CRT and symbol binding tests")
+          for row in rows:
+              if row.get("status") != "run" or any(row.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                  raise SystemExit(f"Unsuccessful CRT test: {row.attrib}")
           PY
 
       - name: Retain source, fixture manifest and individual test results
