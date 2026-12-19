@@ -1,7 +1,7 @@
-name: Check the published Capstone gitlink with FAST, loader and SDK on both machines
+name: Measure native SDK listings and recovered pages on two hosts
 on:
   push:
-    branches: [codex/fold-loader-12708]
+    branches: [codex/sdk-rows-12709]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 26b18c2633f171f973d55cf40b68aa25e09a4b1c
+          ref: 962b6cbed9a83a0ac6905143e241663c3bd4af4c
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -67,7 +67,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py bench.py fetch.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -82,7 +82,7 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Build both SDKs from source and test FAST, loader, decoder and SDK contracts
+      - name: Test both native SDKs and replay raw listings and recovered pages
         env:
           CC: clang-18
           CXX: clang++-18
@@ -94,6 +94,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: fold-loader-12708-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-rows-12709-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

@@ -1,20 +1,20 @@
 {
-  "dev": "26b18c2633f171f973d55cf40b68aa25e09a4b1c",
-  "checkout": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
-  "dev_gitlink": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
-  "base": "2174969bbe1f78c10f5bf0711d889d5b47ab0240",
-  "base_tree": "86e916d56204615d5a0d3a11bacc631bca6e1b76",
-  "entry_tree": "d16c043092f48b1a063536b53c8e12bdc7e8b9f4",
-  "tested_capstone": "560524c894851cfae3523f694c009ba8448fd7d5",
-  "bumped_tree": "6440332605c018f735a96da4371435b9c47b7fca",
-  "original_tree": "61ec92ac24873de6095bf132da708cff2ed45f16",
+  "dev": "962b6cbed9a83a0ac6905143e241663c3bd4af4c",
+  "dev_gitlink": "560524c894851cfae3523f694c009ba8448fd7d5",
+  "checkout": "560524c894851cfae3523f694c009ba8448fd7d5",
+  "original_tree": "e68b88c96e53eb4d8a26cc653e2b0db3f91c9b00",
+  "base_tree": "f8c822262c12e125b224c5250219171976043785",
+  "entry_tree": "90cfaf063d41cb35889272acbf4f67515ef74d03",
   "patches": {
-    "commits.json": "3500dca50a112bca6d5fa2492f797b3fd1fb1e6341fe5ebb294d5cf809a208c9",
-    "compare.py": "ed96e4c185d8b11f09cffe4ab2d9660cb6a216c201eda5f30ee64a5c2501e035",
+    "product.py": "1d81ebe8e6dfbd95a5e024c63f3f18a7a7b7248af307a8b1fcb381b3989f6c41",
+    "compare.py": "8647aad30d416ca9abbdb0dc97184beb60490071ac250c1026435dbc9e02a0d4",
+    "bench.py": "7870a7c116084cad0e2d55c2fb12c9d745e313f2f37758e84f2632817efa79b3",
+    "fetch.py": "bdc471d2208e91badb1d14dab85f1ef14a34d892028235ab1388168f9d67b0ce",
     "inputs.json": "3b53b395cd6b776b6cf541d6cd002a9411d82f5b59c557f27617def61ecb8d4c",
-    "varg.patch": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-    "product.py": "cde1371b8327a7ea915ab39de955c0dc12d34bb63c4ce1e134a78204c9dec223"
-  },
-  "fixed_tree": "61ec92ac24873de6095bf132da708cff2ed45f16",
-  "fix_files": []
+    "corpus.py": "6b40cc4dee65b80b46ba16a75009fd528d00ee2c2518987022a2178f4062d4fb",
+    "training.json": "adf58d7f5cc1145cda500b0984211eec083ea1b538fd2b247df5d3615c92dc49",
+    "previous-inputs.json": "ff872eb1cd1b91236697ffbeee838316a4eebdadfbca0963ae2bb7ca60c817d8",
+    "base.patch": "cde4e22272040d02f77c65fb1e4277fc51467e7fb13a9788809592321b427107",
+    "entry.patch": "29f2f80b09e354548759dab38bde4f72a66450a8d1061673cabe3dbaa76bd637"
+  }
 }
