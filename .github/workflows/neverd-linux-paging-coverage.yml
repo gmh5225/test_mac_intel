@@ -114,27 +114,25 @@ jobs:
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
           python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
             --target NeverDX86PagingTests
-      - name: Keep the native KVM comparisons on one logical CPU
-        run: |
-          cpu=$(python -c 'import os; print(min(os.sched_getaffinity(0)))')
-          echo "PAGING_CPU=$cpu" >> "$GITHUB_ENV"
-          taskset -c "$cpu" python -c 'import os; print("CPU affinity:", sorted(os.sched_getaffinity(0)))' \
-            | tee -a build-ci/results/host.txt
-      - name: Run the complete paging label and retain all skip reasons
+      - name: Run the full paging inventory at Release parallelism
         id: run
         run: |
-          taskset -c "$PAGING_CPU" ctest --test-dir build-ci/unittests -C Release --no-tests=error \
-            -L "$LABELS" --parallel 1 --output-on-failure \
+          ctest --test-dir build-ci/unittests -C Release --no-tests=error \
+            -L "$LABELS" --parallel 4 --output-on-failure \
             --output-junit "$GITHUB_WORKSPACE/build-ci/results/tests.xml"
-      - name: Repeat the three register comparisons in five fresh processes each
+      - name: Compare pinned and parallel register tests on the same host
         if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
         run: |
+          cpu=$(python -c 'import os; print(min(os.sched_getaffinity(0)))')
+          taskset -c "$cpu" python -c 'import os; print("CPU affinity:", sorted(os.sched_getaffinity(0)))' \
+            | tee -a build-ci/results/host.txt
           cases='^LegacyDebugRegister/X86LegacyDebugRegisterNativeTest[.]Original(RegisterWidthsAndAliases/3|GeneralDetectAndPriorityCPL1/[23])$'
+          results="$GITHUB_WORKSPACE/build-ci/results"
+          tests=(ctest --test-dir build-ci/unittests -C Release --no-tests=error -L "$LABELS" -R "$cases" --output-on-failure)
           status=0
           for round in 1 2 3 4 5; do
-            taskset -c "$PAGING_CPU" ctest --test-dir build-ci/unittests -C Release --no-tests=error \
-              -L "$LABELS" -R "$cases" --parallel 1 --output-on-failure \
-              --output-junit "$GITHUB_WORKSPACE/build-ci/results/registers-$round.xml" || status=1
+            taskset -c "$cpu" "${tests[@]}" --parallel 1 --output-junit "$results/registers-$round.xml" || status=1
+            "${tests[@]}" --parallel 4 --output-junit "$results/parallel-$round.xml" || status=1
           done
           exit "$status"
       - name: Verify the complete inventory and all 94 previously skipped cases
@@ -262,13 +260,15 @@ jobs:
               "LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriorityCPL1/2",
               "LegacyDebugRegister/X86LegacyDebugRegisterNativeTest.OriginalGeneralDetectAndPriorityCPL1/3",
           }
-          for round_id in range(1, 6):
-              rows = ET.parse(root / f"registers-{round_id}.xml").findall(".//testcase")
-              if sorted(row.get("name") for row in rows) != sorted(repeated):
-                  raise SystemExit(f"Unexpected comparison set in round {round_id}")
-              for row in rows:
-                  if row.get("status") != "run" or any(row.find(k) is not None for k in ("skipped", "failure", "error")):
-                      raise SystemExit(f"Comparison did not pass in round {round_id}: {row.get('name')}")
+          for mode in ("registers", "parallel"):
+              for round_id in range(1, 6):
+                  report = root / f"{mode}-{round_id}.xml"
+                  rows = ET.parse(report).findall(".//testcase")
+                  if sorted(row.get("name") for row in rows) != sorted(repeated):
+                      raise SystemExit(f"Unexpected comparison set in {report.name}")
+                  for row in rows:
+                      if row.get("status") != "run" or any(row.find(k) is not None for k in ("skipped", "failure", "error")):
+                          raise SystemExit(f"Comparison did not pass in {report.name}: {row.get('name')}")
           PY
       - name: Retain the Intel test inventory and outcomes
         if: ${{ !cancelled() && steps.run.outcome != 'skipped' }}
