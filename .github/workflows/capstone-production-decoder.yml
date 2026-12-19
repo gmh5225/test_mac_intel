@@ -1,7 +1,7 @@
-name: Verify mixed PPC detail and AArch64 scan on dev after 3089 with LLVM built from main
+name: Validate published Capstone on the new PLT pair path with 20 controls and both full default grids
 on:
   push:
-    branches: [codex/ppc-sdk-12614]
+    branches: [codex/fold-plt-12707]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 7c0a6a7f3213b9e51f24ac9bc7dcb672a3ba3a46
+          ref: 087993f55d03d9c47fdae4d8eae388723a561f1e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,6 +120,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-sdk-12614-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: fold-plt-12707-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
