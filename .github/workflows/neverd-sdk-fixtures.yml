@@ -1,4 +1,4 @@
-name: NeverD Python SDK with configured fixtures
+name: NeverD Python SDK and MinGW fixture checks
 on:
   workflow_dispatch:
   push:
@@ -10,9 +10,11 @@ permissions:
 
 jobs:
   sdk:
-    name: Linux SDK with process and driver test inputs
+    name: Linux SDK, process and MinGW fixtures
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 300
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
     defaults:
       run:
         shell: bash
@@ -20,12 +22,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: b3766df177edfe131da882fd17ed82fafd7689da
           persist-credentials: false
 
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
+
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: 'v0.16.0'
 
       - name: Record the exact SDK and dependencies
         run: |
@@ -93,6 +99,7 @@ jobs:
         run: |
           cmake -S . -B build-ci -G Ninja -C "$RUNNER_TEMP/driver-fixtures/fixtures.cmake" \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF \
             -DNEVERD_ENABLE_CPU_EMULATION=ON -DNEVERD_ENABLE_DRIVER_EMULATION=ON \
@@ -155,6 +162,50 @@ jobs:
                   raise SystemExit(f"Incomplete or failing cases in {name}")
               print(name, suite.tests)
           (folder / "sdk.json").write_text(json.dumps(counts, indent=2) + "\n")
+          PY
+
+      - name: Verify all MinGW rows in both grouped and standalone test binaries
+        run: |
+          sudo apt-get install --yes gcc-mingw-w64-x86-64-posix gcc-mingw-w64-i686-posix
+          for tool in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc i686-w64-mingw32-ld; do
+            "$tool" --version | head -n 1 | tee -a build-ci/evidence/mingw-tools.txt
+          done
+          python scripts/build.py build-ci --config Release --parallel 4 \
+            --target NeverDLiftTests NeverDNativePointerRelocationBoundaryTests \
+              NeverDJumpTableTests NeverDX86VirtualizationSourceTests
+          python3 - <<'PY'
+          import collections
+          import re
+          import subprocess
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          names = [
+              "NativePointerRelocationBoundary.MinGWPointerTableAmongCodeTooLargeToMirrorIsRefused",
+              "NativePointerRelocationBoundary.MinGWProgramWholeModuleLLVMCCompiles",
+              "NativePointerRelocationBoundary.AReturnConvertsToTheTypeItsSignatureSpells",
+              "NativePointerRelocationBoundary.AnI386X87ValueConvertsAtEitherSize",
+              "NativePointerRelocationBoundary.AnUnprototypedPointerResultConvertsToAnInteger",
+              "NativePointerRelocationBoundary.CRTPrototypesAgreeWithTheirOwningHeaders",
+              "NativePointerRelocationBoundary.CRTHeaderRecordReuseChecksTheActualRuntimeLayout",
+              "ModuleAdjacentTable.PlainUnwindDoesNotIntroduceExceptionDispatch",
+              "ModuleAdjacentTable.IncompleteFrameSectionCannotLookLikePlainUnwind",
+              "X86VirtualizationSource.WindowsIntrinsicsCompileWithRealMingwHeaders",
+          ]
+          # Only the intrinsics fixture is registered by a single test target.
+          expected = collections.Counter({n: 1 if n.startswith("X86VirtualizationSource.") else 2 for n in names})
+          results = Path("build-ci/evidence/mingw.xml").resolve()
+          selection = "^(" + "|".join(re.escape(name) for name in names) + ")$"
+          subprocess.run(["ctest", "--test-dir", "build-ci/unittests/lift", "-C", "Release",
+                          "-R", selection, "--no-tests=error", "--output-on-failure", "--parallel", "1",
+                          "--output-junit", str(results)], check=True)
+          seen = collections.Counter()
+          for row in ET.parse(results).iter("testcase"):
+              if row.get("status") != "run" or any(row.find(tag) is not None for tag in ("skipped", "failure", "error")):
+                  raise SystemExit(f"Unsuccessful MinGW test: {row.attrib}")
+              seen[row.get("name")] += 1
+          if expected != seen:
+              raise SystemExit(f"MinGW inventory differs: {expected - seen}, {seen - expected}")
           PY
 
       - name: Retain source, fixture manifest and individual test results
