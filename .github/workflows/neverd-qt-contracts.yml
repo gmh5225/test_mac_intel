@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 42269c30e4c99696b3adbc37b0c2290e3836145f
+          ref: a1a39482e004f939c6cbd8081446b45cbc57c1bd
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -179,6 +179,17 @@ jobs:
           name: qt-windows-clients
           path: results/client-tests.xml
           if-no-files-found: error
+      - name: Repeat the return to the same line in a long reply
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          for n in 1 2 3; do
+            ./bin/NeverDHarnessAppearanceTests quotedPassageAndReadingReturn \
+              -o "../results/quote-$n.xml,xml" -o -,txt
+          done
       - name: Run every offscreen desktop fixture test
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -360,6 +371,13 @@ jobs:
                 and guest.find("failure") is None and guest.find("skipped") is not None
                 and guest.find("skipped").get("message") == "SKIP_RETURN_CODE=77"):
               platform_skips.add(guest.get("name"))
+          for n in range(1, 4):
+              report = ET.parse(root / f"quote-{n}.xml")
+              runs = report.findall(".//TestFunction[@name='quotedPassageAndReadingReturn']/Incident")
+              if [(i.get("type"), i.findtext("DataTag")) for i in runs] != [
+                  ("pass", "cached-neighbors"), ("pass", "no-cache")
+              ]:
+                  raise SystemExit(f"Incomplete return-to-reading run {n}")
           for name, count in (("project-watches", 5), ("analysis-reads", 4), ("fast-and-paths", 3)):
               functions = ET.parse(root / (name + ".xml")).findall(".//TestFunction")
               observed = [t for t in functions if t.get("name") not in ("initTestCase", "cleanupTestCase")]
@@ -399,7 +417,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 42269c30e4c99696b3adbc37b0c2290e3836145f
+          ref: a1a39482e004f939c6cbd8081446b45cbc57c1bd
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
