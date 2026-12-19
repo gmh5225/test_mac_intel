@@ -1,0 +1,140 @@
+name: NeverD host-dependent repository checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-script-hosts.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  supplement:
+    name: Repository checks (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.host }}
+    timeout-minutes: 210
+    defaults:
+      run:
+        shell: bash
+    env:
+      SCCACHE_GHA_ENABLED: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
+          fetch-depth: 32
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Check the source and record the host and pinned submodules
+        run: |
+          mkdir -p reports
+          git rev-parse HEAD > reports/source.txt
+          uname -sm > reports/host.txt
+          python -B scripts/check_source_provenance.py --history-commits 16 | tee reports/provenance.log
+          modules=(third_party/unicorn)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            modules+=(signatures third_party/capstone third_party/highway third_party/simdutf
+                      third_party/simdjson third_party/mimalloc third_party/oneTBB)
+          fi
+          for module in "${modules[@]}"; do
+            for delay in 0 10 30 60; do
+              sleep "$delay"
+              if git submodule update --init --depth 1 -- "$module"; then
+                break
+              fi
+            done
+            test "$(git rev-parse "HEAD:$module")" = "$(git -C "$module" rev-parse HEAD)"
+          done
+          git submodule status -- "${modules[@]}" >> reports/source.txt
+
+      - name: Build the MIPS reference for the roundtrip cleanup test
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = arm64
+          python -m pip install --disable-pip-version-check pyelftools==0.32
+          cmake -S third_party/unicorn -B build-mips/roundtrip \
+            -DCMAKE_BUILD_TYPE=Release -DUNICORN_ARCH=mips -DBUILD_SHARED_LIBS=ON \
+            -DUNICORN_BUILD_TESTS=OFF -DUNICORN_INSTALL=OFF
+          cmake --build build-mips/roundtrip --target unicorn --parallel 3
+          test -f build-mips/roundtrip/libunicorn.2.dylib
+          shasum -a 256 build-mips/roundtrip/libunicorn.2.dylib > reports/unicorn.txt
+
+      - name: Enable the Linux compiler cache
+        if: runner.os == 'Linux'
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: 'v0.16.0'
+
+      - name: Build the CLI for the Microsoft ABI fixture tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang-18 lld-18 ninja-build gcc-multilib zstd
+          cmake -S . -B build-ci -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-18 -DCMAKE_CXX_COMPILER=clang++-18 \
+            -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
+            -DNEVERD_BUILD_GUI=OFF -DBUILD_TESTING=ON -DNEVERD_LLVM_PREBUILT=ON \
+            -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF \
+            -DNEVERD_ENABLE_CPU_EMULATION=ON -DNEVERD_ENABLE_DRIVER_EMULATION=ON \
+            -DPython3_EXECUTABLE="$(command -v python3)"
+          python scripts/build.py build-ci --config Release --parallel 4 --target neverd copy_sigs
+          test -x build-ci/bin/neverd
+          sha256sum build-ci/bin/neverd > reports/cli.txt
+          printf '%s\n' "$PWD/build-ci/bin" /usr/lib/llvm-18/bin >> "$GITHUB_PATH"
+
+      - name: Require a pass for every selected test
+        run: |
+          python -B - <<'PY' 2>&1 | tee reports/tests.log
+          import json
+          import platform
+          import unittest
+          from pathlib import Path
+
+          names = {
+              "Darwin": [
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_native_cursor_requires_all_samples_for_each_key",
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_native_explicit_cursor_requires_both_instruction_sites",
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_native_projection_probe_instruction_sites_and_key_modes",
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_native_scalar_instruction_sites_and_results",
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_native_writeback_rejects_constant_load_and_store",
+                  "scripts.tests.test_verify_arm64e_native.Arm64eNativeQualificationTests.test_ordered_q_lane_and_signal_controls_with_baseline_instructions",
+                  "scripts.tests.test_mips_validation_artifacts.MIPSArtifactsTest.test_actual_roundtrip_driver_cleans_partial_compiler_failure",
+                  "scripts.tests.test_generate_objc_receiver_declarations.ObjCReceiverDeclarationTests.test_compiler_distinguishes_interfaces_forwards_and_category_owners",
+              ],
+              "Linux": [
+                  "scripts.tests.test_check_microsoft_provider_abis.MicrosoftProviderABIs.test_acpi_nested_completion_convention_is_checked_on_x86",
+                  "scripts.tests.test_check_microsoft_provider_abis.MicrosoftProviderABIs.test_cpp_only_runtime_export_is_compared_with_original_declaration",
+              ],
+          }[platform.system()]
+
+          passed = []
+
+          class Results(unittest.TextTestResult):
+              def addSuccess(self, test):
+                  super().addSuccess(test)
+                  passed.append(test.id())
+
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
+          result = unittest.TextTestRunner(verbosity=2, resultclass=Results).run(suite)
+          record = dict(selected=names, passed=passed, skipped=result.skipped, ran=result.testsRun)
+          Path("reports/tests.json").write_text(json.dumps(record, indent=2) + "\n")
+          if not result.wasSuccessful() or result.testsRun != len(names) or passed != names or result.skipped:
+              raise SystemExit("Missing or unsuccessful host-dependent tests")
+          PY
+
+      - name: Retain all test names, results and source revisions
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: scripts-${{ matrix.host }}
+          path: reports/
+          retention-days: 7
+          if-no-files-found: error
