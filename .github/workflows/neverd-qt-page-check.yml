@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: 1953cfa3bce2a84c252cf7e5e29e2c376feb51af
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -65,6 +65,32 @@ jobs:
           done
           echo "Failed sessions $failures"
           test "$failures" = 0
+      - name: Check fast view repainting in isolation and after a mode change
+        if: ${{ !cancelled() }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          test -x ./bin/neverd-qt-tests
+          failures=0
+          for n in {1..40}; do
+            tests=(fastPseudocodeIsReadAheadOfItsPages)
+            if (( n % 2 == 0 )); then
+              tests=(pseudocodeStartsFullAndItsFastToggleShowsFastPseudocode "${tests[@]}")
+            fi
+            # Keep PaintCheck's critical message even after many offscreen warnings.
+            ./bin/neverd-qt-tests -maxwarnings 0 "${tests[@]}" \
+              -o "../results/paint-$n.xml",xml -o -,txt || failures=$((failures + 1))
+          done
+          echo "Failed fast view sessions $failures"
+          test "$failures" = 0
+      - name: Check the complete controller sequence with paint diagnostics
+        if: ${{ !cancelled() }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          ./bin/neverd-qt-tests -maxwarnings 0 -o ../results/controller.xml,xml
       - name: Keep text evidence only
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
