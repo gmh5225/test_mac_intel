@@ -19,7 +19,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: e79b1fb0cad23a883bd4923f9763f3cc399bb2ef
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -51,7 +51,7 @@ jobs:
             -DNEVERD_BUILD_HARNESS=ON -DBUILD_TESTING=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
           python scripts/build.py build-qt --config Release --parallel 4 --target \
-            neverd neverd_shared copy_sigs neverd-worker neverd-mcp NeverDHarnessModelTests
+            neverd neverd_shared copy_sigs neverd-worker neverd-mcp NeverDHarnessModelTests NeverDHarnessTests
       - name: Exercise the native worker and MCP with a local C fixture
         env:
           QT_QPA_PLATFORM: offscreen
@@ -72,6 +72,46 @@ jobs:
           timeout 150s build-qt/bin/NeverDHarnessModelTests \
             nativeWorkerReadsWithTheSameToolInBothModes nativeWorkerAnswersNameFilesNotFolders builtinsUseTheNativeToolLoop \
             searchKeepsPathsRelativeThroughALinkedParent -o results/native.xml,xml -o -,txt
+      - name: Exercise extra native file readers and ARM mode persistence
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python - <<'PY'
+          import os
+          import py_compile
+          from pathlib import Path
+          folder = Path(os.environ["RUNNER_TEMP"])
+          source = folder / "assign.py"
+          source.write_text("KEY = 17\nvalue = KEY + 1\n", encoding="utf-8")
+          py_compile.compile(str(source), cfile=str(folder / "assign.pyc"), dfile=source.name, doraise=True)
+          PY
+          # The ARM function has no mapping symbols or program entry mode.
+          clang-18 --target=armv7-none-eabi -x assembler -c -o "$RUNNER_TEMP/add.o" - <<'ASM'
+          .syntax unified
+          .arm
+          .text
+          .global add
+          .type add,%function
+          add:
+            push {r4, lr}
+            add r0, r0, r1
+            pop {r4, pc}
+          .size add, .-add
+          ASM
+          ld.lld-18 -Ttext=0x10000 -e 0 --strip-all "$RUNNER_TEMP/add.o" -o "$RUNNER_TEMP/add.elf"
+          export NEVERD_HARNESS_TEST_WORKER="$PWD/build-qt/bin/neverd-worker"
+          export NEVERD_HARNESS_TEST_PYTHON="$RUNNER_TEMP/assign.pyc"
+          export NEVERD_HARNESS_TEST_ARM_BINARY="$RUNNER_TEMP/add.elf"
+          export NEVERD_HARNESS_TEST_ARM_FUNCTION=0x10000:arm
+          status=0
+          timeout 150s build-qt/bin/NeverDHarnessTests nativeWorkerKeepsFunctionModes \
+            -o results/workspace.xml,xml -o -,txt || status=$?
+          timeout 360s build-qt/bin/NeverDHarnessModelTests \
+            nativeWorkerReadsAFileItCannotLoad nativeWorkerReadsPythonBytecode \
+            nativeWorkerReadsAWasmModuleAsC nativeWorkerDecodesWithAssumedModes \
+            nativeWorkerSolvesAConstraintSystem -o results/readers.xml,xml -o -,txt || status=$?
+          exit "$status"
       - name: Test settings with synthetic entries in a disposable Linux keyring
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
@@ -100,6 +140,12 @@ jobs:
                           "nativeWorkerAnswersNameFilesNotFolders": 1,
                           "builtinsUseTheNativeToolLoop": 3,
                           "searchKeepsPathsRelativeThroughALinkedParent": 1}),
+              ("workspace", {"nativeWorkerKeepsFunctionModes": 1}),
+              ("readers", {"nativeWorkerReadsAFileItCannotLoad": 1,
+                           "nativeWorkerReadsPythonBytecode": 1,
+                           "nativeWorkerReadsAWasmModuleAsC": 1,
+                           "nativeWorkerDecodesWithAssumedModes": 1,
+                           "nativeWorkerSolvesAConstraintSystem": 1}),
               ("settings", {"nativeCredentialsRoundTrip": 1, "modelSettingsWaitForCredentialCommitAndReload": 1}),
           ]:
               observed = {t.get("name"): [i.get("type") for i in t.findall("Incident")]
