@@ -1,7 +1,7 @@
-name: Verify mixed PPC detail and AArch64 scan on dev after 3089 with LLVM built from main
+name: Check SDK on the new pair forwarding and DWARF sources with full default grid and four additional tests
 on:
   push:
-    branches: [codex/ppc-sdk-12614]
+    branches: [codex/fold-pipeline-12705]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 7c0a6a7f3213b9e51f24ac9bc7dcb672a3ba3a46
+          ref: 4e1877324bf8c98070a3747a1ac7876e4a385a2e
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -120,6 +120,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: ppc-sdk-12614-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: fold-pipeline-12705-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
