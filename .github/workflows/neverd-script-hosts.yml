@@ -124,7 +124,8 @@ jobs:
 
           suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           result = unittest.TextTestRunner(verbosity=2, resultclass=Results).run(suite)
-          record = dict(selected=names, passed=passed, skipped=result.skipped, ran=result.testsRun)
+          skipped = [(test.id(), reason) for test, reason in result.skipped]
+          record = dict(selected=names, passed=passed, skipped=skipped, ran=result.testsRun)
           Path("reports/tests.json").write_text(json.dumps(record, indent=2) + "\n")
           if not result.wasSuccessful() or result.testsRun != len(names) or passed != names or result.skipped:
               raise SystemExit("Missing or unsuccessful host-dependent tests")
