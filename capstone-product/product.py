@@ -88,9 +88,15 @@ try:
          "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers",
          "-DNEVERD_LLVM_PREBUILT=OFF", "-DBUILD_TESTING=ON", "-DNEVERD_ENABLE_WEB_ANALYSIS=OFF",
          "-DNEVERD_ENABLE_CPU_EMULATION=OFF", "-DNEVERD_ENABLE_DRIVER_EMULATION=OFF",
-         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF"], "configure")
+         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF",
+         "-DNEVERD_ENABLE_HIGHWAY=OFF","-DNEVERD_ENABLE_TBB=OFF","-DNEVERD_ENABLE_SIMDUTF=OFF",
+         "-DNEVERD_ENABLE_SIMDJSON=OFF","-DNEVERD_ENABLE_MIMALLOC=OFF"], "configure")
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
 
+    options=["HIGHWAY","TBB","SIMDUTF","SIMDJSON","MIMALLOC"]
+    assert os.environ["NEVERD_THREADS"]=="1"
+    assert all("NEVERD_ENABLE_"+k+":BOOL=OFF" in (build/"CMakeCache.txt").read_text() for k in options)
+    save("portable",dict(disabled=options,threads=1))
     targets=("NeverDFunctionDisasmCAPITests","NeverDSessionFunctionDiscoveryTests","NeverDSessionCAPITests")
     reg="FunctionDisasm|SessionFunctionDiscovery|OperandFormat|OperandEnums|Disassembly|InstructionFlow|ReferencePagesReuse"
     tests,images,libs={}, {}, {}
@@ -103,6 +109,7 @@ try:
         assert not git(neverd,"diff","--name-only","--","lib","unittests")
         assert git(capstone,"rev-parse","HEAD")==meta["checkout"] and not git(capstone,"diff","--name-only")
         receipt(stage)
+        assert all("NEVERD_ENABLE_"+k+":BOOL=OFF" in (build/"CMakeCache.txt").read_text() for k in options)
         names=check(stage,"contract",contract)
         xml=out/(stage+".xml")
         with (out/("tests-"+stage+".log")).open("w") as log:

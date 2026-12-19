@@ -6,7 +6,7 @@
   "base_tree": "f8c822262c12e125b224c5250219171976043785",
   "entry_tree": "90cfaf063d41cb35889272acbf4f67515ef74d03",
   "patches": {
-    "product.py": "1d81ebe8e6dfbd95a5e024c63f3f18a7a7b7248af307a8b1fcb381b3989f6c41",
+    "product.py": "4b7b185f4fb9f94b30bedc42e567e499609002bbe39227a991ff364e85a880c3",
     "compare.py": "8647aad30d416ca9abbdb0dc97184beb60490071ac250c1026435dbc9e02a0d4",
     "bench.py": "7870a7c116084cad0e2d55c2fb12c9d745e313f2f37758e84f2632817efa79b3",
     "fetch.py": "bdc471d2208e91badb1d14dab85f1ef14a34d892028235ab1388168f9d67b0ce",

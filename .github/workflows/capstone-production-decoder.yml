@@ -1,7 +1,7 @@
-name: Measure native SDK listings and recovered pages on two hosts
+name: Verify SDK listings with serial portable runtime and system allocator
 on:
   push:
-    branches: [codex/sdk-rows-12709]
+    branches: [codex/sdk-serial-12710]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -14,11 +14,7 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 1
-            profile: focused
-          - os: ubuntu-24.04
-            cc: clang
-            replica: 2
-            profile: focused
+            profile: portable
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     steps:
@@ -87,6 +83,7 @@ jobs:
           CC: clang-18
           CXX: clang++-18
           PROBE_PROFILE: ${{ matrix.profile }}
+          NEVERD_THREADS: 1
         run: '"$RUNNER_TEMP/capstone-product-venv/bin/python" capstone-product/product.py'
       - name: Clean temporary source exports
         if: always()
@@ -94,6 +91,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sdk-rows-12709-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-serial-12710-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
