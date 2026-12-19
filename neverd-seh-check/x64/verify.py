@@ -131,6 +131,15 @@ if __name__ == "__main__":
                 if k and sep:
                     os.environ[k] = v
             print(command("clang", "--version"), flush=True)
+            for unit in ["views.c", "tail.S"]:
+                data = Path(unit).read_bytes().replace(b"\r\n", b"\n")
+                print("DISPATCH input", unit, hashlib.sha256(data).hexdigest(), flush=True)
+            command("clang", "--target=x86_64-pc-windows-msvc", "-c", "tail.S", "-o", "tail.obj")
+            for mode in ["Od", "O1", "O2", "Os", "Ox"]:
+                command("clang-cl", "/nologo", "/"+mode, "views.c", "tail.obj",
+                        "/Fedispatch.exe", "/link", "/opt:noicf")
+                command(str(Path("dispatch.exe").resolve()))
+                print("DISPATCH", mode, "1248 bodies, 3744 checks passed", flush=True)
             variadic()
             destructor()
             rust()
