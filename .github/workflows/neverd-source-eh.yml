@@ -53,7 +53,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
+          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
           persist-credentials: false
       - name: Initialize the decoder and production signatures
         run: git submodule update --init --depth 1 third_party/capstone signatures
@@ -167,6 +167,14 @@ jobs:
             --gtest_filter="$case_name" --gtest_repeat=100 --gtest_color=no \
             | tee build-source-eh/evidence/scalar-repeat.txt
           test "$(grep -Fc "[       OK ] $case_name (" build-source-eh/evidence/scalar-repeat.txt)" -eq 100
+      - name: Repeat source cancellation after native analysis
+        if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
+        run: |
+          case_name=BinaryDiffSDK.SourceCancellationDiscardsTextAndKeepsNativeComparison
+          "build-source-eh/bin/NeverDBinaryDiffSDKTests${{ matrix.suffix }}" \
+            --gtest_filter="$case_name" --gtest_repeat=100 --gtest_color=no \
+            | tee build-source-eh/evidence/source-repeat.txt
+          test "$(grep -Fc "[       OK ] $case_name (" build-source-eh/evidence/source-repeat.txt)" -eq 100
       - name: Run the complete binary comparison SDK suite
         if: ${{ !cancelled() && steps.source_eh_build.outcome == 'success' }}
         run: |

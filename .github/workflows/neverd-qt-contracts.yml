@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
+          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -88,13 +88,13 @@ jobs:
       - name: Build test-only C ABI fixture
         shell: bash
         run: |
-          cmake -S tools/neverd-qt/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -S tools/neverd-gui/tests/mock-sdk -B build-fixture -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build-fixture --parallel 3
       - name: Build workbench with fixture SDK
         id: build_workbench
         shell: bash
         run: |
-          cmake -S tools/neverd-qt -B build-gui -G Ninja \
+          cmake -S tools/neverd-gui -B build-gui -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/${{ matrix.qt_dir }}" \
             -DNEVERD_ENGINE_LIBRARY="$GITHUB_WORKSPACE/build-fixture/bin/${{ matrix.library }}" \
@@ -123,7 +123,7 @@ jobs:
           python scripts/check_harness_qml_text.py
           python -m unittest scripts.tests.test_check_harness_qml_text -v
           python scripts/check_gui_icons.py
-          python -m unittest discover -s tools/neverd-qt/benchmarks/tests -p test_startup_bench.py -v
+          python -m unittest discover -s tools/neverd-gui/benchmarks/tests -p test_startup_bench.py -v
       - name: Verify project watch creation, I/O handoff, retirement and reload
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -131,7 +131,7 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           cd build-gui
-          ./bin/neverd-qt-tests nativeProjectWatchIsDeferredUntilTheFirstRead nativeProjectWatchStartsOnTheIoThread \
+          ./bin/neverd-gui-tests nativeProjectWatchIsDeferredUntilTheFirstRead nativeProjectWatchStartsOnTheIoThread \
             projectIoDoesNotBlockOpeningOrAcceptAnOldSnapshot \
             closingASessionDoesNotJoinBlockedProjectIo projectFilesChangedOnDiskAreTaken \
             -o ../results/project-watches.xml,xml -o -,txt
@@ -142,12 +142,12 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           cd build-gui
-          ./bin/neverd-qt-unit-tests analysisReadsGoAheadOfTheOwnersOrdinaryReads \
+          ./bin/neverd-gui-unit-tests analysisReadsGoAheadOfTheOwnersOrdinaryReads \
             aPageTheOwnerGaveStartsNoReplicaAfterAChange \
             aFastViewStartsTheReplicaOnceTheOwnerHasAProject \
             aReadThatTakesAnEditsPageStartsAReplicaOnlyWhileTheEditIsAnswered \
             -o ../results/analysis-reads.xml,xml -o -,txt
-          ./bin/neverd-qt-tests fastPseudocodeIsReadAheadOfItsPages \
+          ./bin/neverd-gui-tests fastPseudocodeIsReadAheadOfItsPages \
             aReadLetGoOfWhileTheFastTextIsReadKeepsTheReplica \
             quickStartOffersAChoiceForMissingFiles \
             -o ../results/fast-and-paths.xml,xml -o -,txt
@@ -159,7 +159,7 @@ jobs:
         run: |
           cd build-gui
           for n in {1..12}; do
-            ./bin/neverd-qt-tests virtualReferencesReachOwnerFromBothAnalysisReplicas \
+            ./bin/neverd-gui-tests virtualReferencesReachOwnerFromBothAnalysisReplicas \
               analysisFunctionStaysWithItsReplicaAcrossAnEdit \
               -o "../results/replicas-$n.xml",xml -o -,txt
           done
@@ -321,7 +321,7 @@ jobs:
           work = Path("build-gui").resolve()
           dest = Path("results").resolve()
           windows = sys.platform == "win32"
-          exe = "neverd-qt-docking-tests.exe" if windows else "neverd-qt-tests"
+          exe = "neverd-gui-docking-tests.exe" if windows else "neverd-gui-tests"
           names = (["quickStartChoosesWorkbenchSize"] if windows else [
               "idleProjectRendersBeforeTheFirstSourceView",
               "ownerAnswersForItsPagesWhileAReplicaIsReady",
@@ -397,7 +397,10 @@ jobs:
               if observed != [("virtualReferencesReachOwnerFromBothAnalysisReplicas", ["pass"]),
                               ("analysisFunctionStaysWithItsReplicaAcrossAnEdit", ["pass"])]:
                   raise SystemExit(f"Incomplete two-replica run {n}")
-          for suite, count in (("Replay", 317), ("Continuity", 300), ("Reliability", 337)):
+          replay_counts = {"Replay": 317, "Continuity": 346, "Reliability": 337,
+                           "Recovery": 125, "Memory": 48, "Preview": 66,
+                           "Integrity": 162, "Evidence": 202, "Resumption": 257}
+          for suite, count in replay_counts.items():
               name = "NeverDHarness.Chat" + suite
               case, = [t for t in tests if t.get("name") == name]
               if name not in passed or f"Passed {count} workspace replays" not in case.findtext("system-out", ""):
@@ -407,7 +410,7 @@ jobs:
               observed = [t for t in functions if t.get("name") not in ("initTestCase", "cleanupTestCase")]
               if len(observed) != count or any([i.get("type") for i in t.findall("Incident")] != ["pass"] for t in observed):
                   raise SystemExit("Incomplete focused Qt checks in " + name)
-          summary = dict(selected=expected.total(), passed=len(passed),
+          summary = dict(selected=expected.total(), passed=len(passed), replays=replay_counts,
                          platform_skips=sorted(platform_skips),
                          missing=sorted(required - passed), unpassed=sorted(set(actual) - passed))
           print(summary)
@@ -441,7 +444,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
+          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -472,13 +475,13 @@ jobs:
             -DBUILD_TESTING=ON -DNEVERD_WORKER_REAL_ENGINE_TESTS=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF
           python scripts/build.py build-qt --config Release --parallel 4 --target \
-            neverd neverd_shared copy_sigs neverd-qt-comparison-tests \
-            neverd-qt-lineage-tests neverd-qt-source-types-tests
+            neverd neverd_shared copy_sigs neverd-gui-comparison-tests \
+            neverd-gui-lineage-tests neverd-gui-source-types-tests
       - name: Run all three engine-dependent suites
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          ctest --test-dir build-qt/tools/neverd-qt --no-tests=error --output-on-failure \
+          ctest --test-dir build-qt/tools/neverd-gui --no-tests=error --output-on-failure \
             -R '^NeverDGui(Comparison|Lineage|SourceVariableTypes)$' \
             --output-junit "$GITHUB_WORKSPACE/results/ctest.xml"
           python - <<'PY'

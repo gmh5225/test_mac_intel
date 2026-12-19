@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 5ca6f9a11338ec7594ecf8afa6801afdfe6c52b1
+          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,16 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.EfiPrmRequiresTheSameParameterRecord",
+              "X86LinuxKernelSource.GovernorStopPartRetainsOnlyThePolicy",
+              "X86LinuxKernelSource.I386PciIrqRoutingHasThreeRegisterArguments",
+              "X86LinuxKernelSource.I386RepeatedOmittedLeafProvesTheReusedIp",
+              "X86LinuxKernelSource.I386SeekForwardsOffsetAndStackWhenceThroughThunk",
+              "X86LinuxKernelSource.I386TraceAndPerfQueriesReturnBothWords",
+              "X86LinuxKernelSource.NativeEfiCallsUseTheSelectedServicePrototype",
+              "X86LinuxKernelSource.NullFormatDoesNotAliasAnotherEntryAtZero",
+              "X86LinuxKernelSource.OptionalNameFormatStillUsesAContextVaList",
+              "X86LinuxKernelSource.SparseKernelArgumentsKeepTheirRegisterPositions",
               "Win64CallContract.ADeclaredRecordResultIsNoFloatTheBodyLeaves",
               "Win64CallContract.AMemberWithAnUndeclaredInputBindsItsResultPointer",
               "X86LinuxKernelSource.CallbackLoopDoesNotForwardCallClobbers",
@@ -358,10 +368,10 @@ jobs:
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
           # Include the new kernel and Win64 cases and the renamed i386 pair test.
-          # The sorted name lists have 1,275 entries and 1,601 on Linux.
-          inventory = "4959782637c39b6f1aac1d112d726cd5fb43494575fe322c720a5315046161f6"
+          # The sorted name lists have 1,285 entries and 1,611 on Linux.
+          inventory = "ecb4121224cf2fbee8077e86a3f79edaf6c924e741f359d4c73cd4b9629bfda7"
           if system == "Linux":
-              inventory = "31eb56ed54b826097af647a320cd1b9fe5b498cb256f389088579d00bd5c1b83"
+              inventory = "04c31353bbca901335d5fb158b6c6838d2118badbe1ef7f511d217929290a4cd"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
