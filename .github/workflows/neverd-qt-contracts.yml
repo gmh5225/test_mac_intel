@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
+          ref: 30f3d5d83f39131ff964217c7720b1c8bc9b27bc
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -191,6 +191,17 @@ jobs:
           name: qt-windows-clients
           path: results/client-tests.xml
           if-no-files-found: error
+      - name: Repeat the model form and popup navigation on macOS
+        if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' && runner.os == 'macOS' }}
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-gui
+          for n in 1 2 3 4 5; do
+            ./bin/NeverDHarnessAppearanceTests modelFormKeepsToolsVisible -v2 \
+              -o "../results/model-form-$n.xml,xml" -o -,txt
+          done
       - name: Repeat the return to the same line in a long reply
         if: ${{ !cancelled() && steps.build_workbench.outcome == 'success' }}
         shell: bash
@@ -390,6 +401,12 @@ jobs:
                   ("pass", "cached-neighbors"), ("pass", "no-cache")
               ]:
                   raise SystemExit(f"Incomplete return-to-reading run {n}")
+          if sys.platform == "darwin":
+              for n in range(1, 6):
+                  report = ET.parse(root / f"model-form-{n}.xml")
+                  rows = report.findall(".//TestFunction[@name='modelFormKeepsToolsVisible']/Incident")
+                  if [r.get("type") for r in rows] != ["pass"]:
+                      raise SystemExit(f"Incomplete model form run {n}")
           for n in range(1, 13):
               functions = ET.parse(root / f"replicas-{n}.xml").findall(".//TestFunction")
               observed = [(f.get("name"), [i.get("type") for i in f.findall("Incident")])
@@ -444,7 +461,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
+          ref: 30f3d5d83f39131ff964217c7720b1c8bc9b27bc
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
