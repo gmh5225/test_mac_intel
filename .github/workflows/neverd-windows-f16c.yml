@@ -1,4 +1,4 @@
-name: NeverD Windows F16C store comparisons
+name: NeverD Windows F16C and WHP comparisons
 on:
   workflow_dispatch:
   push:
@@ -11,7 +11,7 @@ permissions:
 # Use the Release toolchains and the complete affected CTest labels.
 jobs:
   verify:
-    name: Windows F16C store comparisons (${{ matrix.runner }})
+    name: Windows F16C and WHP comparisons (${{ matrix.runner }})
     timeout-minutes: 300
     runs-on: ${{ matrix.runner }}
     env:
@@ -30,7 +30,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 386f7a73e33fa314336775c2d701d07d362a769b
+          ref: 323d08462fa207cb48645756791f488a3f84eaec
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -83,7 +83,7 @@ jobs:
           "$ir" -std=c11 --rtlib=compiler-rt ir.c -o ir-check.exe
           ./ir-check.exe
 
-      - name: Build the F16C native and compiler comparisons
+      - name: Build the F16C, guest state and process comparisons
         env:
           CC: ${{ matrix.cc }}
           CXX: ${{ matrix.cxx }}
@@ -102,10 +102,50 @@ jobs:
             -DNEVERD_ENABLE_BINARY_CORPUS_TESTS=ON \
             -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=OFF "${args[@]}"
           python scripts/build.py build-ci --config Release --parallel "$PARALLEL" \
-            --target neverd neverd_shared copy_sigs NeverDX86F16CStateTests
+            --target neverd neverd_shared copy_sigs NeverDX86F16CStateTests NeverDX64FPTests NeverDLinuxProcessTests
       - name: Use the same Windows LLVM tools as the regression job
         shell: pwsh
         run: (Split-Path -Parent $env:NEVERD_IR_CLANG) >> $env:GITHUB_PATH
+      - name: Repeat WHP guest saves and the sustained process workload in isolation
+        run: |
+          tests='^(X64UserSave[.]ObserversAndRAMSeeTheGuestMaskAcrossPages|Backends/X64UserState[.](SaveStoresTheLegacyAreaAndKeepsItsTail|RestoreLoadsTheAreaThatSaveReproduces)/whp|Backends/LinuxProcess[.]SustainedGPUCommandsPreserveTimeAndContextOwnership/WhpX64)(  # GetParam.*)?$'
+          options=(--test-dir build-ci/unittests/emulation -C Release --no-tests=error -R "$tests")
+          ctest "${options[@]}" --show-only=json-v1 > build-ci/results/whp-inventory.json
+          status=0
+          for i in 1 2 3 4 5; do
+            ctest "${options[@]}" --parallel 1 --output-on-failure \
+              --output-junit "$GITHUB_WORKSPACE/build-ci/results/whp-$i.xml" || status=$?
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          out = Path("build-ci/results")
+          tests = json.loads((out / "whp-inventory.json").read_bytes())["tests"]
+          gpu = "Backends/LinuxProcess.SustainedGPUCommandsPreserveTimeAndContextOwnership/WhpX64"
+          expected = {
+              gpu,
+              "X64UserSave.ObserversAndRAMSeeTheGuestMaskAcrossPages",
+              "Backends/X64UserState.SaveStoresTheLegacyAreaAndKeepsItsTail/whp",
+              "Backends/X64UserState.RestoreLoadsTheAreaThatSaveReproduces/whp",
+          }
+          names = {t["name"] for t in tests}
+          if len(tests) != len(expected) or {n.split("  # GetParam")[0] for n in names} != expected:
+              raise SystemExit(f"Unexpected WHP inventory: {names}")
+          workload = next(t for t in tests if t["name"].split("  # GetParam")[0] == gpu)
+          props = {p["name"]: p["value"] for p in workload["properties"]}
+          if not props.get("RUN_SERIAL") or props["TIMEOUT"] != 75:
+              raise SystemExit("Unexpected process test scheduling")
+          for i in range(1, 6):
+              cases = ET.parse(out / f"whp-{i}.xml").findall(".//testcase")
+              if len(cases) != len(names) or {c.get("name") for c in cases} != names:
+                  raise SystemExit(f"Incomplete WHP repeat {i}")
+              for case in cases:
+                  if case.get("status") != "run" or any(case.find(tag) is not None for tag in ("failure", "error", "skipped")):
+                      raise SystemExit(f"Unsuccessful WHP repeat {i}: {case.attrib}")
+          PY
+          exit "$status"
       - name: Check discovery, case names and the unmodified 120 second deadline
         run: |
           ctest --test-dir build-ci/unittests -C Release -L "$LABELS" \
