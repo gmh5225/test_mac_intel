@@ -26,6 +26,15 @@ jobs:
         run: |
           lscpu | grep -E 'Vendor ID|Model name|Address sizes' | tee "$RUNNER_TEMP/host.txt"
           grep -q GenuineIntel "$RUNNER_TEMP/host.txt"
+          # Hosted Intel guests expose different instruction subsets. These
+          # native comparisons must actually run, even on a shared runner.
+          flags=$(grep -m1 '^flags' /proc/cpuinfo)
+          for feature in movdiri movdir64b amx_tile; do
+            if ! grep -qw "$feature" <<< "$flags"; then
+              echo "Missing required CPU feature: $feature" >&2
+              exit 1
+            fi
+          done
       - name: Check the public source is reachable before fetching history
         run: |
           # Some runners lose the HTTP/2 connection while receiving packs.
