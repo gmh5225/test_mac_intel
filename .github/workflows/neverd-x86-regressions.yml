@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 2a9563a8a25b4562b36ab8eb898e6b3635946295
+          ref: 92a88fbba3538ae1a0b1cbf5b437efc9f3bd99a6
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,23 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.EntrySnapshotsAreNotBackedgeTargets",
+              "X86LinuxKernelSource.I386AddressTakenIsNotAnIndirectResultProof",
+              "X86LinuxKernelSource.I386ApicMethodKeepsTheRegisterAndValue",
+              "X86LinuxKernelSource.I386CallbackForwardsPairThroughStackSetup",
+              "X86LinuxKernelSource.I386DeviceLookupTakesFullDeviceID",
+              "X86LinuxKernelSource.I386LongLongParserAndDmaMapKeepStackAndHighWord",
+              "X86LinuxKernelSource.I386LoopJoinDoesNotWidenAnotherCallersWord",
+              "X86LinuxKernelSource.I386OmittedLeafBudgetIsLocalToTheCaller",
+              "X86LinuxKernelSource.I386SignedTestOfPointerCarrier",
+              "X86LinuxKernelSource.I386SingleOmittedLeafBeforePushedArgument",
+              "X86LinuxKernelSource.I386StackedNumberKeepsFollowingWord",
+              "X86LinuxKernelSource.I386StaticCallDoesNotPreserveTheNullStubRegisters",
+              "X86LinuxKernelSource.I386ThreePairsHaveOnlyTwoRegisterWords",
+              "X86LinuxKernelSource.PmuStopConsumesTheEventAndFlagsButReturnsNothing",
+              "X86LinuxKernelSource.RawPciRetpolineForwardsSixPhysicalArguments",
+              "X86LinuxKernelSource.RawPciSiblingCallKeepsLengthAndOutputPointer",
+              "X86LinuxKernelSource.RawPciStackForwarderBindsIncomingECXBeforeReuse",
               "X86LinuxKernelSource.EfiPrmRequiresTheSameParameterRecord",
               "X86LinuxKernelSource.GovernorStopPartRetainsOnlyThePolicy",
               "X86LinuxKernelSource.I386PciIrqRoutingHasThreeRegisterArguments",
@@ -368,10 +385,10 @@ jobs:
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
           # Include the new kernel and Win64 cases and the renamed i386 pair test.
-          # The sorted name lists have 1,285 entries and 1,611 on Linux.
-          inventory = "ecb4121224cf2fbee8077e86a3f79edaf6c924e741f359d4c73cd4b9629bfda7"
+          # The sorted name lists have 1,302 entries and 1,628 on Linux.
+          inventory = "cacde594eb3d96c6fe176c0ee3329778bb6254f7e7003b657aca6b9d490fa337"
           if system == "Linux":
-              inventory = "04c31353bbca901335d5fb158b6c6838d2118badbe1ef7f511d217929290a4cd"
+              inventory = "2c933837d06dc185617b3a0b92bd8422d90f6ad4e5a4bae3d7a848267aa5228e"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
