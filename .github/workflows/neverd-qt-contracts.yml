@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
+          ref: 69f30ea64ee28100529a382949afb7da9063eced
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -381,7 +381,8 @@ jobs:
           required = {"NeverDGuiAppearance", "NeverDGuiUnits",
                       "NeverDGuiController", "NeverDGuiPlugins",
                       "NeverDGuiLanguages", "NeverDMcpQt", "NeverDHarness.Appearance",
-                      "NeverDHarness.client_registration", "NeverDHarness.Models"}
+                      "NeverDHarness.client_registration", "NeverDHarness.Models",
+                      "NeverDHarness.Interactions"}
           passed = {t.get("name") for t in tests if t.get("status") == "run" and
                     all(t.find(tag) is None for tag in ("skipped", "error", "failure"))}
           # The Linux guest fixture needs Unix symlinks. Its Windows entry
@@ -402,6 +403,16 @@ jobs:
               ]:
                   raise SystemExit(f"Incomplete return-to-reading run {n}")
           if sys.platform == "darwin":
+              interaction, = [t for t in tests if t.get("name") == "NeverDHarness.Interactions"]
+              output = interaction.findtext("system-out", "")
+              rows = [line.split("InteractionTests::", 1)[1].strip() for line in output.splitlines()
+                      if line.startswith("PASS ") and "InteractionTests::" in line]
+              needed = {"uncertainWritesAreNotAutomaticallyRetried(invalid-history-after-save)",
+                        "uncertainWritesAreNotAutomaticallyRetried(interrupted-before-history-receipt)",
+                        "steeringDuringFinalAnswerKeepsTaskOpen()", "cleanupTestCase()"}
+              if (len(rows) != 85 or len(set(rows)) != 85 or not needed <= set(rows)
+                      or "85 passed, 0 failed, 0 skipped, 0 blacklisted" not in output):
+                  raise SystemExit("Incomplete macOS Harness interaction results")
               for n in range(1, 6):
                   report = ET.parse(root / f"model-form-{n}.xml")
                   rows = report.findall(".//TestFunction[@name='modelFormKeepsToolsVisible']/Incident")
@@ -461,7 +472,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
+          ref: 69f30ea64ee28100529a382949afb7da9063eced
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
