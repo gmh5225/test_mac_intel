@@ -31,13 +31,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: e2f77bb8a59ea6255de54585d65600d5bb17ecf1
+          ref: 7c783f83e44026881e192c44544b23c3d17fbabd
           persist-credentials: false
       - name: Record the source revision
         run: |
           mkdir -p results
           git rev-parse HEAD > results/source.txt
-          test "$(cat results/source.txt)" = e2f77bb8a59ea6255de54585d65600d5bb17ecf1
+          test "$(cat results/source.txt)" = 7c783f83e44026881e192c44544b23c3d17fbabd
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: '3.12'
@@ -87,11 +87,11 @@ jobs:
           # output. Read the two logs from those same invocations, not a retry.
           status=0
           ctest --test-dir build-handoff --output-junit "$PWD/results/handoff.xml" -C Release --no-tests=error --output-on-failure \
-            -R '^NeverDHarness[.](Handoff|HandoffStudy|ChangeReview|gateway_protocol)$' | tee handoff.log || status=$?
+            -R '^NeverDHarness[.](Handoff|HandoffStudy|HandoffTrials|ChangeReview|gateway_protocol)$' | tee handoff.log || status=$?
           cat build-handoff/{Handoff,ChangeReview}-qtest.txt | tee -a handoff.log
           if [ "$status" -ne 0 ]; then exit "$status"; fi
           # Check the named tests, not CTest's version-dependent summary.
-          for suite in Handoff HandoffStudy ChangeReview gateway_protocol; do
+          for suite in Handoff HandoffStudy HandoffTrials ChangeReview gateway_protocol; do
             grep -E "Test +#[0-9]+: NeverDHarness[.]$suite +[. ]*Passed" handoff.log
           done
           grep -E 'PASS +: HandoffTests::evidenceRouting\(\)' handoff.log

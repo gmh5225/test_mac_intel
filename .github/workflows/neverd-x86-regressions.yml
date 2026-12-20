@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
+          ref: 7c783f83e44026881e192c44544b23c3d17fbabd
           persist-credentials: false
           fetch-depth: 32
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -194,6 +194,11 @@ jobs:
           out = Path("build-ci/results")
           system = os.environ["RUNNER_OS"]
           required = {
+              "X86LinuxKernelSource.BitmapRetryKeepsTheEntryStartAndTheStackSuffix",
+              "X86LinuxKernelSource.I386PreemptThunkRestoresEvenTheAccumulator",
+              "X86LinuxKernelSource.SharedPreemptRestoreIsNotATailCall",
+              "X86LinuxKernelSource.VaListFactoryKeepsIndependentAllocationStores",
+              "X86LinuxKernelSource.VaListImageStorageCannotReceiveTheSaveArea",
               "X86LinuxKernelSource.EntrySnapshotsAreNotBackedgeTargets",
               "X86LinuxKernelSource.I386AddressTakenIsNotAnIndirectResultProof",
               "X86LinuxKernelSource.I386ApicMethodKeepsTheRegisterAndValue",
@@ -385,10 +390,10 @@ jobs:
           # The full Release inventory has six MedCallLeftovers names also
           # registered by NeverDLiftTests. This clean build runs each once.
           # Include the new kernel and Win64 cases and the renamed i386 pair test.
-          # The sorted name lists have 1,302 entries and 1,628 on Linux.
-          inventory = "cacde594eb3d96c6fe176c0ee3329778bb6254f7e7003b657aca6b9d490fa337"
+          # The sorted name lists have 1,307 entries and 1,633 on Linux.
+          inventory = "49ab7551329a9a014a97bd1684d661139ce1bc02c6fb948f37111a27b7e3b2c6"
           if system == "Linux":
-              inventory = "2c933837d06dc185617b3a0b92bd8422d90f6ad4e5a4bae3d7a848267aa5228e"
+              inventory = "6f30f1df1a3b7238e70967a13ed333a111e7c4344390869ba933be58adb0d2d7"
               required.update(kvm)
               required.update({
                   "X64ContinuationSourceTest.AccessedDescriptorsMayRemainReadOnly",
