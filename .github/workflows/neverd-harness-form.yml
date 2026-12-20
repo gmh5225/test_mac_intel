@@ -1,0 +1,75 @@
+name: NeverD macOS Harness model form
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/2995-mobile-eh]
+    paths: ['.github/workflows/neverd-harness-form.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  form:
+    name: Repeat model settings and trace the first failure
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: 30f3d5d83f39131ff964217c7720b1c8bc9b27bc
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Prepare Qt and the pinned workspace interpreter
+        run: |
+          mkdir results
+          git rev-parse HEAD > results/source.txt
+          git submodule update --init --depth 1 third_party/monty
+          git submodule status third_party/monty >> results/source.txt
+          python -m pip install aqtinstall==3.3.0 ninja==1.11.1.3
+          python -m aqt install-qt mac desktop 6.12.0 clang_64 -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/macos/bin" >> "$GITHUB_PATH"
+      - name: Build the real workspace CLI and the appearance tests
+        run: |
+          cmake -S tools/neverd-harness-gui -B build-form -G Ninja \
+            -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/Qt/6.12.0/macos" \
+            -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          python scripts/build.py build-form --parallel 3 --target NeverDHarnessAppearanceTests
+      - name: Repeat the form interactions
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          cd build-form
+          test_bin=./bin/NeverDHarnessAppearanceTests
+          for n in 1 2 3 4 5; do
+            if ! "$test_bin" modelFormKeepsToolsVisible -v2 -o "../results/form-$n.xml,xml" -o -,txt \
+                2>&1 | tee "../results/form-$n.log"; then
+              # Only launch the disposable test fixture in the debugger. Keep
+              # the original failure as the job result even if diagnosis fails.
+              xcrun lldb --batch -o run -k 'thread backtrace' -- \
+                "$test_bin" modelFormKeepsToolsVisible -v2 -nocrashhandler \
+                2>&1 | tee ../results/backtrace.log || true
+              exit 1
+            fi
+          done
+          python - <<'PY'
+          from xml.etree import ElementTree as ET
+          for n in range(1, 6):
+              test = ET.parse(f"../results/form-{n}.xml")
+              passed = test.findall(".//TestFunction[@name='modelFormKeepsToolsVisible']/Incident")
+              if [r.get("type") for r in passed] != ["pass"]:
+                  raise SystemExit(f"Incomplete model form run {n}")
+          PY
+      - name: Retain the appearance test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: macos-model-form
+          path: results/
+          retention-days: 5
+          if-no-files-found: error
