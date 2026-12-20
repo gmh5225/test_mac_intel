@@ -14,6 +14,7 @@ def save(p,v):p.write_text(json.dumps(v,indent=2)+'\n')
 def used():
     r=resource.getrusage(resource.RUSAGE_CHILDREN)
     return round((r.ru_utime+r.ru_stime)*1000,3)
+first_rows={}
 def launch(stage,name,mode='startup',tag=None,trace=False,timeout=180):
     stage=Path(stage)
     item=data[name]
@@ -53,7 +54,9 @@ def launch(stage,name,mode='startup',tag=None,trace=False,timeout=180):
             err=validate_report(r,p.returncode,f)
             assert not err,(name,err)
             m=r['milestones']
-            result.update(m,entry_delay=r['clock_origin_monotonic_ms']-start,content=m['useful_frame_flushed_ms']-m['metadata_ms'],opened=m['metadata_ms']-m['worker_ready_ms'],identity=digest(r['listing']),current=r['listing']['current_address'],length=len(r['listing']['loaded_text']))
+            if mode=='startup' and name not in first_rows:
+                first_rows[name]=len(r['listing']['loaded_text'].split('\n'))
+            result.update(m,entry_delay=r['clock_origin_monotonic_ms']-start,content=m['useful_frame_flushed_ms']-m['metadata_ms'],opened=m['metadata_ms']-m['worker_ready_ms'],identity=digest({**r['listing'],'loaded_text':r['listing']['loaded_text'].split('\n')[:first_rows[name]]}),full=digest(r['listing']),loaded=len(r['listing']['loaded_text'].split('\n')),current=r['listing']['current_address'],length=len(r['listing']['loaded_text']))
             result['launch']=result['entry_delay']+m['useful_frame_flushed_ms']
         else:
             result.update(count=r['function_count'],phases={})

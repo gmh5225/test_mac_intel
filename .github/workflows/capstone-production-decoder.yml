@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 1fac360bdd95314f31c6a07a6d677a45c2b505a1
+          ref: 93a3da72e79773a9f44cc918e939bd0aa737edcc
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

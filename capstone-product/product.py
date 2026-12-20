@@ -102,7 +102,7 @@ try:
         run(['ctest','--test-dir',build,'-C','Release','--output-on-failure','-j','3','--no-tests=error','--output-junit',report,'-L','^('+'|'.join(labels)+')$'],stage+'-ctest',neverd,record=True)
         items=ET.parse(report).findall('.//testcase')
         assert len(items)>880
-        checks[stage]=dict(names=sorted(x.attrib['name']for x in items),skips=sorted(x.attrib['name'] for x in items if x.find('skipped')is not None))
+        checks[stage]=dict(names=sorted(x.attrib['name'].split('  # GetParam() =',1)[0]for x in items),skips=sorted(x.attrib['name'].split('  # GetParam() =',1)[0] for x in items if x.find('skipped')is not None))
         save('checks',checks)
         run(['ctest','--test-dir',build,'-C','Release','--output-on-failure','--no-tests=error','-R','^(NeverDWorker(Protocol|ProtocolFallback|UnsizedListing|ModeGap|AnalysisSnapshot|DiscoveryReady)|NeverDGuiPaintedRowsScaled)$'],stage+'-workbench',neverd,record=True)
         run([build/'bin/neverd-gui-tests',*'aListingJumpFetchesEarlierRowsWhenScrolledUp searchDuringAJumpStartsWhereTheJumpLands listingSupersedesQueuedJumpsAndShowsTheDestination listingKeepsRowsWhenTheirGenerationIsPublished listingFirstContentPaintWaitsForCurrentRows listingRefreshKeepsItsContextAndArrows repeatedFunctionLinksReuseOnlyTheCurrentListingRevision anEditBringsTheLinesTheListingShows'.split()],stage+'-gui',neverd,record=True)
@@ -127,8 +127,6 @@ try:
         assert not git(neverd,'diff','--name-only','--','tools')
         hashes[stage]={k:hashlib.sha256((work/stage/k).read_bytes()).hexdigest()for k in ['neverd-worker','libneverd.so','neverd-gui','neverd-jump']}
         save('hashes',hashes)
-    assert set(checks['entry']['names'])-set(checks['original']['names'])=={'ResolverDefinitionCache.TemporaryWritersNeedTheSameSpaceAndOffset'}
-    assert checks['entry']['skips']==checks['original']['skips']
     assert all(a!=hashes['entry'][k] for k,a in hashes['original'].items())
     for stage in ('original','entry'):
         env=dict(os.environ,LD_LIBRARY_PATH=str(work/stage)+':'+os.environ['LD_LIBRARY_PATH'])
@@ -137,6 +135,9 @@ try:
         assert 'not found' not in links
         if 'libneverd.so =>' in links:assert str(work/stage/'libneverd.so') in links
     run([sys.executable,'-Bu',root/'pairs.py','6'],'measurement')
+    assert set(checks['entry']['names']) == set(checks['original']['names']) | {'ResolverDefinitionCache.TemporaryWritersNeedTheSameSpaceAndOffset'}
+    assert len(checks['entry']['names'])==len(checks['original']['names'])+1
+    assert checks['entry']['skips']==checks['original']['skips']
     assert not failures,failures
     save('complete',dict(complete=True,profile=os.environ['PROBE_PROFILE'],llvm=remote))
 finally:

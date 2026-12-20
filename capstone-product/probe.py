@@ -11,12 +11,22 @@ assert p.read_text()==src
 i=src.index('          runSteps({scrollStep')
 j=src.index('});',i)+3
 s=src[:i]+'''          runSteps({jumpStep("jump_cold"), jumpStep("jump_warm")});'''+src[j:]
+s=s.replace('namespace neverd::gui {','''namespace neverd::gui {
+struct ListingViewTestAccess {
+  static QJsonArray shown(const ListingView &view) {
+    QJsonArray shown;
+    const int last=std::min(int(view.lines_.size()),view.top_+view.visibleLines());
+    for (int i=view.top_;i<last;++i)
+      shown.append(view.lines_[i].row);
+    return shown;
+  }
+};''',1)
 s=s.replace('          sample["painted_monotonic_ns"] = paintedMonotonicNs();','''          sample["painted_monotonic_ns"] = paintedMonotonicNs();
           sample["ready"] = listing->searchReady();
           sample["top"] = hexAddress(*listing->topItem());
           sample["current"] = listing->currentLineText();
           sample["listing"] = QString::fromLatin1(QCryptographicHash::hash(
-            listing->searchText().toUtf8(), QCryptographicHash::Sha256).toHex());''',1)
+            QJsonDocument(ListingViewTestAccess::shown(*listing)).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());''',1)
 assert 'sample["listing"]' in s
 p.write_text(s)
 Path(sys.argv[2]).write_text(s)

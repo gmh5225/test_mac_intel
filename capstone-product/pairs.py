@@ -1,5 +1,6 @@
 """GUI: process creation -> first usable flush; regular disassembly navigation -> paint."""
 from gui import *
+import gui
 import platform,random,bench
 def run():
     rounds=int(sys.argv[1]) if len(sys.argv)>1 else 6
@@ -36,6 +37,15 @@ def run():
         return v
     for m,n in tasks:
         print('checking',m,n,flush=True)
+        if m=='startup':
+            records=[]
+            for k in sides:
+                v=launch(tmp/k,n,m,tag='preflight-'+n+'-'+k,timeout=300)
+                records.append(v['loaded'])
+            # Compare the complete first page, not a concurrently appended
+            # full continuation. Keep the complete report and raw hash too.
+            gui.first_rows[n]=min(records)
+            save(out/'page-lengths.json',gui.first_rows)
         for k in sides:one(m,n,k,-1)
     save(out/'identities.json',seen)
     for j in range(rounds):
