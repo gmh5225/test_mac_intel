@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 92a88fbba3538ae1a0b1cbf5b437efc9f3bd99a6
+          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
           persist-credentials: false
       - name: Record the tested revision
         shell: bash
@@ -415,7 +415,7 @@ jobs:
                               ("analysisFunctionStaysWithItsReplicaAcrossAnEdit", ["pass"])]:
                   raise SystemExit(f"Incomplete two-replica run {n}")
           replay_counts = {"Replay": 322, "Continuity": 346, "Reliability": 337,
-                           "Recovery": 125, "Memory": 75, "Preview": 66,
+                           "Recovery": 125, "Memory": 142, "Preview": 66,
                            "Integrity": 162, "Evidence": 202, "Resumption": 257}
           for suite, count in replay_counts.items():
               name = "NeverDHarness.Chat" + suite
@@ -461,7 +461,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 92a88fbba3538ae1a0b1cbf5b437efc9f3bd99a6
+          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
