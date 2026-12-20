@@ -130,6 +130,12 @@ try:
     assert set(checks['entry']['names'])-set(checks['original']['names'])=={'ResolverDefinitionCache.TemporaryWritersNeedTheSameSpaceAndOffset'}
     assert checks['entry']['skips']==checks['original']['skips']
     assert all(a!=hashes['entry'][k] for k,a in hashes['original'].items())
+    for stage in ('original','entry'):
+        env=dict(os.environ,LD_LIBRARY_PATH=str(work/stage)+':'+os.environ['LD_LIBRARY_PATH'])
+        links=sp.check_output(['ldd',work/stage/'neverd-worker'],text=True,env=env)
+        (out/(stage+'-ldd.log')).write_text(links)
+        assert 'not found' not in links
+        if 'libneverd.so =>' in links:assert str(work/stage/'libneverd.so') in links
     run([sys.executable,'-Bu',root/'pairs.py','6'],'measurement')
     assert not failures,failures
     save('complete',dict(complete=True,profile=os.environ['PROBE_PROFILE'],llvm=remote))

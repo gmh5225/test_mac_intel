@@ -22,7 +22,7 @@ def run():
         label=m+'-'+n
         a=tmp/tag.split('-')[0]
         before=os.getloadavg()
-        v=launch(a,n,m,tag=label+'-'+tag if b<0 else None,timeout=360)
+        v=launch(a,n,m,tag=label+'-'+tag if b<0 else None,timeout=300)
         v['load']=before
         if m=='interaction':
             assert sorted(v['phases'])==['jump_cold','jump_warm']

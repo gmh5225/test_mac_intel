@@ -7,10 +7,10 @@
   "entry_tree": "3cf60eeb7a3f53c635214cdab8b0b7b764d3854c",
   "patches": {
     "gui.py": "5a7a0a4d6884589fdd77de26d16a5f683d559c3f0802308bc26217e9c85d8f0c",
-    "pairs.py": "394ccc6a8dc7eaf02d8b929c04bf25133249c927ca213461902b765b5f3aeead",
+    "pairs.py": "c50b18532c916435f35f5eb6eea14e9dcd14ec6d4d6736dde01f4f11c6e5804e",
     "probe.py": "921b428d66ba5fbbd83680b8e3ae776f3dbe2d07b2485b91facd64f7222f6b44",
     "stage.py": "3a05a0d9016d80ad08f11d84b2d0807a1396a8707cc61f7c030a3962e3bdb47d",
-    "product.py": "9e887079a4d9bd8b4df0f8a9dc0fbfdeee15b648928969d744a1b3a41a910ec3",
+    "product.py": "913bbea19e651551ba6ee902301fe7a644657e00289de21bab28874e4accb2c3",
     "bench.py": "7870a7c116084cad0e2d55c2fb12c9d745e313f2f37758e84f2632817efa79b3",
     "compare.py": "8647aad30d416ca9abbdb0dc97184beb60490071ac250c1026435dbc9e02a0d4",
     "fetch.py": "bdc471d2208e91badb1d14dab85f1ef14a34d892028235ab1388168f9d67b0ce",
