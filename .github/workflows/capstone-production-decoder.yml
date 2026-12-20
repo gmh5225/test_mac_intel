@@ -1,7 +1,7 @@
-name: Verify SDK listings against dev pipeline and Linux call changes
+name: Compare first PE32 function views and worker disassembly on two hosts
 on:
   push:
-    branches: [codex/sdk-pipeline-12712]
+    branches: [codex/sdk-first-view-12713]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -15,6 +15,10 @@ jobs:
             cc: clang
             replica: 1
             profile: grid
+          - os: ubuntu-24.04
+            cc: clang
+            replica: 2
+            profile: focused
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     steps:
@@ -26,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: ce38894019b3ed067686e959897f56d2cb8577d4
+          ref: dec0cd1c7a24edb47525216c0d49930a1c03e85a
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -54,7 +58,6 @@ jobs:
           test "$(git rev-parse HEAD:signatures)" = "$(git -C signatures rev-parse HEAD)"
           test "$(git hash-object signatures/features/evidence/libcxx-23git-arm64-macos-abi1-alternate-clang22.tar.gz)" = 412b51b09f4b204473e37a082f4eb97b448690cf
       - name: Install Linux dependencies
-        if: matrix.replica == 1
         shell: bash
         run: |
           # Tests build generated IR and C, which need a Clang as new as the LLVM
@@ -89,7 +92,7 @@ jobs:
         run: |
           cd capstone-product
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py bench.py fetch.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py bench.py fetch.py client.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -104,7 +107,7 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Test both native SDKs and replay raw listings and recovered pages
+      - name: Compare the SDKs and real workers on identical samples
         env:
           CC: clang-18
           CXX: clang++-18
@@ -116,6 +119,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sdk-pipeline-12712-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: sdk-first-view-12713-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

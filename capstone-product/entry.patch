@@ -1,584 +1,375 @@
-diff --git a/lib/sdk/capi/NeverDCAPI.cpp b/lib/sdk/capi/NeverDCAPI.cpp
-index ffa945ec92e1413c7119007fde8fbb74021a1678..bf4fdf69772e70ad309a1fe8c2c6d0f042f3bbc7 100644
---- a/lib/sdk/capi/NeverDCAPI.cpp
-+++ b/lib/sdk/capi/NeverDCAPI.cpp
-@@ -189,6 +189,20 @@ uint64_t listedFunctionSize(const LowFunc &Function,
-   return Size ? std::min(Size, Function.OriginalSize) : Function.OriginalSize;
- }
- 
-+bool Session::functionsInAddressOrder() {
-+  if (!FunctionOrder || FunctionOrder->Revision != FunctionListRevision ||
-+      FunctionOrder->List != Functions.data() ||
-+      FunctionOrder->Count != Functions.size()) {
-+    const auto ByEntry = [](const FuncInfo &Left, const FuncInfo &Right) {
-+      return Left.Entry < Right.Entry;
-+    };
-+    FunctionOrder = FunctionOrderCheck{
-+        FunctionListRevision, Functions.data(), Functions.size(),
-+        std::is_sorted(Functions.begin(), Functions.end(), ByEntry)};
-+  }
-+  return FunctionOrder->Sorted;
-+}
-+
- bool Session::synchronizeFunctions() {
-   if (Img.Arch != Arch::SBF) {
-     // Native function discovery lives in the pipeline, not in the loader.
-@@ -197,9 +211,6 @@ bool Session::synchronizeFunctions() {
-     if (Img.Arch == Arch::EVM || !PipeRan || !PipeResult.Success ||
-         NativeFunctionsSynchronized)
-       return true;
--    const auto ByEntry = [](const FuncInfo &Left, const FuncInfo &Right) {
--      return Left.Entry < Right.Entry;
--    };
-     // Where a lifted function's size stops: the start of another the list
-     // or this run holds.
-     std::vector<va_t> Entries;
-@@ -240,15 +251,7 @@ bool Session::synchronizeFunctions() {
-     // A selected run lifts functions the list, kept in address order,
-     // already holds: find those there instead of indexing and sorting a list
-     // of tens of thousands after every run.
--    // The order is checked once for each revision of the list; a
--    // recovered extent below keeps it.
--    if (!FunctionOrder || FunctionOrder->Revision != FunctionListRevision ||
--        FunctionOrder->List != Functions.data() ||
--        FunctionOrder->Count != Functions.size())
--      FunctionOrder = FunctionOrderCheck{
--          FunctionListRevision, Functions.data(), Functions.size(),
--          std::is_sorted(Functions.begin(), Functions.end(), ByEntry)};
--    if (FunctionOrder->Sorted &&
-+    if (functionsInAddressOrder() &&
-         llvm::all_of(PipeResult.LowFuncs, [&](const LowFunc &Function) {
-           if (isDeletedFunction(Function.Entry))
-             return true;
-diff --git a/lib/sdk/capi/NeverDCAPIDisasm.cpp b/lib/sdk/capi/NeverDCAPIDisasm.cpp
-index 475b7138318f56caff1eeed05eb6c0069707cb7f..d1d32e75f31fb02ab4bba4e27d8df674071e2d98 100644
---- a/lib/sdk/capi/NeverDCAPIDisasm.cpp
-+++ b/lib/sdk/capi/NeverDCAPIDisasm.cpp
-@@ -29,11 +29,13 @@
- 
- #include "llvm/ADT/BitVector.h"
- #include "llvm/ADT/STLExtras.h"
-+#include "llvm/ADT/SmallString.h"
- #include "llvm/ADT/SmallVector.h"
- #include "llvm/ADT/StringExtras.h"
- #include "llvm/Support/Format.h"
- #include "llvm/Support/JSON.h"
- #include "llvm/Support/MathExtras.h"
-+#include "llvm/Support/NativeFormatting.h"
- #include "llvm/Support/raw_ostream.h"
- 
- #include <algorithm>
-@@ -193,69 +195,196 @@ void visitInstructionReferences(const BinaryImage &Img,
-           Visit(InstructionRef{*Target, Flow.Kind, 0});
- }
- 
--// Raw listings stream these fields in the order json::Object prints them.
--// Recovered pages and IR keep an owned object to add or replace facts.
--template <typename Visitor>
--void visitNativeInstructionFields(Session &S, const DecodedInsn &DI,
--                                  const uint8_t *Bytes, int Sz,
--                                  unsigned Options,
--                                  InstructionFlowScratch &Scratch,
--                                  Visitor Emit) {
--  Emit("addr", vaHex(DI.Addr));
--  Emit("bytes", llvm::toHex(llvm::ArrayRef(Bytes, Sz), /*LowerCase=*/true));
-+// A listing consumes the decoder's borrowed text before the next decode.
-+// Schema keys are fixed literals. Dynamic text with escapes or
-+// non-ASCII bytes still goes through LLVM's normal JSON/UTF-8 handling.
-+class InstructionWriter {
-+  llvm::raw_ostream &OS;
-+  bool First = true;
-+
-+  void key(llvm::StringLiteral Key) {
-+    if (!First)
-+      OS << ',';
-+    First = false;
-+    OS << '"' << Key << "\":";
-+  }
-+
-+public:
-+  explicit InstructionWriter(llvm::raw_ostream &OS) : OS(OS) {}
-+
-+  void text(llvm::StringLiteral Key, llvm::StringRef Value) {
-+    key(Key);
-+    if (llvm::all_of(Value, [](char C) {
-+          return llvm::isPrint(C) && C != '"' && C != '\\';
-+        }))
-+      OS << '"' << Value << '"';
-+    else
-+      OS << llvm::json::Value(Value);
-+  }
-+
-+  void address(llvm::StringLiteral Key, va_t Address) {
-+    key(Key);
-+    OS << '"';
-+    llvm::write_hex(OS, Address, llvm::HexPrintStyle::PrefixUpper);
-+    OS << '"';
-+  }
-+
-+  void bytes(llvm::ArrayRef<uint8_t> Bytes) {
-+    key("bytes");
-+    llvm::SmallString<2 * sizeof(cs_insn::bytes)> Hex;
-+    llvm::toHex(Bytes, /*LowerCase=*/true, Hex);
-+    OS << '"' << Hex << '"';
-+  }
-+
-+  void number(llvm::StringLiteral Key, int64_t Value) {
-+    key(Key);
-+    OS << Value;
-+  }
-+
-+  void null(llvm::StringLiteral Key) {
-+    key(Key);
-+    OS << "null";
-+  }
-+
-+  void operandBits(const cs_x86 &Operands) {
-+    key("operand_bits");
-+    OS << '[';
-+    for (unsigned I = 0; I < Operands.op_count; ++I) {
-+      if (I)
-+        OS << ',';
-+      OS << Operands.operands[I].size * 8;
-+    }
-+    OS << ']';
-+  }
-+
-+  void references(const BinaryImage &Img, const InstructionFlow &Flow,
-+                  llvm::ArrayRef<InstructionRef> Recovered) {
-+    key("refs");
-+    OS << '[';
-+    bool FirstRef = true;
-+    auto Write = [&](const InstructionRef &Ref) {
-+      if (!FirstRef)
-+        OS << ',';
-+      FirstRef = false;
-+      OS << '{';
-+      InstructionWriter Item(OS);
-+      Item.text("kind", Ref.Kind);
-+      if (Ref.Bytes)
-+        Item.number("size", Ref.Bytes);
-+      Item.address("to", Ref.To);
-+      OS << '}';
-+    };
-+    // Recovered facts already include relocated slot targets.
-+    if (Recovered.empty())
-+      visitInstructionReferences(Img, Flow, Write);
-+    else
-+      llvm::for_each(Recovered, Write);
-+    OS << ']';
-+  }
-+};
-+
-+// An IR occurrence retains its text while more instructions are decoded.
-+// It requests only the basic fields, without listing-specific detail.
-+struct InstructionObject {
-+  llvm::json::Object &Row;
-+  void address(llvm::StringLiteral Key, va_t Address) {
-+    Row[Key] = vaHex(Address);
-+  }
-+  void bytes(llvm::ArrayRef<uint8_t> Bytes) {
-+    Row["bytes"] = llvm::toHex(Bytes, /*LowerCase=*/true);
-+  }
-+  void text(llvm::StringLiteral Key, llvm::StringRef Text) {
-+    Row[Key] = Text.str();
-+  }
-+};
-+
-+template <typename Output>
-+void emitInstructionText(Session &S, const DecodedInsn &DI,
-+                         llvm::ArrayRef<uint8_t> Bytes, Output &Row,
-+                         llvm::StringRef FlowKind = {}) {
-+  Row.address("addr", DI.Addr);
-+  Row.bytes(Bytes);
-   const InstructionText Text = instructionText(DI.Raw, S.Img.Arch);
-   if (DI.Raw && !S.OperandFormats.empty()) {
--    auto Display = displayOperands(S, S.Dec, DI, Text.Operands);
-+    const auto Display = displayOperands(S, S.Dec, DI, Text.Operands);
-     if (Display != Text.Operands)
--      Emit("display_op_str", std::move(Display));
-+      Row.text("display_op_str", Display);
-   }
-+  if (!FlowKind.empty())
-+    Row.text("flow", FlowKind);
-+  Row.text("mnemonic", Text.Mnemonic);
-+  Row.text("op_str", Text.Operands);
-+}
- 
-+// Emit in json::Object's canonical field order. Recovered facts must take
-+// precedence before output, not by replacing a second, materialized row.
-+void writeNativeInstruction(llvm::raw_ostream &OS, Session &S,
-+                            const DecodedInsn &DI,
-+                            llvm::ArrayRef<uint8_t> Bytes, unsigned Options,
-+                            InstructionFlowScratch &Scratch,
-+                            const LowInstructionBoundary *Boundary = nullptr) {
-   const auto *Registers =
-       (Options & NEVERD_DISASM_STACK) ? &getTargetRegInfo(S.Img.Arch) : nullptr;
-   const bool IncludeFlow = Options & NEVERD_DISASM_FLOW;
-   const auto Flow = IncludeFlow || Registers
-                         ? Scratch.summarize(S.Img, S.Dec, DI, Registers)
-                         : InstructionFlow{};
--  if (IncludeFlow && !Flow.Kind.empty())
--    Emit("flow", Flow.Kind.str());
--  Emit("mnemonic", Text.Mnemonic.str());
--  Emit("op_str", Text.Operands.str());
-+  llvm::StringRef Kind = Flow.Kind;
-+  std::optional<va_t> Target;
-+  if (Flow.Target != InvalidVA)
-+    Target = Flow.Target;
-+  llvm::ArrayRef<InstructionRef> Recovered;
-+  if (IncludeFlow && Boundary) {
-+    // Use only facts from the same original encoding and instruction mode.
-+    const auto &Facts = S.FunctionReferences->Instructions;
-+    auto Ref = std::lower_bound(
-+        Facts.begin(), Facts.end(), DI.Addr,
-+        [](const auto &Fact, va_t Address) { return Fact.Address < Address; });
-+    for (; Ref != Facts.end() && Ref->Address == DI.Addr; ++Ref) {
-+      if (Ref->Size == Bytes.size() && Ref->Mode == Boundary->Mode) {
-+        Recovered = Ref->Refs;
-+        break;
-+      }
-+    }
-+    if (DI.Addr == Boundary->Address &&
-+        Boundary->Control == LowInstructionControl::Branch &&
-+        Boundary->Immediate &&
-+        !hasLowInstructionControlFlag(Boundary->ControlFlags,
-+                                      LowInstructionControlFlag::Indirect)) {
-+      Kind = hasLowInstructionControlFlag(
-+                 Boundary->ControlFlags, LowInstructionControlFlag::Conditional)
-+                 ? "cjump"
-+                 : "jump";
-+      Target = *Boundary->Immediate;
-+    }
-+  }
-+  OS << '{';
-+  InstructionWriter Row(OS);
-+  emitInstructionText(S, DI, Bytes, Row,
-+                      IncludeFlow ? Kind : llvm::StringRef());
-   if ((Options & NEVERD_DISASM_OPERANDS) &&
-       (S.Img.Arch == Arch::X86 || S.Img.Arch == Arch::X64) && DI.Raw &&
--      DI.Raw->detail) {
--    llvm::json::Array Bits;
--    const auto &Operands = DI.Raw->detail->x86;
--    Bits.reserve(Operands.op_count);
--    for (unsigned I = 0; I < Operands.op_count; ++I)
--      Bits.emplace_back(Operands.operands[I].size * 8);
--    Emit("operand_bits", std::move(Bits));
--  }
--  if (IncludeFlow && !Flow.Refs.empty()) {
--    llvm::json::Array Refs;
--    visitInstructionReferences(S.Img, Flow, [&](const InstructionRef &Ref) {
--      llvm::json::Object Row{{"to", vaHex(Ref.To)}, {"kind", Ref.Kind.str()}};
--      if (Ref.Bytes)
--        Row["size"] = static_cast<int64_t>(Ref.Bytes);
--      Refs.push_back(std::move(Row));
--    });
--    Emit("refs", std::move(Refs));
--  }
--  Emit("size", Sz);
-+      DI.Raw->detail)
-+    Row.operandBits(DI.Raw->detail->x86);
-+  if (IncludeFlow && (!Recovered.empty() || !Flow.Refs.empty()))
-+    Row.references(S.Img, Flow, Recovered);
-+  Row.number("size", Bytes.size());
-   if (Registers) {
-     const char *Base =
-         Flow.Stack.Base && Registers->GetRegName
-             ? Registers->GetRegName(*Flow.Stack.Base, Registers->PointerSize)
-             : nullptr;
-     if (Flow.Stack.Unknown || (Flow.Stack.Base && !Base)) {
--      Emit("sp", nullptr);
-+      Row.null("sp");
-     } else {
--      Emit("sp", Flow.Stack.Delta);
-+      Row.number("sp", Flow.Stack.Delta);
-       if (Base)
--        Emit("sp_base", llvm::StringRef(Base).lower());
-+        Row.text("sp_base", llvm::StringRef(Base).lower());
-     }
-   }
--  if (IncludeFlow && Flow.Target != InvalidVA)
--    Emit("target", vaHex(Flow.Target));
-+  if (IncludeFlow && Target)
-+    Row.address("target", *Target);
-+  OS << '}';
- }
- 
- const LowFunc *recoveredFunction(Session &S, va_t Entry) {
-@@ -274,27 +403,19 @@ const LowFunc *recoveredFunction(Session &S, va_t Entry) {
-   return Function;
- }
- 
--std::optional<llvm::json::Object>
--recoveredInstructionRow(Session &S, va_t Address, uint16_t Size,
--                        InstructionMode Mode, unsigned Options,
--                        InstructionFlowScratch &Scratch) {
-+const uint8_t *decodeRecoveredInstruction(Session &S, va_t Address,
-+                                          uint16_t Size, InstructionMode Mode,
-+                                          DecodedInsn &Instruction) {
-   const auto *Bytes = S.Img.readVA(Address, Size);
-   if (!Bytes || !Size || !S.Dec.selectMode(S.Img, Address, Mode)) {
-     S.setError("recovered instruction has no matching readable bytes or mode");
--    return std::nullopt;
-+    return nullptr;
-   }
--  DecodedInsn Instruction;
-   if (S.Dec.decodeOne(Bytes, Size, Address, Instruction) != Size) {
-     S.setError("recovered instruction boundary disagrees with the decoder");
--    return std::nullopt;
-+    return nullptr;
-   }
--  llvm::json::Object Row;
--  visitNativeInstructionFields(
--      S, Instruction, Bytes, Size, Options, Scratch,
--      [&](llvm::StringRef Key, llvm::json::Value Value) {
--        Row[Key] = std::move(Value);
--      });
--  return Row;
-+  return Bytes;
- }
- 
- llvm::json::Object irOperand(const NdVar &Value,
-@@ -506,12 +627,16 @@ const char *neverd_disasm_json_ex(neverd_session_t Sess, neverd_va_t Addr,
-   if (!S->synchronizeFunctions())
-     return dupStr(std::string("[]"));
- 
-+  // Only an exact entry bounds the listing. Aliases use the first listed
-+  // extent, including zero. Do not build an image-wide index on first use.
-   uint64_t Span = 0;
--  for (const auto &F : S->Functions) {
--    if (F.Entry == Addr) {
--      Span = F.Size;
--      break;
--    }
-+  if (S->functionsInAddressOrder()) {
-+    const auto At = llvm::partition_point(
-+        S->Functions, [&](const FuncInfo &F) { return F.Entry < Addr; });
-+    if (At != S->Functions.end() && At->Entry == Addr)
-+      Span = At->Size;
-+  } else if (const auto Index = S->functionIndexAt(Addr)) {
-+    Span = S->Functions[*Index].Size;
-   }
-   uint64_t Limit =
-       MaxInsns > 0
-@@ -524,22 +649,21 @@ const char *neverd_disasm_json_ex(neverd_session_t Sess, neverd_va_t Addr,
-   // decoder still owns its text, without building and sorting a JSON tree.
-   std::string Buf;
-   llvm::raw_string_ostream OS(Buf);
--  llvm::json::OStream J(OS);
-+  OS.SetBuffered();
-   InstructionFlowScratch Scratch;
--  J.arrayBegin();
-+  bool First = true;
-+  OS << '[';
-   const bool ModeKnown = decodeNativeRange(
-       S->Img, S->Dec, Addr, Span, Limit,
-       [&](const DecodedInsn &DI, const uint8_t *Bytes, int Sz) {
--        J.objectBegin();
--        visitNativeInstructionFields(
--            *S, DI, Bytes, Sz, Options, Scratch,
--            [&](llvm::StringRef Key, const llvm::json::Value &Value) {
--              J.attribute(Key, Value);
--            });
--        J.objectEnd();
-+        if (!First)
-+          OS << ',';
-+        First = false;
-+        writeNativeInstruction(OS, *S, DI, llvm::ArrayRef(Bytes, Sz), Options,
-+                               Scratch);
-         return true;
-       });
--  J.arrayEnd();
-+  OS << ']';
-   OS.flush();
-   if (!ModeKnown)
-     S->setError("unknown or conflicting instruction mode at address");
-@@ -579,64 +703,40 @@ const char *neverd_function_disasm_json(neverd_session_t Sess,
-       });
-     }
-   const size_t Limit = std::clamp(MaxInsns, 1, kMaxFunctionDisasmPage);
--  llvm::json::Array Rows;
-+  std::string Buf;
-+  llvm::raw_string_ostream OS(Buf);
-+  OS.SetBuffered();
-+  OS << "{\"instructions\":[";
-   InstructionFlowScratch Scratch;
-   auto At = Boundaries.lower_bound(FirstAddress);
--  for (; At != Boundaries.end() && Rows.size() < Limit; ++At) {
-+  for (size_t Count = 0; At != Boundaries.end() && Count < Limit;
-+       ++At, ++Count) {
-     const auto &Boundary = *At->second.Owner;
-     const va_t Address = At->first;
-     const uint16_t Size = At->second.Size;
--    auto Decoded = recoveredInstructionRow(*S, Address, Size, Boundary.Mode,
--                                           Options, Scratch);
--    if (!Decoded)
-+    DecodedInsn DI;
-+    const auto *Bytes =
-+        decodeRecoveredInstruction(*S, Address, Size, Boundary.Mode, DI);
-+    if (!Bytes) {
-+      OS.flush();
-       return nullptr;
--    auto &Row = *Decoded;
--    if (Options & NEVERD_DISASM_FLOW) {
--      // Recovered coverage can replace the raw listing, but it must not
--      // replace settled function-level address facts with isolated lifts.
--      // Keep the recovered control transfer below; these are memory/address
--      // references for the same original encoding and instruction mode.
--      const auto &Facts = S->FunctionReferences->Instructions;
--      auto Ref = std::lower_bound(Facts.begin(), Facts.end(), Address,
--                                  [](const auto &Fact, va_t Address) {
--                                    return Fact.Address < Address;
--                                  });
--      for (; Ref != Facts.end() && Ref->Address == Address; ++Ref) {
--        if (Ref->Size != Size || Ref->Mode != Boundary.Mode)
--          continue;
--        llvm::json::Array Refs;
--        for (const auto &Fact : Ref->Refs) {
--          llvm::json::Object Item{{"to", vaHex(Fact.To)},
--                                  {"kind", Fact.Kind.str()}};
--          if (Fact.Bytes)
--            Item["size"] = static_cast<int64_t>(Fact.Bytes);
--          Refs.push_back(std::move(Item));
--        }
--        Row["refs"] = std::move(Refs);
--        break;
--      }
--    }
--    if (Address == Boundary.Address && (Options & NEVERD_DISASM_FLOW) &&
--        Boundary.Control == LowInstructionControl::Branch &&
--        Boundary.Immediate &&
--        !hasLowInstructionControlFlag(Boundary.ControlFlags,
--                                      LowInstructionControlFlag::Indirect)) {
--      Row["flow"] =
--          hasLowInstructionControlFlag(Boundary.ControlFlags,
--                                       LowInstructionControlFlag::Conditional)
--              ? "cjump"
--              : "jump";
--      Row["target"] = vaHex(*Boundary.Immediate);
-     }
--    Rows.push_back(std::move(Row));
-+    if (Count)
-+      OS << ',';
-+    writeNativeInstruction(OS, *S, DI, llvm::ArrayRef(Bytes, Size), Options,
-+                           Scratch, &Boundary);
-   }
-+  OS << "],\"lift_complete\":"
-+     << (Function->hasCompleteInstructionLift() ? "true" : "false")
-+     << ",\"next_address\":";
-+  if (At == Boundaries.end())
-+    OS << "null";
-+  else
-+    OS << '"' << vaHex(At->first) << '"';
-+  OS << '}';
-+  OS.flush();
-   S->clearError();
--  return dupStr(jsonToString(llvm::json::Object{
--      {"instructions", std::move(Rows)},
--      {"next_address", At == Boundaries.end()
--                           ? llvm::json::Value(nullptr)
--                           : llvm::json::Value(vaHex(At->first))},
--      {"lift_complete", Function->hasCompleteInstructionLift()}}));
-+  return dupStr(Buf);
- }
- 
- const char *neverd_instruction_ir_json(neverd_session_t Sess, neverd_va_t Entry,
-@@ -659,7 +759,6 @@ const char *neverd_instruction_ir_json(neverd_session_t Sess, neverd_va_t Entry,
- 
-   const auto &Registers = getTargetRegInfo(S->Img.Arch);
-   llvm::json::Array Occurrences;
--  InstructionFlowScratch Scratch;
-   for (const LowBlock &Block : Function->Blocks) {
-     if (Address < Block.StartAddr || Address >= Block.EndAddr)
-       continue;
-@@ -685,16 +784,21 @@ const char *neverd_instruction_ir_json(neverd_session_t Sess, neverd_va_t Entry,
-                   vaHex(Address));
-       return nullptr;
-     }
--    auto Row =
--        recoveredInstructionRow(*S, Address, Size, Unit.Mode, 0, Scratch);
--    if (!Row)
-+    DecodedInsn DI;
-+    const auto *Bytes =
-+        decodeRecoveredInstruction(*S, Address, Size, Unit.Mode, DI);
-+    if (!Bytes)
-       return nullptr;
--    (*Row)["block"] = Block.Id;
--    (*Row)["mode"] = getInstructionModeName(Unit.Mode);
--    (*Row)["unit_address"] = vaHex(Unit.Address);
--    (*Row)["unit_size"] = Unit.Size;
-+    llvm::json::Object Row;
-+    InstructionObject Fields{Row};
-+    emitInstructionText(*S, DI, llvm::ArrayRef(Bytes, Size), Fields);
-+    Row["size"] = Size;
-+    Row["block"] = Block.Id;
-+    Row["mode"] = getInstructionModeName(Unit.Mode);
-+    Row["unit_address"] = vaHex(Unit.Address);
-+    Row["unit_size"] = Unit.Size;
-     if (const auto &Slot = Unit.DelaySlot)
--      (*Row)["delay_slot"] =
-+      Row["delay_slot"] =
-           llvm::json::Object{{"addr", vaHex(Unit.Address + Slot->Offset)},
-                              {"size", Slot->Size},
-                              {"first_op", Slot->FirstOp},
-@@ -702,8 +806,8 @@ const char *neverd_instruction_ir_json(neverd_session_t Sess, neverd_va_t Entry,
-     llvm::json::Array Operations;
-     for (const LowOp &Op : *Ops)
-       Operations.push_back(irOperation(Op, Registers));
--    (*Row)["operations"] = std::move(Operations);
--    Occurrences.push_back(std::move(*Row));
-+    Row["operations"] = std::move(Operations);
-+    Occurrences.push_back(std::move(Row));
-   }
-   if (Occurrences.empty()) {
-     S->setError("no recovered instruction starts at " + vaHex(Address) +
-diff --git a/lib/sdk/capi/SessionImpl.h b/lib/sdk/capi/SessionImpl.h
-index ee215ca60aa5e8d558e1db2f85bac059d4a081d2..6be4dac3317835197604783a96417ab9b0bb9fe0 100644
---- a/lib/sdk/capi/SessionImpl.h
-+++ b/lib/sdk/capi/SessionImpl.h
-@@ -627,8 +627,8 @@ struct Session {
-   std::optional<FunctionEntryIndex> EntryIndex;
-   /// The first function listed at \p Entry.
-   std::optional<size_t> functionIndexAt(va_t Entry);
--  /// Whether Functions was in address order at Revision, as
--  /// synchronizeFunctions() asks after every run.
-+  /// Address order for exact lookups without indexing the whole image.
-+  bool functionsInAddressOrder();
-   struct FunctionOrderCheck {
-     uint64_t Revision;
-     const FuncInfo *List;
-@@ -1018,6 +1018,9 @@ struct Session {
-             Recovered != RecoveredSizes.end())
-           F.Size = Recovered->second;
-     refreshFunctionNames();
-+    // getFunctionSymbols returns entry order; both appends preserve it.
-+    FunctionOrder = FunctionOrderCheck{FunctionListRevision, Functions.data(),
-+                                       Functions.size(), true};
-     ListInputs = FunctionListInputs{Img.Symbols.data(),
-                                     Img.Symbols.size(),
-                                     Img.Exports.data(),
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -3349,10 +3349,18 @@
- its edges and its switch; only a withdrawn transfer it leaves without a proved
- target is unsafe for switch lowering. The native function
- disassembly API publishes these same instruction boundaries and targets; raw
--disassembly remains linear. The worker uses recovered bodies for function
--listings and replaces their linear reference-scan results, so skipped bytes do
--not swallow real code targets. Bytes no recovered path reaches stay bytes; the
--listing never decodes past an unresolved indirect jump. A recovered switch's
-+disassembly remains linear. Only an exact entry bounds a raw listing by a
-+function's extent. Aliases use the first listed size, including zero (no
-+extent). Both views write each native row before the next decode reuses its
-+text and operands. Recovered pages first select the matching address, size
-+and mode for function-level references, and keep a recovered direct target
-+on the transfer itself, not its delay slot. Instruction IR retains owned
-+text for each occurrence.
+@@ -3356,6 +3356,11 @@
+ and mode for function-level references, and keep a recovered direct target
+ on the transfer itself, not its delay slot. Instruction IR retains owned
+ text for each occurrence.
 +
-+The worker uses recovered bodies for function listings and replaces their
-+linear reference-scan results, so skipped bytes do not swallow real code
-+targets. Bytes no recovered path reaches stay bytes; the listing never decodes
-+past an unresolved indirect jump. A recovered switch's
- table inside its function's range, as an MSVC unwind record covers it, lists
- as that table from the engine's proven slots. A two-level switch also lists
- its index table, which `neverd_switches_json` publishes only when every index
++For raw `disasm` replies the worker can read the SDK's ordered native rows
++directly from the parsed JSON and write the response with current annotations.
++It retains no borrowed text across requests. Extended rows, mode stops and
++requests for a mutable document still use the general conversion.
+ 
+ The worker uses recovered bodies for function listings and replaces their
+ linear reference-scan results, so skipped bytes do not swallow real code
+@@ -19481,7 +19486,12 @@
+ (`X87CallGraphCache::contract`): each answer is kept with the no-return
+ answers of the incomplete lifts its proof read and holds while they do, as
+ kept context uses do, so a callee is proved once rather than once per caller.
+-Builds with registration callees share no proof. A shape-checked integer
++Builds with registration callees share no proof. A standalone x86 call
++projection reads exceptional edges but not the integer frame. When its only
++handler source is a registration chain without scopes, no such edge can
++arise, so the projection skips the registration solve. Borrowed callee
++indexes, C++ continuations and integer-frame builds keep their full proofs.
++A shape-checked integer
+ DIV/IDIV precondition preserves x87 state on normal continuation. It remains in the emitted body and grants no
+ permission to suppress divide faults; malformed guards and unknown state
+ intrinsics still refuse the call summary.
+--- a/include/neverd/ir/low/CFGBuilder.h
++++ b/include/neverd/ir/low/CFGBuilder.h
+@@ -1401,6 +1401,9 @@
+   bool buildNoReturnProof(const BinaryImage &Img, Decoder &Dec, va_t Entry,
+                           const std::string &Name);
+   bool SkipX87StackFixup = false;
++  /// Standalone x86 callee graph used only for its x87 projection. Unlike
++  /// other raw builds, this one never publishes the integer frame.
++  bool X87ProjectionOnly = false;
+   bool SkipCalleeRegisterProofs = false;
+   /// Facts live for one build of the unchanged image. Nested proof builders
+   /// cannot assume facts about the CFG currently being constructed.
+--- a/lib/ir/low/CFGBuilderException.cpp
++++ b/lib/ir/low/CFGBuilderException.cpp
+@@ -102,6 +102,14 @@
+       CurrentPhysicalGraph->Image == CurrentImg &&
+       CurrentPhysicalGraph->Entry == Func.Entry && Metadata.Registration &&
+       CurrentPhysicalGraph->UsePhysicalPaths(Func))
++    return;
++  // The x87 projection reads exceptional edges, not the registration
++  // proof. A registration chain without scopes supplies no such edges on
++  // its own. Keep C++ continuations and all other handler sources intact.
++  if (X87ProjectionOnly && Metadata.Registration &&
++      Metadata.Registration->Scopes.empty() && !Metadata.Cxx && !Metadata.SEH &&
++      !Metadata.Itanium && !Metadata.Delphi && !Metadata.DelphiScopes &&
++      !Metadata.Go)
+     return;
+   if (Metadata.Registration) {
+     std::optional<std::vector<RegistrationCalleeFrameContract>> Callees;
+--- a/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
++++ b/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
+@@ -1383,7 +1383,7 @@
+   /// callee of a build configured as \p Settings, at no-return depth
+   /// \p Depth.  An x87 call graph is built one level deeper than \p Settings
+   /// (graph), a deferred build at the depth of \p Settings itself
+-  /// (CFGBuilder::buildDeferringX87): the two differ in that alone.
++  /// (CFGBuilder::buildDeferringX87): the two x64 builds differ in that alone.
+   static void
+   configureRawBuild(CFGBuilder &Builder, const CFGBuilder &Settings,
+                     RegistrationCallCalleeIndex *RegistrationCallees,
+@@ -1536,6 +1536,9 @@
+     CFGBuilder Builder;
+     configureRawBuild(Builder, Settings, RegistrationCallees,
+                       Settings.NoReturnCalleeDepth + 1);
++    // A borrowed index also owns the caller's cumulative proof work. Keep
++    // those builds, and x64 bodies eligible for reuse, fully populated.
++    Builder.X87ProjectionOnly = Image.Arch == Arch::X86 && !RegistrationCallees;
+     CFGBuilder::CallRegisterBodyWitness Witness;
+     // Every no-return answer the build reads, with its depth, for a refusal
+     // of an incomplete lift; mayNeverReturn screens the image alone.
+--- a/tools/neverd-worker/Engine.cpp
++++ b/tools/neverd-worker/Engine.cpp
+@@ -8044,14 +8044,24 @@
+     const bool modeStop =
+         error().find(binary_tools::arm_modes::UndecodedModeText) !=
+         std::string::npos;
+-    auto items = backendJson(owned, !modeStop);
++    const auto text = backendText(owned, !modeStop);
++    const auto comment = [&](std::uint64_t pc) {
++      return ownedString(neverd_annotation_get(session_, pc));
++    };
++    if (encoded && !modeStop) {
++      if (auto page = tryEncodeDisassembly(text, address, limit, comment)) {
++        *encoded = std::make_shared<const EncodedJson>(std::move(*page));
++        return Json(nullptr);
++      }
++    }
++    auto items = parsedBackendText(text);
+     if (modeStop && items.empty())
+       throw Error("engine_error", error());
+     for (auto &item : items) {
+       item["address"] = item.at("addr");
+       item["operands"] = item.value("op_str", "");
+-      item["comment"] = ownedString(neverd_annotation_get(
+-          session_, parseAddress(item.at("addr").get<std::string>())));
++      item["comment"] =
++          comment(parseAddress(item.at("addr").get<std::string>()));
+       item.erase("addr");
+       item.erase("op_str");
+     }
+--- a/tools/neverd-worker/Protocol.cpp
++++ b/tools/neverd-worker/Protocol.cpp
+@@ -18,6 +18,7 @@
+ #endif
+ 
+ #include <charconv>
++#include <limits>
+ #include <optional>
+ 
+ namespace neverd::worker {
+@@ -265,6 +266,85 @@
+         return true;
+       }))
+     return EncodedScriptReport{std::move(Status), EncodedJson(std::move(Out))};
++#endif
++  return std::nullopt;
++}
++
++std::optional<EncodedJson>
++tryEncodeDisassembly(std::string_view Text, std::uint64_t Address,
++                     std::size_t Limit,
++                     const std::function<std::string(std::uint64_t)> &Comment) {
++#if NEVERD_USE_SIMDJSON
++  JsonWriter Out;
++  auto Encode = [&](simdjson::dom::element Root) {
++    simdjson::dom::array Rows;
++    if (Root.get(Rows) || Rows.size() > Limit || !Limit)
++      return false;
++    const bool Complete = Rows.size() < Limit;
++    Out.beginObject();
++    Out.key("address");
++    Out.address(Address);
++    Out.key("complete");
++    Out.boolean(Complete);
++    Out.key("items");
++    Out.beginArray();
++    std::uint64_t Next = 0;
++    for (auto Row : Rows) {
++      // Consume exactly the ordered fields emitted by neverd_disasm_json.
++      // In particular, don't silently drop additional fields (e.g. EVM).
++      simdjson::dom::object Fields;
++      if (Row.get(Fields) || (Fields.size() != 5 && Fields.size() != 6))
++        return false;
++      auto It = Fields.begin();
++      const auto Read = [&](std::string_view Key, auto &Value) {
++        const auto Field = *It;
++        ++It;
++        return Field.key == Key && !Field.value.get(Value);
++      };
++      std::string_view Addr, Bytes, Display, Mnemonic, Operands;
++      std::uint64_t Size;
++      const bool HasDisplay = Fields.size() == 6;
++      if (!Read("addr", Addr) || !Read("bytes", Bytes) ||
++          (HasDisplay && !Read("display_op_str", Display)) ||
++          !Read("mnemonic", Mnemonic) || !Read("op_str", Operands) ||
++          !Read("size", Size))
++        return false;
++      const auto PC = parseAddress(Addr);
++      if (!Size || Size > std::numeric_limits<std::uint64_t>::max() - PC)
++        return false;
++      Next = PC + Size;
++      Out.beginObject();
++      Out.key("address");
++      Out.address(PC);
++      Out.key("bytes");
++      Out.string(Bytes);
++      Out.key("comment");
++      Out.string(Comment(PC));
++      if (HasDisplay) {
++        Out.key("display_op_str");
++        Out.string(Display);
++      }
++      Out.key("mnemonic");
++      Out.string(Mnemonic);
++      Out.key("operands");
++      Out.string(Operands);
++      Out.key("size");
++      Out.number(Size);
++      Out.endObject();
++      if (Out.exceedsFrame())
++        return false;
++    }
++    Out.endArray();
++    Out.key("next_address");
++    if (Complete)
++      Out.value(nullptr);
++    else
++      Out.address(Next);
++    Out.endObject();
++    return !Out.exceedsFrame();
++  };
++  if (transport::visitSIMDDocument(Text, Encode))
++    return EncodedJson(std::move(Out));
+ #endif
+   return std::nullopt;
+ }
+--- a/tools/neverd-worker/Protocol.h
++++ b/tools/neverd-worker/Protocol.h
+@@ -79,6 +79,7 @@
+   void value(const Json &value);
+   /// A value written before, as \p piece holds it.
+   void fragment(const EncodedJson &piece);
++  bool exceedsFrame() const { return text_.size() > MaxFrameBytes; }
+ 
+ private:
+   friend class EncodedJson;
+@@ -120,6 +121,14 @@
+ };
+ std::optional<EncodedScriptReport> tryEncodeScriptReport(std::string_view Text);
+ 
++/// Encode a regular native disasm page without a mutable document. Comment
++/// is a read-only annotation lookup, not a nested JSON parse. Other SDK row
++/// shapes and oversized responses use the ordinary document path.
++std::optional<EncodedJson>
++tryEncodeDisassembly(std::string_view Text, std::uint64_t Address,
++                     std::size_t Limit,
++                     const std::function<std::string(std::uint64_t)> &Comment);
++
+ /// A listing page as `listing` writes it, for a client that keeps pages: its
+ /// fields, and each line as written (Listing::pageLines).
+ struct ListingPage {
+--- a/tools/neverd-worker/tests/protocol_tests.cpp
++++ b/tools/neverd-worker/tests/protocol_tests.cpp
+@@ -234,6 +234,58 @@
+   Text = std::string(MaxFrameBytes, '\1');
+   rejects([&] { EncodedJson({}, "items", 1, TextItem); },
+           "Escaping exceeded the generated payload budget");
++}
++void disassemblyEncoding() {
++  constexpr auto Text =
++      R"([{"addr":"0X00AF","bytes":"90","mnemonic":"nop","op_str":"","size":1},{"addr":"0xfffffffffffffff0","bytes":"6a01","display_op_str":"\"一\"","mnemonic":"push","op_str":"1","size":2}])";
++  const auto Note = [](std::uint64_t PC) {
++    return std::string(PC == 0xaf ? "line\n\"注释\"" : "");
++  };
++  Json Expected = {{"address", "0xaf"},
++                   {"complete", false},
++                   {"items",
++                    {{{"address", "0xaf"},
++                      {"bytes", "90"},
++                      {"mnemonic", "nop"},
++                      {"operands", ""},
++                      {"size", 1},
++                      {"comment", Note(0xaf)}},
++                     {{"address", "0xfffffffffffffff0"},
++                      {"bytes", "6a01"},
++                      {"display_op_str", "\"一\""},
++                      {"mnemonic", "push"},
++                      {"operands", "1"},
++                      {"size", 2},
++                      {"comment", ""}}}},
++                   {"next_address", "0xfffffffffffffff2"}};
++  const auto Compare = [&](std::string_view Rows, std::size_t Limit) {
++    auto Result = tryEncodeDisassembly(Rows, 0xaf, Limit, Note);
++    check(Result.has_value() == bool(NEVERD_USE_SIMDJSON),
++          "Unexpected disassembly encoding path");
++    if (Result)
++      check(Result->text() == EncodedJson(Expected).text(),
++            "Encoded disassembly differs from the ordinary page");
++  };
++  Compare(Text, 2);
++  Expected["next_address"] = nullptr;
++  Expected["complete"] = true;
++  Compare(Text, 3);
++  Expected["items"] = Json::array();
++  Compare("[]", 2);
++  for (
++      const auto *Other :
++      {"[", "{}", "[null]",
++       R"([{"addr":"0x1","bytes":"00","decode_status":"ok","mnemonic":"stop","op_str":"","size":1}])",
++       R"([{"addr":"0x1","addr":"0x2","bytes":"90","mnemonic":"nop","op_str":"","size":1}])",
++       R"([{"addr":"0x1","bytes":"90","mnemonic":"nop","op_str":null,"size":1}])",
++       R"([{"addr":"0x1","bytes":"90","mnemonic":"nop","op_str":"","size":0}])",
++       R"([{"addr":"0xffffffffffffffff","bytes":"90","mnemonic":"nop","op_str":"","size":1}])"})
++    check(!tryEncodeDisassembly(Other, 1, 1, Note),
++          "Nonstandard disassembly bypassed the document path");
++  check(!tryEncodeDisassembly(
++            Text, 0xaf, 2,
++            [](std::uint64_t) { return std::string(MaxFrameBytes, 'x'); }),
++        "Oversized disassembly changed the frame error path");
+ }
+ void reportEncoding() {
+   auto compare = [](std::string_view Text, bool Ordered) {
+@@ -407,6 +459,7 @@
+ 
+ int main() {
+   generatedArrays();
++  disassemblyEncoding();
+   reportEncoding();
+   writtenText();
+   {
+--- a/tools/neverd-worker/tests/transport_test.py
++++ b/tools/neverd-worker/tests/transport_test.py
+@@ -220,6 +220,8 @@
+         note = "中文 تعليق 日本語 test"
+         edit = client.call("annotation_set", {"address": BASE, "text": note}, revision=revision)
+         assert edit["payload"]["dirty"] and not edit["payload"]["saved"]
++        page = client.call("disasm", {"address": BASE, "limit": 2})["payload"]
++        assert page["items"][0]["comment"] == note
+         assert not Path(str(binary) + ".neverd/annotations.json").exists()
+         assert client.call("save")["payload"]["saved"]
+         saved = json.loads(Path(str(binary) + ".neverd/annotations.json").read_text(encoding="utf-8"))
+--- a/unittests/lift/x86_32/X86_32_X87FPUTests.cpp
++++ b/unittests/lift/x86_32/X86_32_X87FPUTests.cpp
+@@ -14,6 +14,7 @@
+ #include "neverd/ir/low/CallRegisterEffects.h"
+ #include "neverd/ir/low/ImportCallee.h"
+ #include "neverd/ir/low/InternalNoReturn.h"
++#include "neverd/ir/low/RegistrationABI.h"
+ #include "neverd/ir/low/X86/X87ImportCall.h"
+ #include "neverd/libc/LibCNames.h"
+ #include "neverd/lift/X86/X86Regs.h"
+@@ -3480,6 +3481,55 @@
+       }
+ }
+ 
++TEST(X87CallGraphCache, EmptyRegistrationChainPreservesCallProofAndFrame) {
++  using Access = detail::X87CallGraphCacheTestAccess;
++  auto Image = x87CallLoopImage(Arch::X86, BinaryFormat::COFF);
++  constexpr va_t Entry = 0x1100; // call the fld1 leaf; ret
++  const std::set<va_t> Entries{Image.Entry, Entry, 0x1200};
++  CFGBuilder Plain;
++  Plain.setKnownFuncEntries(&Entries);
++  const auto Expected = Access::query(Plain, Image, Entry);
++  ASSERT_EQ(Expected.first, std::optional<int>(-1));
++
++  ExceptionFunction EH;
++  EH.CodeRange = {Entry, Entry + 6};
++  EH.Encoding = ExceptionEncoding::X86ScopeTableEH4;
++  EH.Personality = ExceptionPersonality::ExceptHandler4;
++  EH.Registration.emplace();
++  Image.ExceptionMetadata.Functions.push_back(std::move(EH));
++  Image.ExceptionMetadata.rebuildIndex();
++  CFGBuilder Builder;
++  Builder.setKnownFuncEntries(&Entries);
++  Builder.setX87CallGraphCache(createX87CallGraphCache());
++  EXPECT_EQ(Access::query(Builder, Image, Entry), Expected);
++  EXPECT_EQ(Access::query(Builder, Image, Entry), Expected);
++
++  // A full body and an integer-frame proof must retain their state even
++  // though the latter also skips x87 fixup.
++  Decoder Dec;
++  ASSERT_TRUE(Dec.init(Image));
++  EXPECT_TRUE(Builder.build(Image, Dec, Entry).RegistrationStates);
++  EXPECT_TRUE(Builder.buildIntegerFrameProof(Image, Dec, Entry, "frame")
++                  .RegistrationStates);
++  size_t Work = 0;
++  RegistrationCallCalleeIndex Index(Image, &Work);
++  CFGBuilder Borrower;
++  Borrower.setKnownFuncEntries(&Entries);
++  Borrower.setRegistrationCalleeIndex(&Index);
++  EXPECT_EQ(Access::query(Borrower, Image, Entry), Expected);
++  EXPECT_GT(Work, 0u);
++}
++
++TEST(X87CallGraphCache, EmptyRegistrationChainDoesNotHideOtherHandlers) {
++  using Access = detail::X87CallGraphCacheTestAccess;
++  auto Image = x87RejectedGraphImage(Arch::X86, true);
++  auto &EH = Image.ExceptionMetadata.Functions.front();
++  EH.Registration.emplace();
++  Image.ExceptionMetadata.rebuildIndex();
++  CFGBuilder Builder;
++  EXPECT_FALSE(Access::query(Builder, Image, Image.Entry).first);
++}
++
+ TEST(X87CallGraphCache, ImmutableProjectionRejectionsReplayBudgetsExactly) {
+   using Access = detail::X87CallGraphCacheTestAccess;
+   for (Arch Architecture : {Arch::X86, Arch::X64})
