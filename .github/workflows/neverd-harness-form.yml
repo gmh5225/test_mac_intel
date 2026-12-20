@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: NeverSight/NeverD
-          ref: 30f3d5d83f39131ff964217c7720b1c8bc9b27bc
+          ref: 2edf8e824e2b45afabd237ea4d074beb0c5821ac
           persist-credentials: false
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
         with:
@@ -65,6 +65,13 @@ jobs:
               if [r.get("type") for r in passed] != ["pass"]:
                   raise SystemExit(f"Incomplete model form run {n}")
           PY
+      - name: Run the complete appearance suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          ctest --test-dir build-form -R '^NeverDHarness\.Appearance$' \
+            --no-tests=error --output-on-failure --test-output-size-passed 1048576 \
+            --output-junit "$GITHUB_WORKSPACE/results/appearance.xml"
       - name: Retain the appearance test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
