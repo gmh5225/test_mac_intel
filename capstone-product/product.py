@@ -88,18 +88,23 @@ try:
          "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers",
          "-DNEVERD_LLVM_PREBUILT=OFF", "-DBUILD_TESTING=ON", "-DNEVERD_ENABLE_WEB_ANALYSIS=OFF",
          "-DNEVERD_ENABLE_CPU_EMULATION=OFF", "-DNEVERD_ENABLE_DRIVER_EMULATION=OFF",
-         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF"], "configure")
+         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF", "-DNEVERD_BUILD_WORKER=ON", "-DNEVERD_ENABLE_SIMDJSON=ON"], "configure")
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
 
     targets=("NeverDFunctionDisasmCAPITests","NeverDSessionFunctionDiscoveryTests","NeverDSessionCAPITests")
     reg="FunctionDisasm|SessionFunctionDiscovery|OperandFormat|OperandEnums|Disassembly|InstructionFlow|ReferencePagesReuse"
     tests,images,libs={}, {}, {}
     guard=("NeverDFastDecompileTests","NeverDLanguageEHTests","NeverDCOFFExceptionModelTests","NeverDTypesTests","NeverDReturnContractTests","NeverDX86VirtualizationSourceTests","NeverDLLVMCValueTests")
+    full=os.environ["PROBE_PROFILE"]=="grid"
+    extra=(*guard,"NeverDSemanticTests")if full else ()
+    focused=("NeverDX87CallGraphTests","NeverDRegistrationCalleeStackTests","NeverDExceptionEdgeTests")
+    workers=("neverd-worker","neverd-worker-protocol-tests","neverd-worker-protocol-fallback-tests","neverd-worker-test-server")
     namesets={}
     def grid(stage,name,groups,pattern=None):
         report=out/(stage+"-"+name+".xml")
         cmd=["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4",
-             "--output-on-failure","--output-junit",report,"-L","^("+"|".join(groups)+")$"]
+             "--output-on-failure","--output-junit",report]
+        if groups:cmd+=["-L","^("+"|".join(groups)+")$"]
         if pattern:cmd+=["-R",pattern]
         print(stage,name,flush=True)
         with (out/(stage+"-"+name+".log")).open("w") as log:
@@ -114,12 +119,12 @@ try:
     assert shutil.which("ld.lld")
 
     for stage in ("base","entry"):
-        run(["git","apply","--whitespace=error","--index",root/(stage+".patch")],"apply-"+stage,neverd)
+        if stage=="entry":run(["git","apply","--whitespace=error","--index",root/(stage+".patch")],"apply-"+stage,neverd)
         assert git(neverd,"write-tree")==meta[stage+"_tree"]
         run([sys.executable,neverd/"scripts/build.py",build,"--target","LLVMSwiftDemangle",
-            "neverd_shared",*targets,*contract,*guard,"NeverDSemanticTests","--parallel",str(min(6,os.cpu_count() or 1))],"build-"+stage,neverd)
+            "neverd_shared",*targets,*contract,*focused,*workers,*extra,"--parallel",str(min(6,os.cpu_count() or 1))],"build-"+stage,neverd)
         assert git(neverd,"write-tree")==meta[stage+"_tree"]
-        assert not git(neverd,"diff","--name-only","--","lib","unittests")
+        assert not git(neverd,"diff","--name-only","--","lib","unittests","tools/neverd-worker","include")
         assert git(capstone,"rev-parse","HEAD")==meta["checkout"] and not git(capstone,"diff","--name-only")
         receipt(stage)
         names=check(stage,"contract",contract)
@@ -137,19 +142,34 @@ try:
         libs[stage]=work/(stage+".so")
         shutil.copyfile(library,libs[stage])
         images[stage]=dict(tree=meta[stage+"_tree"],sha256=hashlib.sha256(library.read_bytes()).hexdigest())
+        worker=build/"bin/neverd-worker"
+        shutil.copy2(worker,work/(stage+".worker"))
+        images[stage]["worker"]=hashlib.sha256(worker.read_bytes()).hexdigest()
         save("images",images)
+        grid(stage,"worker",(),r"^NeverDWorker(Protocol|ProtocolFallback|Transport|ModeGap)$")
+        grid(stage,"projection",focused,r"(X87CallGraphCache|ExceptionCFGSeed|RegistrationEdges|RegistrationCalleeRecursion)[.]|FloatingAndRegistrationProofsSharePendingCallees")
+        if not full:continue
         grid(stage,"controls",guard,r"(FastDecompile|FastX86Windows|ExceptionFunctionStorage|COFFExceptionModel|ARMEHABI)[.]|KernelStringArgumentsRequireAnExclusiveStringConsumer|CallbackThroughNamedArgumentOfVariadicOwner|AResultUsedByTheNextCallKeepsItsSsaDefinition|OptionalNameFormatStillUsesAContextVaList|I386TraceAndPerfQueriesReturnBothWords|I386RepeatedOmittedLeafProvesTheReusedIp|I386PciIrqRoutingHasThreeRegisterArguments|I386SeekForwardsOffsetAndStackWhenceThroughThunk|NullFormatDoesNotAliasAnotherEntryAtZero|GovernorStopPartRetainsOnlyThePolicy|EfiPrmRequiresTheSameParameterRecord|NativeEfiCallsUseTheSelectedServicePrototype|SparseKernelArgumentsKeepTheirRegisterPositions")
         grid(stage,"default",("NeverDSemanticTests",))
     assert images["base"]["sha256"]!=images["entry"]["sha256"]
     assert checks["entry-contract"]==checks["base-contract"]
+    assert images["base"]["worker"]!=images["entry"]["worker"]
+    os.environ["NEVERD_THREADS"]="1"
+    run([sys.executable,"-Bu",root/"independent.py",work,out,"12"],"independent")
     summary={}
     for kind in ("","pages"):
         summary[kind or "raw"]=bench.paired(out,libs,folder,kind,12)
         save("timing-summary",summary)
+    os.environ.update(NW=str(neverd),WORKER_INPUT=str(work),WORKER_EVIDENCE=str(out))
+    run([sys.executable,"-Bu",root/"client.py"],"worker-roundtrip")
     assert tests["base"]==tests["entry"] and not tests["base"]["failed"] and not tests["base"]["rc"]
     assert all(any(term in name for name in tests["base"]["names"])for term in ("RawAndRecoveredRows","LinearListingUsesFirstExact","OperandEnums","InstructionFlow"))
-    assert namesets["entry-default"]["total"]>=16009 and namesets["entry-controls"]["total"]>=275
-    for key in ("default","controls"):
+    assert namesets["entry-worker"]["total"]==4
+    for key in ("worker","projection"):
+        assert all(not namesets[tag+"-"+key]["rc"] and not namesets[tag+"-"+key]["failed"] for tag in ("base","entry"))
+    assert namesets["entry-projection"]["total"]==namesets["base-projection"]["total"]+2
+    if full:assert namesets["entry-default"]["total"]>=16009 and namesets["entry-controls"]["total"]>=275
+    for key in (("default","controls") if full else ()):
         assert namesets["entry-"+key]==namesets["base-"+key] and not namesets["entry-"+key]["rc"] and not namesets["entry-"+key]["failed"]
     save("complete",dict(complete=True,timing=summary,llvm=remote,patch_hashes=meta["patches"]))
 finally:

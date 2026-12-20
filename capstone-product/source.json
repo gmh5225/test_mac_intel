@@ -1,12 +1,12 @@
 {
-  "dev": "ce38894019b3ed067686e959897f56d2cb8577d4",
+  "dev": "4f78155ca5fe8de55d931ad646aed2fabdfc43cd",
   "dev_gitlink": "560524c894851cfae3523f694c009ba8448fd7d5",
   "checkout": "560524c894851cfae3523f694c009ba8448fd7d5",
-  "original_tree": "427475bead4d0ec278aeecc28f38f1dc5947c604",
-  "base_tree": "e683d8395a714d950987c6bc7bbefb314985ea0d",
-  "entry_tree": "0680428b8171dc7d667fe898e72e3d87a4f4d5fc",
+  "original_tree": "6f0fad70c53bff0e82e30edda71245d5029cb23f",
+  "base_tree": "6f0fad70c53bff0e82e30edda71245d5029cb23f",
+  "entry_tree": "7a4b8ad9e3246698c68c1db0729501a05611a4a7",
   "patches": {
-    "product.py": "bc58d36ca27d3c4c5d2397a54f85a8bb25a33fa3a2287c97756e9e8fd407d938",
+    "product.py": "eb582ced8ea655eb72ea492e1b3b643f97c23657318b807335d2110f59836aa4",
     "compare.py": "8647aad30d416ca9abbdb0dc97184beb60490071ac250c1026435dbc9e02a0d4",
     "bench.py": "7870a7c116084cad0e2d55c2fb12c9d745e313f2f37758e84f2632817efa79b3",
     "fetch.py": "bdc471d2208e91badb1d14dab85f1ef14a34d892028235ab1388168f9d67b0ce",
@@ -14,7 +14,8 @@
     "corpus.py": "6b40cc4dee65b80b46ba16a75009fd528d00ee2c2518987022a2178f4062d4fb",
     "training.json": "adf58d7f5cc1145cda500b0984211eec083ea1b538fd2b247df5d3615c92dc49",
     "previous-inputs.json": "ff872eb1cd1b91236697ffbeee838316a4eebdadfbca0963ae2bb7ca60c817d8",
-    "base.patch": "cde4e22272040d02f77c65fb1e4277fc51467e7fb13a9788809592321b427107",
-    "entry.patch": "d252ccfc5c37bd2a86589b6903e48ed45fc8698b3b605872f0c4ee0674d1bb0e"
+    "entry.patch": "b180e9ad2e5c2f66c9c44f2f33e9fce44b000855cf0ec7a2d9b597b62eceb5b1",
+    "client.py": "960067d77528cbbbf40c0719c3736ada895f33d50c518d0c329287c6beff0df1",
+    "independent.py": "9cd71060fa5fc89f2ff483d0391e7626337cdd126e5ae9144f44a6259d475559"
   }
 }
