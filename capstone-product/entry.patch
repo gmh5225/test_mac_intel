@@ -1,375 +1,506 @@
---- a/docs/architecture.md
-+++ b/docs/architecture.md
-@@ -3356,6 +3356,11 @@
- and mode for function-level references, and keep a recovered direct target
- on the transfer itself, not its delay slot. Instruction IR retains owned
- text for each occurrence.
-+
-+For raw `disasm` replies the worker can read the SDK's ordered native rows
-+directly from the parsed JSON and write the response with current annotations.
-+It retains no borrowed text across requests. Extended rows, mode stops and
-+requests for a mutable document still use the general conversion.
- 
- The worker uses recovered bodies for function listings and replaces their
- linear reference-scan results, so skipped bytes do not swallow real code
-@@ -19481,7 +19486,12 @@
- (`X87CallGraphCache::contract`): each answer is kept with the no-return
- answers of the incomplete lifts its proof read and holds while they do, as
- kept context uses do, so a callee is proved once rather than once per caller.
--Builds with registration callees share no proof. A shape-checked integer
-+Builds with registration callees share no proof. A standalone x86 call
-+projection reads exceptional edges but not the integer frame. When its only
-+handler source is a registration chain without scopes, no such edge can
-+arise, so the projection skips the registration solve. Borrowed callee
-+indexes, C++ continuations and integer-frame builds keep their full proofs.
-+A shape-checked integer
- DIV/IDIV precondition preserves x87 state on normal continuation. It remains in the emitted body and grants no
- permission to suppress divide faults; malformed guards and unknown state
- intrinsics still refuse the call summary.
---- a/include/neverd/ir/low/CFGBuilder.h
-+++ b/include/neverd/ir/low/CFGBuilder.h
-@@ -1401,6 +1401,9 @@
-   bool buildNoReturnProof(const BinaryImage &Img, Decoder &Dec, va_t Entry,
-                           const std::string &Name);
-   bool SkipX87StackFixup = false;
-+  /// Standalone x86 callee graph used only for its x87 projection. Unlike
-+  /// other raw builds, this one never publishes the integer frame.
-+  bool X87ProjectionOnly = false;
-   bool SkipCalleeRegisterProofs = false;
-   /// Facts live for one build of the unchanged image. Nested proof builders
-   /// cannot assume facts about the CFG currently being constructed.
---- a/lib/ir/low/CFGBuilderException.cpp
-+++ b/lib/ir/low/CFGBuilderException.cpp
-@@ -102,6 +102,14 @@
-       CurrentPhysicalGraph->Image == CurrentImg &&
-       CurrentPhysicalGraph->Entry == Func.Entry && Metadata.Registration &&
-       CurrentPhysicalGraph->UsePhysicalPaths(Func))
-+    return;
-+  // The x87 projection reads exceptional edges, not the registration
-+  // proof. A registration chain without scopes supplies no such edges on
-+  // its own. Keep C++ continuations and all other handler sources intact.
-+  if (X87ProjectionOnly && Metadata.Registration &&
-+      Metadata.Registration->Scopes.empty() && !Metadata.Cxx && !Metadata.SEH &&
-+      !Metadata.Itanium && !Metadata.Delphi && !Metadata.DelphiScopes &&
-+      !Metadata.Go)
-     return;
-   if (Metadata.Registration) {
-     std::optional<std::vector<RegistrationCalleeFrameContract>> Callees;
---- a/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
-+++ b/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
-@@ -1383,7 +1383,7 @@
-   /// callee of a build configured as \p Settings, at no-return depth
-   /// \p Depth.  An x87 call graph is built one level deeper than \p Settings
-   /// (graph), a deferred build at the depth of \p Settings itself
--  /// (CFGBuilder::buildDeferringX87): the two differ in that alone.
-+  /// (CFGBuilder::buildDeferringX87): the two x64 builds differ in that alone.
-   static void
-   configureRawBuild(CFGBuilder &Builder, const CFGBuilder &Settings,
-                     RegistrationCallCalleeIndex *RegistrationCallees,
-@@ -1536,6 +1536,9 @@
-     CFGBuilder Builder;
-     configureRawBuild(Builder, Settings, RegistrationCallees,
-                       Settings.NoReturnCalleeDepth + 1);
-+    // A borrowed index also owns the caller's cumulative proof work. Keep
-+    // those builds, and x64 bodies eligible for reuse, fully populated.
-+    Builder.X87ProjectionOnly = Image.Arch == Arch::X86 && !RegistrationCallees;
-     CFGBuilder::CallRegisterBodyWitness Witness;
-     // Every no-return answer the build reads, with its depth, for a refusal
-     // of an incomplete lift; mayNeverReturn screens the image alone.
---- a/tools/neverd-worker/Engine.cpp
-+++ b/tools/neverd-worker/Engine.cpp
-@@ -8044,14 +8044,24 @@
-     const bool modeStop =
-         error().find(binary_tools::arm_modes::UndecodedModeText) !=
-         std::string::npos;
--    auto items = backendJson(owned, !modeStop);
-+    const auto text = backendText(owned, !modeStop);
-+    const auto comment = [&](std::uint64_t pc) {
-+      return ownedString(neverd_annotation_get(session_, pc));
-+    };
-+    if (encoded && !modeStop) {
-+      if (auto page = tryEncodeDisassembly(text, address, limit, comment)) {
-+        *encoded = std::make_shared<const EncodedJson>(std::move(*page));
-+        return Json(nullptr);
-+      }
-+    }
-+    auto items = parsedBackendText(text);
-     if (modeStop && items.empty())
-       throw Error("engine_error", error());
-     for (auto &item : items) {
-       item["address"] = item.at("addr");
-       item["operands"] = item.value("op_str", "");
--      item["comment"] = ownedString(neverd_annotation_get(
--          session_, parseAddress(item.at("addr").get<std::string>())));
-+      item["comment"] =
-+          comment(parseAddress(item.at("addr").get<std::string>()));
-       item.erase("addr");
-       item.erase("op_str");
-     }
---- a/tools/neverd-worker/Protocol.cpp
-+++ b/tools/neverd-worker/Protocol.cpp
-@@ -18,6 +18,7 @@
- #endif
- 
- #include <charconv>
-+#include <limits>
+diff --git a/lib/ir/low/X86/FuncDetectorX86.cpp b/lib/ir/low/X86/FuncDetectorX86.cpp
+index e29b4f850db3b12215e7866643f931dd8fc7c07b..9b069d6c59fc4d4e447665fcb2b5af8eb7183148 100644
+--- a/lib/ir/low/X86/FuncDetectorX86.cpp
++++ b/lib/ir/low/X86/FuncDetectorX86.cpp
+@@ -26,6 +26,7 @@
+ #include <algorithm>
+ #include <capstone/x86.h>
+ #include <cstring>
++#include <iterator>
+ #include <map>
  #include <optional>
- 
- namespace neverd::worker {
-@@ -265,6 +266,85 @@
-         return true;
-       }))
-     return EncodedScriptReport{std::move(Status), EncodedJson(std::move(Out))};
-+#endif
-+  return std::nullopt;
-+}
-+
-+std::optional<EncodedJson>
-+tryEncodeDisassembly(std::string_view Text, std::uint64_t Address,
-+                     std::size_t Limit,
-+                     const std::function<std::string(std::uint64_t)> &Comment) {
-+#if NEVERD_USE_SIMDJSON
-+  JsonWriter Out;
-+  auto Encode = [&](simdjson::dom::element Root) {
-+    simdjson::dom::array Rows;
-+    if (Root.get(Rows) || Rows.size() > Limit || !Limit)
-+      return false;
-+    const bool Complete = Rows.size() < Limit;
-+    Out.beginObject();
-+    Out.key("address");
-+    Out.address(Address);
-+    Out.key("complete");
-+    Out.boolean(Complete);
-+    Out.key("items");
-+    Out.beginArray();
-+    std::uint64_t Next = 0;
-+    for (auto Row : Rows) {
-+      // Consume exactly the ordered fields emitted by neverd_disasm_json.
-+      // In particular, don't silently drop additional fields (e.g. EVM).
-+      simdjson::dom::object Fields;
-+      if (Row.get(Fields) || (Fields.size() != 5 && Fields.size() != 6))
-+        return false;
-+      auto It = Fields.begin();
-+      const auto Read = [&](std::string_view Key, auto &Value) {
-+        const auto Field = *It;
-+        ++It;
-+        return Field.key == Key && !Field.value.get(Value);
-+      };
-+      std::string_view Addr, Bytes, Display, Mnemonic, Operands;
-+      std::uint64_t Size;
-+      const bool HasDisplay = Fields.size() == 6;
-+      if (!Read("addr", Addr) || !Read("bytes", Bytes) ||
-+          (HasDisplay && !Read("display_op_str", Display)) ||
-+          !Read("mnemonic", Mnemonic) || !Read("op_str", Operands) ||
-+          !Read("size", Size))
-+        return false;
-+      const auto PC = parseAddress(Addr);
-+      if (!Size || Size > std::numeric_limits<std::uint64_t>::max() - PC)
-+        return false;
-+      Next = PC + Size;
-+      Out.beginObject();
-+      Out.key("address");
-+      Out.address(PC);
-+      Out.key("bytes");
-+      Out.string(Bytes);
-+      Out.key("comment");
-+      Out.string(Comment(PC));
-+      if (HasDisplay) {
-+        Out.key("display_op_str");
-+        Out.string(Display);
+ #include <set>
+@@ -607,17 +608,16 @@ bool readsX86TableAmongCode(const BinaryImage &Img, va_t Addr, va_t Next) {
+ /// Walk the code a function at \p Entry reaches in [\p Entry, \p End):
+ /// falling through, by conditional and direct jumps, past calls that may
+ /// return, and into the \p Cases its tables among the code name.  \p Take
+-/// decides whether an address reached \p How is the function's code to walk
+-/// on.  The walk never enters a callee.  Returns whether the code has an
++/// claims each address at most once, on a path that may continue through
++/// it.  The walk never enters a callee.  Returns whether the code has an
+ /// indirect jump the walk cannot follow, through which a computed goto may
+-/// reach any of the function's labels. Optionally records complete decoded
+-/// instruction spans; overlapping paths must be checked before using them.
+-template <typename TakeFn>
++/// reach any of the function's labels. \p Record receives only complete
++/// decoded spans, before the next call to \p Take.
++template <typename TakeFn, typename RecordFn>
+ bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
+-                    llvm::ArrayRef<va_t> Cases, std::set<va_t> &Visited,
+-                    TakeFn Take, const libc::NoReturnTargetIndex *Names,
+-                    const func_detect_detail::Cancellation *Control,
+-                    std::map<va_t, va_t> *DecodedSpans = nullptr) {
++                    llvm::ArrayRef<va_t> Cases, TakeFn Take, RecordFn Record,
++                    const libc::NoReturnTargetIndex *Names,
++                    const func_detect_detail::Cancellation *Control) {
+   bool Computed = false;
+   std::vector<std::pair<va_t, X86Reach>> Work{{Entry, X86Reach::Inside}};
+   for (va_t Case : Cases)
+@@ -636,8 +636,7 @@ bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
+                                         Seg->Data.size() - Off);
+     if (!Take(Addr, How, Bytes))
+       continue;
+-    if (!Visited.insert(Addr).second || Img.DataInCode.count(Addr) ||
+-        Img.CodePtrRelocSlots.count(Addr))
++    if (Img.DataInCode.count(Addr) || Img.CodePtrRelocSlots.count(Addr))
+       continue;
+     DecodedInsn DI;
+     const int Size = Dec.decodeOneLight(Bytes.data(), Bytes.size(), Addr, DI);
+@@ -653,8 +652,7 @@ bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
+         (Slot != Img.CodePtrRelocSlots.begin() &&
+          Addr - *std::prev(Slot) < Img.getPointerSize()))
+       continue;
+-    if (DecodedSpans)
+-      DecodedSpans->emplace(Addr, Next);
++    Record(Addr, Next);
+     const cs_x86 &X86 = DI.Raw->detail->x86;
+     const bool Direct = X86.op_count >= 1 && X86.operands[0].type == X86_OP_IMM;
+     const va_t Target =
+@@ -735,30 +733,37 @@ std::set<va_t> FuncDetector::rejectX86InteriorEntries(
+   for (va_t Owner : Owners) {
+     func_detect_detail::checkCancellation(Cancellation);
+     const auto It = Cases.find(Owner);
+-    std::set<va_t> Visited;
+-    std::set<va_t> Reached;
+-    std::map<va_t, va_t> DecodedSpans;
++    // A target stopped at by a jump is reached, but another path may
++    // still fall through to it. A failed decode is visited without a span.
++    struct Point {
++      bool Visited = false;
++      va_t End = 0;
++    };
++    std::map<va_t, Point> Reached;
++    Point *Current = nullptr;
+     const bool Computed = walkX86OwnCode(
+         Img, Dec, Owner, ownerOf(Owner)->second,
+         It == Cases.end() ? llvm::ArrayRef<va_t>()
+                           : llvm::ArrayRef<va_t>(It->second),
+-        Visited,
+         [&](va_t Addr, X86Reach How, llvm::ArrayRef<uint8_t> Bytes) {
+-          Reached.insert(Addr);
+-          if (Addr == Owner || !Candidates.count(Addr))
+-            return true;
+-          // Only a jump can be a tail call, and a frame prologue right after
+-          // a call can follow one that does not return. In x64, preserve
+-          // every guess after a call: the x86 frame pattern proves nothing
+-          // about its callee's return behavior.
+-          if (How == X86Reach::Jump ||
+-              (How == X86Reach::AfterCall &&
+-               (Img.Arch == Arch::X64 || isX86StrongFramePrologue(Bytes))))
++          Current = &Reached[Addr];
++          if (Current->Visited)
+             return false;
+-          Interior.insert(Addr);
++          if (Addr != Owner && Candidates.count(Addr)) {
++            // Only a jump can be a tail call, and a frame prologue right after
++            // a call can follow one that does not return. In x64, preserve
++            // every guess after a call: the x86 frame pattern proves nothing
++            // about its callee's return behavior.
++            if (How == X86Reach::Jump ||
++                (How == X86Reach::AfterCall &&
++                 (Img.Arch == Arch::X64 || isX86StrongFramePrologue(Bytes))))
++              return false;
++            Interior.insert(Addr);
++          }
++          Current->Visited = true;
+           return true;
+         },
+-        Names, Cancellation, &DecodedSpans);
++        [&](va_t, va_t Next) { Current->End = Next; }, Names, Cancellation);
+     // An unresolved computed transfer may enter an overlapping instruction
+     // stream that the walk has not observed.
+     if (Computed)
+@@ -768,16 +773,25 @@ std::set<va_t> FuncDetector::rejectX86InteriorEntries(
+     // unambiguous. A jump into the operand, including one Take stopped at,
+     // or any overlapping decode prevents that span from disproving an entry.
+     va_t PreviousEnd = 0;
+-    for (const auto &[Addr, Next] : DecodedSpans) {
++    // Accepted spans never overlap and arrive in address order. Advance
++    // one cursor over the owner's candidates rather than searching per span.
++    auto Candidate = Candidates.upper_bound(Owner);
++    for (auto At = Reached.begin(); At != Reached.end(); ++At) {
+       func_detect_detail::checkCancellation(Cancellation);
++      const va_t Next = At->second.End;
++      if (!Next)
++        continue;
++      const va_t Addr = At->first;
+       const bool OverlapsBefore = PreviousEnd > Addr;
+       PreviousEnd = std::max(PreviousEnd, Next);
+-      const auto Other = Reached.upper_bound(Addr);
+-      if (OverlapsBefore || (Other != Reached.end() && *Other < Next))
++      const auto Other = std::next(At);
++      if (OverlapsBefore || (Other != Reached.end() && Other->first < Next))
+         continue;
+-      for (auto Candidate = Candidates.upper_bound(Addr);
+-           Candidate != Candidates.end() && *Candidate < Next; ++Candidate)
+-        Interior.insert(*Candidate);
++      while (Candidate != Candidates.end() && *Candidate < Next) {
++        if (*Candidate > Addr)
++          Interior.insert(*Candidate);
++        ++Candidate;
 +      }
-+      Out.key("mnemonic");
-+      Out.string(Mnemonic);
-+      Out.key("operands");
-+      Out.string(Operands);
-+      Out.key("size");
-+      Out.number(Size);
-+      Out.endObject();
-+      if (Out.exceedsFrame())
-+        return false;
-+    }
-+    Out.endArray();
-+    Out.key("next_address");
-+    if (Complete)
-+      Out.value(nullptr);
-+    else
-+      Out.address(Next);
-+    Out.endObject();
-+    return !Out.exceedsFrame();
-+  };
-+  if (transport::visitSIMDDocument(Text, Encode))
-+    return EncodedJson(std::move(Out));
- #endif
-   return std::nullopt;
- }
---- a/tools/neverd-worker/Protocol.h
-+++ b/tools/neverd-worker/Protocol.h
-@@ -79,6 +79,7 @@
-   void value(const Json &value);
-   /// A value written before, as \p piece holds it.
-   void fragment(const EncodedJson &piece);
-+  bool exceedsFrame() const { return text_.size() > MaxFrameBytes; }
- 
- private:
-   friend class EncodedJson;
-@@ -120,6 +121,14 @@
- };
- std::optional<EncodedScriptReport> tryEncodeScriptReport(std::string_view Text);
- 
-+/// Encode a regular native disasm page without a mutable document. Comment
-+/// is a read-only annotation lookup, not a nested JSON parse. Other SDK row
-+/// shapes and oversized responses use the ordinary document path.
-+std::optional<EncodedJson>
-+tryEncodeDisassembly(std::string_view Text, std::uint64_t Address,
-+                     std::size_t Limit,
-+                     const std::function<std::string(std::uint64_t)> &Comment);
-+
- /// A listing page as `listing` writes it, for a client that keeps pages: its
- /// fields, and each line as written (Listing::pageLines).
- struct ListingPage {
---- a/tools/neverd-worker/tests/protocol_tests.cpp
-+++ b/tools/neverd-worker/tests/protocol_tests.cpp
-@@ -234,6 +234,58 @@
-   Text = std::string(MaxFrameBytes, '\1');
-   rejects([&] { EncodedJson({}, "items", 1, TextItem); },
-           "Escaping exceeded the generated payload budget");
-+}
-+void disassemblyEncoding() {
-+  constexpr auto Text =
-+      R"([{"addr":"0X00AF","bytes":"90","mnemonic":"nop","op_str":"","size":1},{"addr":"0xfffffffffffffff0","bytes":"6a01","display_op_str":"\"一\"","mnemonic":"push","op_str":"1","size":2}])";
-+  const auto Note = [](std::uint64_t PC) {
-+    return std::string(PC == 0xaf ? "line\n\"注释\"" : "");
-+  };
-+  Json Expected = {{"address", "0xaf"},
-+                   {"complete", false},
-+                   {"items",
-+                    {{{"address", "0xaf"},
-+                      {"bytes", "90"},
-+                      {"mnemonic", "nop"},
-+                      {"operands", ""},
-+                      {"size", 1},
-+                      {"comment", Note(0xaf)}},
-+                     {{"address", "0xfffffffffffffff0"},
-+                      {"bytes", "6a01"},
-+                      {"display_op_str", "\"一\""},
-+                      {"mnemonic", "push"},
-+                      {"operands", "1"},
-+                      {"size", 2},
-+                      {"comment", ""}}}},
-+                   {"next_address", "0xfffffffffffffff2"}};
-+  const auto Compare = [&](std::string_view Rows, std::size_t Limit) {
-+    auto Result = tryEncodeDisassembly(Rows, 0xaf, Limit, Note);
-+    check(Result.has_value() == bool(NEVERD_USE_SIMDJSON),
-+          "Unexpected disassembly encoding path");
-+    if (Result)
-+      check(Result->text() == EncodedJson(Expected).text(),
-+            "Encoded disassembly differs from the ordinary page");
-+  };
-+  Compare(Text, 2);
-+  Expected["next_address"] = nullptr;
-+  Expected["complete"] = true;
-+  Compare(Text, 3);
-+  Expected["items"] = Json::array();
-+  Compare("[]", 2);
-+  for (
-+      const auto *Other :
-+      {"[", "{}", "[null]",
-+       R"([{"addr":"0x1","bytes":"00","decode_status":"ok","mnemonic":"stop","op_str":"","size":1}])",
-+       R"([{"addr":"0x1","addr":"0x2","bytes":"90","mnemonic":"nop","op_str":"","size":1}])",
-+       R"([{"addr":"0x1","bytes":"90","mnemonic":"nop","op_str":null,"size":1}])",
-+       R"([{"addr":"0x1","bytes":"90","mnemonic":"nop","op_str":"","size":0}])",
-+       R"([{"addr":"0xffffffffffffffff","bytes":"90","mnemonic":"nop","op_str":"","size":1}])"})
-+    check(!tryEncodeDisassembly(Other, 1, 1, Note),
-+          "Nonstandard disassembly bypassed the document path");
-+  check(!tryEncodeDisassembly(
-+            Text, 0xaf, 2,
-+            [](std::uint64_t) { return std::string(MaxFrameBytes, 'x'); }),
-+        "Oversized disassembly changed the frame error path");
- }
- void reportEncoding() {
-   auto compare = [](std::string_view Text, bool Ordered) {
-@@ -407,6 +459,7 @@
- 
- int main() {
-   generatedArrays();
-+  disassemblyEncoding();
-   reportEncoding();
-   writtenText();
-   {
---- a/tools/neverd-worker/tests/transport_test.py
-+++ b/tools/neverd-worker/tests/transport_test.py
-@@ -220,6 +220,8 @@
-         note = "中文 تعليق 日本語 test"
-         edit = client.call("annotation_set", {"address": BASE, "text": note}, revision=revision)
-         assert edit["payload"]["dirty"] and not edit["payload"]["saved"]
-+        page = client.call("disasm", {"address": BASE, "limit": 2})["payload"]
-+        assert page["items"][0]["comment"] == note
-         assert not Path(str(binary) + ".neverd/annotations.json").exists()
-         assert client.call("save")["payload"]["saved"]
-         saved = json.loads(Path(str(binary) + ".neverd/annotations.json").read_text(encoding="utf-8"))
---- a/unittests/lift/x86_32/X86_32_X87FPUTests.cpp
-+++ b/unittests/lift/x86_32/X86_32_X87FPUTests.cpp
-@@ -14,6 +14,7 @@
- #include "neverd/ir/low/CallRegisterEffects.h"
- #include "neverd/ir/low/ImportCallee.h"
- #include "neverd/ir/low/InternalNoReturn.h"
-+#include "neverd/ir/low/RegistrationABI.h"
- #include "neverd/ir/low/X86/X87ImportCall.h"
- #include "neverd/libc/LibCNames.h"
- #include "neverd/lift/X86/X86Regs.h"
-@@ -3480,6 +3481,55 @@
+     }
+   }
+   Dec.setDetail(KeptDetail);
+@@ -801,9 +815,11 @@ FuncDetector::x86OwnCodeReached(const BinaryImage &Img, Decoder &Dec,
+   Dec.setText(true);
+   Dec.setDetail(true);
+   Computed = walkX86OwnCode(
+-      Img, Dec, Entry, End, Cases, Visited,
+-      [](va_t, X86Reach, llvm::ArrayRef<uint8_t>) { return true; }, Names,
+-      Cancellation);
++      Img, Dec, Entry, End, Cases,
++      [&](va_t Addr, X86Reach, llvm::ArrayRef<uint8_t>) {
++        return Visited.insert(Addr).second;
++      },
++      [](va_t, va_t) {}, Names, Cancellation);
+   Dec.setDetail(KeptDetail);
+   Dec.setText(KeptText);
+   return Visited;
+diff --git a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
+index c81b5c203a1d00cf083baed89bf866057332e67d..f79388d8940293d38ca4193b696f0f8468dee37a 100644
+--- a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
++++ b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
+@@ -7905,7 +7905,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+       if (!consumeMemoInsert(MemoryKeyWork, MemoryMemo.size()) ||
+           !consumeEvidence(2))
+         return resolverInvalid();
+-      MemoIt = MemoryMemo.try_emplace(Key, ResolverMemoEntry{}).first;
++      MemoIt = MemoryMemo.emplace(Key).first;
+     } else {
+       MemoIt->second.Result.reset();
+     }
+@@ -8366,7 +8366,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+       if (!consumeMemoInsert(ValueKeyWork, ValueMemo.size()) ||
+           !consumeEvidence(2))
+         return resolverInvalid();
+-      MemoIt = ValueMemo.try_emplace(Key, ResolverMemoEntry{}).first;
++      MemoIt = ValueMemo.emplace(Key).first;
+     } else {
+       MemoIt->second.Result.reset();
+     }
+diff --git a/lib/ir/low/jumptable/ResolverBlockMemo.h b/lib/ir/low/jumptable/ResolverBlockMemo.h
+index b791f0de8c139bf2f7586eb9041af2633a86f738..cefddae8e9d42b42cb62fc5445eb036b489a501a 100644
+--- a/lib/ir/low/jumptable/ResolverBlockMemo.h
++++ b/lib/ir/low/jumptable/ResolverBlockMemo.h
+@@ -80,6 +80,14 @@ public:
+     Map &M = Maps[S];
+     if (const auto I = M.find_as(K); I != M.end())
+       return {{&M, *I}, false};
++    return emplace(K, std::forward<Args>(Values)...);
++  }
++  // On a charged lookup miss, let insert check uniqueness without another
++  // find. Unlike try_emplace, this constructs a value even on a duplicate.
++  template <typename... Args>
++  std::pair<Iterator, bool> emplace(const Key &K, Args &&...Values) {
++    const size_t S = shard(K);
++    Map &M = Maps[S];
+     auto Entry = std::make_unique<Node>(
+         std::piecewise_construct, std::forward_as_tuple(K),
+         std::forward_as_tuple(std::forward<Args>(Values)...));
+diff --git a/lib/ir/low/jumptable/ResolverDefinitionCache.h b/lib/ir/low/jumptable/ResolverDefinitionCache.h
+index fcb980f442c94bf900b12072bc906050a5ee4ec9..e3ab1fcb9c83ac5c236d2777df4323b6ed6207cc 100644
+--- a/lib/ir/low/jumptable/ResolverDefinitionCache.h
++++ b/lib/ir/low/jumptable/ResolverDefinitionCache.h
+@@ -88,10 +88,18 @@ public:
+         Position = I;
+         break;
        }
+-      const auto Output = Views.get(Op.Output);
+-      if (!Output.Valid || !Query.Valid || Output.Space != Query.Space ||
+-          Output.Container != Query.Container)
++      // A temporary owns its offset outright. Only register outputs can
++      // need lane decomposition, including writes to a different subregister.
++      if (!Query.Valid || !Op.Output.Size || Op.Output.Space != Query.Space)
+         continue;
++      if (Op.Output.isTemp()) {
++        if (Op.Output.Offset != Query.Container)
++          continue;
++      } else {
++        const auto Output = Views.get(Op.Output);
++        if (!Output.Valid || Output.Container != Query.Container)
++          continue;
++      }
+       // Keep every writer in the same container. Byte overlap, implicit zero
+       // extension and partial-write semantics belong to the consuming proof.
+       Position = I;
+diff --git a/lib/sdk/capi/NeverDCAPIDisasm.cpp b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+index d1d32e75f31fb02ab4bba4e27d8df674071e2d98..33be5109fe7337971d8e96aa90ecfe01025062f9 100644
+--- a/lib/sdk/capi/NeverDCAPIDisasm.cpp
++++ b/lib/sdk/capi/NeverDCAPIDisasm.cpp
+@@ -42,8 +42,8 @@
+ #include <atomic>
+ #include <cctype>
+ #include <iterator>
+-#include <map>
+ #include <optional>
++#include <vector>
+ 
+ // The Windows SDK spells its historical const qualifier with this macro.
+ #ifdef CONST
+@@ -690,30 +690,49 @@ const char *neverd_function_disasm_json(neverd_session_t Sess,
+       !prepareFunctionReferences(*S, Function->Entry))
+     return nullptr;
+   struct PhysicalInstruction {
++    va_t Address;
+     const LowInstructionBoundary *Owner;
+     uint16_t Size;
+   };
+-  std::map<va_t, PhysicalInstruction> Boundaries;
++  llvm::SmallVector<PhysicalInstruction, 32> Boundaries;
+   for (const LowBlock &Block : Function->Blocks)
+     for (const LowInstructionBoundary &Boundary : Block.InstructionBoundaries) {
+       if (isSyntheticTailCall(Block, Boundary))
+         continue;
+       Boundary.forEachPhysicalInstruction([&](va_t Address, uint16_t Size) {
+-        Boundaries.emplace(Address, PhysicalInstruction{&Boundary, Size});
++        if (Address >= FirstAddress)
++          Boundaries.push_back({Address, &Boundary, Size});
+       });
+     }
++  // Overlapping blocks can name the same physical start. Keep the first
++  // boundary in CFG order, including its decode mode and execution unit.
++  const auto ByAddress = [](const auto &A, const auto &B) {
++    return A.Address < B.Address;
++  };
++  const auto NotIncreasing = [](const auto &A, const auto &B) {
++    return A.Address >= B.Address;
++  };
++  if (std::adjacent_find(Boundaries.begin(), Boundaries.end(), NotIncreasing) !=
++      Boundaries.end()) {
++    llvm::stable_sort(Boundaries, ByAddress);
++    Boundaries.erase(std::unique(Boundaries.begin(), Boundaries.end(),
++                                 [](const auto &A, const auto &B) {
++                                   return A.Address == B.Address;
++                                 }),
++                     Boundaries.end());
++  }
+   const size_t Limit = std::clamp(MaxInsns, 1, kMaxFunctionDisasmPage);
+   std::string Buf;
+   llvm::raw_string_ostream OS(Buf);
+   OS.SetBuffered();
+   OS << "{\"instructions\":[";
+   InstructionFlowScratch Scratch;
+-  auto At = Boundaries.lower_bound(FirstAddress);
++  auto At = Boundaries.begin();
+   for (size_t Count = 0; At != Boundaries.end() && Count < Limit;
+        ++At, ++Count) {
+-    const auto &Boundary = *At->second.Owner;
+-    const va_t Address = At->first;
+-    const uint16_t Size = At->second.Size;
++    const auto &Boundary = *At->Owner;
++    const va_t Address = At->Address;
++    const uint16_t Size = At->Size;
+     DecodedInsn DI;
+     const auto *Bytes =
+         decodeRecoveredInstruction(*S, Address, Size, Boundary.Mode, DI);
+@@ -732,7 +751,7 @@ const char *neverd_function_disasm_json(neverd_session_t Sess,
+   if (At == Boundaries.end())
+     OS << "null";
+   else
+-    OS << '"' << vaHex(At->first) << '"';
++    OS << '"' << vaHex(At->Address) << '"';
+   OS << '}';
+   OS.flush();
+   S->clearError();
+diff --git a/tools/neverd-gui/app/ListingView.cpp b/tools/neverd-gui/app/ListingView.cpp
+index c38a9d66f676bdb31660dd30472a695c4022c46c..b38476ec70baccbbb2966a2e52665f7bdc313c95 100644
+--- a/tools/neverd-gui/app/ListingView.cpp
++++ b/tools/neverd-gui/app/ListingView.cpp
+@@ -451,8 +451,9 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
+   std::deque<Line> fresh;
+   for (const auto &value : rows) {
+     QJsonObject row = value.toObject();
+-    const Address item = addressValue(row.value("item")).value_or(0);
+-    const int sub = row.value("sub").toInt();
++    const Address item =
++        addressValue(row.value(QStringLiteral("item"))).value_or(0);
++    const int sub = row.value(QStringLiteral("sub")).toInt();
+     Line *was = nullptr;
+     if (replaces) {
+       const auto at = std::pair{item, sub};
+@@ -598,22 +599,28 @@ ListingView::Line ListingView::lineOf(QJsonObject row, Address item, int sub,
+                                       Line *was) {
+   Line line;
+   line.item = item;
+-  line.itemSize = addressValue(row.value("item_size")).value_or(0);
+-  line.address = addressValue(row.value("address")).value_or(line.item);
++  line.itemSize =
++      addressValue(row.value(QStringLiteral("item_size"))).value_or(0);
++  line.address =
++      addressValue(row.value(QStringLiteral("address"))).value_or(line.item);
+   line.sub = sub;
+-  line.cls = row.value("cls").toInt();
+-  line.kind = row.value("kind").toString();
+-  line.prefix = row.value("prefix").toString();
+-  line.flow = row.value("flow").toString();
+-  line.function = row.value("function").toString();
+-  line.target = addressValue(row.value("target"));
+-  line.functionAddress = addressValue(row.value("function_address"));
+-  if (was && was->row.value("text") == row.value("text") &&
+-      was->row.value("spans") == row.value("spans"))
++  line.cls = row.value(QStringLiteral("cls")).toInt();
++  line.kind = row.value(QStringLiteral("kind")).toString();
++  line.prefix = row.value(QStringLiteral("prefix")).toString();
++  line.flow = row.value(QStringLiteral("flow")).toString();
++  line.function = row.value(QStringLiteral("function")).toString();
++  line.target = addressValue(row.value(QStringLiteral("target")));
++  line.functionAddress =
++      addressValue(row.value(QStringLiteral("function_address")));
++  if (was &&
++      was->row.value(QStringLiteral("text")) ==
++          row.value(QStringLiteral("text")) &&
++      was->row.value(QStringLiteral("spans")) ==
++          row.value(QStringLiteral("spans")))
+     line.styled = std::move(was->styled);
+   else
+-    line.styled.setFromWorker(row.value("text").toString(),
+-                              row.value("spans").toArray());
++    line.styled.setFromWorker(row.value(QStringLiteral("text")).toString(),
++                              row.value(QStringLiteral("spans")).toArray());
+   line.row = std::move(row);
+   return line;
+ }
+@@ -679,8 +686,9 @@ void ListingView::acceptVisible(const QJsonObject &payload, int asked,
+   for (int at = 0; at < count; ++at) {
+     const auto row = rows.at(at).toObject();
+     const Line &held = lines_[top_ + at];
+-    if (addressValue(row.value("item")) != std::optional<Address>(held.item) ||
+-        row.value("sub").toInt() != held.sub)
++    if (addressValue(row.value(QStringLiteral("item"))) !=
++            std::optional<Address>(held.item) ||
++        row.value(QStringLiteral("sub")).toInt() != held.sub)
+       return;
+   }
+   int replaced = 0;
+@@ -1933,10 +1941,11 @@ void ListingView::showHint(const QPoint &position) {
+         QStringList rows;
+         for (const auto &value : payload.value("lines").toArray()) {
+           const auto row = value.toObject();
+-          const auto kind = row.value("kind").toString();
++          const auto kind = row.value(QStringLiteral("kind")).toString();
+           if (kind == QLatin1String("blank") && rows.isEmpty())
+             continue;
+-          rows.append(row.value("text").toString().toHtmlEscaped());
++          rows.append(
++              row.value(QStringLiteral("text")).toString().toHtmlEscaped());
+         }
+         if (rows.isEmpty())
+           return;
+diff --git a/tools/neverd-worker/Listing.cpp b/tools/neverd-worker/Listing.cpp
+index 1aa389389eb155eec5996c6ab5efc3bdf02288c5..dabb12d6230b15fd0f1fa20bfbe9ad0fbc9e0884 100644
+--- a/tools/neverd-worker/Listing.cpp
++++ b/tools/neverd-worker/Listing.cpp
+@@ -1950,8 +1950,9 @@ struct Listing::Impl {
+             ::neverd::limits::worker::kListingDataSymbolPageRows));
+         if (!page.is_object())
+           break;
+-        for (const auto &row : page.value("symbols", Json::array()))
+-          consumeDataSymbol(row);
++        if (const auto rows = page.find("symbols"); rows != page.end())
++          for (const auto &row : *rows)
++            consumeDataSymbol(row);
+         const auto next = page.value("next", Json());
+         if (!next.is_number_integer() && !next.is_number_unsigned())
+           break;
+@@ -2053,8 +2054,9 @@ struct Listing::Impl {
+         cursor.reset();
+         if (!page.is_object())
+           break;
+-        for (const auto &row : page.value("strings", Json::array()))
+-          addString(row);
++        if (const auto rows = page.find("strings"); rows != page.end())
++          for (const auto &row : *rows)
++            addString(row);
+         if (const auto next = page.value("next_addr", Json()); next.is_string())
+           cursor = jsonAddress(next);
+       }
+@@ -2548,25 +2550,30 @@ struct Listing::Impl {
+     if (!rows.is_array())
+       return result;
+     result.reserve(rows.size());
++    const Json missing;
++    const auto field = [&](const Json &row, const char *key) -> const Json & {
++      const auto it = row.find(key);
++      return it == row.end() ? missing : *it;
++    };
+     for (const auto &row : rows) {
+       Instruction instruction;
+-      instruction.address = jsonAddress(row.value("addr", Json()));
++      instruction.address = jsonAddress(field(row, "addr"));
+       instruction.size =
+-          static_cast<std::uint32_t>(jsonCount(row.value("size", Json())));
++          static_cast<std::uint32_t>(jsonCount(field(row, "size")));
+       instruction.mnemonic = row.value("mnemonic", std::string());
+       instruction.operands = row.value("op_str", std::string());
+       instruction.bytes = row.value("bytes", std::string());
+       instruction.operandBits =
+           row.value("operand_bits", std::vector<unsigned>());
+       instruction.flow = parseFlow(row.value("flow", std::string()));
+-      if (row.contains("target"))
+-        instruction.target = jsonAddress(row["target"]);
+-      if (const auto refs = row.value("refs", Json()); refs.is_array())
+-        for (const auto &ref : refs)
++      if (const auto target = row.find("target"); target != row.end())
++        instruction.target = jsonAddress(*target);
++      if (const auto refs = row.find("refs");
++          refs != row.end() && refs->is_array())
++        for (const auto &ref : *refs)
+           if (auto kind = parseRefKind(ref.value("kind", std::string()))) {
+-            instruction.refs.push_back(
+-                {jsonAddress(ref.value("to", Json())), *kind});
+-            const auto width = jsonCount(ref.value("size", Json()));
++            instruction.refs.push_back({jsonAddress(field(ref, "to")), *kind});
++            const auto width = jsonCount(field(ref, "size"));
+             if (width && width <= MaxDataAccessWidth)
+               instruction.accessWidths[instruction.refs.back().first] =
+                   static_cast<std::uint8_t>(width);
+diff --git a/unittests/lift/core/ResolverBlockMemoTests.cpp b/unittests/lift/core/ResolverBlockMemoTests.cpp
+index 1d7899ae604ae1dfcfbc14ee6d3056d5671879c4..e425100030e42bccbf5c053b7c3d9c975997c40f 100644
+--- a/unittests/lift/core/ResolverBlockMemoTests.cpp
++++ b/unittests/lift/core/ResolverBlockMemoTests.cpp
+@@ -51,11 +51,16 @@ TEST(ResolverBlockMemo, RecursiveGrowthKeepsReferencesAndOwnsEveryValue) {
+     EXPECT_TRUE(Duplicate == Initial);
+     EXPECT_EQ(Duplicate->second.Value, 17);
+     EXPECT_EQ(Constructed, 1);
++    const auto [Existing, Added] = Memo.emplace(First, 42, Alive, Constructed);
++    EXPECT_FALSE(Added);
++    EXPECT_TRUE(Existing == Initial);
++    EXPECT_EQ(Existing->second.Value, 17);
++    EXPECT_EQ(Constructed, 2);
++    EXPECT_EQ(Alive, 1);
+ 
+     constexpr int Count = 20000;
+     for (int I = 1; I <= Count; ++I) {
+-      const auto [Nested, New] =
+-          Memo.try_emplace(Key{I, I}, I, Alive, Constructed);
++      const auto [Nested, New] = Memo.emplace(Key{I, I}, I, Alive, Constructed);
+       ASSERT_TRUE(New);
+       EXPECT_EQ(Nested->second.Value, I);
+       // A caller retains its original memo entry across recursive insertions.
+diff --git a/unittests/lift/core/ResolverDefinitionCacheTests.cpp b/unittests/lift/core/ResolverDefinitionCacheTests.cpp
+index 4ce898d3795ef300959dc1cf01cb6bf6fa379540..fa86aec02ae1fedb0d532ff4e758c44a9e88e526 100644
+--- a/unittests/lift/core/ResolverDefinitionCacheTests.cpp
++++ b/unittests/lift/core/ResolverDefinitionCacheTests.cpp
+@@ -103,6 +103,21 @@ TEST(ResolverDefinitionCache, ColdAndWarmPayEveryOriginalScanBoundary) {
+   }
  }
  
-+TEST(X87CallGraphCache, EmptyRegistrationChainPreservesCallProofAndFrame) {
-+  using Access = detail::X87CallGraphCacheTestAccess;
-+  auto Image = x87CallLoopImage(Arch::X86, BinaryFormat::COFF);
-+  constexpr va_t Entry = 0x1100; // call the fld1 leaf; ret
-+  const std::set<va_t> Entries{Image.Entry, Entry, 0x1200};
-+  CFGBuilder Plain;
-+  Plain.setKnownFuncEntries(&Entries);
-+  const auto Expected = Access::query(Plain, Image, Entry);
-+  ASSERT_EQ(Expected.first, std::optional<int>(-1));
-+
-+  ExceptionFunction EH;
-+  EH.CodeRange = {Entry, Entry + 6};
-+  EH.Encoding = ExceptionEncoding::X86ScopeTableEH4;
-+  EH.Personality = ExceptionPersonality::ExceptHandler4;
-+  EH.Registration.emplace();
-+  Image.ExceptionMetadata.Functions.push_back(std::move(EH));
-+  Image.ExceptionMetadata.rebuildIndex();
-+  CFGBuilder Builder;
-+  Builder.setKnownFuncEntries(&Entries);
-+  Builder.setX87CallGraphCache(createX87CallGraphCache());
-+  EXPECT_EQ(Access::query(Builder, Image, Entry), Expected);
-+  EXPECT_EQ(Access::query(Builder, Image, Entry), Expected);
-+
-+  // A full body and an integer-frame proof must retain their state even
-+  // though the latter also skips x87 fixup.
-+  Decoder Dec;
-+  ASSERT_TRUE(Dec.init(Image));
-+  EXPECT_TRUE(Builder.build(Image, Dec, Entry).RegistrationStates);
-+  EXPECT_TRUE(Builder.buildIntegerFrameProof(Image, Dec, Entry, "frame")
-+                  .RegistrationStates);
-+  size_t Work = 0;
-+  RegistrationCallCalleeIndex Index(Image, &Work);
-+  CFGBuilder Borrower;
-+  Borrower.setKnownFuncEntries(&Entries);
-+  Borrower.setRegistrationCalleeIndex(&Index);
-+  EXPECT_EQ(Access::query(Borrower, Image, Entry), Expected);
-+  EXPECT_GT(Work, 0u);
++TEST(ResolverDefinitionCache, TemporaryWritersNeedTheSameSpaceAndOffset) {
++  auto Ops = operations();
++  Ops[28].Output = NdVar::reg(7, 1);
++  Ops[29].Output = NdVar::tmp(7, 0);
++  Ops[31].Output = NdVar::tmp(8, 1);
++  // The call at 30 and a same-offset register do not write temporary 7.
++  // Its 8-byte writer at 18 is a candidate even for a 1-byte read.
++  ResolverDefinitionCache Cache;
++  const auto Value = NdVar::tmp(7, 1);
++  for (int Pass = 0; Pass != 2; ++Pass) {
++    EXPECT_EQ(search(Cache, Ops, 34, Value, 15), (Answer{std::nullopt, 0}));
++    EXPECT_EQ(search(Cache, Ops, 34, Value, 17), (Answer{18, 1}));
++  }
 +}
 +
-+TEST(X87CallGraphCache, EmptyRegistrationChainDoesNotHideOtherHandlers) {
-+  using Access = detail::X87CallGraphCacheTestAccess;
-+  auto Image = x87RejectedGraphImage(Arch::X86, true);
-+  auto &EH = Image.ExceptionMetadata.Functions.front();
-+  EH.Registration.emplace();
-+  Image.ExceptionMetadata.rebuildIndex();
-+  CFGBuilder Builder;
-+  EXPECT_FALSE(Access::query(Builder, Image, Image.Entry).first);
-+}
-+
- TEST(X87CallGraphCache, ImmutableProjectionRejectionsReplayBudgetsExactly) {
-   using Access = detail::X87CallGraphCacheTestAccess;
-   for (Arch Architecture : {Arch::X86, Arch::X64})
+ TEST(ResolverDefinitionCache, CallsRemainCandidatesForTheAbiConsumer) {
+   for (NdOp Call : {NdOp::CALL, NdOp::INDIR_CALL}) {
+     auto Ops = operations();

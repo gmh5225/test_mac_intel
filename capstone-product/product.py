@@ -35,13 +35,17 @@ def git(repo, *args):
     return get("git", "-C", repo, *args)
 
 
-def run(args, label, cwd=None):
+failures=[]
+def run(args, label, cwd=None,record=False):
     print(label, flush=True)
     with (out / (label + ".log")).open("w") as log:
         result = sp.run(args, cwd=cwd, stdout=log, stderr=sp.STDOUT)
     if result.returncode:
         print((out / (label + ".log")).read_text(errors="replace")[-5000:], flush=True)
-        result.check_returncode()
+        if record:
+            failures.append(label)
+            save('failed-checks',failures)
+        else:result.check_returncode()
 
 
 assert git(neverd, "rev-parse", "HEAD") == meta["dev"]
@@ -57,122 +61,77 @@ save("cpu", json.loads(get("lscpu", "--json")))
 work = Path(tempfile.mkdtemp(dir=os.environ["RUNNER_TEMP"]))
 
 try:
-    import fetch, bench
+    import fetch
     folder=work/'inputs'
     save("inputs",fetch.get(folder))
     save("samples",json.loads((folder/"samples.json").read_bytes()))
     deps={}; checks={}
-    contract=("NeverDX86DecodeDetailTests","NeverDX86EncodingAccuracyTests","NeverDX86NoIndexAddressTests","NeverDX86VectorEncodingModeTests","NeverDX86InstructionCoverageTests")
-    def check(stage,name,labels):
-        report=out/(stage+"-"+name+".xml")
-        run(["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4","--output-on-failure","--output-junit",report,"-L","^("+"|".join(labels)+")$"],stage+"-"+name)
-        cases=ET.parse(report).findall(".//testcase")
-        names=sorted(z.attrib["name"] for z in cases)
-        assert len(names)>0 and len(names)==len(set(names))
-        assert not any(z.find(k) is not None for z in cases for k in ("failure","error","skipped"))
-        checks[stage+"-"+name]=dict(count=len(names),digest=hashlib.sha256(json.dumps(names).encode()).hexdigest())
-        save("checks",checks)
-        return names
     def receipt(stage):
         r=json.loads((build/"neverd-build-receipt.json").read_bytes())
         assert r["status"]=="success"
         deps[stage]=json.loads((build/"neverd-dependency-inputs.json").read_bytes())
-        assert deps[stage]==deps["base"]
+        assert deps[stage]==deps["original"]
         assert git(llvm_source,"rev-parse","HEAD")==remote
         save("receipt-"+stage,r)
         save("deps",deps)
 
     build = work / "build"
+    qt=Path(os.environ['RUNNER_TEMP'])/'Qt/6.12.0/gcc_64'
+    assert (qt/'lib/cmake/Qt6').is_dir()
+    os.environ.update(NW=str(neverd),WORKER_INPUT=str(work),WORKER_EVIDENCE=str(out),BUILD=str(build),
+                      QT_QPA_PLATFORM='offscreen',LD_LIBRARY_PATH=str(qt/'lib'))
+    portable=os.environ['PROBE_PROFILE']=='portable'
+    options=['-DCMAKE_PREFIX_PATH='+str(qt),'-DNEVERD_BUILD_HARNESS=OFF']
+    if portable:options+=['-DNEVERD_'+k+'=OFF'for k in ('ENABLE_TBB','ENABLE_HIGHWAY','ENABLE_SIMDUTF','ENABLE_MIMALLOC','WORKER_MIMALLOC')]
     run(["cmake", "-S", neverd, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
          "-DCMAKE_C_COMPILER=clang-18", "-DCMAKE_CXX_COMPILER=clang++-18", "-DNEVERD_ENABLE_SEMANTIC_TESTS=ON",
          "-DCMAKE_C_FLAGS=-Wno-error=incompatible-pointer-types-discards-qualifiers",
          "-DNEVERD_LLVM_PREBUILT=OFF", "-DBUILD_TESTING=ON", "-DNEVERD_ENABLE_WEB_ANALYSIS=OFF",
          "-DNEVERD_ENABLE_CPU_EMULATION=OFF", "-DNEVERD_ENABLE_DRIVER_EMULATION=OFF",
-         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=OFF", "-DNEVERD_BUILD_WORKER=ON", "-DNEVERD_ENABLE_SIMDJSON=ON"], "configure")
+         "-DNEVERD_ENABLE_PYTHON_PLUGINS=OFF", "-DNEVERD_BUILD_GUI=ON",*options, "-DNEVERD_BUILD_WORKER=ON", "-DNEVERD_ENABLE_SIMDJSON=ON"], "configure")
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
 
-    targets=("NeverDFunctionDisasmCAPITests","NeverDSessionFunctionDiscoveryTests","NeverDSessionCAPITests")
-    reg="FunctionDisasm|SessionFunctionDiscovery|OperandFormat|OperandEnums|Disassembly|InstructionFlow|ReferencePagesReuse"
-    tests,images,libs={}, {}, {}
-    guard=("NeverDFastDecompileTests","NeverDLanguageEHTests","NeverDCOFFExceptionModelTests","NeverDTypesTests","NeverDReturnContractTests","NeverDX86VirtualizationSourceTests","NeverDLLVMCValueTests")
-    full=os.environ["PROBE_PROFILE"]=="grid"
-    extra=(*guard,"NeverDSemanticTests")if full else ()
-    focused=("NeverDX87CallGraphTests","NeverDRegistrationCalleeStackTests","NeverDExceptionEdgeTests")
-    workers=("neverd-worker","neverd-worker-protocol-tests","neverd-worker-protocol-fallback-tests","neverd-worker-test-server")
-    namesets={}
-    def grid(stage,name,groups,pattern=None):
-        report=out/(stage+"-"+name+".xml")
-        cmd=["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4",
-             "--output-on-failure","--output-junit",report]
-        if groups:cmd+=["-L","^("+"|".join(groups)+")$"]
-        if pattern:cmd+=["-R",pattern]
-        print(stage,name,flush=True)
-        with (out/(stage+"-"+name+".log")).open("w") as log:
-            status=sp.run(cmd,stdout=log,stderr=sp.STDOUT).returncode
-        tests=ET.parse(report).findall(".//testcase")
-        keys=sorted(i.attrib["name"]for i in tests)
-        assert len(keys)==len(set(keys)) and keys
-        failed=[z.attrib["name"]for z in tests if any(z.find(k)is not None for k in ("error","failure","skipped"))]
-        namesets[stage+"-"+name]=dict(total=len(keys),digest=hashlib.sha256(json.dumps(keys).encode()).hexdigest(),failed=failed,rc=status)
-        save("full-grid",namesets)
-        print(stage,name,len(keys),failed[:10],flush=True)
-    assert shutil.which("ld.lld")
-
-    for stage in ("base","entry"):
-        if stage=="entry":run(["git","apply","--whitespace=error","--index",root/(stage+".patch")],"apply-"+stage,neverd)
-        assert git(neverd,"write-tree")==meta[stage+"_tree"]
-        run([sys.executable,neverd/"scripts/build.py",build,"--target","LLVMSwiftDemangle",
-            "neverd_shared",*targets,*contract,*focused,*workers,*extra,"--parallel",str(min(6,os.cpu_count() or 1))],"build-"+stage,neverd)
-        assert git(neverd,"write-tree")==meta[stage+"_tree"]
-        assert not git(neverd,"diff","--name-only","--","lib","unittests","tools/neverd-worker","include")
-        assert git(capstone,"rev-parse","HEAD")==meta["checkout"] and not git(capstone,"diff","--name-only")
+    targets=['LLVMSwiftDemangle','neverd_shared','neverd-worker','neverd-gui']
+    labels=['NeverDFunctionDisasmCAPITests','NeverDSessionFunctionDiscoveryTests','NeverDX86FunctionDiscoveryTests','NeverDJumpTableTests']
+    extra=['neverd-gui-tests','neverd-worker-test-server','neverd-worker-protocol-tests','neverd-worker-protocol-fallback-tests','neverd-worker-discovery-test-server']
+    parallel=str(min(4,os.cpu_count() or 1))
+    def build_targets(name,targets):
+        run([sys.executable,neverd/'scripts/build.py',build,'--target',*targets,'--parallel',parallel],name,neverd)
+    def verify(stage):
+        report=out/(stage+'-ctest.xml')
+        run(['ctest','--test-dir',build,'-C','Release','--output-on-failure','-j','3','--no-tests=error','--output-junit',report,'-L','^('+'|'.join(labels)+')$'],stage+'-ctest',neverd,record=True)
+        items=ET.parse(report).findall('.//testcase')
+        assert len(items)>880
+        checks[stage]=dict(names=sorted(x.attrib['name']for x in items),skips=sorted(x.attrib['name'] for x in items if x.find('skipped')is not None))
+        save('checks',checks)
+        run(['ctest','--test-dir',build,'-C','Release','--output-on-failure','--no-tests=error','-R','^(NeverDWorker(Protocol|ProtocolFallback|UnsizedListing|ModeGap|AnalysisSnapshot|DiscoveryReady)|NeverDGuiPaintedRowsScaled)$'],stage+'-workbench',neverd,record=True)
+        run([build/'bin/neverd-gui-tests',*'aListingJumpFetchesEarlierRowsWhenScrolledUp searchDuringAJumpStartsWhereTheJumpLands listingSupersedesQueuedJumpsAndShowsTheDestination listingKeepsRowsWhenTheirGenerationIsPublished listingFirstContentPaintWaitsForCurrentRows listingRefreshKeepsItsContextAndArrows repeatedFunctionLinksReuseOnlyTheCurrentListingRevision anEditBringsTheLinesTheListingShows'.split()],stage+'-gui',neverd,record=True)
+    hashes={}
+    for stage,key in [('original','base_tree'),('entry','entry_tree')]:
+        if stage=='entry':run(['git','apply','--index','--whitespace=error',root/'entry.patch'],'apply',neverd)
+        assert git(neverd,'write-tree')==meta[key]
+        build_targets('build-'+stage,targets+labels+extra)
         receipt(stage)
-        names=check(stage,"contract",contract)
-        xml=out/(stage+".xml")
-        with (out/("tests-"+stage+".log")).open("w") as log:
-            result=sp.run(["ctest","--test-dir",build,"-C","Release","--no-tests=error","--parallel","4","--output-on-failure",
-                   "--output-junit",xml,"-L","^("+"|".join(targets)+")$","-R",reg],stdout=log,stderr=sp.STDOUT)
-        cases=ET.parse(xml).findall(".//testcase")
-        tests[stage]=dict(names=sorted(z.attrib["name"] for z in cases),rc=result.returncode,
-                         failed=[z.attrib["name"] for z in cases if any(z.find(k) is not None for k in ("failure","error","skipped"))])
-        save("sdk-tests",tests)
-        print(stage,len(cases),tests[stage]["failed"],flush=True)
-        library = build / "bin/libneverd.so"
-        assert library.is_file()
-        libs[stage]=work/(stage+".so")
-        shutil.copyfile(library,libs[stage])
-        images[stage]=dict(tree=meta[stage+"_tree"],sha256=hashlib.sha256(library.read_bytes()).hexdigest())
-        worker=build/"bin/neverd-worker"
-        shutil.copy2(worker,work/(stage+".worker"))
-        images[stage]["worker"]=hashlib.sha256(worker.read_bytes()).hexdigest()
-        save("images",images)
-        grid(stage,"worker",(),r"^NeverDWorker(Protocol|ProtocolFallback|Transport|ModeGap)$")
-        grid(stage,"projection",focused,r"(X87CallGraphCache|ExceptionCFGSeed|RegistrationEdges|RegistrationCalleeRecursion)[.]|FloatingAndRegistrationProofsSharePendingCallees")
-        if not full:continue
-        grid(stage,"controls",guard,r"(FastDecompile|FastX86Windows|ExceptionFunctionStorage|COFFExceptionModel|ARMEHABI)[.]|KernelStringArgumentsRequireAnExclusiveStringConsumer|CallbackThroughNamedArgumentOfVariadicOwner|AResultUsedByTheNextCallKeepsItsSsaDefinition|OptionalNameFormatStillUsesAContextVaList|I386TraceAndPerfQueriesReturnBothWords|I386RepeatedOmittedLeafProvesTheReusedIp|I386PciIrqRoutingHasThreeRegisterArguments|I386SeekForwardsOffsetAndStackWhenceThroughThunk|NullFormatDoesNotAliasAnotherEntryAtZero|GovernorStopPartRetainsOnlyThePolicy|EfiPrmRequiresTheSameParameterRecord|NativeEfiCallsUseTheSelectedServicePrototype|SparseKernelArgumentsKeepTheirRegisterPositions")
-        grid(stage,"default",("NeverDSemanticTests",))
-    assert images["base"]["sha256"]!=images["entry"]["sha256"]
-    assert checks["entry-contract"]==checks["base-contract"]
-    assert images["base"]["worker"]!=images["entry"]["worker"]
-    os.environ["NEVERD_THREADS"]="1"
-    run([sys.executable,"-Bu",root/"independent.py",work,out,"12"],"independent")
-    summary={}
-    for kind in ("","pages"):
-        summary[kind or "raw"]=bench.paired(out,libs,folder,kind,12)
-        save("timing-summary",summary)
-    os.environ.update(NW=str(neverd),WORKER_INPUT=str(work),WORKER_EVIDENCE=str(out))
-    run([sys.executable,"-Bu",root/"client.py"],"worker-roundtrip")
-    assert tests["base"]==tests["entry"] and not tests["base"]["failed"] and not tests["base"]["rc"]
-    assert all(any(term in name for name in tests["base"]["names"])for term in ("RawAndRecoveredRows","LinearListingUsesFirstExact","OperandEnums","InstructionFlow"))
-    assert namesets["entry-worker"]["total"]==4
-    for key in ("worker","projection"):
-        assert all(not namesets[tag+"-"+key]["rc"] and not namesets[tag+"-"+key]["failed"] for tag in ("base","entry"))
-    assert namesets["entry-projection"]["total"]==namesets["base-projection"]["total"]+2
-    if full:assert namesets["entry-default"]["total"]>=16009 and namesets["entry-controls"]["total"]>=275
-    for key in (("default","controls") if full else ()):
-        assert namesets["entry-"+key]==namesets["base-"+key] and not namesets["entry-"+key]["rc"] and not namesets["entry-"+key]["failed"]
-    save("complete",dict(complete=True,timing=summary,llvm=remote,patch_hashes=meta["patches"]))
+        assert git(neverd,'write-tree')==meta[key]
+        assert not git(neverd,'diff','--name-only','--','lib','include','tools','unittests')
+        run([sys.executable,root/'stage.py',stage],'stage-'+stage)
+        verify(stage)
+        probe=work/'interaction.cpp'
+        run([sys.executable,root/'probe.py','apply',probe],'probe-'+stage,neverd)
+        try:
+            build_targets('jump-'+stage,['neverd-gui'])
+            receipt(stage+'-jump')
+            shutil.copy2(build/'bin/neverd-gui',work/stage/'neverd-jump')
+        finally:
+            run([sys.executable,root/'probe.py','reset',probe],'reset-'+stage,neverd)
+        assert not git(neverd,'diff','--name-only','--','tools')
+        hashes[stage]={k:hashlib.sha256((work/stage/k).read_bytes()).hexdigest()for k in ['neverd-worker','libneverd.so','neverd-gui','neverd-jump']}
+        save('hashes',hashes)
+    assert set(checks['entry']['names'])-set(checks['original']['names'])=={'ResolverDefinitionCache.TemporaryWritersNeedTheSameSpaceAndOffset'}
+    assert checks['entry']['skips']==checks['original']['skips']
+    assert all(a!=hashes['entry'][k] for k,a in hashes['original'].items())
+    run([sys.executable,'-Bu',root/'pairs.py','6'],'measurement')
+    assert not failures,failures
+    save('complete',dict(complete=True,profile=os.environ['PROBE_PROFILE'],llvm=remote))
 finally:
-    size = sum(f.stat().st_size for f in work.rglob("*") if f.is_file() and not f.is_symlink())
     shutil.rmtree(work)
-    save("cleanup", dict(removed=not work.exists(), bytes=size))

@@ -1,0 +1,63 @@
+"""GUI: process creation -> first usable flush; regular disassembly navigation -> paint."""
+from gui import *
+import platform,random,bench
+def run():
+    rounds=int(sys.argv[1]) if len(sys.argv)>1 else 6
+    assert rounds>=2 and not rounds%2
+    sides=['original','entry']
+    names=['avcodec-pe32','putty-pe32','putty-amd64','libmvec-amd64','arm64-ls','arm-ls','ppc64el-ls','mips64el-ls','riscv64-ls']
+    tasks=[('startup',n) for n in names]+[('interaction',n)for n in names[1:]]
+    labels=['original','entry','entry-copy','original-copy']
+    seed=12715
+    rng=random.Random(seed)
+    cases=set(os.environ.get('CASES','').split(','))
+    if '' not in cases:tasks=[(m,n)for m,n in tasks if n in cases]
+    assert tasks
+    status=dict(count=rounds,seed=seed,profile=os.getenv('PROBE_PROFILE','default'),images={n:v['binary'] for n,v in data.items()},machine=platform.machine(),cores=os.cpu_count(),threads=os.getenv('NEVERD_THREADS','auto'))
+    save(out/'design.json',status)
+    execution=[]
+    errors=[]
+    seen={}
+    def one(m,n,tag,b):
+        label=m+'-'+n
+        a=tmp/tag.split('-')[0]
+        before=os.getloadavg()
+        v=launch(a,n,m,tag=label+'-'+tag if b<0 else None,timeout=360)
+        v['load']=before
+        if m=='interaction':
+            assert sorted(v['phases'])==['jump_cold','jump_warm']
+            identity=[v['count']]+[v['phases'][k]['identity'] for k in ('jump_cold','jump_warm')]
+        else:
+            assert -2 < v['entry_delay'] and v['launch']<v['wall']+2, v
+            identity=v['identity']
+        if seen.setdefault(label,identity)!=identity:
+            errors.append([b,label,tag,seen[label],identity])
+            save(out/'different.json',errors)
+        return v
+    for m,n in tasks:
+        print('checking',m,n,flush=True)
+        for k in sides:one(m,n,k,-1)
+    save(out/'identities.json',seen)
+    for j in range(rounds):
+        if j%2==0:rng.shuffle(tasks)
+        batch={}
+        for t,(m,n) in enumerate(tasks):
+            v={}
+            for tag in (labels if (t+j)%2==0 else labels[::-1]):
+                v[tag]=one(m,n,tag,j)
+            batch[m+'/'+n]=v
+            print(j,m,n,*(round(t['launch'] if m=='startup' else sum(t['phases']['jump_cold']['times']))for t in v.values()),flush=True)
+        execution.append(batch)
+        save(out/'gui-pairs.json',execution)
+    if os.getenv('SKIP_PAGES')!='1':
+        paths={k:tmp/s/('libneverd.so' if linux else 'libneverd.dylib') for k,s in zip(['base','entry'],sides)}
+        summary=bench.paired(out,paths,tmp/'inputs','pages',max(8,rounds),False)
+        save(out/'page-summary.json',summary)
+        rec=json.loads((out/'pagesbase-verify.json').read_bytes())['records']
+        for side,path in paths.items():
+            rr=json.loads(sp.check_output([sys.executable,root/'compare.py',path,tmp/'inputs','pagesverify'],env=dict(os.environ,NEVERD_THREADS='1')))
+            save(out/(side+'-one-thread.json'),rr)
+            assert rr['records']==rec, (side,[k for k in rec if rr['records'][k]!=rec[k]])
+    save(out/'gui-complete.json',dict(pairs=rounds,requests=len(execution)*len(tasks)*4,errors=len(errors)))
+    assert not errors,errors[:2]
+if __name__=='__main__':run()

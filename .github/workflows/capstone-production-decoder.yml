@@ -1,7 +1,7 @@
-name: Isolate SDK cold starts and measure cross-session history on two hosts
+name: Measure useful workbench frames, painted jumps and recovered details
 on:
   push:
-    branches: [codex/sdk-first-view-12714]
+    branches: [codex/gui-latency-12715]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -18,7 +18,7 @@ jobs:
           - os: ubuntu-24.04
             cc: clang
             replica: 2
-            profile: focused
+            profile: portable
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     steps:
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 4f78155ca5fe8de55d931ad646aed2fabdfc43cd
+          ref: 1fac360bdd95314f31c6a07a6d677a45c2b505a1
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -50,7 +50,6 @@ jobs:
           path: neverd/signatures
           sparse-checkout: |
             features/evidence
-            features/rules
           persist-credentials: false
       - name: Validate the tracked SDK test fixture
         working-directory: neverd
@@ -74,7 +73,7 @@ jobs:
           # The cross GCC layout lets Clang find AArch64 libc headers before
           # x86 multilib headers when it recompiles decompiled C.
           sudo apt-get -o Acquire::Retries=3 install --yes clang clang-23 cmake libclang-rt-23-dev lld-23 llvm-23 ninja-build gcc-multilib \
-            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross
+            libc6-dev-arm64-cross libgcc-13-dev-arm64-cross libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libegl-dev
           /usr/lib/llvm-23/bin/clang -target aarch64-linux-gnu -x c -fsyntax-only - <<'C'
           #include <stdint.h>
           _Static_assert(sizeof(uintptr_t) == sizeof(void *), "AArch64 libc pointer width");
@@ -86,13 +85,17 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/capstone-product-venv"
           "$RUNNER_TEMP/capstone-product-venv/bin/python" -m pip install pyelftools==0.32 zstandard==0.23.0
+          python3 -m venv "$RUNNER_TEMP/workbench-aqt"
+          "$RUNNER_TEMP/workbench-aqt/bin/python" -m pip install aqtinstall==3.3.0
+          "$RUNNER_TEMP/workbench-aqt/bin/python" -m aqt install-qt linux desktop 6.12.0 linux_gcc_64 -O "$RUNNER_TEMP/Qt"
+          echo "$RUNNER_TEMP/Qt/6.12.0/gcc_64/bin" >> "$GITHUB_PATH"
       - name: Locate the COFF package extractor
         run: command -v 7zz || command -v 7z || (sudo apt-get update && sudo apt-get install -y 7zip)
       - name: Check timing modules before the LLVM build
         run: |
           cd capstone-product
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, avx_corpus, load_ssl, frozen_ssl64, fixed_program, writer_layout"
-          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py bench.py fetch.py client.py independent.py
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -c "import corpus, fetch, bench"
+          "$RUNNER_TEMP/capstone-product-venv/bin/python" -m py_compile compare.py product.py bench.py fetch.py gui.py pairs.py stage.py probe.py
       - name: Initialize source dependencies
         working-directory: neverd
         run: |
@@ -107,7 +110,7 @@ jobs:
           PY
           git submodule update --init --depth 1 -- third_party/capstone third_party/unicorn third_party/mimalloc third_party/simdjson third_party/simdutf third_party/oneTBB third_party/highway
           test "$(git -C third_party/capstone rev-parse HEAD)" = "$(git rev-parse HEAD:third_party/capstone)"
-      - name: Compare the SDKs and real workers on identical samples
+      - name: Check GUI startup, navigation and SDK detail latency
         env:
           CC: clang-18
           CXX: clang++-18
@@ -115,10 +118,16 @@ jobs:
         run: '"$RUNNER_TEMP/capstone-product-venv/bin/python" capstone-product/product.py'
       - name: Clean temporary source exports
         if: always()
-        run: rm -rf -- "$GITHUB_WORKSPACE/neverd" "$RUNNER_TEMP/capstone-product-venv"
+        run: |
+          python3 - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          for p in (Path(os.environ['GITHUB_WORKSPACE'])/'neverd',*(Path(os.environ['RUNNER_TEMP'])/f for f in ('capstone-product-venv','workbench-aqt','Qt'))):
+              if p.exists():shutil.rmtree(p)
+          PY
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: sdk-first-view-12714-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: gui-latency-12715-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14
