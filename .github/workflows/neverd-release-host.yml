@@ -43,7 +43,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: NeverSight/NeverD
-          ref: 92a88fbba3538ae1a0b1cbf5b437efc9f3bd99a6
+          ref: 8f3b30bb32a203a5a48b34ececa97e465987f0b7
           fetch-depth: 32
           persist-credentials: false
 
