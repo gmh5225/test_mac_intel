@@ -1,7 +1,7 @@
-name: Measure useful workbench frames, painted jumps and recovered details
+name: Check PuTTY cold function switches and resolver results
 on:
   push:
-    branches: [codex/gui-latency-12715]
+    branches: [codex/putty-tail-12716]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: 93a3da72e79773a9f44cc918e939bd0aa737edcc
+          ref: b8e11552327e81fc06b5e5ce9042ef28c070e295
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,6 +128,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: gui-latency-12715-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: putty-tail-12716-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

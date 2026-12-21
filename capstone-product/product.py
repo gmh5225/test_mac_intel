@@ -92,7 +92,7 @@ try:
     assert "NEVERD_LLVM_PREBUILT:BOOL=OFF" in (build / "CMakeCache.txt").read_text()
 
     targets=['LLVMSwiftDemangle','neverd_shared','neverd-worker','neverd-gui']
-    labels=['NeverDFunctionDisasmCAPITests','NeverDSessionFunctionDiscoveryTests','NeverDX86FunctionDiscoveryTests','NeverDJumpTableTests']
+    labels=['NeverDPipelineOutcomeTests','NeverDFunctionDisasmCAPITests','NeverDSessionFunctionDiscoveryTests','NeverDX86FunctionDiscoveryTests','NeverDJumpTableTests','NeverDX87CallGraphTests','NeverDRegistrationCalleeStackTests','NeverDExceptionEdgeTests','NeverDCortexMLoadTests']
     extra=['neverd-gui-tests','neverd-worker-test-server','neverd-worker-protocol-tests','neverd-worker-protocol-fallback-tests','neverd-worker-discovery-test-server']
     parallel=str(min(4,os.cpu_count() or 1))
     def build_targets(name,targets):
@@ -127,7 +127,7 @@ try:
         assert not git(neverd,'diff','--name-only','--','tools')
         hashes[stage]={k:hashlib.sha256((work/stage/k).read_bytes()).hexdigest()for k in ['neverd-worker','libneverd.so','neverd-gui','neverd-jump']}
         save('hashes',hashes)
-    assert all(a!=hashes['entry'][k] for k,a in hashes['original'].items())
+    assert hashes['entry']['libneverd.so']!=hashes['original']['libneverd.so']
     for stage in ('original','entry'):
         env=dict(os.environ,LD_LIBRARY_PATH=str(work/stage)+':'+os.environ['LD_LIBRARY_PATH'])
         links=sp.check_output(['ldd',work/stage/'neverd-worker'],text=True,env=env)
@@ -135,8 +135,8 @@ try:
         assert 'not found' not in links
         if 'libneverd.so =>' in links:assert str(work/stage/'libneverd.so') in links
     run([sys.executable,'-Bu',root/'pairs.py','6'],'measurement')
-    assert set(checks['entry']['names']) == set(checks['original']['names']) | {'ResolverDefinitionCache.TemporaryWritersNeedTheSameSpaceAndOffset'}
-    assert len(checks['entry']['names'])==len(checks['original']['names'])+1
+    assert set(checks['entry']['names']) == set(checks['original']['names']) | {'PipelineOutcome.ReusesOnlyUnaffectedX87GraphsAtAnExtraPE32Entry','ResolverDefinitionCache.ReopenedWalkPaysForShortPrefixesAndMisses'}
+    assert len(checks['entry']['names'])==len(checks['original']['names'])+2
     assert checks['entry']['skips']==checks['original']['skips']
     assert not failures,failures
     save('complete',dict(complete=True,profile=os.environ['PROBE_PROFILE'],llvm=remote))

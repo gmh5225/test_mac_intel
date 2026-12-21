@@ -9,7 +9,7 @@ def run():
     names=['avcodec-pe32','putty-pe32','putty-amd64','libmvec-amd64','arm64-ls','arm-ls','ppc64el-ls','mips64el-ls','riscv64-ls']
     tasks=[('startup',n) for n in names]+[('interaction',n)for n in names[1:]]
     labels=['original','entry','entry-copy','original-copy']
-    seed=12715
+    seed=12716
     rng=random.Random(seed)
     cases=set(os.environ.get('CASES','').split(','))
     if '' not in cases:tasks=[(m,n)for m,n in tasks if n in cases]
@@ -53,7 +53,8 @@ def run():
         batch={}
         for t,(m,n) in enumerate(tasks):
             v={}
-            for tag in (labels if (t+j)%2==0 else labels[::-1]):
+            a,b=sides if (t+j)%2==0 else sides[::-1]
+            for tag in (a,b,b+"-copy",a+"-copy"):
                 v[tag]=one(m,n,tag,j)
             batch[m+'/'+n]=v
             print(j,m,n,*(round(t['launch'] if m=='startup' else sum(t['phases']['jump_cold']['times']))for t in v.values()),flush=True)

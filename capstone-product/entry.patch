@@ -1,506 +1,603 @@
-diff --git a/lib/ir/low/X86/FuncDetectorX86.cpp b/lib/ir/low/X86/FuncDetectorX86.cpp
-index e29b4f850db3b12215e7866643f931dd8fc7c07b..9b069d6c59fc4d4e447665fcb2b5af8eb7183148 100644
---- a/lib/ir/low/X86/FuncDetectorX86.cpp
-+++ b/lib/ir/low/X86/FuncDetectorX86.cpp
-@@ -26,6 +26,7 @@
- #include <algorithm>
- #include <capstone/x86.h>
- #include <cstring>
-+#include <iterator>
- #include <map>
- #include <optional>
- #include <set>
-@@ -607,17 +608,16 @@ bool readsX86TableAmongCode(const BinaryImage &Img, va_t Addr, va_t Next) {
- /// Walk the code a function at \p Entry reaches in [\p Entry, \p End):
- /// falling through, by conditional and direct jumps, past calls that may
- /// return, and into the \p Cases its tables among the code name.  \p Take
--/// decides whether an address reached \p How is the function's code to walk
--/// on.  The walk never enters a callee.  Returns whether the code has an
-+/// claims each address at most once, on a path that may continue through
-+/// it.  The walk never enters a callee.  Returns whether the code has an
- /// indirect jump the walk cannot follow, through which a computed goto may
--/// reach any of the function's labels. Optionally records complete decoded
--/// instruction spans; overlapping paths must be checked before using them.
--template <typename TakeFn>
-+/// reach any of the function's labels. \p Record receives only complete
-+/// decoded spans, before the next call to \p Take.
-+template <typename TakeFn, typename RecordFn>
- bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
--                    llvm::ArrayRef<va_t> Cases, std::set<va_t> &Visited,
--                    TakeFn Take, const libc::NoReturnTargetIndex *Names,
--                    const func_detect_detail::Cancellation *Control,
--                    std::map<va_t, va_t> *DecodedSpans = nullptr) {
-+                    llvm::ArrayRef<va_t> Cases, TakeFn Take, RecordFn Record,
-+                    const libc::NoReturnTargetIndex *Names,
-+                    const func_detect_detail::Cancellation *Control) {
-   bool Computed = false;
-   std::vector<std::pair<va_t, X86Reach>> Work{{Entry, X86Reach::Inside}};
-   for (va_t Case : Cases)
-@@ -636,8 +636,7 @@ bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
-                                         Seg->Data.size() - Off);
-     if (!Take(Addr, How, Bytes))
-       continue;
--    if (!Visited.insert(Addr).second || Img.DataInCode.count(Addr) ||
--        Img.CodePtrRelocSlots.count(Addr))
-+    if (Img.DataInCode.count(Addr) || Img.CodePtrRelocSlots.count(Addr))
-       continue;
-     DecodedInsn DI;
-     const int Size = Dec.decodeOneLight(Bytes.data(), Bytes.size(), Addr, DI);
-@@ -653,8 +652,7 @@ bool walkX86OwnCode(const BinaryImage &Img, Decoder &Dec, va_t Entry, va_t End,
-         (Slot != Img.CodePtrRelocSlots.begin() &&
-          Addr - *std::prev(Slot) < Img.getPointerSize()))
-       continue;
--    if (DecodedSpans)
--      DecodedSpans->emplace(Addr, Next);
-+    Record(Addr, Next);
-     const cs_x86 &X86 = DI.Raw->detail->x86;
-     const bool Direct = X86.op_count >= 1 && X86.operands[0].type == X86_OP_IMM;
-     const va_t Target =
-@@ -735,30 +733,37 @@ std::set<va_t> FuncDetector::rejectX86InteriorEntries(
-   for (va_t Owner : Owners) {
-     func_detect_detail::checkCancellation(Cancellation);
-     const auto It = Cases.find(Owner);
--    std::set<va_t> Visited;
--    std::set<va_t> Reached;
--    std::map<va_t, va_t> DecodedSpans;
-+    // A target stopped at by a jump is reached, but another path may
-+    // still fall through to it. A failed decode is visited without a span.
-+    struct Point {
-+      bool Visited = false;
-+      va_t End = 0;
-+    };
-+    std::map<va_t, Point> Reached;
-+    Point *Current = nullptr;
-     const bool Computed = walkX86OwnCode(
-         Img, Dec, Owner, ownerOf(Owner)->second,
-         It == Cases.end() ? llvm::ArrayRef<va_t>()
-                           : llvm::ArrayRef<va_t>(It->second),
--        Visited,
-         [&](va_t Addr, X86Reach How, llvm::ArrayRef<uint8_t> Bytes) {
--          Reached.insert(Addr);
--          if (Addr == Owner || !Candidates.count(Addr))
--            return true;
--          // Only a jump can be a tail call, and a frame prologue right after
--          // a call can follow one that does not return. In x64, preserve
--          // every guess after a call: the x86 frame pattern proves nothing
--          // about its callee's return behavior.
--          if (How == X86Reach::Jump ||
--              (How == X86Reach::AfterCall &&
--               (Img.Arch == Arch::X64 || isX86StrongFramePrologue(Bytes))))
-+          Current = &Reached[Addr];
-+          if (Current->Visited)
-             return false;
--          Interior.insert(Addr);
-+          if (Addr != Owner && Candidates.count(Addr)) {
-+            // Only a jump can be a tail call, and a frame prologue right after
-+            // a call can follow one that does not return. In x64, preserve
-+            // every guess after a call: the x86 frame pattern proves nothing
-+            // about its callee's return behavior.
-+            if (How == X86Reach::Jump ||
-+                (How == X86Reach::AfterCall &&
-+                 (Img.Arch == Arch::X64 || isX86StrongFramePrologue(Bytes))))
-+              return false;
-+            Interior.insert(Addr);
-+          }
-+          Current->Visited = true;
-           return true;
-         },
--        Names, Cancellation, &DecodedSpans);
-+        [&](va_t, va_t Next) { Current->End = Next; }, Names, Cancellation);
-     // An unresolved computed transfer may enter an overlapping instruction
-     // stream that the walk has not observed.
-     if (Computed)
-@@ -768,16 +773,25 @@ std::set<va_t> FuncDetector::rejectX86InteriorEntries(
-     // unambiguous. A jump into the operand, including one Take stopped at,
-     // or any overlapping decode prevents that span from disproving an entry.
-     va_t PreviousEnd = 0;
--    for (const auto &[Addr, Next] : DecodedSpans) {
-+    // Accepted spans never overlap and arrive in address order. Advance
-+    // one cursor over the owner's candidates rather than searching per span.
-+    auto Candidate = Candidates.upper_bound(Owner);
-+    for (auto At = Reached.begin(); At != Reached.end(); ++At) {
-       func_detect_detail::checkCancellation(Cancellation);
-+      const va_t Next = At->second.End;
-+      if (!Next)
-+        continue;
-+      const va_t Addr = At->first;
-       const bool OverlapsBefore = PreviousEnd > Addr;
-       PreviousEnd = std::max(PreviousEnd, Next);
--      const auto Other = Reached.upper_bound(Addr);
--      if (OverlapsBefore || (Other != Reached.end() && *Other < Next))
-+      const auto Other = std::next(At);
-+      if (OverlapsBefore || (Other != Reached.end() && Other->first < Next))
-         continue;
--      for (auto Candidate = Candidates.upper_bound(Addr);
--           Candidate != Candidates.end() && *Candidate < Next; ++Candidate)
--        Interior.insert(*Candidate);
-+      while (Candidate != Candidates.end() && *Candidate < Next) {
-+        if (*Candidate > Addr)
-+          Interior.insert(*Candidate);
-+        ++Candidate;
-+      }
+diff --git a/docs/architecture.md b/docs/architecture.md
+index 879dc30b04..cfaa67a447 100644
+--- a/docs/architecture.md
++++ b/docs/architecture.md
+@@ -6969,6 +6969,13 @@ graph and machine-body caches. Each selection owns independent output IR,
+ replays the ordinary proof obligations and recomputes caller-dependent
+ register/argument summaries. Exact candidate and verified-entry inventories
+ bind reuse; selection cannot silently change a cached function's boundaries.
++For a non-relocatable PE32 selection that adds one entry to the same symbol
++inventory, a raw x87 projection from a complete lift may be read from the
++symbol cache if the ordered lookup charge stays the same. A page mask covers
++every entry test and successor interval, including unsuccessful searches;
++an overlap or collision forces a rebuild. Exact-count scratch proofs and
++dependencies on callee no-return proofs also prevent transfer. This shares
++neither the selection's proof budget nor the resulting call contract.
+ No-return answers (proofs, screens and stated calls) depend only on the image
+ and those facts, so later selections keep them, up to
+ `kMaxRetainedNoReturnAnswers`; the screened instructions behind them and the
+@@ -13952,7 +13959,13 @@ a later walk at the same depth from reviving stale entries. Concrete results
+ with no pending dependency retain their ordinary batch lifetime. Context-free
+ transparent cycles retain the existing shared generation guard; memory-context
+ resets also invalidate those entries in the value memo. Neither cache bypasses
+-incomplete-proof rejection.
++incomplete-proof rejection. A reopened value walk can reuse the position of
++its first candidate writer in the same immutable block prefix and lane, not
++the prior proof. It pays the complete scan again, including a miss. A merge
++with one arm pays for its root key without formatting a name it cannot use.
++Clearing a batch memo destroys all values immediately; only node storage is
++recycled within the enclosing query.
++
+ A value cycle names the register or temporary whose query is already on the
+ stack. An exact full-width copy carries that token into another register and
+ back, so a callee-saved save, a clobber, a call that preserves the saved
+diff --git a/include/neverd/ir/low/CFGBuilder.h b/include/neverd/ir/low/CFGBuilder.h
+index 06965e64f2..ea936e5277 100644
+--- a/include/neverd/ir/low/CFGBuilder.h
++++ b/include/neverd/ir/low/CFGBuilder.h
+@@ -1404,6 +1404,28 @@ private:
+   /// Standalone x86 callee graph used only for its x87 projection. Unlike
+   /// other raw builds, this one never publishes the integer frame.
+   bool X87ProjectionOnly = false;
++  // Only Pipeline knows that one extra boundary separates these two
++  // immutable entry sets. The symbol facts outlive all builders in the run.
++  friend class Pipeline;
++  const X87CallGraphCache *X87SymbolGraphs = nullptr;
++  va_t ExtraX87Entry = InvalidVA;
++  // A conservative record of entry lookups across all passes of one PE32
++  // graph. A bit covers a 4 KiB page, wrapping every 64 pages. Collisions
++  // only force a rebuild. A successor search covers the whole interval.
++  struct EntryReads {
++    uint64_t Pages = 0;
++    static constexpr va_t page(va_t Address) { return Address >> 12; }
++    static constexpr uint64_t bit(va_t Address) {
++      return uint64_t{1} << (page(Address) % 64);
++    }
++    void include(va_t Begin, va_t End) {
++      const va_t Span = page(End) - page(Begin);
++      Pages |= Span >= 63 ? UINT64_MAX
++                          : std::rotl((uint64_t{2} << Span) - 1,
++                                      static_cast<int>(page(Begin) % 64));
++    }
++  };
++  EntryReads *X87EntryReads = nullptr;
+   bool SkipCalleeRegisterProofs = false;
+   /// Facts live for one build of the unchanged image. Nested proof builders
+   /// cannot assume facts about the CFG currently being constructed.
+diff --git a/lib/ir/low/CFGBuilder.cpp b/lib/ir/low/CFGBuilder.cpp
+index 7085d78b34..6b180a7933 100644
+--- a/lib/ir/low/CFGBuilder.cpp
++++ b/lib/ir/low/CFGBuilder.cpp
+@@ -81,6 +81,8 @@ namespace neverd {
+ bool CFGBuilder::isKnownFunctionEntry(va_t Addr) const {
+   if (CurrentImg && !CurrentImg->isFunctionEntryCandidateAt(Addr))
+     return false;
++  if (X87EntryReads)
++    X87EntryReads->Pages |= EntryReads::bit(Addr);
+   if (KnownFuncEntries && KnownFuncEntries->count(Addr) != 0)
+     return true;
+   return CurrentImg && CurrentImg->hasKnownFunctionEntryAt(Addr);
+@@ -192,6 +194,10 @@ va_t CFGBuilder::nextKnownFunctionEntry(va_t After) const {
+       Probe = Next;
      }
    }
-   Dec.setDetail(KeptDetail);
-@@ -801,9 +815,11 @@ FuncDetector::x86OwnCodeReached(const BinaryImage &Img, Decoder &Dec,
-   Dec.setText(true);
-   Dec.setDetail(true);
-   Computed = walkX86OwnCode(
--      Img, Dec, Entry, End, Cases, Visited,
--      [](va_t, X86Reach, llvm::ArrayRef<uint8_t>) { return true; }, Names,
--      Cancellation);
-+      Img, Dec, Entry, End, Cases,
-+      [&](va_t Addr, X86Reach, llvm::ArrayRef<uint8_t>) {
-+        return Visited.insert(Addr).second;
-+      },
-+      [](va_t, va_t) {}, Names, Cancellation);
-   Dec.setDetail(KeptDetail);
-   Dec.setText(KeptText);
-   return Visited;
++  // Even an unsuccessful upper_bound depends on the rest of the address
++  // space. An earlier image-owned start already bounds the answer.
++  if (X87EntryReads)
++    X87EntryReads->include(After, Best);
+   return Best;
+ }
+ 
+@@ -2427,6 +2433,10 @@ bool CFGBuilder::prepareCandidateFiniteProofScratch(
+       PhysicalTargets.size() > limits::kMaxJumpTableEntries)
+     return false;
+ 
++  // This private decode charges the exact inventory size, not its lookup
++  // height, and may consult further boundaries in the scratch builder.
++  if (X87EntryReads)
++    X87EntryReads->include(0, InvalidVA);
+   const BinaryImage &Img = *CurrentImg;
+   const std::optional<size_t> OwnerWork =
+       candidateFiniteProofOwnerLookupWork(Img, knownFunctionEntryCount());
+diff --git a/lib/ir/low/X86/CFGBuilderX86Fpu.cpp b/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
+index b6619699b7..80f36519da 100644
+--- a/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
++++ b/lib/ir/low/X86/CFGBuilderX86Fpu.cpp
+@@ -338,6 +338,8 @@ struct X87CallGraph {
+   size_t Cost = 0;
+   bool Complete = false;
+   bool UsesContext = false;
++  // All bits set excludes reuse when a selection adds a new boundary.
++  uint64_t EntryPages = UINT64_MAX;
+   ProjectionRejection Rejection = ProjectionRejection::None;
+   /// For IncompleteLift, every no-return answer its build read.  The build
+   /// is a function of the image, the cache context and those answers, so
+@@ -423,7 +425,7 @@ class X87CallGraphCache {
+   /// The contexts one build's memo keeps (X87ContextMatches); past them it
+   /// starts again, which only compares once more.
+   static constexpr size_t MaxContextMatches = 16;
+-  std::mutex Mutex;
++  mutable std::mutex Mutex;
+   uint64_t LastContextId = 0;
+   std::optional<Context> Inputs;
+   std::list<Entry> Graphs;
+@@ -794,18 +796,22 @@ private:
+             (Frozen->size() == Live->size() &&
+              std::equal(Frozen->begin(), Frozen->end(), Live->begin())));
+   }
+-  /// Whether \p C and \p B agree on everything but the sets \p B borrows.
+-  static bool scalarsMatch(const Context &C, const CFGBuilder &B) {
++  static bool sameInputsExceptCalleesAndSets(const Context &C,
++                                             const CFGBuilder &B) {
+     return C.Image == B.CurrentImg && C.Architecture == B.CurrentImg->Arch &&
+            C.Mode == B.CurrentImg->Mode && C.Bits == B.CurrentImg->Bits &&
+            C.Format == B.CurrentImg->Format &&
+            C.ABI == B.CurrentImg->abiFormat() &&
+            C.NoReturnTargets == B.NoReturnTargets &&
+-           C.NoReturnCallees == B.NoReturnCallees &&
+            C.NoReturnDepth == B.NoReturnCalleeDepth + 1 &&
+            C.RelocationRoots == B.AbsoluteRelocationRoots &&
+            C.CodeOwners == B.ExecutableCodeOwners;
+   }
++  /// Whether \p C and \p B agree on everything but the sets \p B borrows.
++  static bool scalarsMatch(const Context &C, const CFGBuilder &B) {
++    return C.NoReturnCallees == B.NoReturnCallees &&
++           sameInputsExceptCalleesAndSets(C, B);
++  }
+   /// Whether \p C froze the sets \p B borrows.
+   static bool setsMatch(const Context &C, const CFGBuilder &B) {
+     // The immutable inventory a context borrows still holds what it held;
+@@ -932,6 +938,27 @@ private:
+             Borrowed ? ImmutableEntries : nullptr,
+             ++LastContextId};
+   }
++  // A selection can read a projection, never the symbol run's contract,
++  // proof state or allowance. Only the pipeline's own no-return index may
++  // differ, and a portable graph read no answer from it.
++  std::shared_ptr<const X87CallGraph> forExtraEntry(const CFGBuilder &B,
++                                                    va_t Address) const {
++    std::lock_guard<std::mutex> Lock(Mutex);
++    if (!Inputs || !Inputs->EntriesSource || Inputs->ProtectedSlots ||
++        Inputs->UnsafeBranches || B.ProtectedJumpTableRelocationSlots ||
++        B.UnsafeJumpTableBranches ||
++        Inputs->NoReturnCallees != NonReentrantProver ||
++        !sameInputsExceptCalleesAndSets(*Inputs, B))
++      return {};
++    const auto It = GraphIndex.find(Address);
++    if (It == GraphIndex.end())
++      return {};
++    const auto &G = It->second->Value;
++    return G->EntryPages & CFGBuilder::EntryReads::bit(B.ExtraX87Entry)
++               ? nullptr
++               : G;
++  }
++
+   Request acquire(const CFGBuilder &B, va_t Address,
+                   X87ContextMatches *Memo = nullptr) {
+     std::unique_lock<std::mutex> Lock(Mutex);
+@@ -1510,6 +1537,12 @@ class X87CallEffectIndex {
+         RegistrationCallees ? nullptr : Settings.SharedX87CallGraphs;
+     std::shared_ptr<X87CallGraphCache::PendingGraph> Flight;
+     if (HasCodeOwner && SharedGraphs) {
++      if (Settings.X87SymbolGraphs && SharedGraphs->borrowsEntries(Settings) &&
++          Settings.NoReturnCallees == SharedGraphs->NonReentrantProver) {
++        if (auto Value =
++                Settings.X87SymbolGraphs->forExtraEntry(Settings, Entry))
++          return *Graphs.emplace(Entry, std::move(Value)).first->second;
++      }
+       auto Request = SharedGraphs->acquire(Settings, Entry, &ContextMatches);
+       // A refusal whose answers no longer hold is built again; the build
+       // replaces it.  Replay runs outside the cache's lock.
+@@ -1584,11 +1617,23 @@ class X87CallEffectIndex {
+       Builder.setNoReturnCalleeProver(&*Recorder,
+                                       Settings.NoReturnCalleeDepth + 1);
+     }
++    CFGBuilder::EntryReads Reads;
++    if (Builder.X87ProjectionOnly && SharedGraphs &&
++        !Settings.X87SymbolGraphs && Image.isCOFF() && !Image.IsRelocatable &&
++        Image.Bits == Bitness::Bits32 && SharedGraphs->borrowsEntries(Settings))
++      Builder.X87EntryReads = &Reads;
+     LowFunc F = Builder.build(Image, Dec, Entry);
+     const llvm::scope_exit Retain([&] {
+       if (RetainBody)
+         SharedGraphs->retainSummary(Settings, Entry, F, Witness);
+     });
++    // mayNeverReturn screens only the image. A full no-return proof can
++    // itself read other boundaries, so don't carry such a graph across.
++    // A projection exclusion on a complete lift has the same dependencies
++    // as a successful projection. An incomplete lift is never transferred.
++    const bool Independent =
++        Builder.X87EntryReads && AnswersComplete && Answers.empty();
++    const uint64_t EntryPages = Independent ? Reads.Pages : UINT64_MAX;
+     auto RejectProjection =
+         [&](Graph::ProjectionRejection Reason) -> const Graph & {
+       // These exclusions are immutable facts of a completely lifted CFG, not
+@@ -1599,6 +1644,7 @@ class X87CallEffectIndex {
+       // charging Cost.
+       G = Graph{};
+       G.Rejection = Reason;
++      G.EntryPages = EntryPages;
+       if (SharedGraphs)
+         It->second =
+             SharedGraphs->publish(Settings, Entry, Built, &ContextMatches);
+@@ -1625,6 +1671,7 @@ class X87CallEffectIndex {
+     if (const auto Rejection = project(Image, Builder, F, G))
+       return RejectProjection(*Rejection);
+     G.Complete = true;
++    G.EntryPages = EntryPages;
+     if (SharedGraphs)
+       It->second =
+           SharedGraphs->publish(Settings, Entry, Built, &ContextMatches);
 diff --git a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
-index c81b5c203a1d00cf083baed89bf866057332e67d..f79388d8940293d38ca4193b696f0f8468dee37a 100644
+index f79388d894..68ffbec3b4 100644
 --- a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
 +++ b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
-@@ -7905,7 +7905,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-       if (!consumeMemoInsert(MemoryKeyWork, MemoryMemo.size()) ||
-           !consumeEvidence(2))
-         return resolverInvalid();
--      MemoIt = MemoryMemo.try_emplace(Key, ResolverMemoEntry{}).first;
-+      MemoIt = MemoryMemo.emplace(Key).first;
-     } else {
-       MemoIt->second.Result.reset();
+@@ -1294,7 +1294,8 @@ template <typename ConsumeWorkFn>
+ static bool makeResolverRootKey(ResolverRootKey &Key, std::string_view Prefix,
+                                 std::initializer_list<uint64_t> Fields,
+                                 ConsumeWorkFn &&ConsumeWork,
+-                                bool *AnalysisIncomplete = nullptr) {
++                                bool *AnalysisIncomplete = nullptr,
++                                bool Materialize = true) {
+   constexpr size_t MaxFieldWork = 21; // ':' plus uint64_t decimal digits.
+   if (!consumeResolverProduct(Fields.size(), MaxFieldWork, ConsumeWork) ||
+       !ConsumeWork(Prefix.size()))
+@@ -1306,6 +1307,12 @@ static bool makeResolverRootKey(ResolverRootKey &Key, std::string_view Prefix,
+     (void)ConsumeWork(std::numeric_limits<size_t>::max());
+     return false;
+   }
++  // A single arm cannot create a merge root. Still charge the complete
++  // recipe and check the size before skipping its decimal spelling.
++  if (!Materialize) {
++    Key.Length = 0;
++    return true;
++  }
+   std::copy(Prefix.begin(), Prefix.end(), Key.Storage.begin());
+   char *Out = Key.Storage.data() + Prefix.size();
+   char *const End = Key.Storage.data() + Key.Storage.size();
+@@ -6197,7 +6204,14 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+   // resets must also retire unanchored cycles in the value memo. Concrete
+   // results with no pending activations retain their ordinary batch lifetime.
+   uint64_t ResolverMemoGeneration = 0;
+-  ResolverBlockMemo<ValueKey, ResolverMemoEntry> ValueMemo;
++  // A result that depended on a closed walk must be recomputed. Its first
++  // writer still belongs to the same block, prefix and lane in this frozen
++  // graph. Keep just that scan result, not its interpretation or proof.
++  struct ValueMemoEntry {
++    ResolverMemoEntry Walk;
++    std::optional<int> FirstWriter;
++  };
++  ResolverBlockMemo<ValueKey, ValueMemoEntry> ValueMemo;
+   ResolverBlockMemo<MemoryKey, ResolverMemoEntry> MemoryMemo;
+   std::map<LaneKey, std::optional<bool>> FrameAddressTaintMemo;
+   // Lookups that met a walk still in progress.  A false whose walk met none
+@@ -8255,7 +8269,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
      }
-@@ -8366,7 +8366,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-       if (!consumeMemoInsert(ValueKeyWork, ValueMemo.size()) ||
-           !consumeEvidence(2))
+ 
+     if (!Found) {
+-      std::vector<ResolverResult> Incoming;
++      llvm::SmallVector<ResolverResult, 2> Incoming;
+       const size_t IncomingCount = B.Preds.size() + size_t(IsRootBlock[Block]);
+       if (!consumeEvidenceProduct(IncomingCount, 2) || !consumeEvidence(2)) {
+         MemoryMemo.erase(MemoIt);
+@@ -8292,7 +8306,8 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+             makeResolverRootKey(
+                 MergeRoot, "M",
+                 {B.Start, SlotBase, static_cast<uint64_t>(SlotOffset)},
+-                consumeEvidence, &EvidenceBudgetExhausted)
++                consumeEvidence, &EvidenceBudgetExhausted,
++                /*Materialize=*/Incoming.size() > 1)
+                 ? mergeResolverResults(
+                       Incoming, MergeRoot.view(),
+                       /*IgnoreTransparentCycles=*/true, GraphWorkBudget,
+@@ -8326,7 +8341,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+       return resolverInvalid();
+     auto MemoIt = ValueMemo.find(Key);
+     if (MemoIt != ValueMemo.end()) {
+-      const auto &Entry = MemoIt->second;
++      const auto &Entry = MemoIt->second.Walk;
+       // A cycle a merge may drop is a value passing through unchanged. Reached
+       // through a computation it is that computation's update, so
+       // `i = merge(0, i + 1)` has an arm of unknown value and cannot read as
+@@ -8368,19 +8383,28 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
          return resolverInvalid();
--      MemoIt = ValueMemo.try_emplace(Key, ResolverMemoEntry{}).first;
-+      MemoIt = ValueMemo.emplace(Key).first;
+       MemoIt = ValueMemo.emplace(Key).first;
      } else {
-       MemoIt->second.Result.reset();
+-      MemoIt->second.Result.reset();
++      MemoIt->second.Walk.Result.reset();
      }
+     ResolverWalks::Scope Walk(Walks);
+-    MemoIt->second.Pending = Walk.Self;
++    MemoIt->second.Walk.Pending = Walk.Self;
+ 
+     const ResolverFlowBlock &B = Graph.Blocks[Block];
+     const LaneView Query = viewOf(V);
+     ResolverResult Result = resolverInvalid();
+     bool Found = false;
+-    for (int I = std::min(Before, static_cast<int>(B.Ops.size())) - 1; I >= 0;
+-         --I) {
+-      const auto Previous = Graph.Definitions.previous(
+-          Block, B.Ops, I + 1, V, Query, TRI, LaneViews, consumeEvidence);
++    const int End = std::min(Before, static_cast<int>(B.Ops.size()));
++    auto &First = MemoIt->second.FirstWriter;
++    for (int I = End - 1; I >= 0; --I) {
++      std::optional<int> Previous;
++      if (I + 1 == End && First) {
++        Previous = detail::ResolverDefinitionCache::replay(End, *First,
++                                                           consumeEvidence);
++      } else {
++        Previous = Graph.Definitions.previous(Block, B.Ops, I + 1, V, Query,
++                                              TRI, LaneViews, consumeEvidence);
++        if (I + 1 == End)
++          First = Previous;
++      }
+       if (!Previous) {
+         Found = true;
+         break;
+@@ -9380,7 +9404,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+     }
+ 
+     if (!Found) {
+-      std::vector<ResolverResult> Incoming;
++      llvm::SmallVector<ResolverResult, 2> Incoming;
+       if (B.Preds.size() == std::numeric_limits<size_t>::max() ||
+           !consumeEvidenceProduct(B.Preds.size() + 1, 2) ||
+           !consumeEvidence(2)) {
+@@ -9461,7 +9485,8 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+               makeResolverRootKey(MergeRoot, "PB",
+                                   {B.Start, static_cast<unsigned>(Query.Space),
+                                    Query.Container, Query.Begin},
+-                                  consumeEvidence, &EvidenceBudgetExhausted)
++                                  consumeEvidence, &EvidenceBudgetExhausted,
++                                  /*Materialize=*/Incoming.size() > 1)
+                   ? mergeResolverResults(
+                         Incoming, MergeRoot.view(),
+                         /*IgnoreTransparentCycles=*/true, GraphWorkBudget,
+@@ -9477,7 +9502,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+ 
+     if (Result.Kind != ResolverResultKind::Cycle)
+       ++ResolverMemoGeneration;
+-    MemoIt->second = {Result, ResolverMemoGeneration, Walk.finish()};
++    MemoIt->second.Walk = {Result, ResolverMemoGeneration, Walk.finish()};
+     return Result;
+   };
+ 
 diff --git a/lib/ir/low/jumptable/ResolverBlockMemo.h b/lib/ir/low/jumptable/ResolverBlockMemo.h
-index b791f0de8c139bf2f7586eb9041af2633a86f738..cefddae8e9d42b42cb62fc5445eb036b489a501a 100644
+index cefddae8e9..971e178a66 100644
 --- a/lib/ir/low/jumptable/ResolverBlockMemo.h
 +++ b/lib/ir/low/jumptable/ResolverBlockMemo.h
-@@ -80,6 +80,14 @@ public:
+@@ -7,7 +7,10 @@
+ 
+ #include "llvm/ADT/DenseSet.h"
+ #include "llvm/ADT/Hashing.h"
++#include "llvm/Support/Allocator.h"
++#include "llvm/Support/RecyclingAllocator.h"
+ 
++#include <algorithm>
+ #include <array>
+ #include <cstddef>
+ #include <memory>
+@@ -23,6 +26,21 @@ namespace neverd::detail {
+ // Full keys and global entry counts retain the existing evidence charges.
+ template <typename Key, typename Value> class ResolverBlockMemo {
+   using Node = std::pair<const Key, Value>;
++  // A single batch repeatedly clears its walks when the query mode changes.
++  // Recycle storage, never the values. Pointers held by recursive callers
++  // stay valid across index growth, and erase still ends the value lifetime.
++  using Pool =
++      llvm::RecyclingAllocator<llvm::BumpPtrAllocator, Node,
++                               std::max(sizeof(Node), sizeof(void *)),
++                               std::max(alignof(Node), alignof(void *))>;
++  Pool Storage;
++  struct Destroy {
++    Pool &Storage;
++    void operator()(Node *N) const {
++      std::destroy_at(N);
++      Storage.Deallocate(N);
++    }
++  };
+   struct NodeInfo {
+     static Node *getEmptyKey() {
+       return llvm::DenseMapInfo<Node *>::getEmptyKey();
+@@ -88,9 +106,11 @@ public:
+   std::pair<Iterator, bool> emplace(const Key &K, Args &&...Values) {
+     const size_t S = shard(K);
      Map &M = Maps[S];
-     if (const auto I = M.find_as(K); I != M.end())
-       return {{&M, *I}, false};
-+    return emplace(K, std::forward<Args>(Values)...);
-+  }
-+  // On a charged lookup miss, let insert check uniqueness without another
-+  // find. Unlike try_emplace, this constructs a value even on a duplicate.
-+  template <typename... Args>
-+  std::pair<Iterator, bool> emplace(const Key &K, Args &&...Values) {
-+    const size_t S = shard(K);
-+    Map &M = Maps[S];
-     auto Entry = std::make_unique<Node>(
-         std::piecewise_construct, std::forward_as_tuple(K),
-         std::forward_as_tuple(std::forward<Args>(Values)...));
+-    auto Entry = std::make_unique<Node>(
+-        std::piecewise_construct, std::forward_as_tuple(K),
+-        std::forward_as_tuple(std::forward<Args>(Values)...));
++    std::unique_ptr<Node, Destroy> Entry(
++        std::construct_at(Storage.Allocate(), std::piecewise_construct,
++                          std::forward_as_tuple(K),
++                          std::forward_as_tuple(std::forward<Args>(Values)...)),
++        Destroy{Storage});
+     if (!Used[S]) {
+       Active.push_back(S);
+       Used[S] = true;
+@@ -104,7 +124,7 @@ public:
+   }
+   void erase(Iterator I) {
+     I.Owner->erase(I.Position);
+-    delete I.Position;
++    Destroy{Storage}(I.Position);
+     --Count;
+   }
+   size_t erase(const Key &K) {
+@@ -117,7 +137,7 @@ public:
+   void clear() {
+     for (size_t S : Active) {
+       for (Node *N : Maps[S])
+-        delete N;
++        Destroy{Storage}(N);
+       Maps[S].clear();
+       Used[S] = false;
+     }
 diff --git a/lib/ir/low/jumptable/ResolverDefinitionCache.h b/lib/ir/low/jumptable/ResolverDefinitionCache.h
-index fcb980f442c94bf900b12072bc906050a5ee4ec9..e3ab1fcb9c83ac5c236d2777df4323b6ed6207cc 100644
+index e3ab1fcb9c..8615e6145d 100644
 --- a/lib/ir/low/jumptable/ResolverDefinitionCache.h
 +++ b/lib/ir/low/jumptable/ResolverDefinitionCache.h
-@@ -88,10 +88,18 @@ public:
-         Position = I;
-         break;
-       }
--      const auto Output = Views.get(Op.Output);
--      if (!Output.Valid || !Query.Valid || Output.Space != Query.Space ||
--          Output.Container != Query.Container)
-+      // A temporary owns its offset outright. Only register outputs can
-+      // need lane decomposition, including writes to a different subregister.
-+      if (!Query.Valid || !Op.Output.Size || Op.Output.Space != Query.Space)
-         continue;
-+      if (Op.Output.isTemp()) {
-+        if (Op.Output.Offset != Query.Container)
-+          continue;
-+      } else {
-+        const auto Output = Views.get(Op.Output);
-+        if (!Output.Valid || Output.Container != Query.Container)
-+          continue;
-+      }
-       // Keep every writer in the same container. Byte overlap, implicit zero
-       // extension and partial-write semantics belong to the consuming proof.
-       Position = I;
-diff --git a/lib/sdk/capi/NeverDCAPIDisasm.cpp b/lib/sdk/capi/NeverDCAPIDisasm.cpp
-index d1d32e75f31fb02ab4bba4e27d8df674071e2d98..33be5109fe7337971d8e96aa90ecfe01025062f9 100644
---- a/lib/sdk/capi/NeverDCAPIDisasm.cpp
-+++ b/lib/sdk/capi/NeverDCAPIDisasm.cpp
-@@ -42,8 +42,8 @@
- #include <atomic>
- #include <cctype>
- #include <iterator>
--#include <map>
- #include <optional>
-+#include <vector>
+@@ -46,6 +46,16 @@ class ResolverDefinitionCache {
+   std::unique_ptr<Table> Entries;
  
- // The Windows SDK spells its historical const qualifier with this macro.
- #ifdef CONST
-@@ -690,30 +690,49 @@ const char *neverd_function_disasm_json(neverd_session_t Sess,
-       !prepareFunctionReferences(*S, Function->Entry))
-     return nullptr;
-   struct PhysicalInstruction {
-+    va_t Address;
-     const LowInstructionBoundary *Owner;
-     uint16_t Size;
-   };
--  std::map<va_t, PhysicalInstruction> Boundaries;
-+  llvm::SmallVector<PhysicalInstruction, 32> Boundaries;
-   for (const LowBlock &Block : Function->Blocks)
-     for (const LowInstructionBoundary &Boundary : Block.InstructionBoundaries) {
-       if (isSyntheticTailCall(Block, Boundary))
-         continue;
-       Boundary.forEachPhysicalInstruction([&](va_t Address, uint16_t Size) {
--        Boundaries.emplace(Address, PhysicalInstruction{&Boundary, Size});
-+        if (Address >= FirstAddress)
-+          Boundaries.push_back({Address, &Boundary, Size});
-       });
-     }
-+  // Overlapping blocks can name the same physical start. Keep the first
-+  // boundary in CFG order, including its decode mode and execution unit.
-+  const auto ByAddress = [](const auto &A, const auto &B) {
-+    return A.Address < B.Address;
-+  };
-+  const auto NotIncreasing = [](const auto &A, const auto &B) {
-+    return A.Address >= B.Address;
-+  };
-+  if (std::adjacent_find(Boundaries.begin(), Boundaries.end(), NotIncreasing) !=
-+      Boundaries.end()) {
-+    llvm::stable_sort(Boundaries, ByAddress);
-+    Boundaries.erase(std::unique(Boundaries.begin(), Boundaries.end(),
-+                                 [](const auto &A, const auto &B) {
-+                                   return A.Address == B.Address;
-+                                 }),
-+                     Boundaries.end());
+ public:
++  // A completed search in the same immutable prefix can skip the scan,
++  // never its work. Position -1 denotes the entire prefix, not a failure.
++  template <typename Consume>
++  static std::optional<int> replay(int Before, int Position,
++                                   Consume &&ConsumeWork) {
++    if (!ConsumeWork(Before - std::max(Position, 0)))
++      return std::nullopt;
++    return Position;
 +  }
-   const size_t Limit = std::clamp(MaxInsns, 1, kMaxFunctionDisasmPage);
-   std::string Buf;
-   llvm::raw_string_ostream OS(Buf);
-   OS.SetBuffered();
-   OS << "{\"instructions\":[";
-   InstructionFlowScratch Scratch;
--  auto At = Boundaries.lower_bound(FirstAddress);
-+  auto At = Boundaries.begin();
-   for (size_t Count = 0; At != Boundaries.end() && Count < Limit;
-        ++At, ++Count) {
--    const auto &Boundary = *At->second.Owner;
--    const va_t Address = At->first;
--    const uint16_t Size = At->second.Size;
-+    const auto &Boundary = *At->Owner;
-+    const va_t Address = At->Address;
-+    const uint16_t Size = At->Size;
-     DecodedInsn DI;
-     const auto *Bytes =
-         decodeRecoveredInstruction(*S, Address, Size, Boundary.Mode, DI);
-@@ -732,7 +751,7 @@ const char *neverd_function_disasm_json(neverd_session_t Sess,
-   if (At == Boundaries.end())
-     OS << "null";
-   else
--    OS << '"' << vaHex(At->first) << '"';
-+    OS << '"' << vaHex(At->Address) << '"';
-   OS << '}';
-   OS.flush();
-   S->clearError();
-diff --git a/tools/neverd-gui/app/ListingView.cpp b/tools/neverd-gui/app/ListingView.cpp
-index c38a9d66f676bdb31660dd30472a695c4022c46c..b38476ec70baccbbb2966a2e52665f7bdc313c95 100644
---- a/tools/neverd-gui/app/ListingView.cpp
-+++ b/tools/neverd-gui/app/ListingView.cpp
-@@ -451,8 +451,9 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
-   std::deque<Line> fresh;
-   for (const auto &value : rows) {
-     QJsonObject row = value.toObject();
--    const Address item = addressValue(row.value("item")).value_or(0);
--    const int sub = row.value("sub").toInt();
-+    const Address item =
-+        addressValue(row.value(QStringLiteral("item"))).value_or(0);
-+    const int sub = row.value(QStringLiteral("sub")).toInt();
-     Line *was = nullptr;
-     if (replaces) {
-       const auto at = std::pair{item, sub};
-@@ -598,22 +599,28 @@ ListingView::Line ListingView::lineOf(QJsonObject row, Address item, int sub,
-                                       Line *was) {
-   Line line;
-   line.item = item;
--  line.itemSize = addressValue(row.value("item_size")).value_or(0);
--  line.address = addressValue(row.value("address")).value_or(line.item);
-+  line.itemSize =
-+      addressValue(row.value(QStringLiteral("item_size"))).value_or(0);
-+  line.address =
-+      addressValue(row.value(QStringLiteral("address"))).value_or(line.item);
-   line.sub = sub;
--  line.cls = row.value("cls").toInt();
--  line.kind = row.value("kind").toString();
--  line.prefix = row.value("prefix").toString();
--  line.flow = row.value("flow").toString();
--  line.function = row.value("function").toString();
--  line.target = addressValue(row.value("target"));
--  line.functionAddress = addressValue(row.value("function_address"));
--  if (was && was->row.value("text") == row.value("text") &&
--      was->row.value("spans") == row.value("spans"))
-+  line.cls = row.value(QStringLiteral("cls")).toInt();
-+  line.kind = row.value(QStringLiteral("kind")).toString();
-+  line.prefix = row.value(QStringLiteral("prefix")).toString();
-+  line.flow = row.value(QStringLiteral("flow")).toString();
-+  line.function = row.value(QStringLiteral("function")).toString();
-+  line.target = addressValue(row.value(QStringLiteral("target")));
-+  line.functionAddress =
-+      addressValue(row.value(QStringLiteral("function_address")));
-+  if (was &&
-+      was->row.value(QStringLiteral("text")) ==
-+          row.value(QStringLiteral("text")) &&
-+      was->row.value(QStringLiteral("spans")) ==
-+          row.value(QStringLiteral("spans")))
-     line.styled = std::move(was->styled);
-   else
--    line.styled.setFromWorker(row.value("text").toString(),
--                              row.value("spans").toArray());
-+    line.styled.setFromWorker(row.value(QStringLiteral("text")).toString(),
-+                              row.value(QStringLiteral("spans")).toArray());
-   line.row = std::move(row);
-   return line;
- }
-@@ -679,8 +686,9 @@ void ListingView::acceptVisible(const QJsonObject &payload, int asked,
-   for (int at = 0; at < count; ++at) {
-     const auto row = rows.at(at).toObject();
-     const Line &held = lines_[top_ + at];
--    if (addressValue(row.value("item")) != std::optional<Address>(held.item) ||
--        row.value("sub").toInt() != held.sub)
-+    if (addressValue(row.value(QStringLiteral("item"))) !=
-+            std::optional<Address>(held.item) ||
-+        row.value(QStringLiteral("sub")).toInt() != held.sub)
-       return;
-   }
-   int replaced = 0;
-@@ -1933,10 +1941,11 @@ void ListingView::showHint(const QPoint &position) {
-         QStringList rows;
-         for (const auto &value : payload.value("lines").toArray()) {
-           const auto row = value.toObject();
--          const auto kind = row.value("kind").toString();
-+          const auto kind = row.value(QStringLiteral("kind")).toString();
-           if (kind == QLatin1String("blank") && rows.isEmpty())
-             continue;
--          rows.append(row.value("text").toString().toHtmlEscaped());
-+          rows.append(
-+              row.value(QStringLiteral("text")).toString().toHtmlEscaped());
-         }
-         if (rows.isEmpty())
-           return;
-diff --git a/tools/neverd-worker/Listing.cpp b/tools/neverd-worker/Listing.cpp
-index 1aa389389eb155eec5996c6ab5efc3bdf02288c5..dabb12d6230b15fd0f1fa20bfbe9ad0fbc9e0884 100644
---- a/tools/neverd-worker/Listing.cpp
-+++ b/tools/neverd-worker/Listing.cpp
-@@ -1950,8 +1950,9 @@ struct Listing::Impl {
-             ::neverd::limits::worker::kListingDataSymbolPageRows));
-         if (!page.is_object())
-           break;
--        for (const auto &row : page.value("symbols", Json::array()))
--          consumeDataSymbol(row);
-+        if (const auto rows = page.find("symbols"); rows != page.end())
-+          for (const auto &row : *rows)
-+            consumeDataSymbol(row);
-         const auto next = page.value("next", Json());
-         if (!next.is_number_integer() && !next.is_number_unsigned())
-           break;
-@@ -2053,8 +2054,9 @@ struct Listing::Impl {
-         cursor.reset();
-         if (!page.is_object())
-           break;
--        for (const auto &row : page.value("strings", Json::array()))
--          addString(row);
-+        if (const auto rows = page.find("strings"); rows != page.end())
-+          for (const auto &row : *rows)
-+            addString(row);
-         if (const auto next = page.value("next_addr", Json()); next.is_string())
-           cursor = jsonAddress(next);
++
+   template <typename Consume>
+   std::optional<int> previous(int Block, llvm::ArrayRef<LowOp> Ops, int Before,
+                               const NdVar &Value, const ResolverLaneView &Query,
+@@ -70,11 +80,7 @@ public:
+       if (Saved.Registers == &TRI && Saved.Block == Block &&
+           Saved.Before == Before && Saved.Offset == Value.Offset &&
+           Saved.Size == Value.Size && Saved.Space == Value.Space) {
+-        // Pay every skipped operation, including the returned candidate. An
+-        // exhausted replay takes the same incomplete path as the cold walk.
+-        if (!ConsumeWork(Before - std::max(Saved.Position, 0)))
+-          return std::nullopt;
+-        return Saved.Position;
++        return replay(Before, Saved.Position, ConsumeWork);
        }
-@@ -2548,25 +2550,30 @@ struct Listing::Impl {
-     if (!rows.is_array())
-       return result;
-     result.reserve(rows.size());
-+    const Json missing;
-+    const auto field = [&](const Json &row, const char *key) -> const Json & {
-+      const auto it = row.find(key);
-+      return it == row.end() ? missing : *it;
-+    };
-     for (const auto &row : rows) {
-       Instruction instruction;
--      instruction.address = jsonAddress(row.value("addr", Json()));
-+      instruction.address = jsonAddress(field(row, "addr"));
-       instruction.size =
--          static_cast<std::uint32_t>(jsonCount(row.value("size", Json())));
-+          static_cast<std::uint32_t>(jsonCount(field(row, "size")));
-       instruction.mnemonic = row.value("mnemonic", std::string());
-       instruction.operands = row.value("op_str", std::string());
-       instruction.bytes = row.value("bytes", std::string());
-       instruction.operandBits =
-           row.value("operand_bits", std::vector<unsigned>());
-       instruction.flow = parseFlow(row.value("flow", std::string()));
--      if (row.contains("target"))
--        instruction.target = jsonAddress(row["target"]);
--      if (const auto refs = row.value("refs", Json()); refs.is_array())
--        for (const auto &ref : refs)
-+      if (const auto target = row.find("target"); target != row.end())
-+        instruction.target = jsonAddress(*target);
-+      if (const auto refs = row.find("refs");
-+          refs != row.end() && refs->is_array())
-+        for (const auto &ref : *refs)
-           if (auto kind = parseRefKind(ref.value("kind", std::string()))) {
--            instruction.refs.push_back(
--                {jsonAddress(ref.value("to", Json())), *kind});
--            const auto width = jsonCount(ref.value("size", Json()));
-+            instruction.refs.push_back({jsonAddress(field(ref, "to")), *kind});
-+            const auto width = jsonCount(field(ref, "size"));
-             if (width && width <= MaxDataAccessWidth)
-               instruction.accessWidths[instruction.refs.back().first] =
-                   static_cast<std::uint8_t>(width);
-diff --git a/unittests/lift/core/ResolverBlockMemoTests.cpp b/unittests/lift/core/ResolverBlockMemoTests.cpp
-index 1d7899ae604ae1dfcfbc14ee6d3056d5671879c4..e425100030e42bccbf5c053b7c3d9c975997c40f 100644
---- a/unittests/lift/core/ResolverBlockMemoTests.cpp
-+++ b/unittests/lift/core/ResolverBlockMemoTests.cpp
-@@ -51,11 +51,16 @@ TEST(ResolverBlockMemo, RecursiveGrowthKeepsReferencesAndOwnsEveryValue) {
-     EXPECT_TRUE(Duplicate == Initial);
-     EXPECT_EQ(Duplicate->second.Value, 17);
-     EXPECT_EQ(Constructed, 1);
-+    const auto [Existing, Added] = Memo.emplace(First, 42, Alive, Constructed);
-+    EXPECT_FALSE(Added);
-+    EXPECT_TRUE(Existing == Initial);
-+    EXPECT_EQ(Existing->second.Value, 17);
-+    EXPECT_EQ(Constructed, 2);
-+    EXPECT_EQ(Alive, 1);
+     }
  
-     constexpr int Count = 20000;
-     for (int I = 1; I <= Count; ++I) {
--      const auto [Nested, New] =
--          Memo.try_emplace(Key{I, I}, I, Alive, Constructed);
-+      const auto [Nested, New] = Memo.emplace(Key{I, I}, I, Alive, Constructed);
-       ASSERT_TRUE(New);
-       EXPECT_EQ(Nested->second.Value, I);
-       // A caller retains its original memo entry across recursive insertions.
+diff --git a/lib/pipeline/PipelineLowIR.cpp b/lib/pipeline/PipelineLowIR.cpp
+index 1d5810f15c..4c7f9392ad 100644
+--- a/lib/pipeline/PipelineLowIR.cpp
++++ b/lib/pipeline/PipelineLowIR.cpp
+@@ -79,6 +79,7 @@
+ 
+ #include <algorithm>
+ #include <atomic>
++#include <bit>
+ #include <cstddef>
+ #include <cstdint>
+ #include <cstdio>
+@@ -6796,7 +6797,24 @@ void Pipeline::buildLowIR(
+   const bool DeferX87Fixup = Img.Arch == Arch::X64 && X87Graphs;
+   std::vector<std::optional<CFGBuilder::DeferredX87Build>> Deferred(
+       DeferX87Fixup ? Total : 0);
++  // An unnamed selection normally adds just itself. For non-object PE32
++  // the raw projection only uses the ordered lookup height for table work;
++  // a private proof charging the exact count excludes its graph. The max
++  // with unchanged image inventories preserves equality of these heights.
++  const auto LookupHeight = [](size_t N) {
++    return N > 1 ? std::bit_width(N - 1) : 0;
++  };
++  const bool BorrowSymbolGraphs =
++      Added.size() == 1 && Img.Arch == Arch::X86 && Img.isCOFF() &&
++      !Img.IsRelocatable && Img.Bits == Bitness::Bits32 && Cache.Facts &&
++      Cache.Facts->Inputs == Facts.Inputs &&
++      Cache.Facts->BuiltFrom == Inventory &&
++      LookupHeight(SymbolStarts.size()) == LookupHeight(FuncEntries.size());
+   const auto configure = [&](CFGBuilder &LocalCFG) {
++    if (BorrowSymbolGraphs) {
++      LocalCFG.X87SymbolGraphs = Cache.Facts->Graphs.get();
++      LocalCFG.ExtraX87Entry = Added.front();
++    }
+     LocalCFG.setAnalysisRecoveryEnabled(Opts.allowsAnalysisRecovery());
+     LocalCFG.setKnownFuncEntries(&FuncEntries);
+     LocalCFG.setNoReturnTargetIndex(&NoReturnTargets);
+diff --git a/unittests/PipelineOutcomeTests.cpp b/unittests/PipelineOutcomeTests.cpp
+index f7dc4d22fc..144a0061dc 100644
+--- a/unittests/PipelineOutcomeTests.cpp
++++ b/unittests/PipelineOutcomeTests.cpp
+@@ -111,8 +111,9 @@ public:
+              PipelineAnalysisCache *Cache = nullptr,
+              std::optional<size_t> JumpTableEvidenceBudget = std::nullopt,
+              bool LiftMode = false, size_t *RebuiltFunctions = nullptr,
+-             DebugContext *Debug = nullptr) {
++             DebugContext *Debug = nullptr, size_t *X87Builds = nullptr) {
+     PipelineOptions Options;
++    Options.X87GraphBuildsForTesting = X87Builds;
+     Options.AnalysisCache = Cache;
+     Options.JumpTableEvidenceBudgetForTesting = JumpTableEvidenceBudget;
+     Options.LiftMode = LiftMode;
+@@ -400,6 +401,47 @@ void expectSameSelection(const PipelineResult &Kept,
+   EXPECT_EQ(Kept.CallFloatReturns, Cold.CallFloatReturns);
+ }
+ 
++TEST(PipelineOutcome, ReusesOnlyUnaffectedX87GraphsAtAnExtraPE32Entry) {
++  BinaryImage Image = selectionCacheImage(/*Floating=*/true);
++  Image.Arch = Arch::X86;
++  Image.Bits = Bitness::Bits32;
++  Image.Format = BinaryFormat::COFF;
++  // An unnamed wrapper on another page calls the same forwarding chain.
++  Segment &Text = Image.Segments.front();
++  Text.Size = Text.FileSz = 0x4000;
++  Text.Data.resize(Text.Size, 0xcc);
++  const uint8_t Wrapper[] = {0xe8, 0xfb, 0xcf, 0xff, 0xff, 0xc3};
++  std::copy(std::begin(Wrapper), std::end(Wrapper), Text.Data.begin() + 0x3800);
++  // Five and six entries have the same ordered lookup height.
++  Image.Symbols.push_back(Symbol::makeFunc(0x2100, 1));
++
++  auto Run = [&](PipelineAnalysisCache &Cache, std::vector<va_t> Entries) {
++    size_t Builds = 0;
++    PipelineResult Warm, Cold;
++    PipelineTestPeer::buildLowIR(Image, Warm, Entries, &Cache, std::nullopt,
++                                 false, nullptr, nullptr, &Builds);
++    PipelineTestPeer::buildLowIR(Image, Cold, Entries);
++    expectSameSelection(Warm, Cold);
++    EXPECT_EQ(Warm.LowFuncs.size(), Entries.size());
++    return Builds;
++  };
++  PipelineAnalysisCache Cache;
++  EXPECT_GT(Run(Cache, {0x1000}), 0u);
++  // Only the unnamed wrapper needs its own raw graph.
++  EXPECT_EQ(Run(Cache, {0x4800}), 1u);
++  // A new boundary at the forwarding call's return or inside the leaf must
++  // still force a fresh lift. Compare against a separate cold pipeline.
++  EXPECT_GT(Run(Cache, {0x1000, 0x1805}), 0u);
++  EXPECT_GT(Run(Cache, {0x1000, 0x2002}), 0u);
++  // Even a distant entry may change proof budgets at a power of two.
++  Cache.reset();
++  Image.Symbols.pop_back();
++  EXPECT_GT(Run(Cache, {0x1000}), 0u);
++  EXPECT_GT(Run(Cache, {0x4800}), 1u);
++  Cache.reset();
++  EXPECT_GT(Run(Cache, {0x4800}), 1u);
++}
++
+ TEST(PipelineOutcome, AnalysisCachePreservesFloatingAndIntegerCallChains) {
+   for (unsigned Count : {1u, 4u}) {
+     ScopedThreadCount Threads(Count);
 diff --git a/unittests/lift/core/ResolverDefinitionCacheTests.cpp b/unittests/lift/core/ResolverDefinitionCacheTests.cpp
-index 4ce898d3795ef300959dc1cf01cb6bf6fa379540..fa86aec02ae1fedb0d532ff4e758c44a9e88e526 100644
+index fa86aec02a..f9d784562b 100644
 --- a/unittests/lift/core/ResolverDefinitionCacheTests.cpp
 +++ b/unittests/lift/core/ResolverDefinitionCacheTests.cpp
-@@ -103,6 +103,21 @@ TEST(ResolverDefinitionCache, ColdAndWarmPayEveryOriginalScanBoundary) {
+@@ -103,6 +103,30 @@ TEST(ResolverDefinitionCache, ColdAndWarmPayEveryOriginalScanBoundary) {
    }
  }
  
-+TEST(ResolverDefinitionCache, TemporaryWritersNeedTheSameSpaceAndOffset) {
++TEST(ResolverDefinitionCache, ReopenedWalkPaysForShortPrefixesAndMisses) {
 +  auto Ops = operations();
-+  Ops[28].Output = NdVar::reg(7, 1);
-+  Ops[29].Output = NdVar::tmp(7, 0);
-+  Ops[31].Output = NdVar::tmp(8, 1);
-+  // The call at 30 and a same-offset register do not write temporary 7.
-+  // Its 8-byte writer at 18 is a candidate even for a 1-byte read.
-+  ResolverDefinitionCache Cache;
-+  const auto Value = NdVar::tmp(7, 1);
-+  for (int Pass = 0; Pass != 2; ++Pass) {
-+    EXPECT_EQ(search(Cache, Ops, 34, Value, 15), (Answer{std::nullopt, 0}));
-+    EXPECT_EQ(search(Cache, Ops, 34, Value, 17), (Answer{18, 1}));
++  Ops[0] = Ops[18];
++  // A prefix shorter than the graph cache threshold. Test both a writer
++  // at index zero and no writer: both searches must charge the whole prefix.
++  for (const auto &V : {NdVar::tmp(7, 8), NdVar::tmp(8, 8)}) {
++    ResolverDefinitionCache Cache;
++    const auto First = search(Cache, Ops, 9, V, 9).Position;
++    ASSERT_TRUE(First.has_value());
++    for (size_t Work = 0; Work <= 10; ++Work) {
++      const auto Cold = search(Cache, Ops, 9, V, Work);
++      size_t Left = Work;
++      const auto Replayed =
++          ResolverDefinitionCache::replay(9, *First, [&](size_t Amount) {
++            const bool Enough = Left >= Amount;
++            Left = Enough ? Left - Amount : 0;
++            return Enough;
++          });
++      EXPECT_EQ(Replayed, Cold.Position);
++      EXPECT_EQ(Left, Cold.Remaining);
++    }
 +  }
 +}
 +
- TEST(ResolverDefinitionCache, CallsRemainCandidatesForTheAbiConsumer) {
-   for (NdOp Call : {NdOp::CALL, NdOp::INDIR_CALL}) {
-     auto Ops = operations();
+ TEST(ResolverDefinitionCache, TemporaryWritersNeedTheSameSpaceAndOffset) {
+   auto Ops = operations();
+   Ops[28].Output = NdVar::reg(7, 1);
