@@ -1,7 +1,7 @@
-name: Check PuTTY cold function switches and resolver results
+name: Measure PuTTY cycle proofs and cold function switches
 on:
   push:
-    branches: [codex/putty-tail-12716]
+    branches: [codex/putty-cycles-12717]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: b8e11552327e81fc06b5e5ce9042ef28c070e295
+          ref: 6a6ad332e942a65c79e7661ca81d441506ee0d0b
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,6 +128,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: putty-tail-12716-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: putty-cycles-12717-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

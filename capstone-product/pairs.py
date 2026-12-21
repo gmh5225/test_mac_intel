@@ -9,7 +9,7 @@ def run():
     names=['avcodec-pe32','putty-pe32','putty-amd64','libmvec-amd64','arm64-ls','arm-ls','ppc64el-ls','mips64el-ls','riscv64-ls']
     tasks=[('startup',n) for n in names]+[('interaction',n)for n in names[1:]]
     labels=['original','entry','entry-copy','original-copy']
-    seed=12716
+    seed=12717
     rng=random.Random(seed)
     cases=set(os.environ.get('CASES','').split(','))
     if '' not in cases:tasks=[(m,n)for m,n in tasks if n in cases]
