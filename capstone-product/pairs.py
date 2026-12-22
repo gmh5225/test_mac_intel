@@ -19,6 +19,7 @@ def run():
     execution=[]
     errors=[]
     seen={}
+    launches=[]
     def one(m,n,tag,b):
         label=m+'-'+n
         a=tmp/tag.split('-')[0]
@@ -31,7 +32,13 @@ def run():
         else:
             assert -2 < v['entry_delay'] and v['launch']<v['wall']+2, v
             identity=v['identity']
-        if seen.setdefault(label,identity)!=identity:
+        # Match each complete RISC-V launch against the two real
+        # 18-row worker states once both controls have run below.
+        if label=='startup-riscv64-ls':
+            assert v['loaded']==18
+            seen.setdefault(label,identity)
+            launches.append((b,tag,v['identity'],v['full']))
+        elif seen.setdefault(label,identity)!=identity:
             errors.append([b,label,tag,seen[label],identity])
             save(out/'different.json',errors)
         return v
@@ -111,6 +118,25 @@ def run():
     for state,name in [('False','unk_3C00'),('True','___libc_start_main')]:
         tail=sides1['entry'][state][-1]
         assert tail['target']=='0x3c00' and tail['text'].endswith(name),tail
+    template=json.loads((out/'startup-riscv64-ls-original.json').read_bytes())['listing']
+    canonical={}
+    for state,lines in sides1['original'].items():
+        assert len(lines)==18
+        text=[v['prefix']+' '+v['text']for v in lines]
+        canonical[digest(dict(template,loaded_text=text)),digest(dict(template,loaded_text='\n'.join(text)))]=state
+    assert len(canonical)==2 and len(launches)==2+4*rounds
+    save(out/'verified-states.json',[(b,k,a,h,canonical[a,h])for b,k,a,h in launches])
+    full={}
+    for stage in sides:
+        lib=tmp/stage/'libneverd.so'
+        for mode in ('auto','one'):
+            env=dict(os.environ)
+            if mode=='one':env['NEVERD_THREADS']='1'
+            else:env.pop('NEVERD_THREADS',None)
+            values=json.loads(sp.check_output([sys.executable,root/'compare.py',lib,tmp/'inputs','full'],env=env))
+            full[stage+'-'+mode]=values
+            save(out/'full-functions.json',full)
+            assert full['original-auto']==values,(stage,mode)
     save(out/'gui-complete.json' ,dict(pairs=rounds,requests=len(execution)*len(tasks)*4,errors=len(errors)))
     assert not errors,errors[:2]
 if __name__=='__main__':run()

@@ -1,7 +1,7 @@
 name: Measure PuTTY predicate demand and cold function switches
 on:
   push:
-    branches: [codex/putty-demand-12718e]
+    branches: [codex/putty-demand-12718f]
     paths: [capstone-product/**, .github/workflows/capstone-production-decoder.yml]
 permissions:
   contents: read
@@ -30,7 +30,7 @@ jobs:
         with:
           repository: NeverSight/NeverD
           path: neverd
-          ref: da5384a99da3b770737bcf8a704af382769f05fd
+          ref: bae588eea394e90682c2d4181807b1b5d4a59f97
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -128,6 +128,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: putty-demand-12718e-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
+          name: putty-demand-12718f-${{ matrix.replica }}-${{ matrix.os }}-${{ matrix.cc }}
           path: product-evidence/
           retention-days: 14

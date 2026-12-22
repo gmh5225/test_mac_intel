@@ -41,6 +41,41 @@ def error():
 def dig(data):
     return hashlib.sha256(data).hexdigest()
 
+stack=api('stack_frame_json',p,p,u,b)
+def hash_bytes(data):
+ return {'bytes':len(data),'sha':dig(data)}
+def full_function(addr):
+ global session
+ session=make()
+ try:
+    assert load(session,os.fsencode(folder/'putty-amd64.exe'))==1,error()
+    token=0
+    pages=[];pcs=[]
+    for n in range(12):
+      raw=take(page(session,addr,token,1024,7))
+      assert raw,error()
+      v=json.loads(raw)
+      pages.append(hash_bytes(raw))
+      pcs.extend(z['addr'] for z in v['instructions'])
+      if not v.get('next_address'):break
+      nx=int(str(v['next_address']),0)
+      if not nx:break
+      assert token<nx
+      token=nx
+    else:raise ValueError('no end')
+    frame=take(stack(session,addr,b'{}'))
+    zz={}
+    for q in {addr,*(int(pc,0)for pc in pcs[::100]),0x14001526c,0x140017c35,0x140018349}:
+        r=take(ir(session,addr,q))
+        zz[hex(q)]=hash_bytes(r)if r else error()
+    assert frame and pcs and addr in [int(v,0)for v in pcs]
+    return dict(pages=pages,count=len(pcs),frame=hash_bytes(frame),insn=zz)
+ finally:destroy(session)
+
+if mode=='full':
+ print(json.dumps({hex(addr):full_function(addr) for addr in [0x140015080,0x140001160]},sort_keys=True))
+ sys.exit()
+
 records, timings, first, sizes = {}, {}, {}, {}
 phase=mode.startswith('probe')
 only_pages=mode.startswith('pages')

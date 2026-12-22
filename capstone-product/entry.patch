@@ -1,8 +1,8 @@
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 77dcac7d41..ae12c959ce 100644
+index 46628fc56a..2119827864 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -5678,6 +5678,15 @@ instruction range needs no tree traversal. Intersecting ranges retain the
+@@ -5678,6 +5678,22 @@ instruction range needs no tree traversal. Intersecting ranges retain the
  same half-open field-start selection, target-owner checks and instruction-end
  relative adjustment on every architecture and format. No cached range or
  mutation invalidation is introduced.
@@ -15,10 +15,17 @@ index 77dcac7d41..ae12c959ce 100644
 +guards and explicit zero extensions still check the narrower lane. A back
 +edge that depends on a retired activation still requires a fresh walk.
 +
++For a frame load with multiple predecessors, an opaque call as the last
++memory operation on any incoming arm prevents a reaching value. Check
++this before following loop-carried stores on other arms. A subsequent
++read or write, a known memset, an authenticated copy or a private frame
++still requires the ordinary proof. This does not cache a provisional
++answer or treat missing evidence as a transparent cycle.
++
  The jump-table resolver shares complete guest-address COPY/ZEXT tracing across
  ordinary, unscaled and two-level loads. An AArch64 compact load whose index is
  a same-block zero-extend of a dense low-bit AND uses that mask as the selector
-@@ -6990,7 +6999,11 @@ boundary when called directly. A fresh session selects the requested function;
+@@ -6994,7 +7010,11 @@ boundary when called directly. A fresh session selects the requested function;
  a restricted session can switch entries without analyzing unrelated bodies.
  An existing whole-image analysis remains intact. CFG and recovered function
  disassembly keep their LowIR-only depth; browsing instructions does not trigger
@@ -49,7 +56,7 @@ index 1b7c2d5e2f..7a7494ffa5 100644
  keeping its C or LLVM C representation even when the window is locked. Back and
  forward navigation also stays in the active code window and returns it to where
 diff --git a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
-index 79c594b5a2..3664661c6a 100644
+index 79c594b5a2..e4d66a3d4a 100644
 --- a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
 +++ b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
 @@ -326,12 +326,14 @@ enum class ResolverPredicateMode : uint8_t {
@@ -146,6 +153,43 @@ index 79c594b5a2..3664661c6a 100644
      ResolverResult Condition =
          resolvePredicate(Pred, Before, Branch.Inputs[1], Depth + 1);
      return constrainOnCondition(std::move(Value), std::move(Condition),
+@@ -8383,6 +8411,36 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+       break;
+     }
+ 
++    // An opaque call at the end of any predecessor rules out a reaching
++    // value on the whole join. Establish this before expanding recursive
++    // store operands on other arms. A later memory operation, authenticated
++    // writer, private frame or recognized memset needs the full walk.
++    if (!Found && B.Preds.size() > 1 && Depth < MaxResolverDepth &&
++        !ScanEveryOperation &&
++        !(ActiveValueQuery &&
++          ActiveValueQuery->AllowPrivateFrameMemoryAcrossCalls)) {
++      for (int Pred : B.Preds) {
++        if (!consumeEvidence())
++          break;
++        const auto &P = Graph.Blocks[Pred];
++        if (!P.HasCall)
++          continue;
++        const auto Last = Graph.MemoryDefinitions.previous(
++            Pred, P.Ops, static_cast<int>(P.Ops.size()), consumeEvidence);
++        if (!Last)
++          break;
++        if (*Last < 0)
++          continue;
++        const LowOp &Op = P.Ops[*Last];
++        if (detail::resolverMemoryCandidate(Op) ==
++                detail::ResolverMemoryCandidate::Call &&
++            !isKnownMemsetCall(Op)) {
++          Found = true;
++          break;
++        }
++      }
++    }
++
+     if (!Found) {
+       llvm::SmallVector<ResolverResult, 2> Incoming;
+       const size_t IncomingCount = B.Preds.size() + size_t(IsRootBlock[Block]);
 diff --git a/lib/pipeline/Pipeline.cpp b/lib/pipeline/Pipeline.cpp
 index 81acfd5277..a1e7fdcd17 100644
 --- a/lib/pipeline/Pipeline.cpp
@@ -373,7 +417,7 @@ index 144a0061dc..212f50f199 100644
    // A run whose jump-table arbitration rebuilds its functions builds them
    // under protected relocation slots of its own.  The x87 call graphs the
 diff --git a/unittests/lift/core/ResolverGraphCacheTests.cpp b/unittests/lift/core/ResolverGraphCacheTests.cpp
-index 4d213e427e..eeea5344b5 100644
+index 4d213e427e..bf0ef42655 100644
 --- a/unittests/lift/core/ResolverGraphCacheTests.cpp
 +++ b/unittests/lift/core/ResolverGraphCacheTests.cpp
 @@ -590,7 +590,8 @@ struct ResolverGraphCacheTestAccess {
@@ -430,7 +474,114 @@ index 4d213e427e..eeea5344b5 100644
      if (Variant == 1 || Variant == 2) {
        const NdVar Alias = NdVar::tmp(0x9008, 1);
        Emit(0x181, Variant == 1 ? NdOp::COPY : NdOp::BOOL_NOT, Alias,
-@@ -6228,6 +6248,47 @@ TEST(ResolverPendingCycles, ChangingModesReopensRegisterAndFrameWalks) {
+@@ -2402,6 +2422,73 @@ struct ResolverGraphCacheTestAccess {
+     Q.Relation = Relation::ConstantAddress;
+     return Q;
+   }
++  static Query seedFrameJoin(CFGBuilder &B, const BinaryImage &Image,
++                             bool StoreAfterCall, bool CallFirst) {
++    B.CurrentImg = &Image;
++    B.CurrentFuncEntry = 0x100;
++    B.JumpTableProofContextComplete = true;
++    B.PersistentCFGRoots = {0x100};
++    B.BlockStarts = {0x100, 0x101, 0x103, 0x105};
++    const auto &TRI = getTargetRegInfo(Image.Arch);
++    const auto Width = static_cast<uint16_t>(Image.getPointerSize());
++    const auto SP = NdVar::reg(TRI.StackPointer, Width);
++    const auto FP = NdVar::reg(TRI.FramePointer, Width);
++    const auto Seven = NdVar::scalar(7, Width);
++    auto Emit =
++        [&](va_t Addr, NdOp Code, NdVar Output,
++            std::initializer_list<NdVar> Inputs) -> CFGBuilder::InsnRecord & {
++      auto &R = B.Insns[Addr];
++      R.Addr = Addr;
++      R.Size = 1;
++      LowOp Op;
++      Op.Addr = Addr;
++      Op.Seq = static_cast<int>(R.Ops.size());
++      Op.Opcode = Code;
++      Op.Output = Output;
++      for (const auto &Input : Inputs)
++        Op.addInput(Input);
++      R.Ops.push_back(Op);
++      return R;
++    };
++    Emit(0x100, NdOp::COPY, FP, {SP});
++    auto &Entry =
++        Emit(0x100, NdOp::COND_BR, {},
++             {NdVar::address(0x103, Width), NdVar::reg(TRI.FlagZF, 1)});
++    Entry.IsCond = Entry.IsBranch = true;
++    Entry.BranchTarget = 0x103;
++    for (va_t Addr : {0x101, 0x103}) {
++      if (Addr == (CallFirst ? 0x101 : 0x103)) {
++        Emit(Addr, NdOp::CALL, {}, {NdVar::address(0x4000, Width)}).IsCall =
++            true;
++        if (StoreAfterCall)
++          Emit(Addr + 1, NdOp::STORE, {}, {FP, Seven});
++      } else {
++        // Resolving this writer would exceed a shallow walk.
++        auto Value = Seven;
++        for (unsigned I = 0; I < 24; ++I) {
++          auto Copy = NdVar::tmp(0x8000 + 16 * I, Width);
++          Emit(Addr, NdOp::COPY, Copy, {Value});
++          Value = Copy;
++        }
++        Emit(Addr, NdOp::STORE, {}, {FP, Value});
++      }
++      auto &Jump =
++          Emit(Addr + 1, NdOp::BRANCH, {}, {NdVar::address(0x105, Width)});
++      Jump.IsBranch = true;
++      Jump.BranchTarget = 0x105;
++    }
++    Emit(0x105, NdOp::RETURN, {}, {}).IsRet = true;
++    Query Q;
++    Q.Candidate = FP;
++    Q.UseAddr = 0x105;
++    Q.UseSeq = 0;
++    Q.FrameMemorySize = Width;
++    Q.Relation = Relation::FrameMemoryMatches;
++    Q.Alternatives = {{Seven, InvalidVA, -1, false}};
++    Q.AlternativeFrameValueOffsets = {0};
++    return Q;
++  }
++
+   static void useWideAddressContainers(CFGBuilder &B, unsigned SliceOffset) {
+     for (va_t Address : {0x101, 0x102}) {
+       auto &Ops = B.Insns.at(Address).Ops;
+@@ -6151,6 +6238,32 @@ TEST(ResolverFiniteControl, ConditionalRootsNeedTheirOwnAdmission) {
+   EXPECT_EQ(Access::finiteControl(B, Fixture), Strict);
+ }
+ 
++TEST(ResolverPendingCycles, OpaqueCallRulesOutJoinBeforeExpandingOtherWriters) {
++  for (auto A : {Arch::X86, Arch::X64, Arch::ARM, Arch::AArch64}) {
++    auto Image = image();
++    Image.Arch = A;
++    Image.Bits =
++        A == Arch::X86 || A == Arch::ARM ? Bitness::Bits32 : Bitness::Bits64;
++    for (bool CallFirst : {false, true})
++      for (bool Rewrite : {false, true}) {
++        SCOPED_TRACE(static_cast<unsigned>(A));
++        SCOPED_TRACE(CallFirst);
++        SCOPED_TRACE(Rewrite);
++        CFGBuilder B;
++        const auto Q = Access::seedFrameJoin(B, Image, Rewrite, CallFirst);
++        const auto Deep = Access::batch(B, {Q}, 1000000, 128);
++        ASSERT_TRUE(Deep.Complete);
++        EXPECT_EQ(Deep.Values, (std::vector<bool>{Rewrite}));
++        Access::clear(B);
++        const auto Shallow = Access::batch(B, {Q}, 1000000, 8);
++        EXPECT_EQ(Shallow.Complete, !Rewrite);
++        EXPECT_EQ(Shallow.Values, (std::vector<bool>{false}));
++        EXPECT_EQ(Access::batch(B, {Q}, 1000000, 8), Shallow);
++        EXPECT_EQ(Access::batch(B, {Q}, 1000000, 128), Deep);
++      }
++  }
++}
++
+ TEST(ResolverPendingCycles, BatchAndSingleQueriesIncludeTheLateLoopDefinition) {
+   for (Arch Architecture : {Arch::X86, Arch::X64, Arch::ARM, Arch::AArch64})
+     for (BinaryFormat Format :
+@@ -6228,6 +6341,47 @@ TEST(ResolverPendingCycles, ChangingModesReopensRegisterAndFrameWalks) {
    }
  }
  
@@ -478,7 +629,7 @@ index 4d213e427e..eeea5344b5 100644
  TEST(ResolverPendingCycles, RealUpdatesCannotBecomeTransparentBackedges) {
    for (Arch Architecture : {Arch::X86, Arch::X64, Arch::ARM, Arch::AArch64})
      for (bool Memory : {false, true}) {
-@@ -6296,6 +6357,30 @@ TEST(ResolverPredicateDemand, UnusedLocalShapesDoNotExpandTheirOperands) {
+@@ -6296,6 +6450,30 @@ TEST(ResolverPredicateDemand, UnusedLocalShapesDoNotExpandTheirOperands) {
        }
  }
  
