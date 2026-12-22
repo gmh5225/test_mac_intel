@@ -86,6 +86,31 @@ def run():
             block[tag]=v
         direct.append(block)
         save(out/'direct.json',direct)
-    save(out/'gui-complete.json',dict(pairs=rounds,requests=len(execution)*len(tasks)*4,errors=len(errors)))
+    # The last line of the initial 18-row RISC-V page names a .plt stub.
+    # Check each discovery state in a clean process, separately from timing.
+    sys.path.insert(0,str(nw/'tools/neverd-worker/tests'))
+    from transport_test import Client
+    sides1={}
+    for stage in ('original','entry'):
+        states={}
+        for ready in (False,True):
+            with Client(str(tmp/stage/'neverd-worker'))as c:
+                def request(op,args):
+                    r=c.call(op,args,timeout=300)
+                    assert r['status']=='ok',str(r)[:120]
+                    return r['payload']
+                request('open',dict(path=str(tmp/'inputs/riscv64-ls.elf'),warm=False,analysis=True,step_discovery=True,read_only=True,prepare_views=False))
+                if ready:
+                    msg=c.next(lambda x:x.get('type')=='heartbeat'and (x.get('background')or{}).get('state')in('ready','unavailable'),timeout=300)
+                    assert msg['background']['state']=='ready'
+                view=request('listing',dict(address='0x5b4c',sub=0,before=0,after=18,complete_anchor_item=True,recover_address='0x5b4c',if_none_match=''))
+                states[str(ready)]=view['lines']
+        sides1[stage]=states
+        save(out/'riscv-states.json',sides1)
+    assert sides1['original']==sides1['entry']
+    for state,name in [('False','unk_3C00'),('True','___libc_start_main')]:
+        tail=sides1['entry'][state][-1]
+        assert tail['target']=='0x3c00' and tail['text'].endswith(name),tail
+    save(out/'gui-complete.json' ,dict(pairs=rounds,requests=len(execution)*len(tasks)*4,errors=len(errors)))
     assert not errors,errors[:2]
 if __name__=='__main__':run()

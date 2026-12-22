@@ -1,5 +1,5 @@
 diff --git a/docs/architecture.md b/docs/architecture.md
-index a26d7ea84f..5b8eec699d 100644
+index 77dcac7d41..ae12c959ce 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
 @@ -5678,6 +5678,15 @@ instruction range needs no tree traversal. Intersecting ranges retain the
@@ -32,7 +32,7 @@ index a26d7ea84f..5b8eec699d 100644
  it read: a later load starts from the restriction the caller requested, or from
  none, so analysis of a replacement image cannot be limited to the previous
 diff --git a/docs/gui.md b/docs/gui.md
-index b781b87919..bc3154cf0e 100644
+index 1b7c2d5e2f..7a7494ffa5 100644
 --- a/docs/gui.md
 +++ b/docs/gui.md
 @@ -181,6 +181,12 @@ properties, stack variables and deletion, separate from everyday edits.
@@ -304,10 +304,10 @@ index b38476ec70..9c7fe0ff41 100644
    emit searchDocumentChanged();
    if (settledJump)
 diff --git a/tools/neverd-gui/tests/WorkbenchTests.cpp b/tools/neverd-gui/tests/WorkbenchTests.cpp
-index 44deb824f0..f042a5acdc 100644
+index 506fd2e8c4..68f748931f 100644
 --- a/tools/neverd-gui/tests/WorkbenchTests.cpp
 +++ b/tools/neverd-gui/tests/WorkbenchTests.cpp
-@@ -5032,11 +5032,30 @@ private slots:
+@@ -5315,11 +5315,30 @@ private slots:
      QCOMPARE(listing->currentAddress(), std::optional<Address>(target));
      QVERIFY(first.first > Base && first.first < target);
      QVERIFY(!*fetchingAtJump);
