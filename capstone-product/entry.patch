@@ -1,488 +1,473 @@
 diff --git a/docs/architecture.md b/docs/architecture.md
-index 385c9c0d7f..d58814fb3a 100644
+index 6e5805c8bf..efc24f2b3f 100644
 --- a/docs/architecture.md
 +++ b/docs/architecture.md
-@@ -13895,6 +13895,13 @@ only separately authenticated producer occurrences can stand as direct roots.
- Closing an active cycle introduces no new source; the existing pending-walk
- owner still requires every incoming definition before its result can be reused.
- 
-+Proof points are keyed by the full operation address and sequence. A strictly
-+increasing stream stays contiguous. The first out-of-order or duplicate point
-+moves the prefix to the ordered map; a duplicate retires the mapping, and
-+further copies remain ambiguous. Both representations use the same work
-+charges and remap block IDs after pruning. A retained snapshot owns one
-+pre-sized operation buffer; it does not borrow mutable instruction storage.
+@@ -5678,6 +5678,15 @@ instruction range needs no tree traversal. Intersecting ranges retain the
+ same half-open field-start selection, target-owner checks and instruction-end
+ relative adjustment on every architecture and format. No cached range or
+ mutation invalidation is introduced.
++For a finite jump-table domain, the occurrence and its mask use the same
++unsigned edge predicates. The mask can reuse the completed value walk.
++An absent occurrence is still distinct from a present value outside the
++domain or an incomplete proof. A local, unguarded comparison with equal
++input widths cannot filter a plain merge of a different width. The resolver
++records the comparison width, not an answer for a particular merge. Joined
++guards and explicit zero extensions still check the narrower lane. A back
++edge that depends on a retired activation still requires a fresh walk.
 +
- An immutable resolver graph may retain completed backward definition searches
- in a bounded, lazily allocated table. Exact block, use position, register view
- and target-register identity bind each entry. Value and affine-frame proofs
-@@ -13904,6 +13911,13 @@ never retained. Hits debit every operation the original scan would visit,
- including the returned candidate, so reuse preserves evidence-budget outcomes.
- Short prefixes keep their ordinary scan. Graph replacement retires the table.
+ The jump-table resolver shares complete guest-address COPY/ZEXT tracing across
+ ordinary, unscaled and two-level loads. An AArch64 compact load whose index is
+ a same-block zero-extend of a dense low-bit AND uses that mask as the selector
+@@ -6990,7 +6999,11 @@ boundary when called directly. A fresh session selects the requested function;
+ a restricted session can switch entries without analyzing unrelated bodies.
+ An existing whole-image analysis remains intact. CFG and recovered function
+ disassembly keep their LowIR-only depth; browsing instructions does not trigger
+-MedIR or ABI recovery. Source and other analysis views continue through the
++MedIR or ABI recovery. A deferred run completes its call-register summaries
++before cleanup removes a LowIR body, so they see the same functions as
++an eager run. Finding a switch or an absorbed entry without removing a
++body leaves those summaries for MedIR resumption.
++Source and other analysis views continue through the
+ shared ABI preparation, and bytecode retains its whole-program view. A query's selection ends with the image
+ it read: a later load starts from the restriction the caller requested, or from
+ none, so analysis of a replacement image cannot be limited to the previous
+diff --git a/docs/gui.md b/docs/gui.md
+index c05b976232..f71c0a98c8 100644
+--- a/docs/gui.md
++++ b/docs/gui.md
+@@ -181,6 +181,11 @@ properties, stack variables and deletion, separate from everyday edits.
+ **Copy address** uses the `0x` icon to distinguish it from **Copy**.
+ The shortcuts and the disassembly's menu order are unchanged.
  
-+When a loop reopens a value walk, the frozen predecessor may also reuse the
-+local check for whether its branch can constrain this predicate mode. This
-+check depends on the target register views, not the current value. A hit pays
-+for the full producer scan. A short budget follows the ordinary walk, and a
-+partial scan never replaces a completed one. The successor, edge polarity,
-+operand values and active cycle dependencies are still evaluated on each walk.
++A jump in the disassembly loads the destination with its preceding context
++and a margin below the visible rows. It need not prepare every function in
++the next page before painting the destination. Scrolling loads more rows.
++An item's header and instruction stay together at the jump.
 +
- Frame-memory proofs may similarly retain the next possible writer by exact
- block and use position. Stores, atomics, calls and all intrinsics remain
- candidates for the ordinary effect and alias checks. This bounded table stores
-@@ -13918,6 +13932,8 @@ before the use still provide ordinary value evidence; independent scalar masks
- may still prove bounds on an otherwise unknown loaded value.
- 
- The resolver's point-sensitive stack identity uses anchored affine equations.
-+The batch indexes frame equations by block and matches the complete block,
-+position and base key, with the same evidence charges as an ordered lookup.
- Cyclic predecessors share equation nodes instead of recursively expanding the
- same frame state for each query. Every incoming value must agree; unanchored
- cycles, nonzero loop deltas and overflowing intermediate offsets invalidate
+ Double-clicking a function name in a code view follows it in that same window,
+ keeping its C or LLVM C representation even when the window is locked. Back and
+ forward navigation also stays in the active code window and returns it to where
 diff --git a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
-index 68ffbec3b4..79c594b5a2 100644
+index 79c594b5a2..3664661c6a 100644
 --- a/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
 +++ b/lib/ir/low/jumptable/JumpTableResolverSlice.cpp
-@@ -312,6 +312,28 @@ resolverConditionEdges(const ResolverInsnSnapshot &Insn) {
-                          : std::nullopt;
- }
- 
-+// Unconstrained serves queries that compare reaching values structurally. Only
-+// the finite-domain solver interprets an edge constraint; for a structural
-+// match, a constraint wrapper could only make an arm differ from the value it
-+// constrains. Leaving the constraint out over-approximates the feasible values.
-+enum class ResolverPredicateMode : uint8_t {
-+  Equality,
-+  Unsigned,
-+  Joined,
-+  Unconstrained
-+};
-+
-+// The last instruction determines one condition and one local producer search.
-+// Its applicability depends on the predicate mode and register views, never
-+// on which successor or value reached the edge. A negative position means
-+// no predicate walk is needed; a nonnegative one still needs a fresh walk.
-+struct ResolverPredicateDemand {
-+  const TargetRegInfo *Registers = nullptr;
-+  size_t Work = 0;
-+  int Before = -1;
-+  ResolverPredicateMode Mode = ResolverPredicateMode::Equality;
-+};
-+
- struct ResolverFlowBlock {
-   va_t Start = 0;
-   std::vector<LowOp> Ops;
-@@ -322,6 +344,92 @@ struct ResolverFlowBlock {
-   bool HasOpaqueTerminator = false;
-   bool HasResumableTerminator = false;
-   const ResolverInsnSnapshot *LastInsn = nullptr;
-+  mutable ResolverPredicateDemand PredicateDemand;
-+};
-+
-+// Most graphs emit strictly increasing (address, sequence) pairs. Keep that
-+// stream contiguous. The first exception moves its prefix to the ordinary
-+// tree once, so disordered input never needs repeated linear insertions.
-+class ResolverProofPoints {
-+  using Point = detail::JumpTableProofPoint;
-+  using Location = detail::JumpTableProofLocation;
-+  using Record = std::pair<Point, Location>;
-+  std::vector<Record> Ordered;
-+  std::pmr::map<Point, Location> Tree;
-+  bool UsingTree = false;
-+
-+public:
-+  explicit ResolverProofPoints(std::pmr::memory_resource *Storage)
-+      : Tree(Storage) {}
-+  size_t size() const { return UsingTree ? Tree.size() : Ordered.size(); }
-+
-+  // A second occurrence retires the unique mapping. The caller owns the
-+  // ambiguous set, including any further occurrences, and all work charges.
-+  template <typename Charge>
-+  bool record(Point Key, Location Value, Charge &&ChargeNew, bool &Duplicate) {
-+    Duplicate = false;
-+    if (!UsingTree) {
-+      if (Ordered.empty() || Ordered.back().first < Key) {
-+        if (!ChargeNew())
-+          return false;
-+        Ordered.emplace_back(Key, Value);
-+        return true;
-+      }
-+      for (const auto &R : Ordered)
-+        Tree.emplace_hint(Tree.end(), R);
-+      std::vector<Record>().swap(Ordered);
-+      UsingTree = true;
-+    }
-+    auto It = ascendingLowerBound(Tree, Key);
-+    if (It != Tree.end() && It->first == Key) {
-+      Tree.erase(It);
-+      Duplicate = true;
-+      return true;
-+    }
-+    if (!ChargeNew())
-+      return false;
-+    Tree.emplace_hint(It, Key, Value);
-+    return true;
-+  }
-+
-+  void remap(llvm::ArrayRef<int> OldToNew) {
-+    auto keep = [&](Location &L) {
-+      int &Old = L.first;
-+      if (Old < 0 || Old >= static_cast<int>(OldToNew.size()) ||
-+          OldToNew[Old] < 0)
-+        return false;
-+      Old = OldToNew[Old];
-+      return true;
-+    };
-+    if (UsingTree) {
-+      for (auto It = Tree.begin(); It != Tree.end();)
-+        if (keep(It->second))
-+          ++It;
-+        else
-+          It = Tree.erase(It);
-+      return;
-+    }
-+    auto Out = Ordered.begin();
-+    for (auto It = Ordered.begin(); It != Ordered.end(); ++It)
-+      if (keep(It->second)) {
-+        if (Out != It)
-+          *Out = *It;
-+        ++Out;
-+      }
-+    Ordered.erase(Out, Ordered.end());
-+  }
-+
-+  std::optional<Location> lookup(Point Key,
-+                                 detail::ResolverPointLookup &Points) const {
-+    if (UsingTree)
-+      return Points.find(Tree, Key);
-+    auto It =
-+        std::lower_bound(Ordered.begin(), Ordered.end(), Key,
-+                         [](const Record &R, Point P) { return R.first < P; });
-+    if (It == Ordered.end() || It->first != Key)
-+      return std::nullopt;
-+    return It->second;
-+  }
+@@ -326,12 +326,14 @@ enum class ResolverPredicateMode : uint8_t {
+ // The last instruction determines one condition and one local producer search.
+ // Its applicability depends on the predicate mode and register views, never
+ // on which successor or value reached the edge. A negative position means
+-// no predicate walk is needed; a nonnegative one still needs a fresh walk.
++// no predicate walk is needed. A known comparison width can rule out a
++// particular incoming merge; never cache that decision for the next value.
+ struct ResolverPredicateDemand {
+   const TargetRegInfo *Registers = nullptr;
+   size_t Work = 0;
+   int Before = -1;
+   ResolverPredicateMode Mode = ResolverPredicateMode::Equality;
++  uint16_t ComparisonWidth = 0;
  };
  
- struct ResolverFlowGraph {
-@@ -334,8 +442,7 @@ struct ResolverFlowGraph {
-           std::pmr::new_delete_resource());
-   std::vector<ResolverFlowBlock> Blocks;
-   std::pmr::map<va_t, int> InsnToBlock{IndexStorage.get()};
--  std::pmr::map<detail::JumpTableProofPoint, detail::JumpTableProofLocation>
--      PointToOp{IndexStorage.get()};
-+  ResolverProofPoints PointToOp{IndexStorage.get()};
-   std::pmr::set<detail::JumpTableProofPoint> AmbiguousPoints{
-       IndexStorage.get()};
-   std::set<va_t> InstructionGuards;
-@@ -349,7 +456,7 @@ struct ResolverFlowGraph {
- 
-   std::optional<detail::JumpTableProofLocation>
-   findPoint(detail::JumpTableProofPoint Point) const {
--    return Points.find(PointToOp, Point);
-+    return PointToOp.lookup(Point, Points);
-   }
- 
-   ResolverFlowGraph() = default;
-@@ -642,16 +749,15 @@ static ResolverFlowGraph buildResolverFlowGraph(
-           continue;
-         if (!consumeProofPointLookup(Graph.PointToOp.size()))
-           return failIncomplete();
--        auto Unique = ascendingLowerBound(Graph.PointToOp, Point);
--        if (Unique == Graph.PointToOp.end() || Unique->first != Point) {
--          if (!consumeProduct(ProofPointKeyWork + ProofLocationWork, 2) ||
--              !consumeWork())
--            return failIncomplete();
--          Graph.PointToOp.emplace_hint(
--              Unique, Point, detail::JumpTableProofLocation{Id, OpIndex});
-+        auto chargeNew = [&] {
-+          return consumeProduct(ProofPointKeyWork + ProofLocationWork, 2) &&
-+                 consumeWork();
-+        };
-+        bool Duplicate;
-+        if (!Graph.PointToOp.record(Point, {Id, OpIndex}, chargeNew, Duplicate))
-+          return failIncomplete();
-+        if (!Duplicate)
-           continue;
--        }
--        Graph.PointToOp.erase(Unique);
-         if (!consumeProduct(ProofPointKeyWork, 2) || !consumeWork())
-           return failIncomplete();
-         Graph.AmbiguousPoints.emplace_hint(Ambiguous, Point);
-@@ -994,18 +1100,9 @@ static ResolverFlowGraph buildResolverFlowGraph(
-         ++It;
-       }
-     }
--    for (auto It = Graph.PointToOp.begin(); It != Graph.PointToOp.end();) {
--      if (!consumeWork())
--        return failIncomplete();
--      const int Old = It->second.first;
--      if (Old < 0 || Old >= static_cast<int>(OldToNew.size()) ||
--          OldToNew[Old] < 0)
--        It = Graph.PointToOp.erase(It);
--      else {
--        It->second.first = OldToNew[Old];
--        ++It;
--      }
--    }
-+    if (!consumeWork(Graph.PointToOp.size()))
-+      return failIncomplete();
-+    Graph.PointToOp.remap(OldToNew);
-     for (auto It = Graph.InstructionGuards.begin();
-          It != Graph.InstructionGuards.end();) {
-       if (!consumeWork() || !consumeLookup(Graph.InsnToBlock.size()))
-@@ -2570,17 +2667,6 @@ static bool provesExactUnsignedModuloRecipe(
-   return Width == 32 && matchesObservedHighHalf();
- }
- 
--// Unconstrained serves queries that compare reaching values structurally. Only
--// the finite-domain solver interprets an edge constraint; for a structural
--// match, a constraint wrapper could only make an arm differ from the value it
--// constrains. Leaving the constraint out over-approximates the feasible values.
--enum class ResolverPredicateMode : uint8_t {
--  Equality,
--  Unsigned,
--  Joined,
--  Unconstrained
--};
--
- // The source of truth for the predicate forms used by edge refinement. Local
- // shape inspection may avoid reconstructing operands only when this policy
- // cannot use their producer, and its exact, unguarded shape is known.
-@@ -2844,7 +2930,7 @@ struct CFGBuilder::ResolverGraphCache {
-     std::optional<JumpTableStorageRange> ImplicitRange;
-   };
- 
--  std::vector<std::vector<LowOp>> OwnedOps;
-+  std::vector<LowOp> OwnedOps;
-   std::vector<std::vector<va_t>> OwnedTargets;
-   std::vector<ResolverInsnSnapshot> Snapshot;
-   std::set<va_t> BlockStarts;
-@@ -3226,13 +3312,23 @@ struct CFGBuilder::ResolverGraphCache {
-     // Moving the snapshot vector preserves the addresses held by LastInsn.
-     // Freeze its borrowed payloads before any proposal can mutate or roll back
-     // the originating instruction map or an override vector.
--    OwnedOps.reserve(Snapshot.size());
-+    // retainedPayload bounded the sum. Reserve the entire buffer before
-+    // publishing any slices; later appends must not invalidate earlier ones.
-+    size_t OpCount = 0;
-+    for (const auto &I : Snapshot)
-+      OpCount += I.Ops.size();
-+    OwnedOps.reserve(OpCount);
-     OwnedTargets.reserve(Snapshot.size());
-     for (auto &I : Snapshot) {
--      OwnedOps.emplace_back(I.Ops.begin(), I.Ops.end());
-+      if (I.Ops.empty()) {
-+        I.Ops = {};
-+      } else {
-+        const size_t Start = OwnedOps.size();
-+        OwnedOps.insert(OwnedOps.end(), I.Ops.begin(), I.Ops.end());
-+        I.Ops = llvm::ArrayRef<LowOp>(OwnedOps).drop_front(Start);
-+      }
-       OwnedTargets.emplace_back(I.JumpTableTargets.begin(),
-                                 I.JumpTableTargets.end());
--      I.Ops = OwnedOps.back();
-       I.JumpTableTargets = OwnedTargets.back();
-     }
-     Owners.reserve(B.ResolvedTableInfo.size());
-@@ -6374,10 +6470,8 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-   // Inspect only an exact, unguarded local producer and transparent boolean
+ struct ResolverFlowBlock {
+@@ -6346,7 +6348,14 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+         (Query->Relation == JumpTableValueRelation::JoinedUnsignedFeasibleSet ||
+          Query->Relation == JumpTableValueRelation::GuardedUnsignedLessThan))
+       return ResolverPredicateMode::Joined;
+-    if (Query && Query->Relation == JumpTableValueRelation::UnsignedFeasibleSet)
++    // Presence and the finite mask ask about the same occurrence. Resolve
++    // it under the mask's predicates from the start: switching policies
++    // between the two would discard every completed loop and frame walk.
++    // A missing occurrence is a complete false; an unresolved value still
++    // marks the query incomplete. No predicate or depth check is bypassed.
++    if (Query &&
++        (Query->Relation == JumpTableValueRelation::ResolvableValue ||
++         Query->Relation == JumpTableValueRelation::UnsignedFeasibleSet))
+       return ResolverPredicateMode::Unsigned;
+     // ConstantAddress is a structural match of one discovered pointer. An
+     // edge constraint wraps that pointer and can only make an equal arm
+@@ -6471,7 +6480,8 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
    // transports. An unsupported shape cannot constrain this query, regardless
    // of the values of its operands. Unknown producers keep the complete walk.
--  auto predicateCannotFilter = [&](int Block, int Before, NdVar V) {
--    const auto Mode = predicateMode(ActiveValueQuery);
--    if (Mode == ResolverPredicateMode::Unconstrained)
--      return true;
-+  auto predicateCannotFilter = [&](int Block, int Before, NdVar V,
-+                                   ResolverPredicateMode Mode) {
+   auto predicateCannotFilter = [&](int Block, int Before, NdVar V,
+-                                   ResolverPredicateMode Mode) {
++                                   ResolverPredicateMode Mode,
++                                   uint16_t &ComparisonWidth) {
      const auto &B = Graph.Blocks[Block];
      while (V.Size == 1) {
        if (V.isConst())
-@@ -6740,12 +6834,31 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-     if (!consumeProofPointLookup())
-       return resolverInvalid();
-     const LowOp &Branch = *Edges->Condition;
--    const auto Point = Graph.findPoint({Branch.Addr, Branch.Seq});
--    if (!Point || Point->first != Pred ||
--        predicateCannotFilter(Pred, Point->second, Branch.Inputs[1]))
-+    const auto Mode = predicateMode(ActiveValueQuery);
-+    if (Mode == ResolverPredicateMode::Unconstrained)
-+      return Value;
-+    // A loop can reach the same branch through many different lanes and
-+    // activations. Only reuse the local shape check, not its operands. Keep
-+    // the cold path on a short budget and never publish a partial scan.
-+    auto &Demand = PredBlock.PredicateDemand;
-+    int Before = -1;
-+    if (GraphWorkBudget && Demand.Registers == &TRI && Demand.Mode == Mode &&
-+        Demand.Work <= *GraphWorkBudget) {
-+      consumeEvidence(Demand.Work);
-+      Before = Demand.Before;
-+    } else {
-+      const size_t Start = GraphWorkBudget ? *GraphWorkBudget : 0;
-+      const auto Point = Graph.findPoint({Branch.Addr, Branch.Seq});
-+      if (Point && Point->first == Pred &&
-+          !predicateCannotFilter(Pred, Point->second, Branch.Inputs[1], Mode))
-+        Before = Point->second;
-+      if (GraphWorkBudget && !EvidenceBudgetExhausted)
-+        Demand = {&TRI, Start - *GraphWorkBudget, Before, Mode};
-+    }
-+    if (Before < 0)
+@@ -6495,8 +6505,13 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+       case NdOp::BOOL_XOR:
+       case NdOp::INT_SLESS:
+       case NdOp::INT_SLESSEQUAL:
++        return !resolverPredicateCanFilter(Def.Opcode, Mode);
++      case NdOp::INT_EQUAL:
++      case NdOp::INT_NOTEQUAL:
+       case NdOp::INT_LESS:
+       case NdOp::INT_LESSEQUAL:
++        if (Def.NumInputs == 2 && Def.Inputs[0].Size == Def.Inputs[1].Size)
++          ComparisonWidth = Def.Inputs[0].Size;
+         return !resolverPredicateCanFilter(Def.Opcode, Mode);
+       case NdOp::COPY:
+       case NdOp::BOOL_NOT:
+@@ -6841,22 +6856,35 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
+     // activations. Only reuse the local shape check, not its operands. Keep
+     // the cold path on a short budget and never publish a partial scan.
+     auto &Demand = PredBlock.PredicateDemand;
++    uint16_t ComparisonWidth = 0;
+     int Before = -1;
+     if (GraphWorkBudget && Demand.Registers == &TRI && Demand.Mode == Mode &&
+         Demand.Work <= *GraphWorkBudget) {
+       consumeEvidence(Demand.Work);
+       Before = Demand.Before;
++      ComparisonWidth = Demand.ComparisonWidth;
+     } else {
+       const size_t Start = GraphWorkBudget ? *GraphWorkBudget : 0;
+       const auto Point = Graph.findPoint({Branch.Addr, Branch.Seq});
+       if (Point && Point->first == Pred &&
+-          !predicateCannotFilter(Pred, Point->second, Branch.Inputs[1], Mode))
++          !predicateCannotFilter(Pred, Point->second, Branch.Inputs[1], Mode,
++                                 ComparisonWidth))
+         Before = Point->second;
+       if (GraphWorkBudget && !EvidenceBudgetExhausted)
+-        Demand = {&TRI, Start - *GraphWorkBudget, Before, Mode};
++        Demand = {&TRI, Start - *GraphWorkBudget, Before, Mode,
++                  ComparisonWidth};
+     }
+     if (Before < 0)
        return Value;
++    // Reconstructing an unrelated predicate can traverse the very loop we
++    // are joining. With equal-width inputs the scalar in constrainPredicate
++    // stays at that width, including the (x - c) == 0 rewrite. A plain merge
++    // needs an exact match. Joined guards can instead prove zero upper bytes,
++    // and explicit extensions can match their input, so keep those walks.
++    if (Mode != ResolverPredicateMode::Joined && ComparisonWidth &&
++        Value.Value->K == ResolverValueExpr::Kind::Merge &&
++        ComparisonWidth != Value.Value->Size)
++      return Value;
      ResolverResult Condition =
--        resolvePredicate(Pred, Point->second, Branch.Inputs[1], Depth + 1);
-+        resolvePredicate(Pred, Before, Branch.Inputs[1], Depth + 1);
+         resolvePredicate(Pred, Before, Branch.Inputs[1], Depth + 1);
      return constrainOnCondition(std::move(Value), std::move(Condition),
-                                 IsTaken);
-   };
-@@ -6877,7 +6990,9 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-     return detail::AffineFrameState::constant(Offset);
-   };
-   using FrameKey = std::tuple<int, int, uint64_t>;
--  std::map<FrameKey, FrameResult> FrameMemo;
-+  // A loop revisits the same frame equations. Like value and memory walks,
-+  // index their stable nodes by block, retaining the complete key and charges.
-+  ResolverBlockMemo<FrameKey, FrameResult> FrameMemo;
-   std::function<FrameResult(int, int, uint64_t, unsigned)> resolveFrameBase;
-   std::function<FrameResult(int, int, const NdVar &, unsigned)> resolveFrameVar;
+diff --git a/lib/pipeline/Pipeline.cpp b/lib/pipeline/Pipeline.cpp
+index 81acfd5277..a1e7fdcd17 100644
+--- a/lib/pipeline/Pipeline.cpp
++++ b/lib/pipeline/Pipeline.cpp
+@@ -455,11 +455,15 @@ PipelineResult Pipeline::run(const BinaryImage &Img, llvm::LLVMContext &Ctx,
+           for (va_t T : JT.Targets)
+             JTTargets.insert(T);
  
-@@ -6994,7 +7109,7 @@ std::vector<bool> CFGBuilder::tableValuesMatchAtUses(
-       return frameInvalid();
-     // Publish the equation's identity before collecting dependencies. A
-     // backedge reuses this node instead of expanding a context-local Cycle.
--    MemoIt = FrameMemo.try_emplace(Key, Reference).first;
-+    MemoIt = FrameMemo.emplace(Key, Reference).first;
+-      if (!JTTargets.empty()) {
+-        // Summaries must see the same pre-cleanup bodies as an eager run.
++      const auto IsSpurious = [&](const LowFunc &LF) {
++        return LF.JumpTables.empty() && JTTargets.count(LF.Entry);
++      };
++      if (!JTTargets.empty() && llvm::any_of(Result.LowFuncs, IsSpurious)) {
++        // Only removing a body changes the inputs of deferred call summaries.
++        // A selected switch usually has no separate case functions to erase.
+         completeCallEffects(Opts, Result);
+         for (const auto &LF : Result.LowFuncs) {
+-          if (!JTTargets.count(LF.Entry) || !LF.JumpTables.empty())
++          if (!IsSpurious(LF))
+             continue;
+           auto AuditIt = std::find_if(Result.FunctionAudits.begin(),
+                                       Result.FunctionAudits.end(),
+@@ -473,13 +477,7 @@ PipelineResult Pipeline::run(const BinaryImage &Img, llvm::LLVMContext &Ctx,
+           }
+         }
+         size_t Before = Result.LowFuncs.size();
+-        Result.LowFuncs.erase(
+-            std::remove_if(Result.LowFuncs.begin(), Result.LowFuncs.end(),
+-                           [&](const LowFunc &LF) {
+-                             return JTTargets.count(LF.Entry) &&
+-                                    LF.JumpTables.empty();
+-                           }),
+-            Result.LowFuncs.end());
++        llvm::erase_if(Result.LowFuncs, IsSpurious);
+         size_t Removed = Before - Result.LowFuncs.size();
+         if (Removed > 0)
+           LLVM_DEBUG(llvm::dbgs()
+@@ -515,7 +513,14 @@ PipelineResult Pipeline::run(const BinaryImage &Img, llvm::LLVMContext &Ctx,
+       // Only an actual CFG owner can absorb a guessed entry. Instruction
+       // completeness and exception-rewrite admission remain separate checks.
+       if (!Absorbed.empty()) {
+-        completeCallEffects(Opts, Result);
++        const auto IsAbsorbed = [&](const LowFunc &LF) {
++          return Absorbed.count(LF.Entry) != 0;
++        };
++        // An audit may refer to a guess which never produced a body.
++        if (llvm::any_of(Result.LowFuncs, IsAbsorbed)) {
++          completeCallEffects(Opts, Result);
++          llvm::erase_if(Result.LowFuncs, IsAbsorbed);
++        }
+         for (auto &Audit : Result.FunctionAudits) {
+           if (Absorbed.count(Audit.Entry)) {
+             Audit.Disposition =
+@@ -523,12 +528,6 @@ PipelineResult Pipeline::run(const BinaryImage &Img, llvm::LLVMContext &Ctx,
+             Audit.HasLowIR = false;
+           }
+         }
+-        Result.LowFuncs.erase(std::remove_if(Result.LowFuncs.begin(),
+-                                             Result.LowFuncs.end(),
+-                                             [&](const LowFunc &LF) {
+-                                               return Absorbed.count(LF.Entry);
+-                                             }),
+-                              Result.LowFuncs.end());
+       }
+     }
  
-     const ResolverFlowBlock &B = Graph.Blocks[Block];
-     const NdVar FrameRegister = NdVar::reg(
-diff --git a/unittests/lift/core/ResolverGraphCacheTests.cpp b/unittests/lift/core/ResolverGraphCacheTests.cpp
-index 662c845579..4d213e427e 100644
---- a/unittests/lift/core/ResolverGraphCacheTests.cpp
-+++ b/unittests/lift/core/ResolverGraphCacheTests.cpp
-@@ -1505,6 +1505,17 @@ struct ResolverGraphCacheTestAccess {
-     B.Insns.at(0x100).Ops.front().Inputs[0] = NdVar::cst(8, 8);
-   }
- 
-+  static void setUseSequences(CFGBuilder &B, va_t Address,
-+                              std::initializer_list<int> Sequences) {
-+    auto &Ops = B.Insns.at(Address).Ops;
-+    LowOp Use = Ops.front();
-+    Ops.clear();
-+    for (int Seq : Sequences) {
-+      Use.Seq = Seq;
-+      Ops.push_back(Use);
-+    }
-+  }
-+
-   static void changeUseSequence(CFGBuilder &B, va_t Address, int Sequence) {
-     B.Insns.at(Address).Ops.front().Seq = Sequence;
-   }
-@@ -4708,6 +4719,29 @@ TEST(ResolverGraphCache, EqualCountsDoNotHideBackedgesRootsOrChangedOps) {
-   }
+diff --git a/tools/neverd-gui/app/ListingView.cpp b/tools/neverd-gui/app/ListingView.cpp
+index b38476ec70..4e7e84167e 100644
+--- a/tools/neverd-gui/app/ListingView.cpp
++++ b/tools/neverd-gui/app/ListingView.cpp
+@@ -269,12 +269,15 @@ void ListingView::clear() {
+ void ListingView::jumpTo(Address address) {
+   scrollJump_.stop();
+   pendingJump_ = address;
+-  // A new view needs its viewport before adjacent functions. Ordinary
+-  // prefetch fills both margins after these current rows have arrived.
++  // Fetch the viewport and its normal forward margin, not another page
++  // of functions whose analysis would delay the destination's first paint.
++  // A new view still paints before either margin is prefetched.
+   const bool firstPage = lines_.empty();
+-  const int pageLines = ::neverd::limits::gui::kListingViewPageLines;
++  const int margin =
++      firstPage ? 0 : ::neverd::limits::gui_config::kListingViewPrefetchMargin;
+   request(Fetch::Jump, address, 0, firstPage ? 0 : JumpContextBefore,
+-          firstPage ? std::min(visibleLines(), pageLines) : pageLines);
++          std::min(visibleLines() + margin,
++                   ::neverd::limits::gui::kListingViewPageLines));
  }
  
-+TEST(ResolverGraphCache, DisorderedAndRepeatedPointsKeepOnlyUniqueUses) {
-+  auto Image = image();
-+  CFGBuilder B;
-+  auto Q = Access::seedPredecessorLane(B, Image, 80);
-+  std::vector<Access::Query> Queries;
-+  for (int Seq : {0, 1, 2, 3}) {
-+    Q.UseSeq = Seq;
-+    Queries.push_back(Q);
-+  }
-+  auto Check = [&](std::initializer_list<int> Sequences,
-+                   std::vector<bool> Expected) {
-+    Access::setUseSequences(B, Q.UseAddr, Sequences);
-+    const auto A = Access::batch(B, Queries, 1000000, 128);
-+    EXPECT_EQ(A.Values, Expected);
-+    EXPECT_EQ(Access::batch(B, Queries, 1000000, 128), A);
-+  };
-+  Check({0, 1, 2}, {true, true, true, false});
-+  Check({2, 0, 1}, {true, true, true, false});
-+  Check({2, 0, 2, 1, 2}, {true, true, false, false});
-+  Check({0, 0, 1, 1, 2}, {false, false, true, false});
-+  Check({0, 1, 2}, {true, true, true, false});
+ bool ListingView::rowsCurrent() const {
+@@ -332,8 +335,7 @@ void ListingView::refresh() {
+     return;
+   // A refresh must not supersede a jump that has not arrived yet.
+   if (pendingJump_) {
+-    request(Fetch::Jump, *pendingJump_, 0, JumpContextBefore,
+-            ::neverd::limits::gui::kListingViewPageLines);
++    jumpTo(*pendingJump_);
+     return;
+   }
+   if (lines_.empty())
+@@ -391,7 +393,8 @@ void ListingView::request(Fetch kind, Address address, int sub, int before,
+                       {"sub", sub},
+                       {"before", before},
+                       {"after", after}};
+-  if (kind == Fetch::Jump && lines_.empty())
++  // Keep even a multi-line header together with the destination line.
++  if (kind == Fetch::Jump)
+     payload["complete_anchor_item"] = true;
+   if (kind == Fetch::Jump || kind == Fetch::Refresh)
+     payload["recover_address"] = hexAddress(cursor ? cursor->item : address);
+@@ -427,6 +430,7 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
+   if (serial != serial_ || !session_.loaded())
+     return;
+   const bool settledJump = kind == Fetch::Jump;
++  const bool firstPage = lines_.empty();
+   if (settledJump)
+     pendingJump_.reset();
+   updateLoadingLabel();
+@@ -585,10 +589,12 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
+         !changed.isEmpty())
+       viewport()->repaint(changed);
+   }
+-  // Keep forward context available for continued browsing. A jump already
+-  // brings its immediate backward context; wait for interaction before
+-  // looking farther back and potentially decoding another function.
+-  ensureLoaded(/*prefetchBefore=*/!settledJump);
++  // An ordinary jump has already requested both margins. A long header
++  // can consume some of the forward margin. Fill a short viewport now,
++  // but do not queue another page behind a destination we can already
++  // paint. Scrolling and resizing still refill either margin as usual.
++  if (!settledJump || firstPage || top_ + visibleLines() >= int(lines_.size()))
++    ensureLoaded(/*prefetchBefore=*/!settledJump);
+   emitLocation();
+   emit searchDocumentChanged();
+   if (settledJump)
+diff --git a/tools/neverd-gui/tests/WorkbenchTests.cpp b/tools/neverd-gui/tests/WorkbenchTests.cpp
+index a0ebf33047..7d620a20e1 100644
+--- a/tools/neverd-gui/tests/WorkbenchTests.cpp
++++ b/tools/neverd-gui/tests/WorkbenchTests.cpp
+@@ -4973,6 +4973,14 @@ private slots:
+     QCOMPARE(listing->currentAddress(), std::optional<Address>(target));
+     QVERIFY(first.first > Base && first.first < target);
+     QVERIFY(!*fetchingAtJump);
++    // Do not synchronously fetch an entire page of unrelated functions
++    // beyond the destination. Scrolling still fetches both margins.
++    const int visible = std::max(1, listing->viewport()->height() /
++                                        Access::lineHeight(*listing));
++    const int ahead = Access::rows(*listing) - Access::cursorRow(*listing);
++    QVERIFY(ahead >= visible);
++    QVERIFY(ahead <=
++            visible + ::neverd::limits::gui_config::kListingViewPrefetchMargin);
+     Access::scroll(*listing, -Access::rows(*listing));
+     QTRY_VERIFY_WITH_TIMEOUT(Access::settled(*listing) &&
+                                  Access::first(*listing).first < first.first,
+diff --git a/unittests/PipelineOutcomeTests.cpp b/unittests/PipelineOutcomeTests.cpp
+index 144a0061dc..212f50f199 100644
+--- a/unittests/PipelineOutcomeTests.cpp
++++ b/unittests/PipelineOutcomeTests.cpp
+@@ -633,6 +633,29 @@ BinaryImage switchCallingFloatingLeafImage() {
+   return Image;
+ }
+ 
++TEST(PipelineOutcome, KeepingEverySwitchBodyDefersCallEffects) {
++  const BinaryImage Image = switchCallingFloatingLeafImage();
++  llvm::LLVMContext Context;
++  PipelineOptions Options;
++  Options.OnlyFunctionEntries = {Image.Entry};
++  Options.DeferHighIR = true;
++  auto Eager = Pipeline().run(Image, Context, Options);
++  ASSERT_TRUE(Eager.Success) << Eager.Error;
++  ASSERT_EQ(Eager.LowFuncs.size(), 1u);
++  ASSERT_FALSE(Eager.LowFuncs.front().JumpTables.empty());
++  Options.DeferMedIR = true;
++  auto Deferred = Pipeline().run(Image, Context, Options);
++  ASSERT_TRUE(Deferred.Success) << Deferred.Error;
++  ASSERT_TRUE(Deferred.MedIRDeferred);
++  EXPECT_TRUE(Deferred.PendingCallEffects);
++  Options.DeferMedIR = false;
++  ASSERT_TRUE(Pipeline().resumeMedIR(Image, Options, Deferred))
++      << Deferred.Error;
++  EXPECT_FALSE(Deferred.PendingCallEffects);
++  expectSameSelection(Deferred, Eager);
++  EXPECT_EQ(Deferred.callArgumentSources(), Eager.callArgumentSources());
 +}
 +
- TEST(ResolverGraphCache, RepeatedPointQueriesRetireChangedSequences) {
-   for (auto Format :
-        {BinaryFormat::ELF, BinaryFormat::COFF, BinaryFormat::MachO}) {
-@@ -6162,6 +6196,38 @@ TEST(ResolverPendingCycles, BatchAndSingleQueriesIncludeTheLateLoopDefinition) {
-         }
+ TEST(PipelineOutcome, JumpTableRebuildsKeepTheImageX87Graphs) {
+   // A run whose jump-table arbitration rebuilds its functions builds them
+   // under protected relocation slots of its own.  The x87 call graphs the
+diff --git a/unittests/lift/core/ResolverGraphCacheTests.cpp b/unittests/lift/core/ResolverGraphCacheTests.cpp
+index 4d213e427e..eeea5344b5 100644
+--- a/unittests/lift/core/ResolverGraphCacheTests.cpp
++++ b/unittests/lift/core/ResolverGraphCacheTests.cpp
+@@ -590,7 +590,8 @@ struct ResolverGraphCacheTestAccess {
+   }
+ 
+   static Query seedUnusedPredicate(CFGBuilder &B, const BinaryImage &Image,
+-                                   NdOp Opcode, unsigned Variant = 0) {
++                                   NdOp Opcode, unsigned Variant = 0,
++                                   bool Merge = false, uint16_t Width = 1) {
+     B.CurrentImg = &Image;
+     B.CurrentFuncEntry = 0x100;
+     B.JumpTableProofContextComplete = true;
+@@ -611,12 +612,31 @@ struct ResolverGraphCacheTestAccess {
+       R.Ops.push_back(Instruction);
+     };
+     const NdVar Lane = NdVar::reg(0, 4);
+-    Emit(0x100, NdOp::COPY, Lane, {NdVar::scalar(2, 4)});
+-    NdVar Input = NdVar::reg(8, 1);
++    if (Merge) {
++      B.CurrentFuncEntry = 0xd0;
++      B.PersistentCFGRoots = {0xd0};
++      B.BlockStarts.insert({0xd0, 0xd1, 0xe0});
++      Emit(0xd0, NdOp::COND_BR, {},
++           {NdVar::cst(0xe0, Image.getPointerSize()), NdVar::reg(16, 1)});
++      auto &Split = B.Insns.at(0xd0);
++      Split.IsBranch = Split.IsCond = true;
++      Split.BranchTarget = 0xe0;
++      for (va_t Arm : {0xd1, 0xe0}) {
++        Emit(Arm, NdOp::COPY, Lane, {NdVar::scalar(Arm == 0xd1 ? 2 : 3, 4)});
++        Emit(Arm, NdOp::BRANCH, {},
++             {NdVar::cst(0x100, Image.getPointerSize())});
++        B.Insns.at(Arm).IsBranch = true;
++        B.Insns.at(Arm).BranchTarget = 0x100;
++      }
++      Emit(0x100, NdOp::COPY, NdVar::tmp(0x800, 1), {NdVar::scalar(0, 1)});
++    } else {
++      Emit(0x100, NdOp::COPY, Lane, {NdVar::scalar(2, 4)});
++    }
++    NdVar Input = NdVar::reg(8, Width);
+     // The known candidate is independent of this condition's deep operand.
+     // Reconstructing the operand would exceed the ordinary expression depth.
+     for (unsigned I = 0; I < 96; ++I) {
+-      const NdVar Next = NdVar::tmp(0x1000 + I * 8, 1);
++      const NdVar Next = NdVar::tmp(0x1000 + I * 8, Width);
+       Emit(0x101 + I, NdOp::COPY, Next, {Input});
+       Input = Next;
+     }
+@@ -624,7 +644,7 @@ struct ResolverGraphCacheTestAccess {
+     NdVar Output = Condition;
+     if (Variant == 5)
+       Output.Size = 2; // A partial view does not establish an exact producer.
+-    Emit(0x180, Opcode, Output, {Input, NdVar::scalar(1, 1)});
++    Emit(0x180, Opcode, Output, {Input, NdVar::scalar(1, Width)});
+     if (Variant == 1 || Variant == 2) {
+       const NdVar Alias = NdVar::tmp(0x9008, 1);
+       Emit(0x181, Variant == 1 ? NdOp::COPY : NdOp::BOOL_NOT, Alias,
+@@ -6228,6 +6248,47 @@ TEST(ResolverPendingCycles, ChangingModesReopensRegisterAndFrameWalks) {
+   }
  }
  
-+TEST(ResolverPendingCycles, ChangingModesReopensRegisterAndFrameWalks) {
++TEST(ResolverPendingCycles, PresenceSharesTheFiniteWalkNotAnExpiredArm) {
 +  auto Image = image();
++  Image.Arch = Arch::X64;
 +  Image.Bits = Bitness::Bits64;
 +  Image.Format = BinaryFormat::COFF;
++  constexpr size_t Budget = 10000000;
 +  for (bool Memory : {false, true}) {
 +    SCOPED_TRACE(Memory);
 +    CFGBuilder B;
-+    auto Q = Access::seedPendingCycle(B, Image, Memory);
-+    auto Bound = Q.front();
-+    Bound.Relation = Access::Relation::UnsignedLessThan;
-+    Bound.UnsignedUpperBound = 4;
-+    // The late loop value 4 must survive both a change of policy and the
-+    // return to the original mode in the same batch.
-+    const std::vector<Access::Query> Queries{Q.front(), Bound, Q.back()};
-+    constexpr size_t Budget = 10000000;
-+    const auto Full = Access::batch(B, Queries, Budget, 0, 0, true, true, true);
-+    ASSERT_TRUE(Full.Complete);
-+    EXPECT_EQ(Full.Values, (std::vector<bool>{true, false, true}));
-+    ASSERT_EQ(Full.Masks.size(), 3u);
-+    EXPECT_EQ(Full.Masks.front(), 20u);
-+    EXPECT_EQ(Full.Masks.back(), 20u);
-+    const size_t Work = Budget - Full.Remaining;
++    const auto Q = Access::seedPendingCycle(B, Image, Memory).front();
++    auto Present = Q;
++    Present.Relation = Access::Relation::ResolvableValue;
++    Present.UnsignedUpperBound = 0;
++    auto Batch = [&](CFGBuilder &Builder, const Access::Query &First,
++                     size_t Limit) {
++      return Access::batch(Builder, {First, Q}, Limit, 0, 0, true, true, true);
++    };
++    const auto Both = Batch(B, Present, Budget);
++    ASSERT_TRUE(Both.Complete);
++    EXPECT_EQ(Both.Values, (std::vector<bool>{true, true}));
++    EXPECT_EQ(Both.Masks, (std::vector<uint64_t>{0, 20}));
++    // Resolving the occurrence and solving once must not cost more than
++    // solving twice in the same mode. Both arms, including the late 4,
++    // must still reach the solver after all cycle dependencies have closed.
++    EXPECT_GE(Both.Remaining, Batch(B, Q, Budget).Remaining);
++    const size_t Work = Budget - Both.Remaining;
 +    ASSERT_GT(Work, 0u);
 +    for (size_t Limit : {Work - 1, Work, Work + 1}) {
 +      CFGBuilder Cold;
 +      Access::seedPendingCycle(Cold, Image, Memory);
-+      EXPECT_EQ(Access::batch(B, Queries, Limit, 0, 0, true, true, true),
-+                Access::batch(Cold, Queries, Limit, 0, 0, true, true, true));
++      EXPECT_EQ(Batch(B, Present, Limit), Batch(Cold, Present, Limit));
 +    }
++    auto Missing = Present;
++    Missing.UseAddr = 0xdead;
++    const auto Absent = Batch(B, Missing, Budget);
++    EXPECT_TRUE(Absent.Complete);
++    EXPECT_EQ(Absent.Values, (std::vector<bool>{false, true}));
++    EXPECT_EQ(Absent.Masks, Both.Masks);
 +  }
 +}
 +
  TEST(ResolverPendingCycles, RealUpdatesCannotBecomeTransparentBackedges) {
    for (Arch Architecture : {Arch::X86, Arch::X64, Arch::ARM, Arch::AArch64})
      for (bool Memory : {false, true}) {
-@@ -6254,6 +6320,40 @@ TEST(ResolverPredicateDemand, NeededAndUncertainShapesKeepTheCompleteWalk) {
-   }
+@@ -6296,6 +6357,30 @@ TEST(ResolverPredicateDemand, UnusedLocalShapesDoNotExpandTheirOperands) {
+       }
  }
  
-+TEST(ResolverPredicateDemand, RepeatedEdgesRecheckModeAndPayTheSameScan) {
++TEST(ResolverPredicateDemand, MergesSkipOnlyIncompatibleExactComparisons) {
 +  auto Image = image();
-+  constexpr size_t Budget = 1000000;
-+  CFGBuilder Warm;
-+  auto Q = Access::seedUnusedPredicate(Warm, Image, NdOp::INT_LESS, 1);
-+  const auto Seed = Access::batch(Warm, {Q}, Budget);
-+  ASSERT_TRUE(Seed.Complete);
-+  // Change the query so an exact batch hit cannot mask a stale edge decision.
-+  Q.UnsignedUpperBound = 5;
-+  auto Cold = [&](size_t Limit) {
-+    CFGBuilder B;
-+    Access::seedUnusedPredicate(B, Image, NdOp::INT_LESS, 1);
-+    return Access::batch(B, {Q}, Limit, 0, 0, true, true, true);
-+  };
-+  const auto Full = Cold(Budget);
-+  ASSERT_TRUE(Full.Complete);
-+  const size_t Work = Budget - Full.Remaining;
-+  ASSERT_GT(Work, 0u);
-+  for (size_t Limit : {Work - 1, Work, Work + 1, Budget})
-+    EXPECT_EQ(Access::batch(Warm, {Q}, Limit, 0, 0, true, true, true),
-+              Cold(Limit));
-+
-+  // Equality ignores the comparison, but the finite set needs its operand.
-+  // Walking the deep operand must still report an incomplete proof.
-+  Q.Relation = Access::Relation::UnsignedFeasibleSet;
-+  auto Needed = Access::batch(Warm, {Q}, Budget, 0, 0, true, true, true);
-+  EXPECT_FALSE(Needed.Complete);
-+  EXPECT_EQ(Needed, Cold(Budget));
-+  Q.Relation = Access::Relation::UnsignedLessThan;
-+  Q.UnsignedUpperBound = 6;
-+  EXPECT_EQ(Access::batch(Warm, {Q}, Budget, 0, 0, true, true, true),
-+            Cold(Budget));
++  for (NdOp Op : {NdOp::INT_EQUAL, NdOp::INT_NOTEQUAL, NdOp::INT_LESS,
++                  NdOp::INT_LESSEQUAL})
++    for (unsigned Variant : {0u, 1u, 2u, 3u, 4u, 5u})
++      for (uint16_t Width : {1, 4, 8}) {
++        SCOPED_TRACE(static_cast<unsigned>(Op));
++        SCOPED_TRACE(Variant);
++        SCOPED_TRACE(Width);
++        CFGBuilder B;
++        auto Q = Access::seedUnusedPredicate(B, Image, Op, Variant,
++                                             /*Merge=*/true, Width);
++        Q.Relation = Access::Relation::UnsignedFeasibleSet;
++        const auto A = Access::batch(B, {Q}, 1000000, 0, 0, true, true, true);
++        EXPECT_EQ(A.Complete, Variant < 3 && Width != 4);
++        if (A.Complete) {
++          EXPECT_EQ(A.Values, (std::vector<bool>{true}));
++          EXPECT_EQ(A.Masks, (std::vector<uint64_t>{12}));
++        }
++        Q.Relation = Access::Relation::JoinedUnsignedFeasibleSet;
++        EXPECT_FALSE(Access::batch(B, {Q}).Complete);
++      }
 +}
 +
- TEST(ResolverPredicateDemand, PolicyChangesAndBudgetsAgreeColdAndWarm) {
+ TEST(ResolverPredicateDemand, NeededAndUncertainShapesKeepTheCompleteWalk) {
    auto Image = image();
-   CFGBuilder Warm;
+   for (NdOp Opcode :

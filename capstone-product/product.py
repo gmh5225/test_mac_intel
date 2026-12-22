@@ -135,7 +135,7 @@ try:
         assert 'not found' not in links
         if 'libneverd.so =>' in links:assert str(work/stage/'libneverd.so') in links
     run([sys.executable,'-Bu',root/'pairs.py','6'],'measurement')
-    assert set(checks['entry']['names']) == set(checks['original']['names']) | {'ResolverPredicateDemand.RepeatedEdgesRecheckModeAndPayTheSameScan','ResolverGraphCache.DisorderedAndRepeatedPointsKeepOnlyUniqueUses','ResolverPendingCycles.ChangingModesReopensRegisterAndFrameWalks'}
+    assert set(checks['entry']['names']) == set(checks['original']['names']) | {'ResolverPredicateDemand.MergesSkipOnlyIncompatibleExactComparisons','PipelineOutcome.KeepingEverySwitchBodyDefersCallEffects','ResolverPendingCycles.PresenceSharesTheFiniteWalkNotAnExpiredArm'}
     assert len(checks['entry']['names'])==len(checks['original']['names'])+3
     assert checks['entry']['skips']==checks['original']['skips']
     assert not failures,failures
