@@ -32,17 +32,17 @@ index 6e5805c8bf..efc24f2b3f 100644
  it read: a later load starts from the restriction the caller requested, or from
  none, so analysis of a replacement image cannot be limited to the previous
 diff --git a/docs/gui.md b/docs/gui.md
-index c05b976232..f71c0a98c8 100644
+index c05b976232..2adad68914 100644
 --- a/docs/gui.md
 +++ b/docs/gui.md
 @@ -181,6 +181,11 @@ properties, stack variables and deletion, separate from everyday edits.
  **Copy address** uses the `0x` icon to distinguish it from **Copy**.
  The shortcuts and the disassembly's menu order are unchanged.
  
-+A jump in the disassembly loads the destination with its preceding context
++On x86-64 a disassembly jump loads the destination with its preceding context
 +and a margin below the visible rows. It need not prepare every function in
 +the next page before painting the destination. Scrolling loads more rows.
-+An item's header and instruction stay together at the jump.
++A cached header without its instruction is not a valid jump destination.
 +
  Double-clicking a function name in a code view follows it in that same window,
  keeping its C or LLVM C representation even when the window is locked. Back and
@@ -213,30 +213,48 @@ index 81acfd5277..a1e7fdcd17 100644
      }
  
 diff --git a/tools/neverd-gui/app/ListingView.cpp b/tools/neverd-gui/app/ListingView.cpp
-index b38476ec70..4e7e84167e 100644
+index b38476ec70..d1e7eb2c8f 100644
 --- a/tools/neverd-gui/app/ListingView.cpp
 +++ b/tools/neverd-gui/app/ListingView.cpp
-@@ -269,12 +269,15 @@ void ListingView::clear() {
+@@ -269,12 +269,19 @@ void ListingView::clear() {
  void ListingView::jumpTo(Address address) {
    scrollJump_.stop();
    pendingJump_ = address;
 -  // A new view needs its viewport before adjacent functions. Ordinary
 -  // prefetch fills both margins after these current rows have arrived.
-+  // Fetch the viewport and its normal forward margin, not another page
-+  // of functions whose analysis would delay the destination's first paint.
-+  // A new view still paints before either margin is prefetched.
++  // On x86-64 each neighboring function may require its own semantic
++  // stack frame. Fetch the viewport and the normal forward margin first.
++  // Other listings can discover ownership and xrefs while reading ahead;
++  // retain their full context. A new view still paints before prefetch.
    const bool firstPage = lines_.empty();
 -  const int pageLines = ::neverd::limits::gui::kListingViewPageLines;
-+  const int margin =
-+      firstPage ? 0 : ::neverd::limits::gui_config::kListingViewPrefetchMargin;
-   request(Fetch::Jump, address, 0, firstPage ? 0 : JumpContextBefore,
+-  request(Fetch::Jump, address, 0, firstPage ? 0 : JumpContextBefore,
 -          firstPage ? std::min(visibleLines(), pageLines) : pageLines);
-+          std::min(visibleLines() + margin,
-+                   ::neverd::limits::gui::kListingViewPageLines));
++  const int page = ::neverd::limits::gui::kListingViewPageLines;
++  const int margin = ::neverd::limits::gui_config::kListingViewPrefetchMargin;
++  int after = page;
++  if (firstPage)
++    after = std::min(visibleLines(), page);
++  else if (session_.architecture() == QLatin1String("x86_64"))
++    after = std::min(visibleLines() + margin, page);
++  request(Fetch::Jump, address, 0, firstPage ? 0 : JumpContextBefore, after);
  }
  
  bool ListingView::rowsCurrent() const {
-@@ -332,8 +335,7 @@ void ListingView::refresh() {
+@@ -306,6 +313,12 @@ bool ListingView::revealItem(Address address) {
+   // that item's ordinary jump position without consulting the worker.
+   if (lines_[anchor].sub != 0)
+     return false;
++  // A page can also end halfway through an item's header. Without its
++  // instruction or data row, placeJump would silently select a blank line.
++  if (lines_.back().item == address &&
++      std::none_of(item, lines_.cend(),
++                   [](const Line &line) { return contentKind(line.kind); }))
++    return false;
+   scrollJump_.stop();
+   const bool selected = anchor_.has_value();
+   const int oldTop = top_, oldLine = cursorLine_, oldColumn = cursorColumn_;
+@@ -332,8 +345,7 @@ void ListingView::refresh() {
      return;
    // A refresh must not supersede a jump that has not arrived yet.
    if (pendingJump_) {
@@ -246,17 +264,19 @@ index b38476ec70..4e7e84167e 100644
      return;
    }
    if (lines_.empty())
-@@ -391,7 +393,8 @@ void ListingView::request(Fetch kind, Address address, int sub, int before,
+@@ -391,7 +403,10 @@ void ListingView::request(Fetch kind, Address address, int sub, int before,
                        {"sub", sub},
                        {"before", before},
                        {"after", after}};
 -  if (kind == Fetch::Jump && lines_.empty())
-+  // Keep even a multi-line header together with the destination line.
-+  if (kind == Fetch::Jump)
++  if (kind == Fetch::Jump &&
++      (lines_.empty() ||
++       (before == JumpContextBefore &&
++        after < ::neverd::limits::gui::kListingViewPageLines)))
      payload["complete_anchor_item"] = true;
    if (kind == Fetch::Jump || kind == Fetch::Refresh)
      payload["recover_address"] = hexAddress(cursor ? cursor->item : address);
-@@ -427,6 +430,7 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
+@@ -427,6 +442,7 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
    if (serial != serial_ || !session_.loaded())
      return;
    const bool settledJump = kind == Fetch::Jump;
@@ -264,7 +284,7 @@ index b38476ec70..4e7e84167e 100644
    if (settledJump)
      pendingJump_.reset();
    updateLoadingLabel();
-@@ -585,10 +589,12 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
+@@ -585,10 +601,11 @@ void ListingView::accept(Fetch kind, const QJsonObject &payload, quint64 serial,
          !changed.isEmpty())
        viewport()->repaint(changed);
    }
@@ -272,20 +292,19 @@ index b38476ec70..4e7e84167e 100644
 -  // brings its immediate backward context; wait for interaction before
 -  // looking farther back and potentially decoding another function.
 -  ensureLoaded(/*prefetchBefore=*/!settledJump);
-+  // An ordinary jump has already requested both margins. A long header
-+  // can consume some of the forward margin. Fill a short viewport now,
-+  // but do not queue another page behind a destination we can already
-+  // paint. Scrolling and resizing still refill either margin as usual.
++  // Once the jump covers the viewport, a long header can use part of
++  // its forward margin without immediately queuing a second full page.
++  // The first page has no margins. Scrolling and resizing refill both.
 +  if (!settledJump || firstPage || top_ + visibleLines() >= int(lines_.size()))
 +    ensureLoaded(/*prefetchBefore=*/!settledJump);
    emitLocation();
    emit searchDocumentChanged();
    if (settledJump)
 diff --git a/tools/neverd-gui/tests/WorkbenchTests.cpp b/tools/neverd-gui/tests/WorkbenchTests.cpp
-index a0ebf33047..7d620a20e1 100644
+index a0ebf33047..49c10dd8e4 100644
 --- a/tools/neverd-gui/tests/WorkbenchTests.cpp
 +++ b/tools/neverd-gui/tests/WorkbenchTests.cpp
-@@ -4973,6 +4973,14 @@ private slots:
+@@ -4973,11 +4973,30 @@ private slots:
      QCOMPARE(listing->currentAddress(), std::optional<Address>(target));
      QVERIFY(first.first > Base && first.first < target);
      QVERIFY(!*fetchingAtJump);
@@ -300,6 +319,22 @@ index a0ebf33047..7d620a20e1 100644
      Access::scroll(*listing, -Access::rows(*listing));
      QTRY_VERIFY_WITH_TIMEOUT(Access::settled(*listing) &&
                                   Access::first(*listing).first < first.first,
+                              OpenTimeoutMs);
+     QCOMPARE(listing->currentAddress(), std::optional<Address>(target));
++
++    // The next item starts in the last rows of a page, but its
++    // instruction is on the following page. It is not a cached landing.
++    ListingView::Line header;
++    header.item = header.address = target;
++    header.kind = QStringLiteral("header");
++    Access::showOnly(*listing, header, 0);
++    QVERIFY(!listing->revealItem(target));
++    header.kind = QStringLiteral("insn");
++    Access::showOnly(*listing, header, 0);
++    QVERIFY(listing->revealItem(target));
+   }
+ 
+   void searchDuringAJumpStartsWhereTheJumpLands() {
 diff --git a/unittests/PipelineOutcomeTests.cpp b/unittests/PipelineOutcomeTests.cpp
 index 144a0061dc..212f50f199 100644
 --- a/unittests/PipelineOutcomeTests.cpp
