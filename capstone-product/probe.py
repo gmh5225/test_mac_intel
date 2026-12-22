@@ -28,5 +28,9 @@ s=s.replace('          sample["painted_monotonic_ns"] = paintedMonotonicNs();','
           sample["listing"] = QString::fromLatin1(QCryptographicHash::hash(
             QJsonDocument(ListingViewTestAccess::shown(*listing)).toJson(QJsonDocument::Compact), QCryptographicHash::Sha256).toHex());''',1)
 assert 'sample["listing"]' in s
+s=s.replace('          samples_ = *found;', '''          samples_ = *found;
+          if (qEnvironmentVariableIsSet("ND_DIRECT_PROBE"))
+            samples_ = {Address(0x140001160ULL)};''')
+assert 'ND_DIRECT_PROBE' in s
 p.write_text(s)
 Path(sys.argv[2]).write_text(s)

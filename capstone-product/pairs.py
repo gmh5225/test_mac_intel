@@ -69,6 +69,23 @@ def run():
             rr=json.loads(sp.check_output([sys.executable,root/'compare.py',path,tmp/'inputs','pagesverify'],env=dict(os.environ,NEVERD_THREADS='1')))
             save(out/(side+'-one-thread.json'),rr)
             assert rr['records']==rec, (side,[k for k in rec if rr['records'][k]!=rec[k]])
+    # An independent process for every cold jump. Keep it out of the 24
+    # standard samples, so no measured destination can warm another.
+    os.environ["ND_DIRECT_PROBE"]="1"
+    direct=[]
+    for j in range(6):
+        a,b=sides if j%2==0 else sides[::-1]
+        block={}
+        for tag in (a,b,b+"-copy",a+"-copy"):
+            v=launch(tmp/tag.split('-')[0],'putty-amd64','interaction',tag='direct-'+tag if not j else None,timeout=300)
+            z=v['phases']
+            assert len(z['jump_cold']['times'])==len(z['jump_warm']['times'])==1
+            sig=[z[k]['identity']for k in ('jump_cold','jump_warm')]
+            if not direct and not block:expected=sig
+            assert sig==expected
+            block[tag]=v
+        direct.append(block)
+        save(out/'direct.json',direct)
     save(out/'gui-complete.json',dict(pairs=rounds,requests=len(execution)*len(tasks)*4,errors=len(errors)))
     assert not errors,errors[:2]
 if __name__=='__main__':run()
