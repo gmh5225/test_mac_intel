@@ -141,11 +141,14 @@ jobs:
           : > "$RUNNER_TEMP/nonmacho_exec.txt"
           while IFS= read -r -d '' f; do
             [ -L "$f" ] && continue
-            [ -x "$f" ] || continue
             is_macho "$f" && continue
+            case "$f" in
+              *.framework/*) ;;
+              *) [ -x "$f" ] || continue ;;
+            esac
             echo "$f" >> "$RUNNER_TEMP/nonmacho_exec.txt"
           done < <(python3 "$RUNNER_TEMP/list_leaves.py")
-          echo "Non-Mach-O executable files: $(wc -l < "$RUNNER_TEMP/nonmacho_exec.txt")"
+          echo "Non-Mach-O candidate files: $(wc -l < "$RUNNER_TEMP/nonmacho_exec.txt")"
           okc=0; failc=0
           while IFS= read -r f; do
             [ -n "$f" ] || continue
