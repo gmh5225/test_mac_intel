@@ -1,0 +1,35 @@
+name: Extract macOS SDK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  extract:
+    runs-on: macos-15
+    steps:
+      - name: Show SDK info
+        run: |
+          sw_vers
+          xcodebuild -version || true
+          xcrun --show-sdk-version
+          ls -l "$(dirname "$(xcrun --show-sdk-path)")" | head -30
+      - name: Archive macOS SDK
+        run: |
+          set -euo pipefail
+          SDK_PATH=$(cd -P "$(xcrun --show-sdk-path)" && pwd)
+          SDK_NAME=$(basename "$SDK_PATH")
+          echo "SDK_PATH=$SDK_PATH SDK_NAME=$SDK_NAME"
+          test -d "$SDK_PATH"
+          tar -C "$(dirname "$SDK_PATH")" -cJf "${SDK_NAME}.tar.xz" "$SDK_NAME"
+          ls -lh "${SDK_NAME}.tar.xz"
+          shasum -a 256 "${SDK_NAME}.tar.xz"
+      - name: Upload SDK
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-sdk
+          path: MacOSX*.sdk.tar.xz
+          retention-days: 1
+          if-no-files-found: error
