@@ -224,6 +224,100 @@ jobs:
           }
           Write-Host "Dependency scan done over $($targets.Count) files (unresolved lines above, if any)."
 
+      - name: Bundled CPython runtime / Python plugin check
+        shell: pwsh
+        run: |
+          $bin = $env:BIN_DIR
+          Set-Location $bin
+          $fail = 0
+          function Check($cond, $msg) { if ($cond) { Write-Host "PASS: $msg" } else { Write-Host "FAIL: $msg"; $script:fail++ } }
+          Write-Host "==================== Bundled CPython files ===================="
+          foreach ($f in @("python313.dll", "python3.dll", "python313.zip", "python313._pth", "libcrypto-3.dll", "libssl-3.dll", "libffi-8.dll", "sqlite3.dll")) {
+            $p = Join-Path $bin $f
+            if (Test-Path $p) { $i = Get-Item $p; Write-Host ("  {0,-18} {1,10} bytes  version {2}" -f $f, $i.Length, $i.VersionInfo.FileVersion) } else { Write-Host "  $f MISSING" }
+            Check (Test-Path $p) "bundled $f present"
+          }
+          $pyds = Get-ChildItem $bin -Filter *.pyd
+          Write-Host "  .pyd extension modules: $($pyds.Count): $(($pyds | ForEach-Object Name) -join ', ')"
+          Check ($pyds.Count -ge 20) "native extension modules (.pyd) bundled"
+          if (Test-Path "$bin\python313._pth") { Write-Host "  python313._pth:"; Get-Content "$bin\python313._pth" | ForEach-Object { Write-Host "    |$_" } }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          if (Test-Path "$bin\python313.zip") {
+            $z = [System.IO.Compression.ZipFile]::OpenRead("$bin\python313.zip")
+            $names = $z.Entries | ForEach-Object FullName
+            Write-Host "  python313.zip entries: $($names.Count)"
+            foreach ($m in @("encodings/__init__.py", "importlib/util.py", "os.py", "json/__init__.py", "ctypes/__init__.py")) { Check ($names -contains $m) "stdlib module $m in python313.zip" }
+            $z.Dispose()
+          }
+          Write-Host "==================== Python plugin SDK ===================="
+          $sdk = Join-Path $bin "sdk\python"
+          if (Test-Path $sdk) { Get-ChildItem $sdk -Recurse -File | ForEach-Object { Write-Host ("  " + $_.FullName.Substring($bin.Length)) } }
+          Check (Test-Path "$sdk\neverd_plugin\__init__.py") "Python SDK neverd_plugin package present in bin\sdk\python"
+          Check (Test-Path "$sdk\examples\minimal.py") "Python SDK examples present"
+          Check (Test-Path "$env:ROOT_DIR\share\neverd\licenses\CPython\LICENSE.txt") "CPython license installed"
+
+          function RunExe($exe, $argv, $label, $timeoutMs = 120000) {
+            Write-Host ""
+            Write-Host "==================== $label ===================="
+            $safe = ($label -replace '[^A-Za-z0-9.-]', '_')
+            $so = "C:\neverd-smoke-logs\py-$safe.out.txt"; $se = "C:\neverd-smoke-logs\py-$safe.err.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList $argv -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+            $null = $p.Handle
+            if (-not $p.WaitForExit($timeoutMs)) { Write-Host "TIMEOUT, killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit(); $code = "timeout" } else { $p.WaitForExit(); $code = $p.ExitCode }
+            $stdout = Get-Content $so -Raw -ErrorAction SilentlyContinue
+            $stderr = Get-Content $se -Raw -ErrorAction SilentlyContinue
+            Write-Host "EXIT CODE: $code"
+            Write-Host "----- stdout -----"
+            if ($stdout) { Write-Host $stdout } else { Write-Host "(empty)" }
+            Write-Host "----- stderr -----"
+            if ($stderr) { Write-Host $stderr } else { Write-Host "(empty)" }
+            return [pscustomobject]@{ Code = $code; Out = "$stdout"; Err = "$stderr" }
+          }
+
+          Write-Host "==================== neverd.dll imports python313.dll ===================="
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = $null
+          if (Test-Path $vswhere) { $vs = & $vswhere -latest -products * -property installationPath; $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1 }
+          if ($dumpbin) {
+            $deps = & $dumpbin.FullName /dependents "$bin\neverd.dll" | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            Write-Host "neverd.dll dependents: $($deps -join ', ')"
+            Check (($deps | ForEach-Object { $_.ToLower() }) -contains "python313.dll") "neverd.dll links python313.dll"
+            $present = @{}; Get-ChildItem $bin -Filter *.dll | ForEach-Object { $present[$_.Name.ToLower()] = $true }
+            $sys = @{}; Get-ChildItem "$env:SystemRoot\System32" -Filter *.dll | ForEach-Object { $sys[$_.Name.ToLower()] = $true }
+            $pyTargets = @(Get-ChildItem $bin -Filter *.pyd) + @(Get-Item "$bin\python313.dll", "$bin\python3.dll") + @(Get-ChildItem $bin -Filter *.dll | Where-Object { $_.Name -match '^(libcrypto-3|libssl-3|libffi-8|sqlite3)\.dll$' })
+            $unres = 0
+            foreach ($t in $pyTargets) {
+              $d2 = & $dumpbin.FullName /dependents $t.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+              $miss = $d2 | Where-Object { $d = $_.ToLower(); -not $present[$d] -and -not $sys[$d] -and $d -notmatch '^(api-ms-|ext-ms-)' }
+              if ($miss) { $unres++; Write-Host "$($t.Name): unresolved -> $($miss -join ', ')" }
+            }
+            Check ($unres -eq 0) "dumpbin: no unresolved dependencies in CPython runtime / .pyd files ($($pyTargets.Count) files)"
+          } else { Write-Host "dumpbin not found" }
+
+          $r = RunExe "$bin\neverd.exe" @("plugins", "--list") "neverd plugins --list (no plugin dir)"
+          Check ($r.Code -eq 0) "neverd plugins --list exits 0"
+          $r = RunExe "$bin\neverd.exe" @("plugins", "--list", "--plugin-dir", "$sdk\examples") "neverd plugins --list --plugin-dir sdk examples"
+          Check ($r.Code -eq 0) "listing bundled Python example plugins exits 0"
+          Check (($r.Out + $r.Err) -match "Minimal Python Plugin") "bundled Python example plugin 'Minimal Python Plugin' loaded by embedded CPython"
+          Check (($r.Out + $r.Err) -match "Loaded plugins \(4\)") "all 4 bundled Python example plugins loaded"
+          $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Minimal Python Plugin", "--plugin-dir", "$sdk\examples") "neverd plugins --run Minimal Python Plugin"
+          Check ($r.Code -eq 0) "running Minimal Python Plugin exits 0"
+          Check (($r.Out + $r.Err) -match "Plugin 'Minimal Python Plugin' returned 0") "Minimal Python Plugin executed and returned 0"
+          Check (($r.Out + $r.Err) -match "initialized the plugin") "Minimal Python Plugin on_init ran inside embedded CPython"
+          Copy-Item "$env:SystemRoot\System32\cmd.exe" "$bin\py-sample.exe" -Force
+          $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Analysis Report", "--plugin-dir", "$sdk\examples", "--binary", "$bin\py-sample.exe") "neverd plugins --run Analysis Report --binary py-sample.exe"
+          Check ($r.Code -eq 0) "running Analysis Report Python plugin on a PE binary exits 0"
+          Check (($r.Out + $r.Err) -match "Plugin 'Analysis Report' returned 0") "Analysis Report Python plugin executed and returned 0"
+          Remove-Item "$bin\py-sample.exe" -Force -ErrorAction SilentlyContinue
+
+          $bad = Select-String -Path "C:\neverd-smoke-logs\py-*.txt" -Pattern 'Could not find platform independent libraries|ModuleNotFoundError|Fatal Python error' -ErrorAction SilentlyContinue
+          if ($bad) { $bad | ForEach-Object { Write-Host "PYERR: $($_.Filename): $($_.Line)" } }
+          Check (-not $bad) "no CPython initialization / import errors in plugin output"
+
+          Write-Host ""
+          Write-Host "PYTHON CHECK FAILURES: $fail"
+          if ($fail -gt 0) { exit 1 }
+
       - name: Upload smoke logs
         if: always()
         uses: actions/upload-artifact@v4
