@@ -278,6 +278,7 @@ jobs:
         run: |
           cd "$BIN_DIR"
           export QT_QPA_PLATFORM=offscreen
+          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
           mkdir -p "$HOME/neverd-smoke-logs"
           run_check() {
             exe="$1"; shift
@@ -285,7 +286,7 @@ jobs:
             echo ""; echo "==================== $label ===================="
             if [ ! -e "$exe" ]; then echo "RESULT: FAIL (missing $exe)"; return; fi
             set +e
-            timeout 60 "./$exe" "$@" > "$HOME/neverd-smoke-logs/$exe.$*.out" 2> "$HOME/neverd-smoke-logs/$exe.$*.err"
+            run_with_timeout "./$exe" "$@" > "$HOME/neverd-smoke-logs/$exe.$*.out" 2> "$HOME/neverd-smoke-logs/$exe.$*.err"
             code=$?
             set -e
             echo "EXIT CODE: $code"
@@ -302,7 +303,7 @@ jobs:
             echo ""; echo "==================== $label ===================="
             exe=$(find "$app/Contents/MacOS" -type f -perm +111 | head -1)
             set +e
-            timeout 60 "$exe" "$@" > "$HOME/neverd-smoke-logs/app.out" 2> "$HOME/neverd-smoke-logs/app.err"
+            run_with_timeout "$exe" "$@" > "$HOME/neverd-smoke-logs/app.out" 2> "$HOME/neverd-smoke-logs/app.err"
             code=$?
             set -e
             echo "EXIT CODE: $code"
