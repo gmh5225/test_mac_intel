@@ -262,7 +262,7 @@ jobs:
             $safe = ($label -replace '[^A-Za-z0-9.-]', '_')
             $so = "C:\neverd-smoke-logs\py-$safe.out.txt"; $se = "C:\neverd-smoke-logs\py-$safe.err.txt"
             $qargs = @($argv | ForEach-Object { if ("$_" -match "\s") { '"' + "$_" + '"' } else { "$_" } })
-            Start-Process -FilePath $exe -ArgumentList $qargs -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+            $p = Start-Process -FilePath $exe -ArgumentList $qargs -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
             $null = $p.Handle
             if (-not $p.WaitForExit($timeoutMs)) { Write-Host "TIMEOUT, killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit(); $code = "timeout" } else { $p.WaitForExit(); $code = $p.ExitCode }
             $stdout = Get-Content $so -Raw -ErrorAction SilentlyContinue
