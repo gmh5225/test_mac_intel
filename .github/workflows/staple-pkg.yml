@@ -1,0 +1,59 @@
+name: staple-pkg
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft release tag holding the already notarized pkg"
+        required: true
+        type: string
+      asset_name:
+        description: "Pkg file name"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  staple:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+    steps:
+      - name: Download already notarized pkg
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/pkgwork"; cd "$HOME/pkgwork"
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id" | head -1)
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$rel_id/assets" --jq ".[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
+          curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          ls -la "$ASSET_NAME"; shasum -a 256 "$ASSET_NAME"
+          sw_vers; uname -m
+
+      - name: Diagnose and retry staple only
+        run: |
+          set -uo pipefail
+          cd "$HOME/pkgwork"
+          echo "=== trust settings ==="
+          security dump-trust-settings || true
+          security dump-trust-settings -d || true
+          echo "=== pkg signature ==="
+          pkgutil --check-signature "$ASSET_NAME" || true
+          echo "=== verbose staple ==="
+          xcrun stapler staple -v "$ASSET_NAME" && echo "STAPLE PASS" || echo "STAPLE FAIL"
+          echo "=== validate ==="
+          xcrun stapler validate -v "$ASSET_NAME" && echo "STAPLE VALIDATE PASS" || echo "STAPLE VALIDATE FAIL"
+          echo "=== spctl install ==="
+          spctl -a -vvv --type install "$ASSET_NAME" && echo "SPCTL INSTALL PASS" || echo "SPCTL INSTALL FAIL"
+          ls -la "$ASSET_NAME"; shasum -a 256 "$ASSET_NAME"
+          xar -tf "$ASSET_NAME" || true
+          if xcrun stapler validate "$ASSET_NAME"; then
+            gh release upload "$RELEASE_TAG" "$ASSET_NAME" -R "$GITHUB_REPOSITORY" --clobber
+            echo "UPLOADED STAPLED PKG"
+          else
+            echo "NOT UPLOADING UNSTAPLED PKG"
+          fi
