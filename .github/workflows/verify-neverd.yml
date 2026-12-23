@@ -44,7 +44,17 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path runner-pkg | Out-Null
           gh release download "$env:RELEASE_TAG" -p "$env:ASSET_NAME" -D runner-pkg -R "$env:GITHUB_REPOSITORY"
-          if ($LASTEXITCODE -ne 0) { Write-Host "gh release download failed ($LASTEXITCODE); trying release view by tag"; exit 1 }
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "gh release download by tag failed ($LASTEXITCODE). Draft releases are not resolvable by tag; looking the release up via the releases list API."
+            $rels = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+            $rel = $rels | Where-Object { $_.tag_name -eq $env:RELEASE_TAG } | Select-Object -First 1
+            if (-not $rel) { Write-Host "Release with tag $env:RELEASE_TAG not visible to this token"; exit 1 }
+            $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME } | Select-Object -First 1
+            if (-not $asset) { Write-Host "Asset $env:ASSET_NAME not found in release (draft=$($rel.draft))"; exit 1 }
+            Write-Host "Found release id $($rel.id) draft=$($rel.draft), asset id $($asset.id) size $($asset.size)"
+            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -H "Accept: application/octet-stream" > "runner-pkg/$env:ASSET_NAME"
+            if ($LASTEXITCODE -ne 0) { Write-Host "Asset download via API failed ($LASTEXITCODE)"; exit 1 }
+          }
           Get-ChildItem runner-pkg | Format-Table Name,Length
           Get-FileHash "runner-pkg/$env:ASSET_NAME" -Algorithm SHA256 | Format-List
 
@@ -234,7 +244,13 @@ jobs:
       - name: Download asset
         run: |
           mkdir -p runner-pkg
-          gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D runner-pkg -R "$GITHUB_REPOSITORY"
+          if ! gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D runner-pkg -R "$GITHUB_REPOSITORY"; then
+            echo "gh release download by tag failed. Draft releases are not resolvable by tag; looking the release up via the releases list API."
+            asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == "$RELEASE_TAG") | .assets[] | select(.name == "$ASSET_NAME") | .id" | head -1)
+            if [ -z "$asset_id" ]; then echo "Release/asset not visible to this token"; exit 1; fi
+            echo "Found asset id $asset_id"
+            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" -H "Accept: application/octet-stream" > "runner-pkg/$ASSET_NAME"
+          fi
           ls -la runner-pkg
           shasum -a 256 "runner-pkg/$ASSET_NAME"
           sw_vers; uname -m
