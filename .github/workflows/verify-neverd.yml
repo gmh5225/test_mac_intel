@@ -246,7 +246,7 @@ jobs:
             $z = [System.IO.Compression.ZipFile]::OpenRead("$bin\python313.zip")
             $names = $z.Entries | ForEach-Object FullName
             Write-Host "  python313.zip entries: $($names.Count)"
-            foreach ($m in @("encodings/__init__.py", "importlib/util.py", "os.py", "json/__init__.py", "ctypes/__init__.py")) { Check ($names -contains $m) "stdlib module $m in python313.zip" }
+            foreach ($m in @("encodings/__init__", "importlib/util", "os", "json/__init__", "ctypes/__init__")) { Check (($names -contains "$m.pyc") -or ($names -contains "$m.py")) "stdlib module $m in python313.zip" }
             $z.Dispose()
           }
           Write-Host "==================== Python plugin SDK ===================="
@@ -261,7 +261,8 @@ jobs:
             Write-Host "==================== $label ===================="
             $safe = ($label -replace '[^A-Za-z0-9.-]', '_')
             $so = "C:\neverd-smoke-logs\py-$safe.out.txt"; $se = "C:\neverd-smoke-logs\py-$safe.err.txt"
-            $p = Start-Process -FilePath $exe -ArgumentList $argv -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+            $qargs = @($argv | ForEach-Object { if ("$_" -match "\s") { '"' + "$_" + '"' } else { "$_" } })
+            Start-Process -FilePath $exe -ArgumentList $qargs -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
             $null = $p.Handle
             if (-not $p.WaitForExit($timeoutMs)) { Write-Host "TIMEOUT, killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit(); $code = "timeout" } else { $p.WaitForExit(); $code = $p.ExitCode }
             $stdout = Get-Content $so -Raw -ErrorAction SilentlyContinue
