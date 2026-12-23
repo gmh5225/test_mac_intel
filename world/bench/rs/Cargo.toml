@@ -1,0 +1,24 @@
+[package]
+name = "rivals"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+iced-x86 = { path = "../../rivals/iced/src/rust/iced-x86", default-features = false, features = ["std", "decoder", "intel", "fast_fmt", "instr_info"] }
+yaxpeax-x86 = { path = "../../rivals/yaxpeax-x86", default-features = false, features = ["std", "fmt"] }
+yaxpeax-arm = { path = "../../rivals/yaxpeax-arm", default-features = false, features = ["std", "alloc", "fmt", "non-exhaustive-enums"] }
+yaxpeax-arch = { version = "0.3.1", default-features = false }
+exarmo-aarch64 = { path = "../../rivals/exarmo/aarch64" }
+exarmo-aarch32 = { path = "../../rivals/exarmo/aarch32" }
+
+# The settings disas-bench uses for its Rust entries, the most favorable ones.
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+panic = "abort"
+debug = 1
