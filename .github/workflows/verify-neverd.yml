@@ -241,19 +241,22 @@ jobs:
       RELEASE_TAG: ${{ inputs.release_tag }}
       ASSET_NAME: ${{ inputs.asset_name }}
     steps:
+      - name: Runner info
+        run: |
+          sw_vers; uname -m; sysctl -n machdep.cpu.brand_string || true; gh --version
+
       - name: Download asset
         run: |
           mkdir -p runner-pkg
           if ! gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D runner-pkg -R "$GITHUB_REPOSITORY"; then
             echo "gh release download by tag failed. Draft releases are not resolvable by tag; looking the release up via the releases list API."
-            asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == "$RELEASE_TAG") | .assets[] | select(.name == "$ASSET_NAME") | .id" | head -1)
+            asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .assets[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
             if [ -z "$asset_id" ]; then echo "Release/asset not visible to this token"; exit 1; fi
             echo "Found asset id $asset_id"
             curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "runner-pkg/$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
           fi
           ls -la runner-pkg
           shasum -a 256 "runner-pkg/$ASSET_NAME"
-          sw_vers; uname -m
 
       - name: Extract
         run: |
@@ -262,70 +265,108 @@ jobs:
             *.zip) ditto -x -k "runner-pkg/$ASSET_NAME" "$HOME/neverd-test" ;;
             *.tar.xz|*.txz) tar -xJf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-test" ;;
             *.tar.gz|*.tgz) tar -xzf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-test" ;;
-            *.dmg)
-              mp=$(hdiutil attach -nobrowse -readonly "runner-pkg/$ASSET_NAME" | tail -1 | awk -F'\t' '{print $NF}')
-              ditto "$mp" "$HOME/neverd-test"; hdiutil detach "$mp" ;;
             *) echo "unknown asset type"; exit 1 ;;
           esac
           ls -la "$HOME/neverd-test"
-          bin=$(find "$HOME/neverd-test" -type d -name bin | head -1)
-          if [ -z "$bin" ]; then bin=$(find "$HOME/neverd-test" -type d -name MacOS | head -1); fi
-          [ -n "$bin" ] || { echo "bin directory not found"; exit 1; }
-          echo "BIN_DIR=$bin" >> "$GITHUB_ENV"
-          ls -la "$bin"
+          root=""
+          for d in "$HOME/neverd-test"/*/ "$HOME/neverd-test"/; do
+            if [ -x "$d/bin/neverd" ]; then root="${d%/}"; break; fi
+          done
+          [ -n "$root" ] || { echo "package root with bin/neverd not found"; exit 1; }
+          echo "ROOT_DIR=$root" >> "$GITHUB_ENV"
+          echo "BIN_DIR=$root/bin" >> "$GITHUB_ENV"
+          echo "root: $root"
+          ls -la "$root" "$root/bin"
+          xattr -lr "$root" 2>/dev/null | grep -i quarantine | head -5 || echo "no quarantine xattrs"
 
       - name: Smoke checks
         run: |
-          cd "$BIN_DIR"
+          set -u
           export QT_QPA_PLATFORM=offscreen
-          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
-          mkdir -p "$HOME/neverd-smoke-logs"
+          LOGS="$HOME/neverd-smoke-logs"; mkdir -p "$LOGS"; : > "$LOGS/summary.txt"
+          fails=0
+          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          # run_check <label> <expected-exit> <exe> [args...]
           run_check() {
-            exe="$1"; shift
-            label="$exe $*"
-            echo ""; echo "==================== $label ===================="
-            if [ ! -e "$exe" ]; then echo "RESULT: FAIL (missing $exe)"; return; fi
+            label="$1"; expect="$2"; shift 2
+            safe=$(echo "$label" | tr ' /' '__')
+            echo ""; echo "==================== $label (expect exit $expect) ===================="
+            if [ ! -e "$1" ]; then echo "RESULT: FAIL (missing $1)"; echo "$label | missing | FAIL" >> "$LOGS/summary.txt"; fails=$((fails+1)); return; fi
+            file "$1" | sed 's/^/    /'
             set +e
-            run_with_timeout "./$exe" "$@" > "$HOME/neverd-smoke-logs/$exe.$*.out" 2> "$HOME/neverd-smoke-logs/$exe.$*.err"
+            run_with_timeout 60 "$@" > "$LOGS/$safe.out" 2> "$LOGS/$safe.err"
             code=$?
             set -e
             echo "EXIT CODE: $code"
-            echo "----- stdout -----"; head -80 "$HOME/neverd-smoke-logs/$exe.$*.out"
-            echo "----- stderr -----"; head -80 "$HOME/neverd-smoke-logs/$exe.$*.err"
-            if [ $code -eq 0 ]; then st=PASS; else st=NONZERO; fi
+            echo "----- stdout -----"; head -60 "$LOGS/$safe.out"
+            echo "----- stderr -----"; head -60 "$LOGS/$safe.err"
+            st=PASS
+            if [ "$code" != "$expect" ]; then st="FAIL(exit=$expect expected)"; fi
+            if grep -qiE 'Library not loaded|image not found|Code Signature Invalid|killed: 9|Trace/BPT|Segmentation fault|Abort trap' "$LOGS/$safe.out" "$LOGS/$safe.err"; then st="FAIL(loader/crash)"; fi
+            if [ "$code" -ge 128 ]; then st="FAIL(signal $((code-128)))"; fi
+            [ "$st" = PASS ] || fails=$((fails+1))
             echo "RESULT: $st  [$label] exit=$code"
-            echo "$label | exit=$code | $st" >> "$HOME/neverd-smoke-logs/summary.txt"
-            otool -L "./$exe" | sed 's/^/    /' | head -40
+            echo "$label | exit=$code | $st" >> "$LOGS/summary.txt"
           }
-          run_app_check() {
-            app="$1"; shift
-            label="$app $*"
-            echo ""; echo "==================== $label ===================="
-            exe=$(find "$app/Contents/MacOS" -type f -perm +111 | head -1)
+          # run_alive <label> <exe>: launch GUI with no args offscreen, must stay alive 15s
+          run_alive() {
+            label="$1"; exe="$2"
+            safe=$(echo "$label" | tr ' /' '__')
+            echo ""; echo "==================== $label (offscreen, no args, 15s stay-alive) ===================="
             set +e
-            run_with_timeout "$exe" "$@" > "$HOME/neverd-smoke-logs/app.out" 2> "$HOME/neverd-smoke-logs/app.err"
+            run_with_timeout 15 "$exe" > "$LOGS/$safe.out" 2> "$LOGS/$safe.err"
             code=$?
             set -e
             echo "EXIT CODE: $code"
-            echo "----- stdout -----"; head -80 "$HOME/neverd-smoke-logs/app.out"
-            echo "----- stderr -----"; head -80 "$HOME/neverd-smoke-logs/app.err"
-            echo "$label | exit=$code" >> "$HOME/neverd-smoke-logs/summary.txt"
+            echo "----- stdout -----"; head -60 "$LOGS/$safe.out"
+            echo "----- stderr -----"; head -60 "$LOGS/$safe.err"
+            st=PASS
+            if [ "$code" = 142 ]; then echo "still running after 15s, stopped by alarm (startup OK)"
+            elif [ "$code" = 0 ]; then echo "exited cleanly with 0 before 15s"
+            else st="FAIL(exit=$code)"; fi
+            if grep -qiE 'Library not loaded|image not found|Code Signature Invalid|could not find or load the Qt platform plugin|killed: 9|Trace/BPT|Segmentation fault|Abort trap' "$LOGS/$safe.out" "$LOGS/$safe.err"; then st="FAIL(loader/crash)"; fi
+            [ "$st" = PASS ] || fails=$((fails+1))
+            echo "RESULT: $st  [$label] exit=$code"
+            echo "$label | exit=$code | $st" >> "$LOGS/summary.txt"
           }
-          for b in neverd neverd-gui neverd-harness neverd-harness-gui neverd-harness-python neverd-mcp neverd-worker neverd-plugin-host; do
-            if [ -e "$b" ]; then
-              case "$b" in
-                neverd|neverd-gui) run_check "$b" --version; run_check "$b" --help ;;
-                *) run_check "$b" --help ;;
-              esac
-            else
-              app=$(find "$HOME/neverd-test" -maxdepth 3 -name "$b*.app" | head -1)
-              if [ -n "$app" ]; then run_app_check "$app" --version; else echo "RESULT: FAIL (missing $b)"; echo "$b | missing" >> "$HOME/neverd-smoke-logs/summary.txt"; fi
-            fi
+          cd "$BIN_DIR"
+          run_check "bin/neverd --version" 0 ./neverd --version
+          run_check "bin/neverd --help" 0 ./neverd --help
+          run_check "bin/neverd-harness --help" 0 ./neverd-harness --help
+          run_check "bin/neverd-harness-python --help" 0 ./neverd-harness-python --help
+          run_check "bin/neverd-mcp --help" 0 ./neverd-mcp --help
+          run_check "bin/neverd-plugin-host --help" 0 ./neverd-plugin-host --help
+          run_check "bin/neverd-worker --help" 2 ./neverd-worker --help
+          APP="$ROOT_DIR/NeverD.app/Contents/MacOS/NeverD"
+          HAPP="$ROOT_DIR/NeverD Harness.app/Contents/MacOS/NeverD Harness"
+          run_check "NeverD.app NeverD --version" 0 "$APP" --version
+          run_check "NeverD.app NeverD --help" 0 "$APP" --help
+          run_alive "NeverD.app NeverD launch" "$APP"
+          run_check "NeverD Harness.app --help" 0 "$HAPP" --help
+          run_check "NeverD Harness.app --version" 0 "$HAPP" --version
+          run_alive "NeverD Harness.app launch" "$HAPP"
+          run_check "bin/nd-gui --version" 0 ./nd-gui --version
+          run_check "bin/ndh-gui --help" 0 ./ndh-gui --help
+
+          echo ""; echo "==================== otool -L (direct deps) ===================="
+          for f in ./neverd ./neverd-harness ./neverd-harness-python ./neverd-mcp ./neverd-plugin-host ./neverd-worker "$APP" "$HAPP"; do
+            echo "--- $f"; otool -L "$f" | sed 's/^/    /'
           done
-          echo ""; echo "==================== codesign / quarantine ===================="
-          for f in $(find "$BIN_DIR" -maxdepth 1 -type f -perm +111); do codesign -dv "$f" 2>&1 | sed "s#^#$f: #" | grep -E 'Signature|TeamIdentifier|Identifier=' | head -3; done
+          echo ""; echo "==================== codesign / spctl (diagnostic only; ad-hoc/unsigned expected) ===================="
+          for f in ./neverd ./neverd-harness ./neverd-harness-python ./neverd-mcp ./neverd-plugin-host ./neverd-worker "$APP" "$HAPP"; do
+            echo "--- $f"; codesign -dv --verbose=2 "$f" 2>&1 | grep -E 'Identifier=|Signature|TeamIdentifier|CodeDirectory|flags' | sed 's/^/    /'
+          done
+          for a in "$ROOT_DIR/NeverD.app" "$ROOT_DIR/NeverD Harness.app"; do
+            echo "--- codesign --verify --deep --strict: $a"
+            codesign --verify --deep --strict --verbose=2 "$a" 2>&1 | sed 's/^/    /' || true
+            echo "--- spctl -a -vv -t exec: $a"
+            spctl -a -vv -t exec "$a" 2>&1 | sed 's/^/    /' || true
+          done
           echo ""; echo "==================== SUMMARY ===================="
-          cat "$HOME/neverd-smoke-logs/summary.txt" || true
+          cat "$LOGS/summary.txt"
+          echo "failures: $fails"
+          if [ "$fails" -ne 0 ]; then echo "SMOKE TEST FAILED"; exit 1; fi
+          echo "SMOKE TEST PASSED"
 
       - name: Upload smoke logs
         if: always()
