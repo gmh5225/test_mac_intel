@@ -1,0 +1,319 @@
+name: verify-neverd
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: "windows or macos"
+        required: true
+        type: choice
+        options:
+          - windows
+          - macos
+        default: windows
+      release_tag:
+        description: "Release tag holding the package asset"
+        required: true
+        type: string
+      asset_name:
+        description: "Asset file name to download"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    if: ${{ inputs.platform == 'windows' }}
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+    steps:
+      - name: Runner info
+        shell: pwsh
+        run: |
+          Get-ComputerInfo -Property OsName,OsVersion,OsArchitecture | Format-List
+          gh --version
+
+      - name: Download asset
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path runner-pkg | Out-Null
+          gh release download "$env:RELEASE_TAG" -p "$env:ASSET_NAME" -D runner-pkg -R "$env:GITHUB_REPOSITORY"
+          if ($LASTEXITCODE -ne 0) { Write-Host "gh release download failed ($LASTEXITCODE); trying release view by tag"; exit 1 }
+          Get-ChildItem runner-pkg | Format-Table Name,Length
+          Get-FileHash "runner-pkg/$env:ASSET_NAME" -Algorithm SHA256 | Format-List
+
+      - name: Extract to C:\neverd-test
+        shell: pwsh
+        run: |
+          if (Test-Path C:\neverd-test) { Remove-Item -Recurse -Force C:\neverd-test }
+          New-Item -ItemType Directory -Force -Path C:\neverd-test | Out-Null
+          tar -xf "runner-pkg/$env:ASSET_NAME" -C C:\neverd-test
+          if ($LASTEXITCODE -ne 0) { Write-Host "tar extraction failed, falling back to Expand-Archive"; Expand-Archive -Force "runner-pkg/$env:ASSET_NAME" C:\neverd-test }
+          Get-ChildItem C:\neverd-test | Format-Table Name
+          $bin = Get-ChildItem -Path C:\neverd-test -Recurse -Directory -Filter bin | Select-Object -First 1
+          if (-not $bin) { throw "bin directory not found" }
+          "BIN_DIR=$($bin.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "ROOT_DIR=$($bin.Parent.FullName)" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          Write-Host "bin dir: $($bin.FullName)"
+          Get-ChildItem $bin.FullName -Filter *.exe | Format-Table Name,Length
+          if (Test-Path "$($bin.FullName)\qt.conf") { Get-Content "$($bin.FullName)\qt.conf" }
+
+      - name: Smoke checks
+        shell: pwsh
+        run: |
+          $bin = $env:BIN_DIR
+          Set-Location $bin
+          $out = "C:\neverd-smoke-logs"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $checks = @(
+            @{ exe = "neverd.exe";                args = @("--version"); off = $false },
+            @{ exe = "neverd.exe";                args = @("--help");    off = $false },
+            @{ exe = "neverd-gui.exe";            args = @("--version"); off = $true  },
+            @{ exe = "neverd-gui.exe";            args = @("--help");    off = $true  },
+            @{ exe = "neverd-harness.exe";        args = @("--help");    off = $false },
+            @{ exe = "neverd-harness-gui.exe";    args = @("--help");    off = $true  },
+            @{ exe = "neverd-harness-python.exe"; args = @("--help");    off = $false },
+            @{ exe = "neverd-mcp.exe";            args = @("--help");    off = $false },
+            @{ exe = "neverd-worker.exe";         args = @("--help");    off = $false },
+            @{ exe = "neverd-plugin-host.exe";    args = @("--help");    off = $false }
+          )
+          $results = @()
+          foreach ($c in $checks) {
+            $exe = Join-Path $bin $c.exe
+            $label = "$($c.exe) $($c.args -join ' ')"
+            Write-Host ""
+            Write-Host "==================== $label ===================="
+            if (-not (Test-Path $exe)) {
+              Write-Host "RESULT: FAIL (binary missing: $exe)"
+              $results += [pscustomobject]@{ Check = $label; Exit = "missing"; Status = "FAIL" }
+              continue
+            }
+            if ($c.off) { $env:QT_QPA_PLATFORM = "offscreen" } else { Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue }
+            $safe = ($label -replace '[^A-Za-z0-9.-]', '_')
+            $so = Join-Path $out "$safe.out.txt"
+            $se = Join-Path $out "$safe.err.txt"
+            $p = Start-Process -FilePath $exe -ArgumentList $c.args -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+            $null = $p.Handle
+            if (-not $p.WaitForExit(60000)) {
+              Write-Host "TIMEOUT after 60s, killing process"
+              try { $p.Kill($true) } catch { Stop-Process -Id $p.Id -Force }
+              $p.WaitForExit()
+              $code = "timeout"
+            } else {
+              $p.WaitForExit()
+              $code = $p.ExitCode
+            }
+            $hex = if ($code -is [int]) { "0x{0:X8}" -f $code } else { "" }
+            $stdout = (Get-Content $so -Raw -ErrorAction SilentlyContinue)
+            $stderr = (Get-Content $se -Raw -ErrorAction SilentlyContinue)
+            Write-Host "EXIT CODE: $code $hex"
+            Write-Host "----- stdout -----"
+            if ($stdout) { ($stdout -split "\r?\n" | Select-Object -First 80) -join "\n" | Write-Host } else { Write-Host "(empty)" }
+            Write-Host "----- stderr -----"
+            if ($stderr) { ($stderr -split "\r?\n" | Select-Object -First 80) -join "\n" | Write-Host } else { Write-Host "(empty)" }
+            $loaderFail = ($code -is [int]) -and ($code -lt -1000000 -or $code -gt 255)
+            $status = if ($code -eq 0) { "PASS" } elseif ($code -eq "timeout") { "FAIL(timeout)" } elseif ($loaderFail) { "FAIL(loader/crash)" } else { "NONZERO" }
+            Write-Host "RESULT: $status  [$label] exit=$code $hex"
+            $results += [pscustomobject]@{ Check = $label; Exit = "$code $hex"; Status = $status }
+          }
+          Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
+          Write-Host ""
+          Write-Host "==================== SUMMARY ===================="
+          $results | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
+          $results | ConvertTo-Json | Out-File "$out/summary.json"
+
+      - name: Qt plugin / headless startup check
+        shell: pwsh
+        run: |
+          $bin = $env:BIN_DIR
+          $root = $env:ROOT_DIR
+          Set-Location $bin
+          Write-Host "Package plugin dirs:"
+          Get-ChildItem "$root\plugins" -Recurse -Filter *.dll | ForEach-Object { $_.FullName.Substring($root.Length) }
+          Write-Host ""
+          Write-Host "Bundled VC++ runtime DLLs:"
+          Get-ChildItem $bin -Filter *.dll | Where-Object { $_.Name -match '^(msvcp|vcruntime|concrt|vcomp|vcamp|vccorlib)' } | ForEach-Object {
+            $v = $_.VersionInfo.FileVersion
+            Write-Host ("  {0}  {1}" -f $_.Name, $v)
+          }
+          Write-Host ""
+          Write-Host "Qt6Core.dll version: $((Get-Item "$bin\Qt6Core.dll").VersionInfo.FileVersion)"
+          foreach ($g in @("neverd-gui.exe", "neverd-harness-gui.exe")) {
+            Write-Host ""
+            Write-Host "==================== Qt debug plugins: $g --version ===================="
+            $env:QT_QPA_PLATFORM = "offscreen"
+            $env:QT_DEBUG_PLUGINS = "1"
+            $env:QT_LOGGING_RULES = "qt.qml.*=true;qt.quick.*=true"
+            $so = "C:\neverd-smoke-logs\qt-$g.out.txt"
+            $se = "C:\neverd-smoke-logs\qt-$g.err.txt"
+            $p = Start-Process -FilePath "$bin\$g" -ArgumentList "--version" -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+            $null = $p.Handle
+            if (-not $p.WaitForExit(60000)) { Write-Host "TIMEOUT after 60s, killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit(); $code = "timeout" } else { $p.WaitForExit(); $code = $p.ExitCode }
+            Write-Host "EXIT CODE: $code"
+            Write-Host "----- stdout -----"; Get-Content $so -ErrorAction SilentlyContinue | Select-Object -First 40
+            $err = Get-Content $se -ErrorAction SilentlyContinue
+            Write-Host "----- stderr: platform plugin lines -----"
+            $err | Select-String -Pattern 'platform|offscreen|qwindows|Cannot load|not load|could not|Failed|error' | Select-Object -First 60 | ForEach-Object { $_.Line }
+            Write-Host "----- stderr: QML / plugin load lines -----"
+            $err | Select-String -Pattern 'qml|Loaded library|library' | Select-Object -First 60 | ForEach-Object { $_.Line }
+            Write-Host "----- stderr line count: $($err.Count) -----"
+            Write-Host "----- stderr tail -----"
+            $err | Select-Object -Last 25
+          }
+          Remove-Item Env:QT_DEBUG_PLUGINS, Env:QT_LOGGING_RULES -ErrorAction SilentlyContinue
+
+          Write-Host ""
+          Write-Host "==================== GUI headless stay-alive check (neverd-gui, offscreen, no args, 15s) ===================="
+          $env:QT_QPA_PLATFORM = "offscreen"
+          $so = "C:\neverd-smoke-logs\gui-alive.out.txt"; $se = "C:\neverd-smoke-logs\gui-alive.err.txt"
+          $p = Start-Process -FilePath "$bin\neverd-gui.exe" -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+          $null = $p.Handle
+          if ($p.WaitForExit(15000)) { $p.WaitForExit(); Write-Host "neverd-gui exited early with code $($p.ExitCode)" } else { Write-Host "neverd-gui still running after 15s (headless startup OK), killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit() }
+          Write-Host "----- stdout -----"; Get-Content $so -ErrorAction SilentlyContinue | Select-Object -First 40
+          Write-Host "----- stderr -----"; Get-Content $se -ErrorAction SilentlyContinue | Select-Object -First 60
+
+          Write-Host ""
+          Write-Host "==================== GUI headless stay-alive check (neverd-harness-gui, offscreen, no args, 15s) ===================="
+          $so = "C:\neverd-smoke-logs\hgui-alive.out.txt"; $se = "C:\neverd-smoke-logs\hgui-alive.err.txt"
+          $p = Start-Process -FilePath "$bin\neverd-harness-gui.exe" -NoNewWindow -PassThru -RedirectStandardOutput $so -RedirectStandardError $se -WorkingDirectory $bin
+          $null = $p.Handle
+          if ($p.WaitForExit(15000)) { $p.WaitForExit(); Write-Host "neverd-harness-gui exited early with code $($p.ExitCode)" } else { Write-Host "neverd-harness-gui still running after 15s (headless startup OK), killing"; try { $p.Kill($true) } catch {}; $p.WaitForExit() }
+          Write-Host "----- stdout -----"; Get-Content $so -ErrorAction SilentlyContinue | Select-Object -First 40
+          Write-Host "----- stderr -----"; Get-Content $se -ErrorAction SilentlyContinue | Select-Object -First 60
+
+      - name: Dependency scan (dumpbin)
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $dumpbin = $null
+          if (Test-Path $vswhere) {
+            $vs = & $vswhere -latest -products * -property installationPath
+            $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -Last 1
+          }
+          if (-not $dumpbin) { Write-Host "dumpbin not found, skipping"; exit 0 }
+          $bin = $env:BIN_DIR
+          $root = $env:ROOT_DIR
+          $present = @{}
+          Get-ChildItem $root -Recurse -Filter *.dll | ForEach-Object { $present[$_.Name.ToLower()] = $true }
+          $sys = @{}
+          Get-ChildItem "$env:SystemRoot\System32" -Filter *.dll | ForEach-Object { $sys[$_.Name.ToLower()] = $true }
+          $targets = Get-ChildItem $bin -Filter *.exe
+          $targets += Get-ChildItem "$root\plugins" -Recurse -Filter *.dll
+          $targets += Get-ChildItem $bin -Filter *.dll | Where-Object { $_.Name -match '^(Qt6|neverd)' }
+          $missing = @{}
+          foreach ($t in $targets) {
+            $deps = & $dumpbin.FullName /dependents $t.FullName | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() }
+            $miss = $deps | Where-Object { $d = $_.ToLower(); -not $present[$d] -and -not $sys[$d] -and $d -notmatch '^(api-ms-|ext-ms-)' }
+            if ($miss) { Write-Host "$($t.Name): unresolved -> $($miss -join ', ')" }
+          }
+          Write-Host "Dependency scan done over $($targets.Count) files (unresolved lines above, if any)."
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neverd-windows-smoke-logs
+          path: C:\neverd-smoke-logs
+          if-no-files-found: ignore
+
+  macos:
+    if: ${{ inputs.platform == 'macos' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+    steps:
+      - name: Download asset
+        run: |
+          mkdir -p runner-pkg
+          gh release download "$RELEASE_TAG" -p "$ASSET_NAME" -D runner-pkg -R "$GITHUB_REPOSITORY"
+          ls -la runner-pkg
+          shasum -a 256 "runner-pkg/$ASSET_NAME"
+          sw_vers; uname -m
+
+      - name: Extract
+        run: |
+          rm -rf "$HOME/neverd-test"; mkdir -p "$HOME/neverd-test"
+          case "$ASSET_NAME" in
+            *.zip) ditto -x -k "runner-pkg/$ASSET_NAME" "$HOME/neverd-test" ;;
+            *.tar.xz|*.txz) tar -xJf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-test" ;;
+            *.tar.gz|*.tgz) tar -xzf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-test" ;;
+            *.dmg)
+              mp=$(hdiutil attach -nobrowse -readonly "runner-pkg/$ASSET_NAME" | tail -1 | awk -F'\t' '{print $NF}')
+              ditto "$mp" "$HOME/neverd-test"; hdiutil detach "$mp" ;;
+            *) echo "unknown asset type"; exit 1 ;;
+          esac
+          ls -la "$HOME/neverd-test"
+          bin=$(find "$HOME/neverd-test" -type d -name bin | head -1)
+          if [ -z "$bin" ]; then bin=$(find "$HOME/neverd-test" -type d -name MacOS | head -1); fi
+          [ -n "$bin" ] || { echo "bin directory not found"; exit 1; }
+          echo "BIN_DIR=$bin" >> "$GITHUB_ENV"
+          ls -la "$bin"
+
+      - name: Smoke checks
+        run: |
+          cd "$BIN_DIR"
+          export QT_QPA_PLATFORM=offscreen
+          mkdir -p "$HOME/neverd-smoke-logs"
+          run_check() {
+            exe="$1"; shift
+            label="$exe $*"
+            echo ""; echo "==================== $label ===================="
+            if [ ! -e "$exe" ]; then echo "RESULT: FAIL (missing $exe)"; return; fi
+            set +e
+            timeout 60 "./$exe" "$@" > "$HOME/neverd-smoke-logs/$exe.$*.out" 2> "$HOME/neverd-smoke-logs/$exe.$*.err"
+            code=$?
+            set -e
+            echo "EXIT CODE: $code"
+            echo "----- stdout -----"; head -80 "$HOME/neverd-smoke-logs/$exe.$*.out"
+            echo "----- stderr -----"; head -80 "$HOME/neverd-smoke-logs/$exe.$*.err"
+            if [ $code -eq 0 ]; then st=PASS; else st=NONZERO; fi
+            echo "RESULT: $st  [$label] exit=$code"
+            echo "$label | exit=$code | $st" >> "$HOME/neverd-smoke-logs/summary.txt"
+            otool -L "./$exe" | sed 's/^/    /' | head -40
+          }
+          run_app_check() {
+            app="$1"; shift
+            label="$app $*"
+            echo ""; echo "==================== $label ===================="
+            exe=$(find "$app/Contents/MacOS" -type f -perm +111 | head -1)
+            set +e
+            timeout 60 "$exe" "$@" > "$HOME/neverd-smoke-logs/app.out" 2> "$HOME/neverd-smoke-logs/app.err"
+            code=$?
+            set -e
+            echo "EXIT CODE: $code"
+            echo "----- stdout -----"; head -80 "$HOME/neverd-smoke-logs/app.out"
+            echo "----- stderr -----"; head -80 "$HOME/neverd-smoke-logs/app.err"
+            echo "$label | exit=$code" >> "$HOME/neverd-smoke-logs/summary.txt"
+          }
+          for b in neverd neverd-gui neverd-harness neverd-harness-gui neverd-harness-python neverd-mcp neverd-worker neverd-plugin-host; do
+            if [ -e "$b" ]; then
+              case "$b" in
+                neverd|neverd-gui) run_check "$b" --version; run_check "$b" --help ;;
+                *) run_check "$b" --help ;;
+              esac
+            else
+              app=$(find "$HOME/neverd-test" -maxdepth 3 -name "$b*.app" | head -1)
+              if [ -n "$app" ]; then run_app_check "$app" --version; else echo "RESULT: FAIL (missing $b)"; echo "$b | missing" >> "$HOME/neverd-smoke-logs/summary.txt"; fi
+            fi
+          done
+          echo ""; echo "==================== codesign / quarantine ===================="
+          for f in $(find "$BIN_DIR" -maxdepth 1 -type f -perm +111); do codesign -dv "$f" 2>&1 | sed "s#^#$f: #" | grep -E 'Signature|TeamIdentifier|Identifier=' | head -3; done
+          echo ""; echo "==================== SUMMARY ===================="
+          cat "$HOME/neverd-smoke-logs/summary.txt" || true
+
+      - name: Upload smoke logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: neverd-macos-smoke-logs
+          path: ~/neverd-smoke-logs
+          if-no-files-found: ignore
