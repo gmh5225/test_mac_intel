@@ -53,6 +53,10 @@ jobs:
           ( cd "$HOME/neverd-sign" && find . -name '._*' | head -40 )
           ( cd "$HOME/neverd-sign" && ls -lO@R "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Frameworks/Tcl.framework/Versions/8.6" | head -30 ) || true
           find "$HOME/neverd-sign" -name '._*' -delete
+          echo "xattrs before strip: $(cd "$HOME/neverd-sign" && xattr -lr . 2>/dev/null | wc -l)"
+          ( cd "$HOME/neverd-sign" && xattr -lr . 2>/dev/null | sed -E 's/^[^:]*: ([^:]*):.*/\1/' | sort | uniq -c ) || true
+          ( cd "$HOME/neverd-sign" && chmod -R u+w . && xattr -cr . ) || true
+          echo "xattrs after strip: $(cd "$HOME/neverd-sign" && xattr -lr . 2>/dev/null | wc -l)"
           find "$HOME/neverd-sign" -name '.DS_Store' -delete
           echo "After cleanup: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
           echo "---- AppleDouble-derived / xattr diagnostics ----"
