@@ -143,7 +143,7 @@ jobs:
             [ -L "$f" ] && continue
             is_macho "$f" && continue
             case "$f" in
-              *.framework/*) ;;
+              *.framework/*|*/Contents/PlugIns/*) ;;
               *) [ -x "$f" ] || continue ;;
             esac
             echo "$f" >> "$RUNNER_TEMP/nonmacho_exec.txt"
