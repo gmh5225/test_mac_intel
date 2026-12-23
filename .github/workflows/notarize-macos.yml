@@ -1,0 +1,228 @@
+name: notarize-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft release tag holding the locally signed package"
+        required: true
+        type: string
+      asset_name:
+        description: "Locally signed asset file name"
+        required: true
+        type: string
+      output_name:
+        description: "Notarized output asset file name"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  notarize:
+    runs-on: macos-15
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+      OUTPUT_NAME: ${{ inputs.output_name }}
+    steps:
+      - name: Download locally signed package
+        run: |
+          set -euo pipefail
+          mkdir -p runner-pkg
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id" | head -1)
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$rel_id/assets" --jq ".[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
+          echo "release id $rel_id asset id $asset_id"
+          curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "runner-pkg/$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          ls -la runner-pkg
+          shasum -a 256 "runner-pkg/$ASSET_NAME"
+          sw_vers; uname -m
+          echo "REL_ID=$rel_id" >> "$GITHUB_ENV"
+
+      - name: Extract
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/neverd-sign"; mkdir -p "$HOME/neverd-sign"
+          tar -xJpf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-sign"
+          ls -la "$HOME/neverd-sign"/*/
+          echo "AppleDouble ._* files: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
+          find "$HOME/neverd-sign" -name '._*' -delete
+          find "$HOME/neverd-sign" -name '.DS_Store' -delete
+          echo "xattrs: $(cd "$HOME/neverd-sign" && xattr -lr . 2>/dev/null | wc -l)"
+          ( cd "$HOME/neverd-sign" && xattr -lr . 2>/dev/null | sed -E 's/^[^:]*: ([^:]*):.*/\1/' | sort | uniq -c ) || true
+          echo "ROOT=$(echo "$HOME"/neverd-sign/*)" >> "$GITHUB_ENV"
+
+      - name: Verify signatures and entitlements (native codesign, no signing)
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          fail=0
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if codesign --verify --deep --strict --verbose=2 "$t"; then echo "VERIFY PASS: $t"; else echo "VERIFY FAIL: $t"; fail=1; fi
+          done
+          for f in bin/*; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            if codesign --verify --strict --verbose=2 "$f"; then echo "VERIFY PASS: $f"; else echo "VERIFY FAIL: $f"; fail=1; fi
+          done
+          echo "---- nested bundles ----"
+          nfail=0; ntotal=0
+          while IFS= read -r -d '' b; do
+            ntotal=$((ntotal+1))
+            if codesign --verify --strict "$b" 2>"$RUNNER_TEMP/nb.err"; then echo "VERIFY PASS nested: $b"; else echo "VERIFY FAIL nested: $b :: $(tr '\n' ' ' < "$RUNNER_TEMP/nb.err")"; nfail=$((nfail+1)); fi
+          done < <(find . -type d \( -name '*.framework' -o -name '*.bundle' -o -name '*.xpc' -o -name '*.appex' -o -name '*.app' \) -print0)
+          echo "Nested/app bundles checked: $ntotal, failed: $nfail"
+          [ $nfail -eq 0 ] || fail=1
+          echo "---- signature details ----"
+          for t in "NeverD.app" "NeverD Harness.app" bin/neverd bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/Frameworks/Python.framework"; do
+            echo "== $t"; codesign -dv --verbose=4 "$t" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Authority|TeamIdentifier|Timestamp|Runtime)'
+          done
+          echo "---- entitlements ----"
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp" bin/neverd "NeverD.app"; do
+            echo "== $h"; codesign --display --entitlements :- "$h" 2>/dev/null || true; echo
+          done
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            if codesign --display --entitlements :- "$h" 2>/dev/null | grep -q 'com.apple.security.hypervisor'; then echo "HVF ENTITLEMENT PASS: $h"; else echo "HVF ENTITLEMENT FAIL: $h"; fail=1; fi
+          done
+          echo "---- count unsigned / ad-hoc Mach-O ----"
+          bad=0; total=0
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            total=$((total+1))
+            if ! codesign --verify --strict "$f" 2>/dev/null; then echo "BAD: $f"; bad=$((bad+1)); fi
+            if codesign -dv "$f" 2>&1 | grep -q 'Signature=adhoc'; then echo "ADHOC: $f"; bad=$((bad+1)); fi
+            if ! codesign -dv "$f" 2>&1 | grep -q 'flags=.*runtime'; then echo "NO-RUNTIME: $f"; bad=$((bad+1)); fi
+          done < <(find . -type f -print0)
+          echo "Mach-O files checked: $total, problems: $bad"
+          [ $bad -eq 0 ] || fail=1
+          exit $fail
+
+      - name: Notarize with Apple notary service
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cd "$HOME/neverd-sign"
+          echo "---- earlier notarization submissions ----"
+          if xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary-history.json" 2> "$RUNNER_TEMP/notary-history.err"; then
+            python3 - "$RUNNER_TEMP/notary-history.json" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          items = data.get("history", data if isinstance(data, list) else [])
+          print("history count", len(items))
+          for it in items[:20]:
+              print(it.get("createdDate"), it.get("id"), it.get("status"), it.get("name"))
+          PY
+          else
+            echo "history lookup failed"
+            tail -20 "$RUNNER_TEMP/notary-history.err" || true
+          fi
+          ditto -c -k --keepParent "$(basename "$ROOT")" "$RUNNER_TEMP/neverd-notarize.zip"
+          ls -la "$RUNNER_TEMP/neverd-notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/neverd-notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary-submit.json" 2> "$RUNNER_TEMP/notary-submit.err"
+          echo "submit exit: $?"
+          cat "$RUNNER_TEMP/notary-submit.json" || true
+          tail -20 "$RUNNER_TEMP/notary-submit.err" || true
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary-submit.json")
+          echo "NOTARY_ID=$id"
+          [ -n "$id" ] || { echo "::error::Notarization submission id missing"; exit 1; }
+          status=""
+          deadline=$((SECONDS + 5*3600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            xcrun notarytool info "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary.json" 2> "$RUNNER_TEMP/notary.err" || true
+            status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+            echo "$(date -u +%H:%M:%S) NOTARY_ID=$id STATUS=$status"
+            case "$status" in
+              Accepted|Invalid|Rejected) break ;;
+            esac
+            sleep 60
+          done
+          echo "NOTARY_ID=$id STATUS=$status"
+          if [ -n "$id" ]; then
+            echo "---- notarization log ----"
+            xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/notary-log.json" || true
+            cat "$RUNNER_TEMP/notary-log.json" || true
+          fi
+          [ "$status" = "Accepted" ] || { echo "::error::Notarization status: $status"; exit 1; }
+
+      - name: Staple and Gatekeeper assessment
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          fail=0
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if xcrun stapler staple "$t"; then echo "STAPLE PASS: $t"; else echo "STAPLE FAIL: $t"; fail=1; fi
+            if xcrun stapler validate "$t"; then echo "STAPLE VALIDATE PASS: $t"; else echo "STAPLE VALIDATE FAIL: $t"; fail=1; fi
+          done
+          echo "---- quarantine simulation ----"
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            xattr -w com.apple.quarantine "0081;00000000;Safari;" "$t" || true
+            echo "== spctl --assess --type execute $t"
+            spctl --assess --type execute --verbose=4 "$t" && echo "SPCTL PASS: $t" || { echo "SPCTL FAIL: $t"; fail=1; }
+            echo "== syspolicy_check distribution $t"
+            syspolicy_check distribution "$t" && echo "SYSPOLICY PASS: $t" || echo "SYSPOLICY non-zero: $t"
+            xattr -d com.apple.quarantine "$t" || true
+          done
+          for f in bin/neverd bin/neverd-worker bin/neverd-mcp bin/neverd-harness bin/neverd-harness-python bin/neverd-plugin-host; do
+            echo "== spctl CLI $f"; spctl --assess --type execute --verbose=4 "$f" || echo "(spctl exit $?)"
+          done
+          exit $fail
+
+      - name: Smoke test signed binaries
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
+          mkdir -p "$HOME/smoke"
+          : > "$HOME/smoke/summary.txt"
+          fail=0
+          chk() {
+            label="$1"; shift
+            set +e
+            run_with_timeout "$@" > "$HOME/smoke/o.txt" 2> "$HOME/smoke/e.txt"
+            code=$?
+            set -e
+            echo "[$label] exit=$code"; head -5 "$HOME/smoke/o.txt"; head -5 "$HOME/smoke/e.txt"
+            echo "$label | exit=$code" >> "$HOME/smoke/summary.txt"
+            if [ "$code" -ne 0 ]; then fail=1; fi
+          }
+          cd bin
+          chk "bin/neverd --version" ./neverd --version
+          chk "bin/neverd --help" ./neverd --help
+          chk "bin/neverd-harness --help" ./neverd-harness --help
+          chk "bin/neverd-harness-python --help" ./neverd-harness-python --help
+          chk "bin/neverd-mcp --help" ./neverd-mcp --help
+          chk "bin/neverd-worker --help" ./neverd-worker --help
+          chk "bin/neverd-plugin-host --help" ./neverd-plugin-host --help
+          chk "bin/nd --version" ./nd --version
+          chk "bin/ndh --help" ./ndh --help
+          cd "$ROOT"
+          chk "NeverD.app --smoke-test" env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH "NeverD.app/Contents/MacOS/NeverD" --smoke-test
+          chk "NeverD.app --version" "NeverD.app/Contents/MacOS/NeverD" --version
+          chk "NeverD.app/Contents/MacOS/neverd-worker --help" "NeverD.app/Contents/MacOS/neverd-worker" --help
+          chk "NeverD.app/Contents/MacOS/neverd-mcp --help" "NeverD.app/Contents/MacOS/neverd-mcp" --help
+          chk "NeverD Harness.app --help" "NeverD Harness.app/Contents/MacOS/NeverD Harness" --help
+          echo "---- python plugin runtime check ----"
+          ls "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Python" && codesign -dv "NeverD.app/Contents/Frameworks/Python.framework" 2>&1 | grep -E 'Authority|TeamIdentifier'
+          echo "---- SUMMARY ----"
+          cat "$HOME/smoke/summary.txt"
+          exit $fail
+
+      - name: Package notarized archive and upload to draft release
+        run: |
+          set -euo pipefail
+          cd "$HOME/neverd-sign"
+          top=$(basename "$ROOT")
+          tar -cJpf "$RUNNER_TEMP/$OUTPUT_NAME" "$top"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "$OUTPUT_NAME" | tee "$OUTPUT_NAME.sha256"
+          ls -la "$OUTPUT_NAME"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$OUTPUT_NAME" "$RUNNER_TEMP/$OUTPUT_NAME.sha256" -R "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" --jq '.[] | "\(.name) \(.size) \(.state)"'
