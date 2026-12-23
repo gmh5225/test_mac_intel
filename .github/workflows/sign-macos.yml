@@ -49,9 +49,17 @@ jobs:
           tar -xJpf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-sign"
           ls -la "$HOME/neverd-sign"/*/
           echo "AppleDouble ._* files in package: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
+          echo "---- before cleanup ----"
+          ( cd "$HOME/neverd-sign" && find . -name '._*' | head -40 )
+          ( cd "$HOME/neverd-sign" && ls -lO@R "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Frameworks/Tcl.framework/Versions/8.6" | head -30 ) || true
           find "$HOME/neverd-sign" -name '._*' -delete
           find "$HOME/neverd-sign" -name '.DS_Store' -delete
           echo "After cleanup: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
+          echo "---- AppleDouble-derived / xattr diagnostics ----"
+          ( cd "$HOME/neverd-sign" && find . -name '._*' | head -40 )
+          ( cd "$HOME/neverd-sign" && find . -type f -name '*.sh' -path '*Tcl.framework*' -exec ls -l@ {} \; ) || true
+          ( cd "$HOME/neverd-sign" && xattr -lr "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Frameworks" 2>/dev/null | awk '{print $2}' | sort | uniq -c ) || true
+          ( cd "$HOME/neverd-sign" && ls -lO@R "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Frameworks/Tcl.framework/Versions/8.6" | head -30 ) || true
           echo "ROOT=$(echo "$HOME"/neverd-sign/*)" >> "$GITHUB_ENV"
 
       - name: Import certificate into temporary keychain
