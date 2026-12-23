@@ -1,0 +1,275 @@
+name: sign-macos
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft release tag holding the unsigned package"
+        required: true
+        type: string
+      asset_name:
+        description: "Unsigned asset file name"
+        required: true
+        type: string
+      output_name:
+        description: "Signed output asset file name"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sign:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+      OUTPUT_NAME: ${{ inputs.output_name }}
+    steps:
+      - name: Download unsigned package
+        run: |
+          set -euo pipefail
+          mkdir -p runner-pkg
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id" | head -1)
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$rel_id/assets" --jq ".[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
+          echo "release id $rel_id asset id $asset_id"
+          curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "runner-pkg/$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          ls -la runner-pkg
+          shasum -a 256 "runner-pkg/$ASSET_NAME"
+          sw_vers; uname -m
+          echo "REL_ID=$rel_id" >> "$GITHUB_ENV"
+
+      - name: Extract
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/neverd-sign"; mkdir -p "$HOME/neverd-sign"
+          tar -xJpf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-sign"
+          ls -la "$HOME/neverd-sign"/*/
+          echo "ROOT=$(echo "$HOME"/neverd-sign/*)" >> "$GITHUB_ENV"
+
+      - name: Import certificate into temporary keychain
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for key in APPLE_CERTIFICATE_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!key}" ]]; then echo "::error::Required secret is missing: $key"; exit 1; fi
+          done
+          umask 077
+          tmp="$RUNNER_TEMP/signing"; mkdir -p "$tmp"
+          keychain="$tmp/signing.keychain-db"
+          keypass=$(openssl rand -hex 32)
+          echo "::add-mask::$keypass"
+          printf '%s' "$APPLE_CERTIFICATE_BASE64" | base64 -D > "$tmp/cert.p12"
+          security create-keychain -p "$keypass" "$keychain" >/dev/null
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keypass" "$keychain"
+          if ! security import "$tmp/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security >/dev/null 2>&1; then
+            echo '::error::PKCS#12 import failed.'; exit 1
+          fi
+          rm -f "$tmp/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | sed -E 's/^[[:space:]]*"([^"]*)"$/\1/')
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk -v team="$APPLE_TEAM_ID" 'index($0,"Developer ID Application:") && index($0,"(" team ")") {print $2}' | head -1)
+          if [[ ! "$identity" =~ ^[0-9A-Fa-f]{40}$ ]]; then echo '::error::No Developer ID Application identity for team.'; exit 1; fi
+          security find-identity -v -p codesigning "$keychain" | sed -E 's/[0-9A-F]{40}/<sha1>/'
+          security find-certificate -c "Developer ID Application" -p "$keychain" | openssl x509 -noout -subject -issuer -dates
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "IDENTITY=$identity" >> "$GITHUB_ENV"
+          cat > "$tmp/neverd-hypervisor.entitlements" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>com.apple.security.hypervisor</key><true/>
+          </dict></plist>
+          EOF
+          echo "ENTITLEMENTS=$tmp/neverd-hypervisor.entitlements" >> "$GITHUB_ENV"
+
+      - name: Developer ID sign (hardened runtime, secure timestamp)
+        run: |
+          set -euo pipefail
+          cd "$ROOT"
+          is_macho() { file -b "$1" | grep -q 'Mach-O'; }
+          SIGN=(codesign --force --timestamp --options runtime --keychain "$KEYCHAIN" --sign "$IDENTITY")
+          count=0
+          # 1) every loose Mach-O leaf, deepest first (dylibs, .so, nested executables)
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            is_macho "$f" || continue
+            "${SIGN[@]}" "$f"
+            count=$((count+1))
+          done < <(find . -type f -print0 | awk 'BEGIN{RS="\0";ORS="\0"} {n=gsub("/","/"); print n "\t" $0}' | sort -t$'\t' -k1,1nr | cut -f2- | tr '\n' '\0')
+          echo "Signed $count Mach-O leaf files"
+          # 2) nested bundles (frameworks, nested apps) deepest first, excluding the top-level .app bundles
+          while IFS= read -r b; do
+            [ -n "$b" ] || continue
+            "${SIGN[@]}" "$b"
+            echo "signed nested bundle: $b"
+          done < <(find . -type d \( -name '*.framework' -o -name '*.app' -o -name '*.xpc' -o -name '*.appex' -o -name '*.bundle' \) ! -path './NeverD.app' ! -path './NeverD Harness.app' | awk '{print gsub("/","/") "\t" $0}' | sort -t$'\t' -k1,1nr | cut -f2-)
+          # 3) Hypervisor entitlement on engine hosts (same as tools/neverd-gui/package_macos.py ENGINE_HOSTS)
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            "${SIGN[@]}" --entitlements "$ENTITLEMENTS" "$h"
+            echo "signed with hypervisor entitlement: $h"
+          done
+          # 4) standalone CLI executables in bin/
+          for f in bin/*; do
+            [ -L "$f" ] && continue
+            [ -f "$f" ] || continue
+            is_macho "$f" || continue
+            case "$f" in bin/neverd-worker|bin/neverd-mcp) continue ;; esac
+            "${SIGN[@]}" "$f"
+            echo "signed bin: $f"
+          done
+          # 5) top-level app bundles (inside-out; keep nested entitlements)
+          "${SIGN[@]}" --preserve-metadata=entitlements "NeverD.app"
+          "${SIGN[@]}" --preserve-metadata=entitlements "NeverD Harness.app"
+          echo "signed top-level apps"
+
+      - name: Verify signatures and entitlements
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          fail=0
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if codesign --verify --deep --strict --verbose=2 "$t"; then echo "VERIFY PASS: $t"; else echo "VERIFY FAIL: $t"; fail=1; fi
+          done
+          for f in bin/*; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            if codesign --verify --strict --verbose=2 "$f"; then echo "VERIFY PASS: $f"; else echo "VERIFY FAIL: $f"; fail=1; fi
+          done
+          echo "---- signature details ----"
+          for t in "NeverD.app" "NeverD Harness.app" bin/neverd bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker"; do
+            echo "== $t"; codesign -dv --verbose=4 "$t" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Authority|TeamIdentifier|Timestamp|Runtime)' 
+          done
+          echo "---- entitlements ----"
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp" bin/neverd "NeverD.app"; do
+            echo "== $h"; codesign --display --entitlements :- "$h" 2>/dev/null || true; echo
+          done
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            if codesign --display --entitlements :- "$h" 2>/dev/null | grep -q 'com.apple.security.hypervisor'; then echo "HVF ENTITLEMENT PASS: $h"; else echo "HVF ENTITLEMENT FAIL: $h"; fail=1; fi
+          done
+          echo "---- count unsigned / ad-hoc Mach-O ----"
+          bad=0; total=0
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            total=$((total+1))
+            if ! codesign --verify --strict "$f" 2>/dev/null; then echo "BAD: $f"; bad=$((bad+1)); fi
+            if codesign -dv "$f" 2>&1 | grep -q 'Signature=adhoc'; then echo "ADHOC: $f"; bad=$((bad+1)); fi
+          done < <(find . -type f -print0)
+          echo "Mach-O files checked: $total, problems: $bad"
+          [ $bad -eq 0 ] || fail=1
+          exit $fail
+
+      - name: Notarize with Apple notary service
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cd "$HOME/neverd-sign"
+          ditto -c -k --keepParent "$(basename "$ROOT")" "$RUNNER_TEMP/neverd-notarize.zip"
+          ls -la "$RUNNER_TEMP/neverd-notarize.zip"
+          set +e
+          xcrun notarytool submit "$RUNNER_TEMP/neverd-notarize.zip" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 60m --output-format json > "$RUNNER_TEMP/notary.json" 2> "$RUNNER_TEMP/notary.err"
+          rc=$?
+          set -e
+          echo "notarytool exit: $rc"
+          cat "$RUNNER_TEMP/notary.json" || true
+          sed -E 's/[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}/<redacted>/g' "$RUNNER_TEMP/notary.err" | tail -20 || true
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+          status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+          echo "NOTARY_ID=$id STATUS=$status"
+          if [ -n "$id" ]; then
+            echo "---- notarization log ----"
+            xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/notary-log.json" || true
+            cat "$RUNNER_TEMP/notary-log.json" || true
+          fi
+          [ "$status" = "Accepted" ] || { echo "::error::Notarization status: $status"; exit 1; }
+
+      - name: Staple and Gatekeeper assessment
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          fail=0
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if xcrun stapler staple "$t"; then echo "STAPLE PASS: $t"; else echo "STAPLE FAIL: $t"; fail=1; fi
+            if xcrun stapler validate "$t"; then echo "STAPLE VALIDATE PASS: $t"; else echo "STAPLE VALIDATE FAIL: $t"; fail=1; fi
+          done
+          echo "---- quarantine simulation ----"
+          cp -R "$ROOT" "$RUNNER_TEMP/qk" 2>/dev/null || true
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            xattr -w com.apple.quarantine "0081;00000000;Safari;" "$t" || true
+            echo "== spctl --assess --type execute $t"
+            spctl --assess --type execute --verbose=4 "$t" && echo "SPCTL PASS: $t" || { echo "SPCTL FAIL: $t"; fail=1; }
+            echo "== syspolicy_check distribution $t"
+            syspolicy_check distribution "$t" && echo "SYSPOLICY PASS: $t" || echo "SYSPOLICY non-zero: $t"
+            xattr -d com.apple.quarantine "$t" || true
+          done
+          for f in bin/neverd bin/neverd-worker bin/neverd-mcp bin/neverd-harness bin/neverd-harness-python bin/neverd-plugin-host; do
+            echo "== spctl CLI $f"; spctl --assess --type execute --verbose=4 "$f" || echo "(spctl exit $?)"
+          done
+          exit $fail
+
+      - name: Smoke test signed binaries
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' 60 "$@"; }
+          mkdir -p "$HOME/smoke"
+          : > "$HOME/smoke/summary.txt"
+          chk() {
+            label="$1"; shift
+            set +e
+            run_with_timeout "$@" > "$HOME/smoke/o.txt" 2> "$HOME/smoke/e.txt"
+            code=$?
+            set -e
+            echo "[$label] exit=$code"; head -5 "$HOME/smoke/o.txt"; head -5 "$HOME/smoke/e.txt"
+            echo "$label | exit=$code" >> "$HOME/smoke/summary.txt"
+          }
+          cd bin
+          chk "bin/neverd --version" ./neverd --version
+          chk "bin/neverd --help" ./neverd --help
+          chk "bin/neverd-harness --help" ./neverd-harness --help
+          chk "bin/neverd-harness-python --help" ./neverd-harness-python --help
+          chk "bin/neverd-mcp --help" ./neverd-mcp --help
+          chk "bin/neverd-worker --help" ./neverd-worker --help
+          chk "bin/neverd-plugin-host --help" ./neverd-plugin-host --help
+          chk "bin/nd --version" ./nd --version
+          chk "bin/ndh --help" ./ndh --help
+          cd "$ROOT"
+          chk "NeverD.app --smoke-test" env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH "NeverD.app/Contents/MacOS/NeverD" --smoke-test
+          chk "NeverD.app --version" "NeverD.app/Contents/MacOS/NeverD" --version
+          chk "NeverD.app/Contents/MacOS/neverd-worker --help" "NeverD.app/Contents/MacOS/neverd-worker" --help
+          chk "NeverD.app/Contents/MacOS/neverd-mcp --help" "NeverD.app/Contents/MacOS/neverd-mcp" --help
+          chk "NeverD Harness.app --help" "NeverD Harness.app/Contents/MacOS/NeverD Harness" --help
+          echo "---- python plugin runtime check ----"
+          ls "NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/Python" && codesign -dv "NeverD.app/Contents/Frameworks/Python.framework" 2>&1 | grep -E 'Authority|TeamIdentifier'
+          echo "---- SUMMARY ----"
+          cat "$HOME/smoke/summary.txt"
+
+      - name: Package signed archive and upload to draft release
+        run: |
+          set -euo pipefail
+          cd "$HOME/neverd-sign"
+          top=$(basename "$ROOT")
+          tar -cJpf "$RUNNER_TEMP/$OUTPUT_NAME" "$top"
+          cd "$RUNNER_TEMP"
+          shasum -a 256 "$OUTPUT_NAME" | tee "$OUTPUT_NAME.sha256"
+          ls -la "$OUTPUT_NAME"
+          gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$OUTPUT_NAME" -R "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" --jq '.[] | "\(.name) \(.size) \(.state)"'
+
+      - name: Cleanup keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/signing.keychain-db" >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/signing"
