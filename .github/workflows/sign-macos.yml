@@ -136,6 +136,22 @@ jobs:
           is_macho() { file -b "$1" | grep -q 'Mach-O'; }
           SIGN=(codesign --force --timestamp --options runtime --keychain "$KEYCHAIN" --sign "$IDENTITY")
           count=0
+          # 0) non-Mach-O files carrying the executable bit inside bundles (scripts, static stub libs):
+          #    codesign treats them as nested code of the enclosing framework and requires signatures.
+          : > "$RUNNER_TEMP/nonmacho_exec.txt"
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            [ -x "$f" ] || continue
+            is_macho "$f" && continue
+            echo "$f" >> "$RUNNER_TEMP/nonmacho_exec.txt"
+          done < <(python3 "$RUNNER_TEMP/list_leaves.py")
+          echo "Non-Mach-O executable files: $(wc -l < "$RUNNER_TEMP/nonmacho_exec.txt")"
+          okc=0; failc=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if "${SIGN[@]}" "$f" > "$RUNNER_TEMP/cs.out" 2>&1; then okc=$((okc+1)); else failc=$((failc+1)); echo "cannot sign non-Mach-O: $f :: $(tr '\n' ' ' < "$RUNNER_TEMP/cs.out")"; fi
+          done < "$RUNNER_TEMP/nonmacho_exec.txt"
+          echo "non-Mach-O signed ok=$okc failed=$failc"
           # 1) every loose Mach-O leaf, deepest first (dylibs, .so, nested executables)
           while IFS= read -r -d '' f; do
             [ -L "$f" ] && continue
