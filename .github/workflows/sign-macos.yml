@@ -48,6 +48,10 @@ jobs:
           rm -rf "$HOME/neverd-sign"; mkdir -p "$HOME/neverd-sign"
           tar -xJpf "runner-pkg/$ASSET_NAME" -C "$HOME/neverd-sign"
           ls -la "$HOME/neverd-sign"/*/
+          echo "AppleDouble ._* files in package: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
+          find "$HOME/neverd-sign" -name '._*' -delete
+          find "$HOME/neverd-sign" -name '.DS_Store' -delete
+          echo "After cleanup: $(find "$HOME/neverd-sign" -name '._*' | wc -l)"
           echo "ROOT=$(echo "$HOME"/neverd-sign/*)" >> "$GITHUB_ENV"
 
       - name: Import certificate into temporary keychain
@@ -90,6 +94,29 @@ jobs:
           EOF
           echo "ENTITLEMENTS=$tmp/neverd-hypervisor.entitlements" >> "$GITHUB_ENV"
 
+      - name: Write listing helpers
+        run: |
+          cat > "$RUNNER_TEMP/list_leaves.py.raw" <<'PY'
+          import os, sys
+          ps = [os.path.join(d, f) for d, _, fs in os.walk(".") for f in fs]
+          ps.sort(key=lambda p: (-p.count("/"), p))
+          sys.stdout.buffer.write(bytes([0]).join(p.encode() for p in ps) + bytes([0]))
+          PY
+          sed 's/^          //' "$RUNNER_TEMP/list_leaves.py.raw" > "$RUNNER_TEMP/list_leaves.py"
+          cat > "$RUNNER_TEMP/list_bundles.py.raw" <<'PY'
+          import os
+          bs = []
+          for d, ds, fs in os.walk("."):
+              for x in ds:
+                  if x.endswith((".framework", ".app", ".xpc", ".appex", ".bundle")):
+                      q = os.path.join(d, x)
+                      if q not in ("./NeverD.app", "./NeverD Harness.app") and not os.path.islink(q):
+                          bs.append(q)
+          bs.sort(key=lambda p: (-p.count("/"), p))
+          print(chr(10).join(bs))
+          PY
+          sed 's/^          //' "$RUNNER_TEMP/list_bundles.py.raw" > "$RUNNER_TEMP/list_bundles.py"
+
       - name: Developer ID sign (hardened runtime, secure timestamp)
         run: |
           set -euo pipefail
@@ -103,14 +130,14 @@ jobs:
             is_macho "$f" || continue
             "${SIGN[@]}" "$f"
             count=$((count+1))
-          done < <(find . -type f -print0 | awk 'BEGIN{RS="\0";ORS="\0"} {n=gsub("/","/"); print n "\t" $0}' | sort -t$'\t' -k1,1nr | cut -f2- | tr '\n' '\0')
+          done < <(python3 "$RUNNER_TEMP/list_leaves.py")
           echo "Signed $count Mach-O leaf files"
           # 2) nested bundles (frameworks, nested apps) deepest first, excluding the top-level .app bundles
           while IFS= read -r b; do
             [ -n "$b" ] || continue
             "${SIGN[@]}" "$b"
             echo "signed nested bundle: $b"
-          done < <(find . -type d \( -name '*.framework' -o -name '*.app' -o -name '*.xpc' -o -name '*.appex' -o -name '*.bundle' \) ! -path './NeverD.app' ! -path './NeverD Harness.app' | awk '{print gsub("/","/") "\t" $0}' | sort -t$'\t' -k1,1nr | cut -f2-)
+          done < <(python3 "$RUNNER_TEMP/list_bundles.py")
           # 3) Hypervisor entitlement on engine hosts (same as tools/neverd-gui/package_macos.py ENGINE_HOSTS)
           for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
             "${SIGN[@]}" --entitlements "$ENTITLEMENTS" "$h"
