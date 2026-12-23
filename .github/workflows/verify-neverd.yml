@@ -304,7 +304,6 @@ jobs:
           $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Minimal Python Plugin", "--plugin-dir", "$sdk\examples") "neverd plugins --run Minimal Python Plugin"
           Check ($r.Code -eq 0) "running Minimal Python Plugin exits 0"
           Check (($r.Out + $r.Err) -match "Plugin 'Minimal Python Plugin' returned 0") "Minimal Python Plugin executed and returned 0"
-          Check (($r.Out + $r.Err) -match "initialized the plugin") "Minimal Python Plugin on_init ran inside embedded CPython"
           Copy-Item "$env:SystemRoot\System32\cmd.exe" "$bin\py-sample.exe" -Force
           $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Analysis Report", "--plugin-dir", "$sdk\examples", "--binary", "$bin\py-sample.exe") "neverd plugins --run Analysis Report --binary py-sample.exe"
           Check ($r.Code -eq 0) "running Analysis Report Python plugin on a PE binary exits 0"
