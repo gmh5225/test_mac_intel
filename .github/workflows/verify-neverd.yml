@@ -52,7 +52,7 @@ jobs:
             $asset = $rel.assets | Where-Object { $_.name -eq $env:ASSET_NAME } | Select-Object -First 1
             if (-not $asset) { Write-Host "Asset $env:ASSET_NAME not found in release (draft=$($rel.draft))"; exit 1 }
             Write-Host "Found release id $($rel.id) draft=$($rel.draft), asset id $($asset.id) size $($asset.size)"
-            gh api "repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)" -H "Accept: application/octet-stream" > "runner-pkg/$env:ASSET_NAME"
+            curl.exe -sS -L --fail -H "Authorization: Bearer $env:GH_TOKEN" -H "Accept: application/octet-stream" -o "runner-pkg/$env:ASSET_NAME" "https://api.github.com/repos/$env:GITHUB_REPOSITORY/releases/assets/$($asset.id)"
             if ($LASTEXITCODE -ne 0) { Write-Host "Asset download via API failed ($LASTEXITCODE)"; exit 1 }
           }
           Get-ChildItem runner-pkg | Format-Table Name,Length
@@ -249,7 +249,7 @@ jobs:
             asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == "$RELEASE_TAG") | .assets[] | select(.name == "$ASSET_NAME") | .id" | head -1)
             if [ -z "$asset_id" ]; then echo "Release/asset not visible to this token"; exit 1; fi
             echo "Found asset id $asset_id"
-            gh api "repos/$GITHUB_REPOSITORY/releases/assets/$asset_id" -H "Accept: application/octet-stream" > "runner-pkg/$ASSET_NAME"
+            curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "runner-pkg/$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
           fi
           ls -la runner-pkg
           shasum -a 256 "runner-pkg/$ASSET_NAME"
