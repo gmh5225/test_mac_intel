@@ -1,0 +1,244 @@
+name: notarize-dmg
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft release tag holding the locally signed DMG"
+        required: true
+        type: string
+      asset_name:
+        description: "Locally signed DMG file name"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  notarize:
+    runs-on: macos-15
+    timeout-minutes: 180
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+    steps:
+      - name: Download locally signed DMG
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/dmgwork"; cd "$HOME/dmgwork"
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id" | head -1)
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$rel_id/assets" --jq ".[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
+          echo "release id $rel_id asset id $asset_id"
+          curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          ls -la "$ASSET_NAME"
+          shasum -a 256 "$ASSET_NAME"
+          sw_vers; uname -m
+          echo "REL_ID=$rel_id" >> "$GITHUB_ENV"
+
+      - name: Verify DMG signature and mounted contents (no signing)
+        run: |
+          set -uo pipefail
+          cd "$HOME/dmgwork"
+          fail=0
+          echo "---- DMG signature ----"
+          codesign --verify --verbose=2 "$ASSET_NAME" && echo "DMG CODESIGN VERIFY PASS" || { echo "DMG CODESIGN VERIFY FAIL"; fail=1; }
+          codesign -dv --verbose=4 "$ASSET_NAME" 2>&1 | grep -E '^(Identifier|Format|Authority|TeamIdentifier|Timestamp)'
+          echo "---- hdiutil imageinfo ----"
+          hdiutil imageinfo "$ASSET_NAME" | grep -E 'Format|Format Description|partitions|UDIF|Checksum' | head -10
+          echo "---- mount ----"
+          MP="$HOME/dmgwork/mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MP" "$ASSET_NAME" && echo "HDIUTIL ATTACH PASS" || { echo "HDIUTIL ATTACH FAIL"; exit 1; }
+          ls -la "$MP"
+          diskutil info "$MP" | grep -E 'File System|Volume Name|Read-Only' || true
+          echo "AppleDouble files on volume: $(find "$MP" -name '._*' | wc -l)"
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if codesign --verify --deep --strict --verbose=2 "$MP/$t"; then echo "VERIFY PASS: $t"; else echo "VERIFY FAIL: $t"; fail=1; fi
+          done
+          for f in "$MP"/bin/*; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            if codesign --verify --strict --verbose=2 "$f"; then echo "VERIFY PASS: bin/$(basename "$f")"; else echo "VERIFY FAIL: bin/$(basename "$f")"; fail=1; fi
+          done
+          echo "---- nested bundles ----"
+          nfail=0; ntotal=0
+          while IFS= read -r -d '' b; do
+            ntotal=$((ntotal+1))
+            if codesign --verify --strict "$b" 2>"$RUNNER_TEMP/nb.err"; then :; else echo "VERIFY FAIL nested: $b :: $(tr '\n' ' ' < "$RUNNER_TEMP/nb.err")"; nfail=$((nfail+1)); fi
+          done < <(find "$MP" -type d \( -name '*.framework' -o -name '*.bundle' -o -name '*.xpc' -o -name '*.appex' -o -name '*.app' \) -print0)
+          echo "Nested/app bundles checked: $ntotal, failed: $nfail"
+          [ $nfail -eq 0 ] || fail=1
+          echo "---- signature details ----"
+          for t in "NeverD.app" "NeverD Harness.app" bin/neverd bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/Frameworks/Python.framework"; do
+            echo "== $t"; codesign -dv --verbose=4 "$MP/$t" 2>&1 | grep -E '^(Identifier|Format|CodeDirectory|Authority|TeamIdentifier|Timestamp|Runtime)'
+          done
+          echo "---- entitlements ----"
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            if codesign --display --entitlements :- "$MP/$h" 2>/dev/null | grep -q 'com.apple.security.hypervisor'; then echo "HVF ENTITLEMENT PASS: $h"; else echo "HVF ENTITLEMENT FAIL: $h"; fail=1; fi
+          done
+          echo "---- count unsigned / ad-hoc Mach-O ----"
+          bad=0; total=0
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            total=$((total+1))
+            if ! codesign --verify --strict "$f" 2>/dev/null; then echo "BAD: $f"; bad=$((bad+1)); fi
+            if codesign -dv "$f" 2>&1 | grep -q 'Signature=adhoc'; then echo "ADHOC: $f"; bad=$((bad+1)); fi
+            if ! codesign -dv "$f" 2>&1 | grep -q 'flags=.*runtime'; then echo "NO-RUNTIME: $f"; bad=$((bad+1)); fi
+          done < <(find "$MP" -type f -print0)
+          echo "Mach-O files checked: $total, problems: $bad"
+          [ $bad -eq 0 ] || fail=1
+          echo "---- app identity (icons) ----"
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            echo "== $t"
+            for k in CFBundleDisplayName CFBundleName CFBundleIdentifier CFBundleIconFile CFBundleExecutable; do
+              printf '  %s = %s\n' "$k" "$(/usr/libexec/PlistBuddy -c "Print :$k" "$MP/$t/Contents/Info.plist" 2>/dev/null || echo '(absent)')"
+            done
+            ls -la "$MP/$t/Contents/Resources/"*.icns
+          done
+          hdiutil detach "$MP" || hdiutil detach -force "$MP"
+          exit $fail
+
+      - name: Notarize DMG with Apple notary service
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cd "$HOME/dmgwork"
+          xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary-history.json" 2>/dev/null && python3 - "$RUNNER_TEMP/notary-history.json" <<'PY' || echo "history lookup failed"
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          items = data.get("history", data if isinstance(data, list) else [])
+          print("history count", len(items))
+          for it in items[:10]:
+              print(it.get("createdDate"), it.get("id"), it.get("status"), it.get("name"))
+          PY
+          echo "submit started $(date -u +%H:%M:%S)"
+          xcrun notarytool submit "$ASSET_NAME" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary-submit.json" 2> "$RUNNER_TEMP/notary-submit.err" || true
+          cat "$RUNNER_TEMP/notary-submit.json" || true
+          tail -20 "$RUNNER_TEMP/notary-submit.err" || true
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary-submit.json" 2>/dev/null || true)
+          echo "NOTARY_ID=$id"
+          [ -n "$id" ] || { echo "::error::Notarization submission id missing"; exit 1; }
+          status=""
+          deadline=$((SECONDS + 2*3600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            xcrun notarytool info "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/notary.json" 2> "$RUNNER_TEMP/notary.err" || true
+            status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+            echo "$(date -u +%H:%M:%S) NOTARY_ID=$id STATUS=$status"
+            case "$status" in
+              Accepted|Invalid|Rejected) break ;;
+            esac
+            sleep 30
+          done
+          echo "FINAL NOTARY_ID=$id STATUS=$status"
+          echo "---- notarization log ----"
+          xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/notary-log.json" || true
+          cat "$RUNNER_TEMP/notary-log.json" || true
+          [ "$status" = "Accepted" ] || { echo "::error::Notarization status: $status"; exit 1; }
+
+      - name: Staple and Gatekeeper assessment of DMG
+        run: |
+          set -uo pipefail
+          cd "$HOME/dmgwork"
+          fail=0
+          xcrun stapler staple "$ASSET_NAME" && echo "STAPLE PASS" || { echo "STAPLE FAIL"; fail=1; }
+          xcrun stapler validate "$ASSET_NAME" && echo "STAPLE VALIDATE PASS" || { echo "STAPLE VALIDATE FAIL"; fail=1; }
+          codesign --verify --verbose=2 "$ASSET_NAME" && echo "DMG CODESIGN VERIFY AFTER STAPLE PASS" || echo "DMG CODESIGN VERIFY AFTER STAPLE FAIL"
+          echo "== spctl --assess --type open --context context:primary-signature"
+          spctl --assess -vv --type open --context context:primary-signature "$ASSET_NAME" && echo "SPCTL DMG PASS" || { echo "SPCTL DMG FAIL"; fail=1; }
+          ls -la "$ASSET_NAME"; shasum -a 256 "$ASSET_NAME"
+          exit $fail
+
+      - name: Mount stapled DMG, Gatekeeper and smoke tests
+        run: |
+          set -uo pipefail
+          cd "$HOME/dmgwork"
+          fail=0
+          MP="$HOME/dmgwork/mnt"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MP" "$ASSET_NAME" && echo "HDIUTIL ATTACH (stapled) PASS" || { echo "HDIUTIL ATTACH (stapled) FAIL"; exit 1; }
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            xcrun stapler validate "$MP/$t" && echo "APP HAS STAPLED TICKET: $t" || echo "APP NO OWN TICKET (normal for DMG-level staple): $t"
+            codesign --verify --deep --strict "$MP/$t" && echo "VERIFY PASS (stapled dmg): $t" || { echo "VERIFY FAIL: $t"; fail=1; }
+            echo "== spctl --assess --type execute $t"
+            spctl --assess -vv --type execute "$MP/$t" && echo "SPCTL EXECUTE PASS: $t" || { echo "SPCTL EXECUTE FAIL: $t"; fail=1; }
+            syspolicy_check distribution "$MP/$t" && echo "SYSPOLICY PASS: $t" || echo "SYSPOLICY non-zero: $t"
+          done
+          for f in bin/neverd bin/neverd-worker bin/neverd-mcp; do
+            echo "== spctl CLI $f"; spctl --assess -vv --type execute "$MP/$f" || echo "(spctl exit $?)"
+          done
+          echo "---- copy to /Applications simulation (drag install) ----"
+          rm -rf "$HOME/Applications-test"; mkdir -p "$HOME/Applications-test"
+          ditto "$MP/NeverD.app" "$HOME/Applications-test/NeverD.app"
+          ditto "$MP/NeverD Harness.app" "$HOME/Applications-test/NeverD Harness.app"
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            xattr -w com.apple.quarantine "0081;00000000;Safari;" "$HOME/Applications-test/$t" || true
+            spctl --assess -vv --type execute "$HOME/Applications-test/$t" && echo "SPCTL QUARANTINED COPY PASS: $t" || echo "SPCTL QUARANTINED COPY FAIL: $t"
+          done
+
+          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          run_with_timeout() { perl -e 'alarm shift; exec @ARGV' 90 "$@"; }
+          mkdir -p "$HOME/smoke"; : > "$HOME/smoke/summary.txt"
+          chk() {
+            label="$1"; shift
+            set +e
+            run_with_timeout "$@" > "$HOME/smoke/o.txt" 2> "$HOME/smoke/e.txt"
+            code=$?
+            set -e
+            echo "[$label] exit=$code"; head -5 "$HOME/smoke/o.txt"; head -5 "$HOME/smoke/e.txt"
+            echo "$label | exit=$code" >> "$HOME/smoke/summary.txt"
+            if [ "$code" -ne 0 ]; then fail=1; fi
+          }
+          A="$HOME/Applications-test"
+          chk "NeverD.app --smoke-test" env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH "$A/NeverD.app/Contents/MacOS/NeverD" --smoke-test
+          chk "NeverD.app --version" "$A/NeverD.app/Contents/MacOS/NeverD" --version
+          chk "NeverD.app/Contents/MacOS/neverd-worker --help" "$A/NeverD.app/Contents/MacOS/neverd-worker" --help
+          chk "NeverD.app/Contents/MacOS/neverd-mcp --help" "$A/NeverD.app/Contents/MacOS/neverd-mcp" --help
+          chk "NeverD Harness.app --help" "$A/NeverD Harness.app/Contents/MacOS/NeverD Harness" --help
+          chk "mounted NeverD.app --smoke-test" env -u DYLD_LIBRARY_PATH -u DYLD_FRAMEWORK_PATH "$MP/NeverD.app/Contents/MacOS/NeverD" --smoke-test
+          chk "mounted NeverD Harness.app --help" "$MP/NeverD Harness.app/Contents/MacOS/NeverD Harness" --help
+          cd "$MP/bin"
+          chk "bin/neverd --version" ./neverd --version
+          chk "bin/neverd --help" ./neverd --help
+          chk "bin/neverd-harness --help" ./neverd-harness --help
+          chk "bin/neverd-harness-python --help" ./neverd-harness-python --help
+          chk "bin/neverd-mcp --help" ./neverd-mcp --help
+          chk "bin/neverd-worker --help" ./neverd-worker --help
+          chk "bin/neverd-plugin-host --help" ./neverd-plugin-host --help
+          chk "bin/nd --version" ./nd --version
+          chk "bin/ndh --help" ./ndh --help
+          chk "bin/nd-gui --smoke-test" ./nd-gui --smoke-test
+          chk "bin/ndh-gui --help" ./ndh-gui --help
+          cd "$HOME/dmgwork"
+          echo "---- plugin.json symlink resolution ----"
+          P="$A/NeverD.app/Contents/PlugIns/neverd-harness-ui/plugin.json"
+          ls -la "$A/NeverD.app/Contents/PlugIns/neverd-harness-ui/"
+          if [ -L "$P" ]; then echo "plugin.json is symlink -> $(readlink "$P")"; fi
+          if [ -f "$P" ] && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("plugin.json resolved, id =", d.get("id"))' "$P"; then echo "PLUGIN JSON RESOLVE PASS"; else echo "PLUGIN JSON RESOLVE FAIL"; fail=1; fi
+          echo "---- embedded Python runtime check ----"
+          PY="$A/NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/bin/python3.13"
+          ls "$A/NeverD.app/Contents/Frameworks/Python.framework/Versions/3.13/" 
+          if [ -x "$PY" ]; then
+            chk "embedded python3.13 import ssl,sqlite3,ctypes,tkinter" "$PY" -c 'import ssl, sqlite3, ctypes, json, tkinter; print("python ok", __import__("sys").version)'
+          else
+            echo "embedded python binary not found at $PY"
+          fi
+          echo "---- signature DB present ----"
+          ls "$A/NeverD.app/Contents/Resources/signature" && find "$A/NeverD.app/Contents/Resources/signature" -type f | wc -l
+          echo "---- SUMMARY ----"
+          cat "$HOME/smoke/summary.txt"
+          hdiutil detach "$MP" || hdiutil detach -force "$MP"
+          exit $fail
+
+      - name: Upload stapled DMG to draft release
+        if: success()
+        run: |
+          set -euo pipefail
+          cd "$HOME/dmgwork"
+          shasum -a 256 "$ASSET_NAME" | tee "$ASSET_NAME.sha256"
+          ls -la "$ASSET_NAME"
+          gh release upload "$RELEASE_TAG" "$ASSET_NAME" "$ASSET_NAME.sha256" --clobber -R "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" --jq '.[] | "\(.name) \(.size) \(.state)"'
