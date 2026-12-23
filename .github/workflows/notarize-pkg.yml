@@ -1,0 +1,81 @@
+name: notarize-pkg
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Draft release tag holding the locally signed pkg"
+        required: true
+        type: string
+      asset_name:
+        description: "Locally signed pkg file name"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  notarize:
+    runs-on: macos-15
+    timeout-minutes: 170
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - name: Download locally signed pkg
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/pkgwork"; cd "$HOME/pkgwork"
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$RELEASE_TAG\") | .id" | head -1)
+          asset_id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$rel_id/assets" --jq ".[] | select(.name == \"$ASSET_NAME\") | .id" | head -1)
+          echo "REL_ID=$rel_id" >> "$GITHUB_ENV"
+          curl -sS -L --fail -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/octet-stream" -o "$ASSET_NAME" "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          ls -la "$ASSET_NAME"; shasum -a 256 "$ASSET_NAME"
+          sw_vers; uname -m
+
+      - name: Check pkg signature
+        run: |
+          set -uo pipefail
+          cd "$HOME/pkgwork"
+          pkgutil --check-signature "$ASSET_NAME" || true
+          pkgutil --payload-files "$ASSET_NAME" | grep -E '^\./(Applications/[^/]+|Applications/bin/[^/]+|usr/local/bin/neverd|Library/Application Support/NeverD/[^/]+)$' || true
+          xar -tf "$ASSET_NAME"
+
+      - name: Notarize pkg
+        run: |
+          set -uo pipefail
+          cd "$HOME/pkgwork"
+          start=$(date +%s)
+          echo "submit start: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          xcrun notarytool submit "$ASSET_NAME" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait --timeout 150m --output-format json > "$RUNNER_TEMP/notary.json" 2> "$RUNNER_TEMP/notary.err" || true
+          end=$(date +%s)
+          echo "submit end: $(date -u '+%Y-%m-%dT%H:%M:%SZ') elapsed_seconds=$((end-start))"
+          cat "$RUNNER_TEMP/notary.json" || true
+          sed -e 's/password[^ ]*//Ig' "$RUNNER_TEMP/notary.err" || true
+          id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+          status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/notary.json" 2>/dev/null || true)
+          echo "NOTARY_ID=$id STATUS=$status"
+          echo "NOTARY_ID=$id" >> "$GITHUB_ENV"
+          if [ -n "$id" ]; then
+            xcrun notarytool log "$id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" || true
+          fi
+          if [ "$status" != "Accepted" ]; then echo "NOTARIZATION NOT ACCEPTED"; exit 1; fi
+
+      - name: Staple and assess pkg
+        run: |
+          set -uo pipefail
+          cd "$HOME/pkgwork"
+          fail=0
+          xcrun stapler staple "$ASSET_NAME" && echo "STAPLE PASS" || { echo "STAPLE FAIL"; fail=1; }
+          xcrun stapler validate "$ASSET_NAME" && echo "STAPLE VALIDATE PASS" || { echo "STAPLE VALIDATE FAIL"; fail=1; }
+          spctl -a -vvv --type install "$ASSET_NAME" && echo "SPCTL INSTALL PASS" || { echo "SPCTL INSTALL FAIL"; fail=1; }
+          pkgutil --check-signature "$ASSET_NAME" || true
+          ls -la "$ASSET_NAME"; shasum -a 256 "$ASSET_NAME"
+          gh release upload "$RELEASE_TAG" "$ASSET_NAME" -R "$GITHUB_REPOSITORY" --clobber
+          echo "UPLOADED STAPLED PKG"
+          exit $fail
