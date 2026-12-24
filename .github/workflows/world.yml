@@ -1,4 +1,4 @@
-name: Verify cross-object effects and measure reduced metadata stores on V3
+name: Compare the isolated x86 object and metadata stores only on V3
 on:
   push:
     branches: ["codex/paired-detail-12724"]
