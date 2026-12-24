@@ -36,6 +36,7 @@ def bench(labels, tests):
             print(sample, mode, round(median(base), 3), results, flush=True)
 
 
-bench("base control parent addr tail addrtail addrtailmodrm skipmask short skipmaskshort plain", "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d")
+bench("base control parent addrtailmodrm tight fixed lean reg tighttail fixedtail", "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d")
 bench("base control parent merge early mergeearly late bzhi form", "x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-bash:s x32:putty-pe32:s")
 bench("base control fast mergefast fastlate fastbzhi dual single mergefastlate", "x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-bash:s x32:putty-pe32:s")
+bench("base control arm split nomap nomapsplitlocal", "a32:armel-bash:sd t32:armhf-bash:sd a64:arm64-bash:sfd ppc:ppc64el-bash:fd rv64:riscv64-bash:sfd")

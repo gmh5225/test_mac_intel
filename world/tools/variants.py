@@ -151,9 +151,105 @@ def apply(h,c,n):
     return h,c
 
 
+
+def change(s,n):
+ if 'nomap' in n:
+    key='\tmap_insn_id(handle, insn, mci.Opcode);'
+    s=s.replace(key,'''#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+	if (!constructed || handle->arch == CS_ARCH_RISCV)
+#endif
+	'''+key)
+ if 'split' in n:
+    s=s.replace('defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(X86_MIXED_PUBLIC_ITER_ROUTE)','defined(CAPSTONE_SPLIT_ALIAS_TEXT) || defined(X86_MIXED_PUBLIC_ITER_ROUTE) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)')
+ if 'copy' in n:
+    i=s.index('		for (off = 0; operands[off]')
+    j=s.index('\n\t}',i)
+    s=s[:i]+'''		const size_t n = strlen(operands);
+		memcpy(insn->op_str, operands, MIN(n, sizeof(insn->op_str)-1));'''+s[j:]
+ if 'local' in n:
+    i=s.index('		const bool private_stream =\n#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS')
+    s=s[:i]+s[i:].replace('ss.prefixed_by_markup = false;\n			} else\n				SStream_Init(&ss);\n			SStream_opt_unum(&ss, handle->imm_unsigned);','ss.prefixed_by_markup = false;\n				ss.unsigned_num = handle->imm_unsigned;\n			} else {\n				SStream_Init(&ss);\n				SStream_opt_unum(&ss, handle->imm_unsigned);\n			}')
+ return s
+
+def cut(s,name):
+    if 'lean' in name:
+        i=s.index('\tX86_PATCH(2, x86_put_pair);')
+        j=s.index('#undef X86_PATCH',i)
+        s=s[:i]+'''	if (special || slots[1]) {
+			X86_PATCH(2, x86_put_pair);
+			X86_PATCH(3, x86_put_signed);
+		}
+'''+s[j:]
+        i=s.index('\tto = word_put_text(to, texts, x86_entry((uint32_t)slots[1], word));')
+        j=s.index('	memset(to, 0, fragment);',i)
+        t=s[s.index('	to = X86_FUNCTION(put_number)(',i):s.index('	to = word_put_text(to, texts,\n',i)]
+        s=s[:i]+'	if (!slots[1]) {\n'+t+'	} else {\n'+s[i:j]+'	}\n'+s[j:]
+    if 'reg' in name:
+        s=s.replace('uint64_t number, uint64_t next, bool special)','uint64_t number, uint64_t next, bool special, bool compact)')
+        s=s.replace('uint32_t absolute)\n{\n	const cs_word_text', 'uint32_t absolute, bool compact)\n{\n	const cs_word_text')
+        j=s.index('	to = word_put_text(to, texts, x86_entry((uint32_t)slots[1], word));')
+        k=s.index('	memset(to, 0, fragment);',j)
+        s=s[:j]+'''	if (compact) {
+            to = x86_put_number(to, number,(uint32_t)(row->control >> X86_CONTROL_STYLE));
+        } else {
+'''+s[j:k]+'''	}
+'''+s[k:]
+        s=s.replace('	X86_PATCH(2, x86_put_pair);\n	X86_PATCH(3, x86_put_signed);','	if (!compact) {\n		X86_PATCH(2, x86_put_pair);\n		X86_PATCH(3, x86_put_signed);\n	}')
+        s=s.replace('uint32_t absolute)','uint32_t absolute)')
+        i=s.index('	const uint64_t control = row->control;',s.index('WORD_INLINE void X86_FUNCTION(emit)'))
+        j=s.index('/* Everything the common',i)
+        s=s[:i]+'''	uint64_t last;
+	memcpy(&last,&row->slot[2],8);
+	const bool compact = !special && !(parts->word & (1u<<X86_WORD_MEMORY)) && !last;
+'''+s[i:j].replace('next, special);','next, special,compact);').replace('X86_FUNCTION(is_absolute)(parts));','X86_FUNCTION(is_absolute)(parts),compact);')+s[j:]
+    if 'fixed' in name or 'tight' in name:
+        s=s.replace('uint64_t number, uint64_t next, bool special)','uint64_t number, uint64_t next, bool special, bool compact)')
+        s=s.replace('uint32_t absolute)\n{\n	const cs_word_text', 'uint32_t absolute, bool compact)\n{\n	const cs_word_text')
+        i=s.index('	to = word_put_text(to, texts, x86_entry((uint32_t)slots[0], word));')
+        j=s.index('	memset(to, 0, fragment);',i)
+        if 'tight' in name:
+            extra='''	to = word_put_text(to,texts,x86_entry((uint32_t)slots[0],word));
+	to = x86_put_wide(to, wides+x86_entry((uint32_t)(slots[0]>>32),word));
+	to = x86_put_number(to, number,(uint32_t)(row->control >> X86_CONTROL_STYLE));'''
+            test='!(parts.word & (1u<<X86_WORD_MEMORY)) && !last'
+        else:
+            extra='''	to = word_put_text(to,texts,x86_entry((uint32_t)slots[0],word));
+	to = x86_put_wide(to, wides+row->slot[1].base);
+	to = word_put_text(to,texts,row->slot[2].base);
+	to = x86_put_number(to, number,(uint32_t)(row->control >> X86_CONTROL_STYLE));
+	to = word_put_text(to,texts,row->slot[3].base);'''
+            test='!X86_ADDRESS_LENGTH(parts.address)'
+        s=s[:i]+'''	if (compact) {
+'''+extra+'''
+	} else {
+'''+s[i:j]+'''	}
+'''+s[j:]
+        s=s.replace('if (parts->has_sib) {','if (!compact && parts->has_sib) {').replace('disp_size = X86_ADDRESS_DISP(parts->address);','disp_size = compact?0:X86_ADDRESS_DISP(parts->address);')
+        s=s.replace('	X86_PATCH(2, x86_put_pair);\n	X86_PATCH(3, x86_put_signed);','	if (!compact) {\n		X86_PATCH(2, x86_put_pair);\n		X86_PATCH(3, x86_put_signed);\n	}')
+        if 'fixed' in name:
+            s=s.replace('	X86_PATCH(0, x86_put_pair);\n	X86_PATCH(1, x86_put_pair);','	if (!compact || X86_WIDE) X86_PATCH(0, x86_put_pair);\n	if (!compact) X86_PATCH(1, x86_put_pair);')
+        i=s.index('	const uint64_t control = row->control;',s.index('WORD_INLINE void X86_FUNCTION(emit)'))
+        j=s.index('/* Everything the common',i)
+        t=s[i:j].replace('next, special);','next, special,compact);').replace('X86_FUNCTION(is_absolute)(parts));','X86_FUNCTION(is_absolute)(parts),compact);').replace('const int64_t disp = x86_displacement','const int64_t disp = compact ? 0:x86_displacement')
+        s=s[:i]+t+s[j:]
+        s=s.replace('enum x86_output output, bool special)\n{','enum x86_output output, bool special, bool compact)\n{')
+        s=s.replace('address, row, output, true);','address, row, output, true, false);')
+        k=s.index('				X86_FUNCTION(emit) ')
+        j=s.index('				return true;',k)
+        part=s[k:j]
+        def macro(txt):return txt.replace('\n',' '+chr(92)+'\n')
+        pt=macro('''				uint64_t last; memcpy(&last,&row->slot[2],8);
+'''if 'tight'in name else '')
+        s=s[:k]+pt+macro('				if (output==X86_DETAIL && '+test+') {\n')+part.replace('output, false);','output, false,true);')+macro('				} else {\n')+part.replace('output, false);','output, false,false);')+macro('				}\n')+s[j:]
+    return s
+
+
 if __name__ == "__main__":
-    for name in ["base", "parent"]:
+    for name in ["base", "parent", "arm"]:
         link(name)
+    cs = (src / "cs.c").read_text()
+    for k in ["split", "nomap", "nomapsplitlocal"]:
+        link(k, [compile_one(k, "cs.c", change(cs, k))], "arm")
     x86 = src / "arch/X86"
     old = Path("capstone-parent/arch/X86")
     s = (x86 / "X86WordDecode.h").read_text()
@@ -164,8 +260,9 @@ if __name__ == "__main__":
     old_table = (old / inc).read_text()
     vex = lambda t: part(t, "/* vex */", "}")
     merged = new_table.replace(vex(new_table), vex(old_table))
-    for name in ["control", "addr", "tail", "addrtail", "addrtailmodrm", "skipmask", "short", "skipmaskshort", "plain", "merge", "early", "mergeearly", "fast", "mergefast", "late", "bzhi", "fastlate", "fastbzhi", "dual", "single", "form", "mergefastlate"]:
+    for name in ["control", "addr", "tail", "addrtail", "addrtailmodrm", "tight", "fixed", "lean", "reg", "tighttail", "fixedtail", "merge", "early", "mergeearly", "fast", "mergefast", "late", "bzhi", "fastlate", "fastbzhi", "dual", "single", "form", "mergefastlate"]:
         header, source = apply(probe(s, orig, name), c, name)
+        header = cut(header, name) if name in ["lean", "reg", "tight", "fixed", "tighttail", "fixedtail"] else header
         assert (header == s and c == source) == (name == "control")
         if "merge" in name:
             (build / name).mkdir(exist_ok=True)

@@ -1,4 +1,4 @@
-name: Check VEX, cursor and primary plans on Xeon 6975P-C
+name: Check short output families, VEX plans and mixed printing
 on:
   push:
     branches: ["codex/paths-12723"]
@@ -8,7 +8,7 @@ jobs:
   race:
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
         include:
           - { host: ubuntu-24.04, replica: 1 }
@@ -16,7 +16,7 @@ jobs:
           - { host: ubuntu-24.04, replica: 3 }
           - { host: ubuntu-24.04, replica: 4 }
           - { host: ubuntu-24.04, replica: 5 }
-          - { host: ubuntu-24.04, replica: 6 }
+          - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 40
     steps:
@@ -25,12 +25,14 @@ jobs:
       - name: Record assigned CPU
         id: cpu
         shell: bash
+        env:
+          REPLICA: ${{ matrix.replica }}
         run: |
           set -eu
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
