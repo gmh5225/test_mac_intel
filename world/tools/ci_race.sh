@@ -48,4 +48,5 @@ taskset -c 0 python3 -I tools/paired.py \
   x64:amd64-bash:iced:yaxpeax x32:i386-bash:iced:yaxpeax \
   x64:amd64-crypto:iced x32:i386-crypto:iced \
   a64:arm64-bash a32:armel-bash t32:armhf-bash ppc:ppc64el-bash rv64:riscv64-bash \
-  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced:yaxpeax | tee evidence/table.txt
+  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced:yaxpeax \
+  x64:putty-amd64-common:iced x32:i386-crypto-common:iced x64:amd64-crypto-common:iced | tee evidence/table.txt
