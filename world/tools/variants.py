@@ -337,13 +337,29 @@ X86_DEFINE_DECODERS(Quad, X86_DETAIL)
         for k,col in enumerate(['(uint32_t)slots[0]','(uint32_t)(slots[0] >> 32)','(uint32_t)slots[1]','(uint32_t)(slots[1] >> 32)']):
             block=block.replace('x86_entry('+col+', word)',f'x86_entry(slots[{k}], word)')
         s=s[:a]+block+s[e:]
+    if 'guard' in n or 'option' in n:
+        # no_text and syntax are always part of iterator selection; changes to
+        # mnemonic aliases, unsigned notation and callbacks can happen independently.
+        ch=chr(92)+chr(10)
+        options=['handle->imm_unsigned', 'handle->mnem_list != NULL', 'handle->doing_mem']
+        callbacks=['handle->disasm != X86_getInstruction','handle->insn_id != X86_get_insn_id','handle->printer != X86_Intel_printInst','handle->post_printer != X86_postprinter','cs_vsnprintf != cs_default_vsnprintf']
+        cond=lambda xs,op: '('+(' '+op+' ').join('('+x+')' for x in xs)+')'
+        comb=cond(options,'|' if 'guard' in n else '||')+' || '+cond(callbacks,'|' if 'guard' in n else '||')
+        s=s.replace('X86_OUTPUT_UNSUPPORTED(handle, false)','('+comb+')')
+    if 'mask' in n:
+        # Replace post-shift and AND by sign extensions that BMI2 can recognize.
+        s=s.replace('number = WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? number : 0;', 'number &= (uint64_t)-(int64_t)((control >> 17) & 1);')
+    if 'cond' in n:
+        # Eligibility for the direct writer is determined by the checked row.
+        s=s.replace('if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4)', 'if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4)')
+        s=s.replace('	const uint64_t control = row->control;', '	const uint64_t control = row->control; /* cond */')
     return s,c
 
 link('base')
 x86=src/'arch/X86'
 s=(x86/'X86WordDecode.h').read_text()
 c=(x86/'X86WordDecoder.c').read_text()
-for name in ['control', 'blockflat', 'blockflattext', 'direct', 'shortnum', 'directshortnum', 'trip', 'blockdirectshortnum', 'blockflatdirectshortnum', 'blockflatshortnum', 'zip', 'inter', 'blockzip']:
+for name in ['control', 'blockflat', 'blockflattext', 'blockflatguard', 'blockflatoption', 'blockflatshortnum', 'blockflatdirectshortnum', 'blockdirectshortnum', 'trip', 'zip', 'blockzip', 'inter']:
     h,source=transform(s,c,name)
     assert (s==h and source==c)==(name=='control')
     link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',source,h)])
