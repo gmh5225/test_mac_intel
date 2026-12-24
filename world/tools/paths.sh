@@ -20,7 +20,7 @@ clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
   -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
 llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
 sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
-for name in base; do
+for name in base old; do
   bash tools/build_capstone.sh "capstone-$name" "build/$name" \
     -DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON
   lib="build/$name/libcapstone.a"
@@ -29,6 +29,7 @@ for name in base; do
     "build/check-$name" "$backend" "samples/$backend-bash.text"
   done >"evidence/records-$name.txt"
 done
+diff -u evidence/records-{base,old}.txt
 "$CXX" -std=c++17 -O2 -DNDEBUG -Icapstone-base/include -c bench/arm_only.cpp -o build/client.o
 python3 -I tools/variants.py
 sha256sum build/world-* >evidence/hashes.txt

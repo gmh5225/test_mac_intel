@@ -1,7 +1,7 @@
-name: Measure single primary field extraction and delayed address materialization
+name: Isolate AArch64 operand construction and common dispatch on V3
 on:
   push:
-    branches: ["codex/paths-12723"]
+    branches: ["codex/paired-detail-12724"]
 permissions:
   contents: read
 jobs:
@@ -12,9 +12,9 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, replica: 1 }
-          - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04, replica: 3 }
-          - { host: ubuntu-24.04, replica: 4 }
+          - { host: ubuntu-24.04-arm, replica: 5 }
+          - { host: ubuntu-24.04-arm, replica: 3 }
+          - { host: ubuntu-24.04-arm, replica: 4 }
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if [[ "$REPLICA" == 1 || "$RUNNER_ARCH" == ARM64 ]] || grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'

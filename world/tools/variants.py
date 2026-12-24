@@ -48,52 +48,74 @@ def link(name, objects=(), parent="base"):
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
                 print(line, file=f)
+    if name in ("both", "mixed"):
+        test = build / ("check-" + name)
+        sp.run(["clang-18", "-O2", "-DNDEBUG", "-Icapstone-base/include", "bench/records.c", lib, "-lcrypto", "-o", test], check=True)
+        for target in ("arm64", "armhf", "armel", "ppc64el"):
+            result = sp.check_output([test, target, f"samples/{target}-bash.text"])
+            assert result in (asm / "records-base.txt").read_bytes()
     if objects:
         lib.unlink()
 
 
-def fields(s,name):
-    if 'field' in name or 'addr' in name:
-        s=s.replace('	bytes >>= 8 * escaped;\n','')
-        s=s.replace('parts->modrm = (uint32_t)(bytes >> 8) & 0xff &','parts->modrm = fields & 0xff &')
-        s=s.replace('parts->sib = (uint32_t)(bytes >> 16) & 0xff &','parts->sib = (fields >> 8) & 0xff &')
-        i=s.index('	encoding->opcode = escaped ?')
-        j=s.index('	encoding->rex =',i)
-        s=s[:i]+'''	encoding->opcode = (uint32_t)bytes & (escaped ? 0xffffu : 0xffu);
-'''+s[j:]
-    if 'single' in name or 'addr' in name:
-        s=s.replace('	if (WORD_UNLIKELY(!entry))\n		return NULL;\n','')
-    if 'addr' in name:
-        a=s.index('	uint64_t address = x86_address')
-        b=s.index('	const uint32_t at =',a)
-        t=s[a:b]
-        s=s[:a]+s[b:]
-        i=s.index('	const uint8_t key = x86_row_key')
-        s=s[:i]+t+s[i:]
-    if 'merge' in name:
-        i=s.index('	const uint32_t fields = (uint32_t)(bytes >> (escaped ? 16 : 8));')
-        j=s.index(chr(10),i)+1
-        s=s[:i]+'''	const uint32_t fields=WORD_CHOICE(escaped) ? (uint32_t)bytes>>16 : (uint32_t)bytes>>8;
-'''+s[j:]
-    if 'late' in name:
-        a=s.index('		const uint64_t where = *address;',s.index('		*address = where + length;'))
-        b=s.index('		if (WORD_LIKELY(left >= X86_READ_AHEAD))',a)
-        t=s[a:b]
-        s=s[:a]+s[b:]
-        i=s.index('				x86_put_header(insn, row->id, where,')
-        s=s[:i]+t+s[i:]
-    if 'inline' in name:
-        s=s.replace('	const uint32_t choice = rows[(entry >> 16) + (key & (entry >> 8))];','''	const uint32_t offset = entry >> 16;
-	const uint32_t choice = (entry & 0xff00) || offset >= (sizeof(tables->word_rows)/sizeof(tables->word_rows[0])) ?
-		rows[offset + (key & (entry >> 8))] : offset;''')
-    return s
 
-link('base')
-x86=src/'arch/X86'
-s=(x86/'X86WordDecode.h').read_text()
-c=(x86/'X86WordDecoder.c').read_text()
-for name in 'control field late fieldlate fieldsingle addr addrmerge addrlate addrmergelate fieldinline'.split():
-    h=fields(s,name)
-    assert (s==h)==(name=='control')
-    link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',c,h)])
-assert (build/'world-base').read_bytes()==(build/'world-control').read_bytes()
+link("base")
+link("old")
+old = Path("capstone-old")
+
+
+def obj(name):
+    return next(Path("build/old").rglob(name + ".c.o"))
+
+
+link("core", [obj("cs")])
+link("arm", [obj("ARMMapping"), obj("ARMInstPrinter")])
+link("x86", [obj("X86WordDecoder")])
+link("prior", [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")])
+assert (build/"world-old").read_bytes() == (build/"world-prior").read_bytes()
+
+
+def changed(name, arch, tie=False, slot=False, alias=False):
+    key = "ppc" if arch == "PPC" else arch.lower()
+    root = "PowerPC" if arch == "PPC" else arch
+    path = f"arch/{root}/{arch}Mapping.c"
+    body = (src/path).read_text()
+    if tie or slot:
+        # Use a copy of the shared definitions, keeping their guards in place.
+        mapping = (src/"Mapping.h").read_text()
+        if tie:
+            marker = "if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {"
+            assert mapping.count(marker) == 1
+            mapping = mapping.replace(marker, "if (!MI->tied_op_idx_size) return access; " + marker)
+        if slot:
+            mc = (src/"Mapping.c").read_text()
+            define = mc[mc.index("#define DEFINE_get_detail_op("):mc.index("DEFINE_get_detail_op(arm,")]
+            define = define.replace("cs_##arch##_op *ARCH##_get_detail_op", "static inline cs_##arch##_op *ARCH##_get_detail_op")
+            mapping = mapping.replace(f"DECL_get_detail_op({key}, {arch});", define + f"DEFINE_get_detail_op({key}, {arch}, {arch.upper()});")
+        folder = build / name
+        folder.mkdir(exist_ok=True)
+        header = folder / (arch + "MappingPrivate.h")
+        header.write_text(mapping)
+        body = body.replace('#include "../../Mapping.h"', '#include "' + header.name + '"')
+    if alias:
+        body = "#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS" + chr(10) + body
+    out = [compile_one(name, path, body)]
+    if arch == "AArch64":
+        path = "arch/AArch64/AArch64InstPrinter.c"
+        text = (src/path).read_text()
+        if alias:
+            text = "#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS" + chr(10) + text
+        out.append(compile_one(name, path, text))
+    return out
+
+
+for name in ("control", "tie", "slot", "alias", "pair", "both", "mixed"):
+    objects = changed(name, "AArch64", name in ("tie", "pair", "both", "mixed"),
+                      name in ("slot", "pair", "both", "mixed"), name in ("alias", "both", "mixed"))
+    if name == "mixed":
+        for arch in ("ARM", "PPC"):
+            objects += changed(name, arch, True, True)
+    link(name, objects)
+    if name == "both":
+        link("priorboth", [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")] + objects)
+assert (build/"world-control").read_bytes() == (build/"world-base").read_bytes()
