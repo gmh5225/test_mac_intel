@@ -16,7 +16,7 @@ python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
-names=(word)
+names=(prev word)
 if [[ -d capstone-start ]]; then names+=(start); fi
 for name in "${names[@]}"; do
   opts=()
@@ -31,15 +31,8 @@ for name in "${names[@]}"; do
     build/$name/records "$backend" samples/$backend-bash.text
   done >evidence/records-$name.txt
 done
-test "$(wc -l <evidence/records-word.txt)" -eq 40
-if [[ $(uname -m) == aarch64 ]]; then
-  python3 -I tools/variants.py
-fi
+diff -u evidence/records-{prev,word}.txt
+diff -u evidence/records-{prev,start}.txt
+test "$(wc -l <evidence/records-prev.txt)" -eq 40
 sha256sum build/world-* >>evidence/rivals.txt
-# Keep the synthetic AVX2/FMA section separate from whole application inputs.
-python3 -I tools/simd_input.py
-clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
-  -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
-llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
-sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
 taskset -c 0 python3 -I tools/phases.py | tee evidence/table.txt
