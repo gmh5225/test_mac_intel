@@ -17,7 +17,7 @@ def bench(labels, tests):
                                   str(reps), "samples/" + sample + ".text"]))
 
             seed = read(labels[0], 0)
-            reps = max(1, round(seed["repeats"] * 0.68))
+            reps = max(1, round(seed["repeats"] * 0.36))
             rows = {k: [] for k in labels}
             results = {}
             for pair in range(10):
@@ -58,5 +58,9 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("base control block lane bank banklane flat blocklane blockflat early blockearly blocklaneflat",
-      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
+bench("base control old core arm x86 prior tie alias plain tied mixed priorplain priorboth",
+      "a64:arm64-bash:d")
+bench("base control old plain tied mixed",
+      "a64:arm64-bash:sf a64:arm64-crypto:d a64:arm64-sqlite:d")
+bench("base control old plain tied mixed",
+      "a32:armel-bash:d t32:armhf-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d x32:putty-pe32:d")
