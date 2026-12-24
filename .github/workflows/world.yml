@@ -1,4 +1,4 @@
-name: Confirm complete details on Xeon 6975P-C and Neoverse V3
+name: Recheck V3 and Xeon after N2 and EPYC assignments
 on:
   push:
     branches: ["codex/paired-detail-12724"]
