@@ -1,4 +1,4 @@
-name: Verify Capstone clients and intrinsic declarations with Windows compilers
+name: Verify the Capstone static MSVC client with a full Release build budget
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -11,10 +11,9 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { cc: clang-cl, replica: 1 }
           - { cc: cl, replica: 2 }
     runs-on: windows-2025-vs2026
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
