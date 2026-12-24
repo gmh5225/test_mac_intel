@@ -1,4 +1,4 @@
-name: Compare complete detail outputs and measure Linux x86 and Arm readers
+name: Retest checked numeric lanes on Neoverse V3 and Xeon 6975P-C
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -13,14 +13,14 @@ jobs:
         include:
           - { host: ubuntu-24.04, replica: 1 }
           - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04, replica: 3 }
+          - { host: ubuntu-24.04-arm, replica: 4 }
           - { host: ubuntu-24.04-arm, replica: 3 }
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
-      # Time one host per architecture plus matched CPUs where available.
+      # Require a target CPU on all replicas.
       # Keep all measurements and all machine assignments.
       - name: Record assigned CPU
         id: cpu
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*(Neoverse-V3|Xeon.*6975P-C)([[:space:]]|$)' world/evidence/assignment.txt; then
+          if grep -Eiq '^Model name:.*(Neoverse-V3|Xeon.*6975P-C)([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
