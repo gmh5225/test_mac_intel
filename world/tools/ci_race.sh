@@ -49,6 +49,10 @@ clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
   -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
 llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
 sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
+if [[ ${CROSS_BACKENDS:-0} == 1 ]]; then
+  taskset -c 0 python3 -I tools/crossover.py | tee evidence/cross.txt
+  exit 0
+fi
 taskset -c 0 python3 -I tools/paired.py \
   x32:putty-pe32:iced:yaxpeax x64:putty-amd64:iced:yaxpeax \
   x64:amd64-bash:iced:yaxpeax x32:i386-bash:iced:yaxpeax \
