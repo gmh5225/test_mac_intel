@@ -1,4 +1,4 @@
-name: Race checked detail and map scans across x86 and ARM hosts
+name: Isolate detail input dependencies, header stores and shared printer decisions
 on:
   push:
     branches: ["codex/paths-12723"]
@@ -18,10 +18,10 @@ jobs:
           - { host: ubuntu-24.04, replica: 5 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 120
+    timeout-minutes: 40
     steps:
-      # Run two general x86 jobs, one Arm and up to three Xeon jobs.
-      # Keep all measurements and all machine assignments.
+      # A bounded hardware-only filter. Report every assignment and
+      # keep every result; do not build dependencies on unrelated CPUs.
       - name: Record assigned CPU
         id: cpu
         shell: bash
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if [[ "$REPLICA" -le 2 ]] || grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
@@ -44,11 +44,9 @@ jobs:
         run: |
           set -e
           sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
-          rustup toolchain install 1.100.1 --profile minimal >/dev/null 2>&1
-          export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
-          bash tools/ci_race.sh
+          bash tools/paths.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
