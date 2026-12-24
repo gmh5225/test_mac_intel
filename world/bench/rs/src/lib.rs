@@ -14,8 +14,12 @@ const OPERANDS: u32 = 1; // structured operands, no text
 const FORMAT: u32 = 2; // text
 const DETAIL: u32 = 3; // structured operands and text
 
+// An operand that a decoder returns as an enum goes through black_box: it has
+// to exist in memory, but the client does not branch on what it is.
+
 fn text_sum(s: &str) -> u64 {
-    s.len() as u64 + s.as_bytes().last().copied().unwrap_or(0) as u64
+    // Touch the text and nothing more, as in c_rivals.c.
+    s.as_bytes().first().copied().unwrap_or(0) as u64
 }
 
 // ---------------------------------------------------------------- iced-x86
@@ -46,34 +50,14 @@ fn iced(mode: u32, bits: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
             out.ok += 1;
             out.sum = out.sum.wrapping_add(insn.code() as u64);
             if mode == OPERANDS || mode == DETAIL {
+                // The type of every operand and one word of its value, as in
+                // c_rivals.c.
                 for i in 0..insn.op_count() {
-                    let kind = insn.op_kind(i);
-                    out.sum = out.sum.wrapping_add(kind as u64);
-                    match kind {
-                        OpKind::Register => out.sum = out.sum.wrapping_add(insn.op_register(i) as u64),
-                        OpKind::Memory => {
-                            out.sum = out.sum.wrapping_add(
-                                insn.memory_base() as u64
-                                    + insn.memory_index() as u64
-                                    + insn.memory_index_scale() as u64,
-                            );
-                            out.sum = out.sum.wrapping_add(insn.memory_displacement64());
-                        }
-                        OpKind::NearBranch16 | OpKind::NearBranch32 | OpKind::NearBranch64 => {
-                            out.sum = out.sum.wrapping_add(insn.near_branch_target())
-                        }
-                        OpKind::Immediate8
-                        | OpKind::Immediate8_2nd
-                        | OpKind::Immediate16
-                        | OpKind::Immediate32
-                        | OpKind::Immediate64
-                        | OpKind::Immediate8to16
-                        | OpKind::Immediate8to32
-                        | OpKind::Immediate8to64
-                        | OpKind::Immediate32to64 => out.sum = out.sum.wrapping_add(insn.immediate(i)),
-                        _ => {}
-                    }
+                    out.sum = out
+                        .sum
+                        .wrapping_add(insn.op_kind(i) as u64 + insn.op_register(i) as u64);
                 }
+                out.sum = out.sum.wrapping_add(insn.memory_displacement64());
             }
             if mode == FORMAT || mode == DETAIL {
                 text.clear();
@@ -103,7 +87,7 @@ macro_rules! yaxpeax_x86 {
                             out.sum = out.sum.wrapping_add(insn.opcode() as u64);
                             if mode == OPERANDS || mode == DETAIL {
                                 for i in 0..insn.operand_count() {
-                                    out.sum = out.sum.wrapping_add($name::operand(insn.operand(i)));
+                                    std::hint::black_box(&insn.operand(i));
                                 }
                             }
                             if mode == FORMAT || mode == DETAIL {
@@ -126,65 +110,14 @@ macro_rules! yaxpeax_x86 {
                 }
             }
         }
-        mod $name {
-            use yaxpeax_x86::$module::Operand;
-            #[inline(always)]
-            pub fn operand(o: Operand) -> u64 {
-                match o {
-                    Operand::ImmediateI8 { imm } => imm as i64 as u64,
-                    Operand::ImmediateU8 { imm } => imm as u64,
-                    Operand::ImmediateI16 { imm } => imm as i64 as u64,
-                    Operand::ImmediateU16 { imm } => imm as u64,
-                    Operand::ImmediateI32 { imm } => imm as i64 as u64,
-                    Operand::ImmediateU32 { imm } => imm as u64,
-                    Operand::Register { reg } => reg.num() as u64,
-                    Operand::RegisterMaskMerge { reg, mask, .. } => reg.num() as u64 + mask.num() as u64,
-                    Operand::AbsoluteU32 { addr } => addr as u64,
-                    Operand::MemDeref { base } => base.num() as u64,
-                    Operand::Disp { base, disp } => base.num() as u64 + disp as i64 as u64,
-                    Operand::MemIndexScale { index, scale } => index.num() as u64 + scale as u64,
-                    Operand::MemIndexScaleDisp { index, scale, disp } => {
-                        (index.num() as u64 + scale as u64).wrapping_add(disp as i64 as u64)
-                    }
-                    Operand::MemBaseIndexScale { base, index, scale } => {
-                        base.num() as u64 + index.num() as u64 + scale as u64
-                    }
-                    Operand::MemBaseIndexScaleDisp { base, index, scale, disp } => {
-                        (base.num() as u64 + index.num() as u64 + scale as u64).wrapping_add(disp as i64 as u64)
-                    }
-                    _ => 1,
-                }
-            }
-        }
     };
 }
 yaxpeax_x86!(yax64, long_mode, u64);
 yaxpeax_x86!(yax32, protected_mode, u32);
 
 // ------------------------------------------------------------------ exarmo
-macro_rules! exarmo_operand {
-    ($m:ident) => {
-        |o: &$m::Operand| -> u64 {
-            match o {
-                $m::Operand::Reg(r) => r.reg.num() as u64,
-                $m::Operand::Imm { value, .. } => *value as u64,
-                $m::Operand::Label { offset, .. } => *offset as u64,
-                $m::Operand::Mem(m) => {
-                    m.base.num() as u64
-                        + match m.offset {
-                            $m::Offset::Imm { value, .. } => value as u64 & 0xffff,
-                            _ => 1,
-                        }
-                }
-                _ => 1,
-            }
-        }
-    };
-}
-
 fn exarmo64(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
     use exarmo_aarch64 as x;
-    let operand = exarmo_operand!(x);
     let mut text = String::with_capacity(256);
     for _ in 0..repeats {
         let mut address = 0x100000u64;
@@ -195,9 +128,7 @@ fn exarmo64(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                     out.ok += 1;
                     out.sum = out.sum.wrapping_add(insn.encoding() as u64);
                     if mode == OPERANDS || mode == DETAIL {
-                        for o in insn.operands().as_slice() {
-                            out.sum = out.sum.wrapping_add(operand(o));
-                        }
+                        std::hint::black_box(insn.operands().as_slice());
                     }
                     if mode == FORMAT || mode == DETAIL {
                         text.clear();
@@ -214,7 +145,6 @@ fn exarmo64(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
 
 fn exarmo_a32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
     use exarmo_aarch32 as x;
-    let operand = exarmo_operand!(x);
     let mut text = String::with_capacity(256);
     for _ in 0..repeats {
         let mut address = 0x100000u64;
@@ -225,9 +155,7 @@ fn exarmo_a32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                     out.ok += 1;
                     out.sum = out.sum.wrapping_add(insn.encoding() as u64);
                     if mode == OPERANDS || mode == DETAIL {
-                        for o in insn.operands().as_slice() {
-                            out.sum = out.sum.wrapping_add(operand(o));
-                        }
+                        std::hint::black_box(insn.operands().as_slice());
                     }
                     if mode == FORMAT || mode == DETAIL {
                         text.clear();
@@ -244,7 +172,6 @@ fn exarmo_a32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
 
 fn exarmo_t32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
     use exarmo_aarch32 as x;
-    let operand = exarmo_operand!(x);
     let mut text = String::with_capacity(256);
     for _ in 0..repeats {
         let mut state = x::ItState::Outside;
@@ -256,9 +183,7 @@ fn exarmo_t32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                     out.ok += 1;
                     out.sum = out.sum.wrapping_add(insn.encoding() as u64);
                     if mode == OPERANDS || mode == DETAIL {
-                        for o in insn.operands().as_slice() {
-                            out.sum = out.sum.wrapping_add(operand(o));
-                        }
+                        std::hint::black_box(insn.operands().as_slice());
                     }
                     if mode == FORMAT || mode == DETAIL {
                         text.clear();
@@ -296,15 +221,7 @@ fn yax_a64(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                         ref o => unsafe { *(o as *const _ as *const u8) as u64 },
                     });
                     if mode == OPERANDS || mode == DETAIL {
-                        for o in insn.operands.iter() {
-                            out.sum = out.sum.wrapping_add(match o {
-                                x::Operand::Nothing => break,
-                                x::Operand::Register(_, n) => *n as u64,
-                                x::Operand::Immediate(n) => *n as u64,
-                                x::Operand::RegPreIndex(n, o, _) => (*n as u64).wrapping_add(*o as u64),
-                                _ => 1,
-                            });
-                        }
+                        std::hint::black_box(&insn.operands);
                     }
                     if mode == FORMAT || mode == DETAIL {
                         text.clear();
@@ -332,15 +249,7 @@ fn yax_a32(mode: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                     out.ok += 1;
                     out.sum = out.sum.wrapping_add(insn.condition as u64);
                     if mode == OPERANDS || mode == DETAIL {
-                        for o in insn.operands.iter() {
-                            out.sum = out.sum.wrapping_add(match o {
-                                x::Operand::Nothing => break,
-                                x::Operand::Reg(r) => r.number() as u64,
-                                x::Operand::Imm12(n) => *n as u64,
-                                x::Operand::Imm32(n) => *n as u64,
-                                _ => 1,
-                            });
-                        }
+                        std::hint::black_box(&insn.operands);
                     }
                     if mode == FORMAT || mode == DETAIL {
                         text.clear();

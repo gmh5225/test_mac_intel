@@ -38,7 +38,7 @@ target_include_directories(world PRIVATE
   "${CAPSTONE_SOURCE}/include" "${RIVALS}/fadec" "${B}/fadec/include" "${RIVALS}/disarm" "${B}/disarm" "${B}/disarm/include"
   "${RIVALS}/zydis/include" "${RIVALS}/zydis/dependencies/zycore/include" "${B}/zydis" "${B}/zydis/zycore"
   "${RIVALS}/bddisasm/inc" "${RIVALS}/distorm/include")
-target_compile_definitions(world PRIVATE ZYDIS_STATIC_BUILD ZYCORE_STATIC_BUILD)
+target_compile_definitions(world PRIVATE ZYDIS_STATIC_BUILD ZYCORE_STATIC_BUILD SUPPORT_64BIT_OFFSET)
 target_link_libraries(world PRIVATE capstone_static "${B}/fadec/libfadec.a" "${B}/disarm/libdisarm64.a"
   "${B}/zydis/libZydis.a" "${B}/zydis/zycore/libZycore.a" "${B}/bddisasm/libbddisasm.a" "${B}/distorm/libdistorm3.a"
   "${RIVALS}/target/release/librivals.a" pthread ${CMAKE_DL_LIBS} m)

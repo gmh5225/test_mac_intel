@@ -1,7 +1,7 @@
-name: Race Capstone against every public decoder
+name: Check x86 word records and time complete outputs
 on:
   push:
-    branches: ["claude/world-12719*"]
+    branches: ["codex/x86-word-12719"]
 permissions:
   contents: read
 jobs:

@@ -1,12 +1,16 @@
-/* Loops over the public APIs of the C decoders. */
+/* Loops over the public APIs of the C decoders.
+ *
+ * A client reads the type of every operand and one word of its value. It does
+ * not branch on the type: mispredicting that would time the client. */
 #include <stdint.h>
 #include <string.h>
 #include "counts.h"
 
+/* Touch the text and nothing more: measuring its length would time the C
+ * library, and only for the decoders that do not return a length. */
 static uint64_t text_sum(const char *s)
 {
-	size_t n = strlen(s);
-	return n + (n ? (unsigned char)s[n - 1] : 0);
+	return (unsigned char)s[0];
 }
 
 /* ------------------------------------------------------------------ fadec */
@@ -32,17 +36,9 @@ static void fadec_run(unsigned mode, unsigned bits, const uint8_t *bytes,
 					FdOpType t = FD_OP_TYPE(&insn, i);
 					if (t == FD_OT_NONE)
 						break;
-					out->sum += t;
-					if (t == FD_OT_REG)
-						out->sum += FD_OP_REG(&insn, i);
-					else if (t == FD_OT_MEM)
-						out->sum += FD_OP_BASE(&insn, i) +
-							    FD_OP_INDEX(&insn, i) +
-							    FD_OP_SCALE(&insn, i) +
-							    FD_OP_DISP(&insn, i);
-					else
-						out->sum += FD_OP_IMM(&insn, i);
+					out->sum += t + insn.operands[i].reg;
 				}
+				out->sum += insn.imm;
 			}
 			if (mode == FORMAT || mode == DETAIL) {
 				fd_format_abs(&insn, 0x100000 + at, text,
@@ -139,19 +135,7 @@ static void zydis_run(unsigned mode, unsigned bits, const uint8_t *bytes,
 				for (unsigned i = 0;
 				     i < insn.operand_count_visible; i++) {
 					const ZydisDecodedOperand *o = &ops[i];
-					out->sum += o->type;
-					if (o->type == ZYDIS_OPERAND_TYPE_REGISTER)
-						out->sum += o->reg.value;
-					else if (o->type ==
-						 ZYDIS_OPERAND_TYPE_MEMORY)
-						out->sum +=
-							o->mem.base +
-							o->mem.index +
-							o->mem.scale +
-							o->mem.disp.value;
-					else if (o->type ==
-						 ZYDIS_OPERAND_TYPE_IMMEDIATE)
-						out->sum += o->imm.value.u;
+					out->sum += o->type + o->reg.value;
 				}
 			}
 			if (mode == FORMAT || mode == DETAIL) {
@@ -203,16 +187,7 @@ static void bdd_run(unsigned mode, unsigned bits, const uint8_t *bytes,
 				for (unsigned i = 0; i < ix.ExpOperandsCount;
 				     i++) {
 					const ND_OPERAND *o = &ix.Operands[i];
-					out->sum += o->Type;
-					if (o->Type == ND_OP_REG)
-						out->sum += o->Info.Register.Reg;
-					else if (o->Type == ND_OP_MEM)
-						out->sum += o->Info.Memory.Base +
-							    o->Info.Memory.Index +
-							    o->Info.Memory.Scale +
-							    o->Info.Memory.Disp;
-					else if (o->Type == ND_OP_IMM)
-						out->sum += o->Info.Immediate.Imm;
+					out->sum += o->Type + o->Info.Register.Reg;
 				}
 			}
 			if (mode == FORMAT || mode == DETAIL) {
