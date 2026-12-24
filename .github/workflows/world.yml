@@ -1,4 +1,4 @@
-name: Recheck V3 and Xeon after N2 and EPYC assignments
+name: Sample missing Neoverse V3 only for the final same-input comparison
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -14,9 +14,9 @@ jobs:
           - { host: ubuntu-24.04-arm, replica: 6 }
           - { host: ubuntu-24.04-arm, replica: 5 }
           - { host: ubuntu-24.04-arm, replica: 4 }
-          - { host: ubuntu-24.04, replica: 3 }
-          - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04, replica: 1 }
+          - { host: ubuntu-24.04-arm, replica: 3 }
+          - { host: ubuntu-24.04-arm, replica: 2 }
+          - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if grep -Eiq '^Model name:.*(Xeon.*6975P-C|Neoverse-V3)([[:space:]]|$)' world/evidence/assignment.txt; then
+          if grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
