@@ -19,7 +19,7 @@ bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 for name in next prev word; do
   opts=()
   targets=(world records)
-  if [[ $name != next ]]; then
+  if [[ $name != next || ${ALL_TEMPLATES:-0} == 1 ]]; then
     opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
     if [[ $name == word ]]; then targets+=(x86_verify x86_word_scan); fi
   fi
