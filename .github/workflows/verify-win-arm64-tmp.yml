@@ -304,7 +304,7 @@ jobs:
           $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Minimal Python Plugin", "--plugin-dir", "$sdk\examples") "neverd plugins --run Minimal Python Plugin"
           Check ($r.Code -eq 0) "running Minimal Python Plugin exits 0"
           Check (($r.Out + $r.Err) -match "Plugin 'Minimal Python Plugin' returned 0") "Minimal Python Plugin executed and returned 0"
-          Copy-Item "$env:SystemRoot\System32\cmd.exe" "$bin\py-sample.exe" -Force
+          Copy-Item "$bin\neverd-worker.exe" "$bin\py-sample.exe" -Force  # ARM64 PE sample (System32\cmd.exe is ARM64X 0xA64E on ARM64 Windows)
           $r = RunExe "$bin\neverd.exe" @("plugins", "--run", "Analysis Report", "--plugin-dir", "$sdk\examples", "--binary", "$bin\py-sample.exe") "neverd plugins --run Analysis Report --binary py-sample.exe"
           Check ($r.Code -eq 0) "running Analysis Report Python plugin on a PE binary exits 0"
           Check (($r.Out + $r.Err) -match "Plugin 'Analysis Report' returned 0") "Analysis Report Python plugin executed and returned 0"
@@ -319,6 +319,7 @@ jobs:
           if ($fail -gt 0) { exit 1 }
 
       - name: PE architecture check (all exe/dll/pyd must be ARM64)
+        if: always()
         shell: pwsh
         run: |
           $root = $env:ROOT_DIR
