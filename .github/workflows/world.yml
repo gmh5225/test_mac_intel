@@ -1,4 +1,4 @@
-name: Check bounded text splitting and live callback selection on Arm
+name: Compare complete detail outputs and measure Linux x86 and Arm readers
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -11,17 +11,17 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { host: ubuntu-24.04-arm, replica: 6 }
-          - { host: ubuntu-24.04-arm, replica: 5 }
+          - { host: ubuntu-24.04, replica: 1 }
+          - { host: ubuntu-24.04, replica: 2 }
+          - { host: ubuntu-24.04, replica: 3 }
           - { host: ubuntu-24.04-arm, replica: 3 }
-          - { host: ubuntu-24.04-arm, replica: 4 }
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 65
+    timeout-minutes: 120
     steps:
-      # A bounded hardware-only filter. Report every assignment and
-      # include the first Arm control independently of CPU model.
+      # Time one host per architecture plus matched CPUs where available.
+      # Keep all measurements and all machine assignments.
       - name: Record assigned CPU
         id: cpu
         shell: bash
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*(Neoverse-V3|Xeon.*6975P-C)([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
@@ -48,7 +48,7 @@ jobs:
           export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
-          bash tools/paths.sh
+          bash tools/ci_race.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
