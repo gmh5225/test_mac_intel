@@ -1,4 +1,4 @@
-name: Validate the native mixed reader on Neoverse V3 and Xeon 6975P-C
+name: Complete the V3-only paired comparison for native operand output
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -11,8 +11,8 @@ jobs:
       max-parallel: 4
       matrix:
         include:
-          - { host: ubuntu-24.04, replica: 1 }
-          - { host: ubuntu-24.04, replica: 2 }
+          - { host: ubuntu-24.04-arm, replica: 6 }
+          - { host: ubuntu-24.04-arm, replica: 5 }
           - { host: ubuntu-24.04-arm, replica: 4 }
           - { host: ubuntu-24.04-arm, replica: 3 }
           - { host: ubuntu-24.04-arm, replica: 2 }
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if grep -Eiq '^Model name:.*(Neoverse-V3|Xeon.*6975P-C)([[:space:]]|$)' world/evidence/assignment.txt; then
+          if grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
