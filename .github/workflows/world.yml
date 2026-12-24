@@ -1,4 +1,4 @@
-name: Isolate mixed reader metadata on one Arm CPU and on assigned V3 CPUs
+name: Measure live operand slots, mapping calls and visible copies on Arm
 on:
   push:
     branches: ["codex/paired-detail-12724"]

@@ -58,5 +58,5 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("base control old x86 fields tied minimal",
-      "a64:arm64-bash:sfd a64:arm64-crypto:d a64:arm64-sqlite:d a32:armel-bash:d t32:armhf-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d x32:putty-pe32:d x64:amd64-openblas:d")
+bench("base control old slots mapped visible words wordcopy joined fused priorjoined",
+      "a64:arm64-bash:sfd a64:arm64-crypto:d a64:arm64-sqlite:d a32:armel-bash:fd t32:armhf-bash:fd ppc:ppc64el-bash:fd rv64:riscv64-bash:fd x32:putty-pe32:d x64:amd64-openblas:d")
