@@ -36,8 +36,11 @@ diff -u evidence/records-{next,word}.txt
 test "$(wc -l <evidence/records-next.txt)" -eq 40
 sha256sum build/world-* >> evidence/rivals.txt
 check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
+check 16
 check 32
 check 64
+# Stress 16-bit coverage on arbitrary input offsets, not a 16-bit timing sample.
+check 16 samples/putty-pe32.text samples/i386-bash.text
 check 32 samples/putty-pe32.text samples/i386-{bash,crypto,avcodec}.text
 check 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text
 taskset -c 0 python3 -I tools/paired.py \
