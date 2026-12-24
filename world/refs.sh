@@ -1,1 +1,1 @@
-export CAPSTONE_REFS="base=be2a9f6e5fb96438ec294bf5ab1e8dcd009cd0ea old=10ef38c7dcb72f6769defcb1f12668b85ef8796a"
+export CAPSTONE_REFS="base=be2a9f6e5fb96438ec294bf5ab1e8dcd009cd0ea"
