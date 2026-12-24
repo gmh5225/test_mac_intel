@@ -13,7 +13,7 @@ jobs:
         include:
           - { host: ubuntu-24.04, replica: 1 }
           - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04, replica: 3 }
+          - { host: ubuntu-24.04-arm, replica: 4 }
           - { host: ubuntu-24.04-arm, replica: 3 }
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
