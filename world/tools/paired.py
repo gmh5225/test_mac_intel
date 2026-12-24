@@ -8,6 +8,11 @@ import subprocess
 import sys
 
 
+clients = ["next", "word", "prev"]
+if Path("build/world-start").exists():
+    clients.append("start")
+
+
 def go(client, library, arch, mode, name, reps):
     path = f"samples/{name}.text"
     cmd = [f"build/world-{client}", library, arch, mode, str(reps), path]
@@ -19,8 +24,7 @@ def go(client, library, arch, mode, name, reps):
 
 
 def paired(arch, name, mode, rivals):
-    libraries = {"next": ("next", "capstone"), "word": ("word", "capstone")}
-    libraries["prev"] = ("prev", "capstone")
+    libraries = {client: (client, "capstone") for client in clients}
     if "iced" in rivals and mode == "detail":
         libraries["iced-info"] = ("next", "iced-info")
     libraries.update({s: ("next", s) for s in rivals})
@@ -33,7 +37,7 @@ def paired(arch, name, mode, rivals):
     def meta(row):
         return tuple(row[k] for k in ("ok", "bad", "sum", "bytes"))
 
-    if not meta(warm["next"]) == meta(warm["word"]) == meta(warm["prev"]):
+    if len({meta(warm[k]) for k in clients}) != 1:
         raise RuntimeError((arch, name, mode, warm))
     rows = {label: [] for label in libraries}
     for pair in range(8):
@@ -90,9 +94,9 @@ for case in sys.argv[1:]:
         name = common_span(name.removesuffix("-common"))
     if "iced" in rivals:
         boundary = {key: go(key, "capstone", arch, "boundaries", name, 1)
-                    for key in ("next", "prev", "word")}
+                    for key in clients}
         boundary["iced"] = go("next", "iced", arch, "boundaries", name, 1)
-        if any(len({boundary[v][k] for v in ("next", "prev", "word")}) != 1
+        if any(len({boundary[v][k] for v in clients}) != 1
                for k in ("sum", "ok", "bad")):
             raise RuntimeError(boundary)
         if name.endswith("-common") and any(

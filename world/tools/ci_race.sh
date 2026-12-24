@@ -16,7 +16,9 @@ python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
-for name in next prev word; do
+names=(next prev word)
+if [[ -d capstone-start ]]; then names+=(start); fi
+for name in "${names[@]}"; do
   opts=()
   targets=(world records)
   if [[ $name != next || ${ALL_TEMPLATES:-0} == 1 ]]; then
@@ -33,6 +35,7 @@ done
 build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
 diff -u evidence/records-{next,prev}.txt
 diff -u evidence/records-{next,word}.txt
+if [[ -d capstone-start ]]; then diff -u evidence/records-{next,start}.txt; fi
 test "$(wc -l <evidence/records-next.txt)" -eq 40
 sha256sum build/world-* >> evidence/rivals.txt
 check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
