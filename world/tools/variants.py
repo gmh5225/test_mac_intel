@@ -52,6 +52,7 @@ def link(name, objects=(), parent="base"):
         lib.unlink()
 
 
+from pathlib import Path
 def transform(s,c,n):
     if n=='control':return s,c
     # Build fixed-size transfers from the same fields of the generated detail header.
@@ -163,13 +164,86 @@ X86_DEFINE_DECODERS(Quad, X86_DETAIL)
                __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("avx2"))
                 return X86_FUNCTION(nextQuad);
         '''+s[a:]
+    if 'early' in n:
+        a=s.index('			const x86_word_row *row = X86_FUNCTION( \\')
+        s=s[:a]+'''			if (X86_WIDE && output == X86_DETAIL && WORD_UNLIKELY(at[0] == 0x62)) \\
+				return X86_disasmIterTextOrdinary(ud, code, size, address, insn); \\
+'''+s[a:]
+    if 'lane' in n or 'bank' in n:
+        import ast,struct
+        srcdir=Path('capstone-base/arch/X86') if Path('capstone-base/arch/X86').exists() else Path('capstone/arch/X86')
+        for bits in (32,64):
+            inc='X86GenWordTemplates%d.inc'%bits
+            data=(srcdir/inc).read_text()
+            tables=''
+            if 'lane' in n:
+                raw=ast.literal_eval('['+data.split('/* word_values */')[1].split('{')[1].split('}')[0]+']')
+                tables+='static const uint64_t x%d_lanes[]={\n'%bits+','.join(str((v&65535)|((v >>16)<<32))+'ULL' for v in raw)+'\n};\n'
+            if 'bank' in n:
+                def items(key):
+                    return [ast.literal_eval(line.strip().rstrip(',').replace('{','[').replace('}',']')) for line in data.split('/* '+key+' */')[1].split('\n\t},')[0].strip().splitlines()[1:]]
+                heads=[]
+                indices=[]
+                for r in items('word_details'):
+                    x=bytearray(160)
+                    struct.pack_into('<4H',x,0,*r[1])
+                    struct.pack_into('<BB4H',x,40,r[2],r[3],*r[4])
+                    struct.pack_into('<8B',x,136,r[8],*r[9])
+                    struct.pack_into('<BB',x,153,r[10],r[11])
+                    if x not in heads:heads.append(x)
+                    indices.append(heads.index(x))
+                tables+='static const uint64_t x%d_bank[][20]={\n'%bits+',\n'.join('{'+','.join(str(v)+'ULL' for v in struct.unpack('<20Q',x))+'}' for x in heads)+'\n};\n'
+                a,b=data.split('/* word_rows */')
+                b,d=b.split('\n\t},',1)
+                lines=b.splitlines()
+                for i,r in enumerate(items('word_rows'),2):
+                    if r[4]&(3<<19): continue
+                    assert r[8]==0 and lines[i].endswith(',0},')
+                    lines[i]=lines[i][:-3]+str(indices[r[6]])+'},'
+                data=a+'/* word_rows */'+'\n'.join(lines)+'\n\t},'+d
+            c=c.replace('#include "'+inc+'"',tables+ (data if 'bank' in n else '#include "'+inc+'"'))
+    if 'bank' in n:
+        s=s.replace('	word_put_common(detail, record);','''	if(!special)
+		word_copy(start,(const char *)X86_FUNCTION(bank)[row->more],160);
+	else
+		word_put_common(detail, record);''')
+    if 'lane' in n:
+        a=s.index('#define X86_PATCH')
+        b=s.index('#undef X86_PATCH',a)
+        m=s[a:b].replace('X86_PATCH(i, put)','X86_PATCH(i, put, pool)').replace('values + (patch','pool + (patch').replace('x86_put_pair);','x86_lane, X86_FUNCTION(lanes));').replace('x86_put_signed);','x86_put_signed, values);')
+        s=s[:a]+m+s[b:]
+        c=c.replace('/* Two halves of a value', 'WORD_INLINE void x86_lane(char *to,const uint64_t *v){memcpy(to,v,8);}\n/* Two halves of a value')
+    if 'shorter' in n:
+        a=s.index('	const uint32_t wide = X86_WIDE',s.index('X86_FUNCTION(put_detail)'))
+        b=s.index('	uint64_t patches',a)
+        h=s[a:b]
+        h=h.replace('if (!compact && parts->has_sib)', 'if (parts->has_sib)')
+        s=s[:a]+'''	if (compact) {
+		const uint32_t wide = X86_WIDE && !(word >> X86_WORD_ADSIZE & 1);
+		const uint32_t prefix = (encoding->prefix & 0xffffff00u) |
+				(row->control & X86_CONTROL_REPEAT ? encoding->prefix & 0xff : 0);
+		uint64_t initial[5]={prefix| (uint64_t)encoding->opcode<<32,
+			encoding->rex | (4u + 4 * wide) << 8 | parts->modrm << 16 | parts->sib << 24,0,0,0};
+		memcpy(x86,initial,offsetof(cs_x86,sib_base)+sizeof(x86_reg));
+		const uint64_t offsets = modrm_at | immediate_at << 24 | (uint64_t)immediate_size << 32;
+		memcpy(x86+offsetof(cs_x86,encoding),&offsets,8);
+	} else {
+'''+h+'	}\n'+s[b:]
+    if 'zeros' in n:
+        # Maintain the exact fixed zero suffix. Merge writes to adjacent bytes.
+        s=s.replace('memset(to + fragment, 0, sizeof(insn->op_str) - fragment);','memset(to, 0, sizeof(insn->op_str));')
+    if 'flat' in n:
+        # Construct patches with 32-bit extracts, instead of splitting 64-bit lanes.
+        s=s.replace('uint64_t patches[2], slots[2];','uint32_t patches[4], slots[4];')
+        a=s.index('#define X86_PATCH')
+        s=s[:a]+s[a:].replace('(uint32_t)(patches[i / 2] >> 32 * (i % 2))','patches[i]').replace('(uint32_t)(slots[i / 2] >> 32 * (i % 2))','slots[i]')
     return s,c
 
 link('base')
 x86=src/'arch/X86'
 s=(x86/'X86WordDecode.h').read_text()
 c=(x86/'X86WordDecoder.c').read_text()
-for name in ['control', 'block', 'pack', 'combo', 'split', 'share', 'reuse', 'packreuse', 'wide', 'quad', 'combowide']:
+for name in ['control', 'block', 'lane', 'bank', 'banklane', 'flat', 'blocklane', 'blockflat', 'early', 'blockearly', 'blocklaneflat']:
     h,source=transform(s,c,name)
     assert (s==h and source==c)==(name=='control')
     link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',source,h)])
