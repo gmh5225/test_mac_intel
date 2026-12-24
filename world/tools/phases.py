@@ -36,4 +36,27 @@ def bench(labels, tests):
             print(sample, mode, round(median(base), 3), results, flush=True)
 
 
-bench("prev start word", "a32:armel-bash:sfd t32:armhf-bash:sfd ppc:ppc64el-bash:sfd rv64:riscv64-bash:sfd a64:arm64-bash:sfd x32:putty-pe32:sfd")
+import hashlib
+spans = {
+    "putty-amd64": (100259, "c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab"),
+    "i386-crypto": (945418, "f5b92b7ce0365887e666b5c3ac5ddac42debcece34c43b2e5c00c602965f003f"),
+    "amd64-crypto": (485572, "72487f4808cdad7824de40456d770f58429b91087aa8a06a4ea09f672b5eea8b"),
+}
+
+
+def common_span(name):
+    start, expected = spans[name]
+    data = Path(f"samples/{name}.text").read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise RuntimeError(f"changed sample for {name} boundary comparison")
+    span = name + "-common"
+    suffix = data[start:]
+    Path(f"samples/{span}.text").write_bytes(suffix)
+    with Path("evidence/intervals.txt").open("a") as f:
+        print(span, start, len(data), hashlib.sha256(suffix).hexdigest(), file=f)
+    return span
+common_span('amd64-crypto')
+common_span('putty-amd64')
+
+bench("base control blockflat blockflattext blockflatguard blockflatoption blockflatshortnum blockflatdirectshortnum blockdirectshortnum trip zip blockzip inter",
+      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
