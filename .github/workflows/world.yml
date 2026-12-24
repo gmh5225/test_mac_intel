@@ -1,4 +1,4 @@
-name: Measure mixed scan leaves and isolate AArch64 detail stores
+name: Gate scan leaves, RISC-V detail, NEON stores and checked VEX pairs
 on:
   push:
     branches: ["codex/paired-detail-12724"]
