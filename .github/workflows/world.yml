@@ -1,4 +1,4 @@
-name: Isolate number dependencies for projected detail forms
+name: Isolate EVEX register output and fallback cost on data with observed misses
 on:
   push:
     branches: ["codex/paired-detail-12724"]
