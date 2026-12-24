@@ -5,9 +5,9 @@ import shutil
 import subprocess as sp
 
 build = Path("build")
-src = Path("capstone-base")
+src = Path("capstone-word")
 asm = Path("evidence")
-cmds = sp.check_output(["ninja", "-C", "build/base", "-t", "commands", "capstone_static"], text=True).splitlines()
+cmds = sp.check_output(["ninja", "-C", "build/word", "-t", "commands", "capstone_static"], text=True).splitlines()
 
 
 def compile_one(name, path, data, header=None):
@@ -25,17 +25,17 @@ def compile_one(name, path, data, header=None):
 
 
 def archive(name):
-    return build / name / "libcapstone.a"
+    return build / name / "capstone/libcapstone.a"
 
 
 def get(lib, obj):
     return sp.check_output(["ar", "p", archive(lib), obj])
 
 
-def link(name, objects=(), parent="base"):
+def link(name, objects=(), parent="word"):
     lib = archive(name)
     if objects:
-        lib.parent.mkdir(exist_ok=True)
+        lib.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(archive(parent), lib)
         sp.run(["ar", "rsD", lib, *objects], check=True)
         for obj in objects:
@@ -43,7 +43,17 @@ def link(name, objects=(), parent="base"):
         lib_list = lambda k: sp.check_output(["ar", "t", archive(k)])
         assert lib_list(name) == lib_list(parent)
     out = build / ("world-" + name)
-    sp.run(["clang++-18", build / "client.o", lib, "-o", out], check=True)
+    root = build / "word"
+    line = sp.check_output(["ninja", "-C", root, "-t", "commands", "world"], text=True).splitlines()[-1]
+    command = shlex.split(line)
+    command = command[command.index("&&") + 1:]
+    command = command[:command.index("&&")]
+    assert "capstone/libcapstone.a" in command
+    command[command.index("capstone/libcapstone.a")] = str(lib.resolve())
+    command[command.index("-o") + 1] = str(out.resolve())
+    sp.run(command, cwd=root, check=True)
+    if name in ("word", "old"):
+        assert out.read_bytes() == (build / name / "world").read_bytes()
     with (asm / (name + ".txt")).open("w") as f:
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
@@ -51,316 +61,178 @@ def link(name, objects=(), parent="base"):
     if objects:
         lib.unlink()
 
-
-from pathlib import Path
-def transform(s,c,n):
-    if n=='control':return s,c
-    # Build fixed-size transfers from the same fields of the generated detail header.
-    # Keep the header aligned to the destination offsets, put both zero gaps into vectors.
-    if 'head'in n:
-        a=s.index('	word_put_common(detail, record);')
-        s=s[:a]+'''	const char *in = (const char *)record;
-	char heads[160] = {0};
-	memcpy(heads,record->regs_read,8);
-	memcpy(heads+40,in+24,10);
-	memcpy(heads+136,in+40,8);
-	memcpy(heads+153,in+48,2);
-	memcpy(start,heads,160);
-'''+s[s.index('\n',a):]
-    if 'block'in n:
-        a=s.index('	word_put_common(detail, record);')
-        s=s[:a]+'''	const char *in = (const char *)record;
-	uint64_t last;
-	uint16_t count;
-	memcpy(&last,in+40,8);
-	memcpy(&count,in+48,2);
-	memset(start,0,160);
-	memcpy(start,record->regs_read,8);
-	memcpy(start+40,in+24,10);
-	memcpy(start+136,&last,8);
-	memcpy(start+152,&(uint64_t){ (uint64_t)count<<8 },8);
-'''+s[s.index('\n',a):]
-    if 'combo'in n or 'split'in n:
-        a=s.index('	word_put_common(detail, record);')
-        s=s[:a]+'''	const char *in = (const char *)record;
-	uint16_t count;
-	memcpy(&count,in+48,2);
-	memcpy(start,record->regs_read,8);
-	memset(start+8,0,32);
-	/* Zero the next block before installing the final register. */
-	memset(start+48,0,88);
-	memcpy(start+40,in+24,10);
-	memcpy(start+136,in+40,8);
-	memset(start+144,0,8);
-	uint64_t last=(uint64_t)count<<8;
-	memcpy(start+152,&last,8);
-'''+s[s.index('\n',a):]
-    if 'split'in n:
-        s=s.replace('memset(start+48,0,88);','memset(start+48,0,96);').replace('memset(start+144,0,8);','memset(start+144,0,8);')
-    if 'pack'in n:
-        a=s.index('	word_put_common(detail, record);')
-        s=s[:a]+'''	const char *in = (const char *)record;
-	uint64_t low = 0,high = 0;
-	memcpy(&low,in+32,2);
-	memcpy(&high,in+48,2);
-	high <<= 8;
-	memcpy(start,record->regs_read,8);
-	memset(start+8,0,32);
-	memcpy(start+40,in+24,8);
-	memcpy(start+48,&low,8);
-	memset(start+56,0,80);
-	memcpy(start+136,in+40,8);
-	memset(start+144,0,8);
-	memcpy(start+152,&high,8);
-'''+s[s.index('\n',a):]
-    if 'reuse'in n or 'share'in n:
-        s=s.replace('uint64_t patches[2], slots[2];','uint64_t patches[2];').replace('	memcpy(slots, row->slot, 16);\n','').replace('	uint64_t slots[2];\n','')
-        s=s.replace('uint64_t word, uint64_t number,\n					   uint32_t absolute,','const uint32_t *entries, uint64_t number,\n					   uint32_t absolute,')
-        a=s.index('const x86_word_row *row, const uint8_t *code,',s.index('X86_FUNCTION(put_detail)'))
-        s=s[:a]+'const uint32_t *indices, '+s[a:]
-        a=s.index('		const uint32_t slot =',s.index('#define X86_PATCH'))
-        b=s.index('		put(start + (patch >> 16)',a)
-        s=s[:a]+s[b:]
-        s=s.replace('(patch & 0xffff) + x86_index(slot, word)','(patch & 0xffff) + indices[i]')
-        for k,col in enumerate(['(uint32_t)slots[0]','(uint32_t)(slots[0] >> 32)','(uint32_t)slots[1]','(uint32_t)(slots[1] >> 32)']):
-            s=s.replace('x86_entry('+col+', word)',f'entries[{k}]')
-        a=s.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
-        h='''	uint32_t slots[4],indices[4],entries[4];
-	memcpy(slots,row->slot,sizeof(slots));
-	for (unsigned k=0;k<(compact?2:4);++k) {
-		indices[k]=x86_index(slots[k],parts->word);
-		entries[k]=(slots[k]&0xffff)+indices[k];
-	}
-'''
-        s=s[:a]+h+s[a:]
-        s=s.replace('(insn->detail, tables, row, code, parts, encoding, disp, number,','(insn->detail, tables, indices, row, code, parts, encoding, disp, number,').replace('(insn, tables, row, parts->word, number,','(insn, tables, row, entries, number,')
-        if 'reuse' in n:
-            s=s.replace('uint64_t patches[2];','uint32_t patches[4];').replace('(uint32_t)(patches[i / 2] >> 32 * (i % 2))','patches[i]')
-        c=c.replace('WORD_INLINE uint32_t x86_entry', 'WORD_INLINE __attribute__((unused)) uint32_t x86_entry')
-    if 'quad' in n:
-        a=s.index('	word_put_common(detail, record);')
-        s=s[:a]+'''	const char *in=(const char *)record;
-	uint64_t small=0, high=0;
-	memcpy(&small,in+32,2);
-	memcpy(&high,in+48,2);
-	high <<= 8;
-	uint64_t q[20]={0};
-	memcpy(q,in+16,8);
-	memcpy(q+5,in+24,8);
-	q[6]=small;
-	memcpy(q+17,in+40,8);
-	q[19]=high;
-	memcpy(start,q,sizeof(q));
-'''+s[s.index('\n',a):]
-    if 'quad' in n or 'wide' in n:
-        # Compile the wide reader for the feature-checked target. Keep the regular fallback.
-        a=s.index('#pragma clang attribute pop')
-        s=s[:a]+s[a:].replace('#pragma clang attribute pop','''#pragma clang attribute pop
-#pragma clang attribute push(__attribute__((target("avx512f,avx512bw,avx512vl,bmi2"),min_vector_width(512))), apply_to = function)
-X86_DEFINE_DECODERS(Quad, X86_DETAIL)
-#pragma clang attribute pop''',1)
-        a=s.index('if (handle->detail_opt && __builtin_cpu_supports("avx2")')
-        s=s[:a]+'''if (handle->detail_opt && __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
-               __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("avx2"))
-                return X86_FUNCTION(nextQuad);
-        '''+s[a:]
-    if 'early' in n:
-        a=s.index('			const x86_word_row *row = X86_FUNCTION( \\')
-        s=s[:a]+'''			if (X86_WIDE && output == X86_DETAIL && WORD_UNLIKELY(at[0] == 0x62)) \\
-				return X86_disasmIterTextOrdinary(ud, code, size, address, insn); \\
-'''+s[a:]
-    if 'lane' in n or 'bank' in n:
-        import ast,struct
-        srcdir=Path('capstone-base/arch/X86') if Path('capstone-base/arch/X86').exists() else Path('capstone/arch/X86')
-        for bits in (32,64):
-            inc='X86GenWordTemplates%d.inc'%bits
-            data=(srcdir/inc).read_text()
-            tables=''
-            if 'lane' in n:
-                raw=ast.literal_eval('['+data.split('/* word_values */')[1].split('{')[1].split('}')[0]+']')
-                tables+='static const uint64_t x%d_lanes[]={\n'%bits+','.join(str((v&65535)|((v >>16)<<32))+'ULL' for v in raw)+'\n};\n'
-            if 'bank' in n:
-                def items(key):
-                    return [ast.literal_eval(line.strip().rstrip(',').replace('{','[').replace('}',']')) for line in data.split('/* '+key+' */')[1].split('\n\t},')[0].strip().splitlines()[1:]]
-                heads=[]
-                indices=[]
-                for r in items('word_details'):
-                    x=bytearray(160)
-                    struct.pack_into('<4H',x,0,*r[1])
-                    struct.pack_into('<BB4H',x,40,r[2],r[3],*r[4])
-                    struct.pack_into('<8B',x,136,r[8],*r[9])
-                    struct.pack_into('<BB',x,153,r[10],r[11])
-                    if x not in heads:heads.append(x)
-                    indices.append(heads.index(x))
-                tables+='static const uint64_t x%d_bank[][20]={\n'%bits+',\n'.join('{'+','.join(str(v)+'ULL' for v in struct.unpack('<20Q',x))+'}' for x in heads)+'\n};\n'
-                a,b=data.split('/* word_rows */')
-                b,d=b.split('\n\t},',1)
-                lines=b.splitlines()
-                for i,r in enumerate(items('word_rows'),2):
-                    if r[4]&(3<<19): continue
-                    assert r[8]==0 and lines[i].endswith(',0},')
-                    lines[i]=lines[i][:-3]+str(indices[r[6]])+'},'
-                data=a+'/* word_rows */'+'\n'.join(lines)+'\n\t},'+d
-            c=c.replace('#include "'+inc+'"',tables+ (data if 'bank' in n else '#include "'+inc+'"'))
-    if 'bank' in n:
-        s=s.replace('	word_put_common(detail, record);','''	if(!special)
-		word_copy(start,(const char *)X86_FUNCTION(bank)[row->more],160);
-	else
-		word_put_common(detail, record);''')
-    if 'lane' in n:
-        a=s.index('#define X86_PATCH')
-        b=s.index('#undef X86_PATCH',a)
-        m=s[a:b].replace('X86_PATCH(i, put)','X86_PATCH(i, put, pool)').replace('values + (patch','pool + (patch').replace('x86_put_pair);','x86_lane, X86_FUNCTION(lanes));').replace('x86_put_signed);','x86_put_signed, values);')
-        s=s[:a]+m+s[b:]
-        c=c.replace('/* Two halves of a value', 'WORD_INLINE void x86_lane(char *to,const uint64_t *v){memcpy(to,v,8);}\n/* Two halves of a value')
-    if 'shorter' in n:
-        a=s.index('	const uint32_t wide = X86_WIDE',s.index('X86_FUNCTION(put_detail)'))
-        b=s.index('	uint64_t patches',a)
-        h=s[a:b]
-        h=h.replace('if (!compact && parts->has_sib)', 'if (parts->has_sib)')
-        s=s[:a]+'''	if (compact) {
-		const uint32_t wide = X86_WIDE && !(word >> X86_WORD_ADSIZE & 1);
-		const uint32_t prefix = (encoding->prefix & 0xffffff00u) |
-				(row->control & X86_CONTROL_REPEAT ? encoding->prefix & 0xff : 0);
-		uint64_t initial[5]={prefix| (uint64_t)encoding->opcode<<32,
-			encoding->rex | (4u + 4 * wide) << 8 | parts->modrm << 16 | parts->sib << 24,0,0,0};
-		memcpy(x86,initial,offsetof(cs_x86,sib_base)+sizeof(x86_reg));
-		const uint64_t offsets = modrm_at | immediate_at << 24 | (uint64_t)immediate_size << 32;
-		memcpy(x86+offsetof(cs_x86,encoding),&offsets,8);
-	} else {
-'''+h+'	}\n'+s[b:]
-    if 'zeros' in n:
-        # Maintain the exact fixed zero suffix. Merge writes to adjacent bytes.
-        s=s.replace('memset(to + fragment, 0, sizeof(insn->op_str) - fragment);','memset(to, 0, sizeof(insn->op_str));')
+link("word")
+arch = "arch/X86/X86WordDecoder.c"
+def edit(h,c,n):
+    if 'reuse' in n:
+        # Freeze the slots across output stores, including the stores to cs_insn.
+        s='const uint64_t fields[2], '
+        a=h.index('const x86_word_row *row,',h.index('X86_FUNCTION(put_strings)'))
+        h=h[:a]+s+h[a:]
+        a=h.index('const x86_word_row *row,',h.index('X86_FUNCTION(put_detail)'))
+        h=h[:a]+s+h[a:]
+        h=h.replace('memcpy(slots, row->slot, 16);','memcpy(slots, fields, 16);').replace('memcpy(slots, row->slot, sizeof(slots));','memcpy(slots, fields, sizeof(slots));')
+        a=h.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
+        h=h[:a]+'''	uint64_t fields[2];
+	memcpy(fields, row->slot, sizeof(fields));
+'''+h[a:]
+        h=h.replace('(insn->detail, tables, row, code, parts, encoding, disp, number,','(insn->detail, tables, fields, row, code, parts, encoding, disp, number,').replace('(insn, tables, row, parts->word, number,','(insn, tables, fields, row, parts->word, number,')
+    if 'frag' in n:
+        i=h.index('		to = x86_put_wide(to,',h.index('X86_FUNCTION(put_strings)'))
+        j=h.index('	}',i)
+        h=h[:i]+'''		const x86_word_wide *w = wides + x86_entry((uint32_t)(slots[0] >> 32), word);
+		if (writer == X86_PLAIN) {
+			memcpy(to, w->text, 16);
+			memset(to + 16, 0, 16);
+			return;
+		}
+		to = x86_put_wide(to, w);
+'''+h[j:]
+    if 'join' in n:
+        # Snapshot both the mnemonic and the slots before aliased stores.
+        a=h.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
+        h=h[:a]+'''	char name[16];
+	memcpy(name, row->mnemonic, 16);
+'''+h[a:].replace('memcpy(insn->mnemonic, row->mnemonic, sizeof(row->mnemonic));','memcpy(insn->mnemonic, name, 16);')
+    if 'view' in n:
+        # Static const generated tables cannot overlap public storage.
+        h=h.replace('const x86_word_row *row,','const x86_word_row *restrict row,')
+        h=h.replace('cs_detail *detail, const struct X86_TABLES','cs_detail *restrict detail, const struct X86_TABLES')
+        h=h.replace('X86_FUNCTION(emit)(cs_insn *insn,','X86_FUNCTION(emit)(cs_insn *restrict insn,')
+    if 'addr' in n:
+        h=h.replace('if (split_map) {','if (X86_WIDE || split_map) {')
+    if 'copy' in n:
+        h=h.replace('x86_write_header(insn, id, where, length, at, masked);','insn->id=id; insn->address=where; insn->size=length; copy_insn_bytes(insn,at,true);')
+    if 'cursor' in n:
+        a=h.index('			x86_write_header(insn, id, where, length, at, masked);')
+        b=h.index('			*code = at + length;',a)
+        e=h.index('			return true;',b)
+        h=h[:a]+h[b:e]+h[a:b]+h[e:]
     if 'flat' in n:
-        # Construct patches with 32-bit extracts, instead of splitting 64-bit lanes.
-        s=s.replace('uint64_t patches[2], slots[2];','uint32_t patches[4], slots[4];')
-        a=s.index('#define X86_PATCH')
-        s=s[:a]+s[a:].replace('(uint32_t)(patches[i / 2] >> 32 * (i % 2))','patches[i]').replace('(uint32_t)(slots[i / 2] >> 32 * (i % 2))','slots[i]')
-    if 'direct' in n or 'shortnum' in n:
-        a=s.index('	const uint64_t number =',s.index('X86_FUNCTION(emit)'))
-        b=s.index('	if (output == X86_DETAIL',a)
-        h='''	uint64_t number;
+        h=h.replace('bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;', 'if (rex) bytes >>= 8;')
+        h=h.replace('WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;', 'rex ? ((first & 15) + 1) * 512 : 0;')
+    if 'root' in n:
+        # Read address and plan speculatively at fixed offsets, then select by REX.
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex = (first & 0xf0) == 0x40;
+		const unsigned base = ((first & 15)+1)*512;
+		uint32_t modrm,plan;
+		const uint32_t plan1=x86_scan64.primary[first&255],plan2=x86_scan64.primary[base+(first>>8&255)];
+		const uint32_t l1=lengths[first>>8&2047],l2=lengths[first>>16&2047];
+		bytes=WORD_CHOICE(rex)? bytes>>8 : bytes;
+		if (WORD_UNLIKELY((bytes&255)==15)) {
+			plan=x86_scan64.primary[(rex?base:0)+256+(bytes>>8&255)];
+			modrm=bytes>>16;
+			length=rex+((plan>>3)&15)+(plan&lengths[modrm&2047]);
+		} else {
+			plan=WORD_CHOICE(rex)?plan2:plan1;
+			length=WORD_CHOICE(rex)? 1+((plan2>>3)&15)+(plan2&l2): ((plan1>>3)&15)+(plan1&l1);
+			modrm=bytes>>8;
+		}
+		const uint16_t *ids=x86_scan64.ids;
+'''+h[b:]
+        # x32 still needs its own reader, restore it by inclusion below.
+    if 'half' in n:
+        h=h.replace('		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];','		id = (plan&0xff00) ? ids[(plan >> 16) + ((plan >> 8) & modrm & 255)] : plan>>16;')
+    if 'tail' in n:
+        h=h.replace('const uint32_t bits = x86_scan64.vex_shape[opcode];','const uint32_t bits = x86_scan64.vex_shape[opcode];\n	if (WORD_LIKELY(bits==14)) return 3+three+tail;')
+    if 'plan' in n:
+        # C5: shape 14 needs only address length. Bookend the immediate and zero-ModRM cases in the generator.
+        h=h.replace('const uint32_t bits = x86_scan64.vex_shape[opcode];','if (opcode==0x77) return 3+three;\n	const uint32_t bits = x86_scan64.vex_shape[opcode];')
+        h=h.replace('return 3 + three + (bits & 1) + ((bits >> 1) & tail);','return 3 + three + (bits & 1) + tail;')
+    if 'pack' in n:
+        h=h.replace('const uint32_t plan =\n		x86_scan64.vex[header | opcode << 5 | memory << 4];','const uint16_t *plans=(const uint16_t *)word_opaque(x86_scan64.vex);\n	const uint32_t plan = plans[header | opcode << 5 | memory << 4];')
+    if 'swap' in n:
+        h=h.replace('return (const struct X86_TABLES *)word_opaque(&X86_TABLES);','return &X86_TABLES;')
+        c=c.replace('#include "../../WordTemplateOutput.h"', '#include "../../WordTemplateOutput.h"\n#define word_table(p) (p)')
+    if 'top' in n:
+        s=(src/'WordTemplateOutput.h').read_text()
+        i=s.index('		const uint8x16_t head = ')
+        j=s.index('		vst1q_u8(dst, reads);',i)
+        s=s[:i]+'''		const uint8x16_t head = vextq_u8(empty, vld1q_u8(src+offsetof(cs_word_detail,regs_read_count)),8);
+		const uint16x8_t last = vsetq_lane_u16(record->regs_write[3],vdupq_n_u16(0),0);
+		const uint8x16_t group = vextq_u8(empty, vld1q_u8(src+offsetof(cs_word_detail,regs_write_count)),8);
+		uint16_t pair;
+		memcpy(&pair, in+offsetof(cs_word_detail,groups_count),2);
+		const uint8x16_t tail = vextq_u8(empty,vreinterpretq_u8_u16(vsetq_lane_u16(pair,vdupq_n_u16(0),0)),7);
+'''+s[j:].replace('vreinterpretq_u8_u64(tail)','tail')
+        c=c.replace('#include "../../WordTemplateOutput.h"',s)
+    return h,c
+def cross(name,path):
+    s=(src/path).read_text()
+    if path=='cs.c':
+        a=s.index('	/* With built-in callbacks and no output')
+        b=s.index('#endif',a)
+        if 'noscan' in name:s=s[:a]+s[b:]
+        if 'off' in name:
+            t=s[a:b]
+            s=s[:a]+'''	if (handle->no_text && constructed && !handle->detail_opt && !insn->detail &&
+	    scan_builtins(handle,code,size,insn,insn_size))
+		return true;
+'''+s[b:]
+            i=s.index('/* Keep the generic copy')
+            s=s[:i]+'''static __attribute__((noinline)) bool scan_builtins(cs_struct *handle,const uint8_t *code,size_t size,cs_insn *insn,uint16_t *insn_size)
+{
+'''+t[t.index('		uint16_t length'):t.rindex('	}')]+'''	return false;
+}
+'''+s[i:]
+        if 'early' in name:s=s.replace('if (constructed && handle->no_text && !handle->detail_opt &&','if (handle->no_text && constructed && !handle->detail_opt &&')
+        if 'native' in name:
+            s=s.replace('MCInst_InitStorage(&mci, handle->arch, false);\n	else\n		MCInst_Init(&mci, handle->arch);','''{
+			MCInst_InitX86(&mci);
+			memset(mci.tied_op_idx,-1,sizeof(mci.tied_op_idx));
+		}
+	else
+		MCInst_Init(&mci, handle->arch);''')
+    else:
+        arm='ARM/' in path
+        if 'slot' in name:
+            title,upper=('ARM','ARM') if arm else ('PPC','PPC')
+            srcinc='../../Mapping.h'
+            s=s.replace('#include "'+srcinc+'"','#include "Mapping.h"\n#define '+title+'_get_detail_op '+title+'_local_slot\nstatic inline DEFINE_get_detail_op('+title.lower()+','+title+','+upper+');')
+            assert 'local_slot' in s
+        if 'meta' in name or 'skip' in name:
+            a=s.index('	map_implicit_reads(MI, arm_insns);' if arm else '		map_implicit_reads(MI, ppc_insns);',s.index('void ARM_set_instr_map_data' if arm else 'static void PPC_map_detail'))
+            b=s.index('map_groups(MI, ',a)
+            e=s.index(';',b)+1
+            tbl='arm_insns' if arm else 'ppc_insns'
+            code='''
+	const insn_map *r = &'''+tbl+'''[MCInst_getOpcode(MI)];
+	cs_detail *out = MI->flat_insn->detail;
 '''
-        if 'direct' in n:
-            h+='''	if (writer == X86_DIRECT && output == X86_DETAIL) {
-		number = WORD_CHOICE(control & X86_CONTROL_DISP) ? (uint64_t)disp :
-				WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ?
-					parts->word >> X86_WORD_IMMEDIATE & 255 : 0;
-	} else '''
-        if 'shortnum' in n:
-            h+='''if (compact) {
-		const uint32_t left=X86_CONTROL_LEFT(control), narrow=X86_CONTROL_NARROW(control);
-		uint64_t raw;
-		memcpy(&raw,code + parts->immediate_at,8);
-		number= (uint64_t)((int64_t)(raw << left)>>left);
-		number += WORD_CHOICE(control & X86_CONTROL_TARGET) ? next : 0;
-		number = WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? number << narrow >> narrow : 0;
-	} else '''
-        h+=''' number = X86_FUNCTION(number)(control, code, parts, disp, next);
+            for field,f,fn in [('regs_use','regs_read','map_implicit_reads'),('regs_mod','regs_write','map_implicit_writes'),('groups','groups','map_groups')]:
+                code+=f'''	if (r->{field}[0]) {{\n'''
+                if 'meta' in name:
+                    code+=f'''		if (!out->{f}_count && !r->{field}[1]) {{
+			out->{f}[0] = r->{field}[0];
+			out->{f}_count = 1;
+		}} else\n'''
+                code+=f'''		{fn}(MI, {tbl});
+	}}
+'''
+                if arm and f=='regs_write':code+='	ARM_check_updates_flags(MI);\n'
+            if 'skip' in name:code=code.replace('	cs_detail *out = MI->flat_insn->detail;','')
+            s=s[:a]+code+s[e:]
+        if 'alias' in name and not arm:s='#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS\n'+s
+    return s
 
-'''
-        s=s[:a]+h+s[b:]
-    if 'shortword' in n:
-        # zero unused immediate field after verifying all short slots read only register bits
-        s=s.replace('const uint64_t word = parts->word;\n	char *const start', 'const uint64_t word = compact ? (uint32_t)parts->word : parts->word;\n	char *const start')
-        s=s.replace('(insn, tables, row, parts->word, number,','(insn, tables, row, compact ? (uint32_t)parts->word : parts->word, number,')
-    if 'simple' in n:
-        a=s.index('	const uint64_t number =',s.index('X86_FUNCTION(emit)'))
-        b=s.index('	if (output == X86_DETAIL',a)
-        h='''	uint64_t number;
-	if (writer == X86_DIRECT && output == X86_DETAIL && WORD_LIKELY(!(control & X86_CONTROL_IMMEDIATE))) {
-		number = WORD_CHOICE(control & X86_CONTROL_DISP) ? (uint64_t)disp : 0;
-	} else number = X86_FUNCTION(number)(control, code, parts, disp, next);
-
-'''
-        s=s[:a]+h+s[b:]
-    if 'trip' in n:
-        # Group all non-immediate compact rows under the same guard used by number formatting.
-        a=s.index('				if (output == X86_DETAIL && \\')
-        b=s.index('				} else {',a)
-        m=s[a:b]
-        s=s[:a]+m.replace('X86_SHORT);','X86_SHORT);').replace('					X86_FUNCTION(emit)', '''					if (!(row->control & X86_CONTROL_IMMEDIATE)) { \\
-						X86_FUNCTION(emit)(insn,tables,at,&parts,&encoding,where,row,output,X86_PLAIN); \\
-						return true; \\
-					} \\
-					X86_FUNCTION(emit)''')+s[b:]
-        c=c.replace('X86_DIRECT, X86_SHORT','X86_DIRECT, X86_SHORT, X86_PLAIN')
-        s=s.replace('writer == X86_SHORT;', 'writer == X86_SHORT || writer == X86_PLAIN;')
-        s=s.replace('const uint64_t number =\n		X86_FUNCTION(number)', 'const uint64_t number = writer == X86_PLAIN ? 0 :\n		X86_FUNCTION(number)')
-        s=s.replace('	memcpy(start + record->number, &number, 8);', '	if (writer != X86_PLAIN) memcpy(start + record->number, &number, 8);')
-        a=s.index('X86_FUNCTION(put_strings)')
-        s=s[:a]+s[a:].replace('uint32_t absolute, bool compact)','uint32_t absolute, bool compact, bool plain)',1)
-        s=s.replace('	to = X86_FUNCTION(put_number)(\n		to, number,','	if (!plain) to = X86_FUNCTION(put_number)(\n		to, number,')
-        s=s.replace('X86_FUNCTION(is_absolute)(parts), compact);','X86_FUNCTION(is_absolute)(parts), compact,writer==X86_PLAIN);')
-    if 'zip' in n or 'inter' in n:
-        s=s.replace('X86_FUNCTION(put_detail)(cs_detail *detail,','X86_FUNCTION(put_detail)(cs_insn *insn, cs_detail *detail,')
-        s=s.replace('(insn->detail, tables, row, code, parts, encoding, disp, number, next,','(insn, insn->detail, tables, row, code, parts, encoding, disp, number, next,')
-        m=s.index('	memcpy(insn->mnemonic, row->mnemonic')
-        e=s.index('	if (writer == X86_GENERAL',m)
-        mn=s[m:e]
-        s=s[:m]+'''	if (writer != X86_GENERAL && output == X86_DETAIL && WORD_LIKELY(insn->detail != NULL)) return;
-'''+s[m:]
-        a=s.index('	uint64_t patches[2], slots[2];')
-        e=s.index('	memcpy(start + record->number',a)
-        z='''	if (!special) {
-		const cs_word_text *texts=(const cs_word_text*)word_table(tables->word_texts);
-		const x86_word_wide *wides=(const x86_word_wide*)word_table(tables->word_wides);
-		char *to=insn->op_str;
-		uint32_t ps[4],ss[4];
-		memcpy(ps,record->value,16);
-		memcpy(ss,row->slot,16);
-'''+mn+'''		memset(to+32,0,sizeof(insn->op_str)-32);
-'''
-        for i in range(4):
-            if i==2:z+='		if (!compact) {\n'
-            if i==3:
-                z+='''		}
-		to=X86_FUNCTION(put_number)(to,number,(uint32_t)(row->control>>X86_CONTROL_STYLE), !compact && X86_FUNCTION(is_absolute)(parts));
-		if (!compact) {
-'''
-            z+='		{\n'
-            z+=f'			const uint32_t p=ps[{i}],f=ss[{i}],index=x86_index(f,word), t=(f&0xffff)+index;\n'
-            patch='			'+('x86_put_pair' if i<3 else 'x86_put_signed')+'(start+(p>>16),values+(p&0xffff)+index);\n'
-            text='			to='+('x86_put_wide(to,wides+t)' if i==1 else 'word_put_text(to,texts,t)')+';\n'
-            z+= (patch+text if 'zip' in n else text+patch)
-            z+='		}\n'
-        z+='''		}
-		memset(to,0,32);
-	} else {
-'''
-        s=s[:a]+z+s[a:e]+'	}\n'+s[e:]
-    if 'flattext' in n:
-        a=s.index('	uint64_t slots[2];')
-        e=s.index('X86_FUNCTION(put_detail)',a)
-        block=s[a:e].replace('uint64_t slots[2];','uint32_t slots[4];')
-        for k,col in enumerate(['(uint32_t)slots[0]','(uint32_t)(slots[0] >> 32)','(uint32_t)slots[1]','(uint32_t)(slots[1] >> 32)']):
-            block=block.replace('x86_entry('+col+', word)',f'x86_entry(slots[{k}], word)')
-        s=s[:a]+block+s[e:]
-    if 'guard' in n or 'option' in n:
-        # no_text and syntax are always part of iterator selection; changes to
-        # mnemonic aliases, unsigned notation and callbacks can happen independently.
-        ch=chr(92)+chr(10)
-        options=['handle->imm_unsigned', 'handle->mnem_list != NULL', 'handle->doing_mem']
-        callbacks=['handle->disasm != X86_getInstruction','handle->insn_id != X86_get_insn_id','handle->printer != X86_Intel_printInst','handle->post_printer != X86_postprinter','cs_vsnprintf != cs_default_vsnprintf']
-        cond=lambda xs,op: '('+(' '+op+' ').join('('+x+')' for x in xs)+')'
-        comb=cond(options,'|' if 'guard' in n else '||')+' || '+cond(callbacks,'|' if 'guard' in n else '||')
-        s=s.replace('X86_OUTPUT_UNSUPPORTED(handle, false)','('+comb+')')
-    if 'mask' in n:
-        # Replace post-shift and AND by sign extensions that BMI2 can recognize.
-        s=s.replace('number = WORD_CHOICE(control & X86_CONTROL_IMMEDIATE) ? number : 0;', 'number &= (uint64_t)-(int64_t)((control >> 17) & 1);')
-    if 'cond' in n:
-        # Eligibility for the direct writer is determined by the checked row.
-        s=s.replace('if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4)', 'if (X86_WIDE && !row && (at[0] & 0xfe) == 0xc4)')
-        s=s.replace('	const uint64_t control = row->control;', '	const uint64_t control = row->control; /* cond */')
-    return s,c
-
-link('base')
-x86=src/'arch/X86'
-s=(x86/'X86WordDecode.h').read_text()
-c=(x86/'X86WordDecoder.c').read_text()
-for name in ['control', 'blockflat', 'blockflattext', 'blockflatguard', 'blockflatoption', 'blockflatshortnum', 'blockflatdirectshortnum', 'blockdirectshortnum', 'trip', 'zip', 'blockzip', 'inter']:
-    h,source=transform(s,c,name)
-    assert (s==h and source==c)==(name=='control')
-    link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',source,h)])
-assert (build/'world-control').read_bytes()==(build/'world-base').read_bytes()
+import platform
+a=platform.machine()=='aarch64'
+for name in ("control reuse reusefrag reusejoin frag top reusetop reusetopfrag view swap addr addrcursor copy cursor addrflat root addrhalf addrpack tail" if a else "control reuse frag reusefrag").split():
+    c = (src / arch).read_text()
+    orig=(src / "arch/X86/X86WordDecode.h").read_text()
+    h,c = edit(orig,c,name)
+    obj=compile_one(name,arch,c,"#if X86_WIDE\n"+h+"#else\n"+orig+"#endif\n")
+    link(name,[obj])
+    if name=="control":
+        assert (build/"world-control").read_bytes()==(build/"world-word").read_bytes()
+    with (asm / (name + ".asm")).open("wb") as f:
+        sp.run(["llvm-objdump-18","-dr","--no-show-raw-insn",obj],stdout=f,check=True)
+for name in "rebuild noscan off native early slot meta slotmeta skip slotalias".split():
+    paths=["cs.c"] if name in ["rebuild","off","early","native","noscan"] else ["arch/ARM/ARMMapping.c","arch/PowerPC/PPCMapping.c"]
+    objs=[compile_one(name,p,cross(name,p)) for p in paths]
+    link(name,objs)
+    if name=='rebuild':assert (build/"world-rebuild").read_bytes()==(build/"world-word").read_bytes()
+    with (asm / (name + ".asm")).open("wb") as f:
+        sp.run(["llvm-objdump-18","-dr","--no-show-raw-insn",*objs],stdout=f,check=True)
