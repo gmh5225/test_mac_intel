@@ -1,4 +1,4 @@
-name: Recheck AArch64 regressions with the identical full rival client and untied operands
+name: Compare common header, index and output strategies in the detail reader
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -12,13 +12,13 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04, replica: 1 }
-          - { host: ubuntu-24.04-arm, replica: 5 }
-          - { host: ubuntu-24.04-arm, replica: 3 }
-          - { host: ubuntu-24.04-arm, replica: 4 }
-          - { host: ubuntu-24.04-arm, replica: 2 }
+          - { host: ubuntu-24.04, replica: 2 }
+          - { host: ubuntu-24.04, replica: 3 }
+          - { host: ubuntu-24.04, replica: 4 }
+          - { host: ubuntu-24.04, replica: 5 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 65
+    timeout-minutes: 40
     steps:
       # A bounded hardware-only filter. Report every assignment and
       # keep every result; do not build dependencies on unrelated CPUs.
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 || "$RUNNER_ARCH" == ARM64 ]] || grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'
@@ -44,8 +44,6 @@ jobs:
         run: |
           set -e
           sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
-          rustup toolchain install 1.100.1 --profile minimal >/dev/null 2>&1
-          export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
           bash tools/paths.sh

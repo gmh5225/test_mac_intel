@@ -25,7 +25,7 @@ def compile_one(name, path, data, header=None):
 
 
 def archive(name):
-    return build / name / "capstone/libcapstone.a"
+    return build / name / "libcapstone.a"
 
 
 def get(lib, obj):
@@ -35,7 +35,7 @@ def get(lib, obj):
 def link(name, objects=(), parent="base"):
     lib = archive(name)
     if objects:
-        lib.parent.mkdir(exist_ok=True, parents=True)
+        lib.parent.mkdir(exist_ok=True)
         shutil.copyfile(archive(parent), lib)
         sp.run(["ar", "rsD", lib, *objects], check=True)
         for obj in objects:
@@ -43,90 +43,134 @@ def link(name, objects=(), parent="base"):
         lib_list = lambda k: sp.check_output(["ar", "t", archive(k)])
         assert lib_list(name) == lib_list(parent)
     out = build / ("world-" + name)
-    root = build / "base"
-    line = sp.check_output(["ninja", "-C", root, "-t", "commands", "world"], text=True).splitlines()[-1]
-    command = shlex.split(line)
-    command = command[command.index("&&") + 1:]
-    command = command[:command.index("&&")]
-    assert "capstone/libcapstone.a" in command
-    command[command.index("capstone/libcapstone.a")] = str(lib.resolve())
-    command[command.index("-o") + 1] = str(out.resolve())
-    sp.run(command, cwd=root, check=True)
-    if name in ("base", "old"):
-        assert out.read_bytes() == (build / name / "world").read_bytes()
+    sp.run(["clang++-18", build / "client.o", lib, "-o", out], check=True)
     with (asm / (name + ".txt")).open("w") as f:
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
                 print(line, file=f)
-    if name in ("both", "mixed", "plain", "tied"):
-        test = build / ("check-" + name)
-        sp.run(["clang-18", "-O2", "-DNDEBUG", "-Icapstone-base/include", "bench/records.c", lib, "-lcrypto", "-o", test], check=True)
-        for target in ("arm64", "armhf", "armel", "ppc64el"):
-            result = sp.check_output([test, target, f"samples/{target}-bash.text"])
-            assert result in (asm / "records-base.txt").read_bytes()
     if objects:
         lib.unlink()
 
 
+def transform(s,c,n):
+    if n=='control':return s,c
+    # Build fixed-size transfers from the same fields of the generated detail header.
+    # Keep the header aligned to the destination offsets, put both zero gaps into vectors.
+    if 'head'in n:
+        a=s.index('	word_put_common(detail, record);')
+        s=s[:a]+'''	const char *in = (const char *)record;
+	char heads[160] = {0};
+	memcpy(heads,record->regs_read,8);
+	memcpy(heads+40,in+24,10);
+	memcpy(heads+136,in+40,8);
+	memcpy(heads+153,in+48,2);
+	memcpy(start,heads,160);
+'''+s[s.index('\n',a):]
+    if 'block'in n:
+        a=s.index('	word_put_common(detail, record);')
+        s=s[:a]+'''	const char *in = (const char *)record;
+	uint64_t last;
+	uint16_t count;
+	memcpy(&last,in+40,8);
+	memcpy(&count,in+48,2);
+	memset(start,0,160);
+	memcpy(start,record->regs_read,8);
+	memcpy(start+40,in+24,10);
+	memcpy(start+136,&last,8);
+	memcpy(start+152,&(uint64_t){ (uint64_t)count<<8 },8);
+'''+s[s.index('\n',a):]
+    if 'combo'in n or 'split'in n:
+        a=s.index('	word_put_common(detail, record);')
+        s=s[:a]+'''	const char *in = (const char *)record;
+	uint16_t count;
+	memcpy(&count,in+48,2);
+	memcpy(start,record->regs_read,8);
+	memset(start+8,0,32);
+	/* Zero the next block before installing the final register. */
+	memset(start+48,0,88);
+	memcpy(start+40,in+24,10);
+	memcpy(start+136,in+40,8);
+	memset(start+144,0,8);
+	uint64_t last=(uint64_t)count<<8;
+	memcpy(start+152,&last,8);
+'''+s[s.index('\n',a):]
+    if 'split'in n:
+        s=s.replace('memset(start+48,0,88);','memset(start+48,0,96);').replace('memset(start+144,0,8);','memset(start+144,0,8);')
+    if 'pack'in n:
+        a=s.index('	word_put_common(detail, record);')
+        s=s[:a]+'''	const char *in = (const char *)record;
+	uint64_t low = 0,high = 0;
+	memcpy(&low,in+32,2);
+	memcpy(&high,in+48,2);
+	high <<= 8;
+	memcpy(start,record->regs_read,8);
+	memset(start+8,0,32);
+	memcpy(start+40,in+24,8);
+	memcpy(start+48,&low,8);
+	memset(start+56,0,80);
+	memcpy(start+136,in+40,8);
+	memset(start+144,0,8);
+	memcpy(start+152,&high,8);
+'''+s[s.index('\n',a):]
+    if 'reuse'in n or 'share'in n:
+        s=s.replace('uint64_t patches[2], slots[2];','uint64_t patches[2];').replace('	memcpy(slots, row->slot, 16);\n','').replace('	uint64_t slots[2];\n','')
+        s=s.replace('uint64_t word, uint64_t number,\n					   uint32_t absolute,','const uint32_t *entries, uint64_t number,\n					   uint32_t absolute,')
+        a=s.index('const x86_word_row *row, const uint8_t *code,',s.index('X86_FUNCTION(put_detail)'))
+        s=s[:a]+'const uint32_t *indices, '+s[a:]
+        a=s.index('		const uint32_t slot =',s.index('#define X86_PATCH'))
+        b=s.index('		put(start + (patch >> 16)',a)
+        s=s[:a]+s[b:]
+        s=s.replace('(patch & 0xffff) + x86_index(slot, word)','(patch & 0xffff) + indices[i]')
+        for k,col in enumerate(['(uint32_t)slots[0]','(uint32_t)(slots[0] >> 32)','(uint32_t)slots[1]','(uint32_t)(slots[1] >> 32)']):
+            s=s.replace('x86_entry('+col+', word)',f'entries[{k}]')
+        a=s.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
+        h='''	uint32_t slots[4],indices[4],entries[4];
+	memcpy(slots,row->slot,sizeof(slots));
+	for (unsigned k=0;k<(compact?2:4);++k) {
+		indices[k]=x86_index(slots[k],parts->word);
+		entries[k]=(slots[k]&0xffff)+indices[k];
+	}
+'''
+        s=s[:a]+h+s[a:]
+        s=s.replace('(insn->detail, tables, row, code, parts, encoding, disp, number,','(insn->detail, tables, indices, row, code, parts, encoding, disp, number,').replace('(insn, tables, row, parts->word, number,','(insn, tables, row, entries, number,')
+        if 'reuse' in n:
+            s=s.replace('uint64_t patches[2];','uint32_t patches[4];').replace('(uint32_t)(patches[i / 2] >> 32 * (i % 2))','patches[i]')
+        c=c.replace('WORD_INLINE uint32_t x86_entry', 'WORD_INLINE __attribute__((unused)) uint32_t x86_entry')
+    if 'quad' in n:
+        a=s.index('	word_put_common(detail, record);')
+        s=s[:a]+'''	const char *in=(const char *)record;
+	uint64_t small=0, high=0;
+	memcpy(&small,in+32,2);
+	memcpy(&high,in+48,2);
+	high <<= 8;
+	uint64_t q[20]={0};
+	memcpy(q,in+16,8);
+	memcpy(q+5,in+24,8);
+	q[6]=small;
+	memcpy(q+17,in+40,8);
+	q[19]=high;
+	memcpy(start,q,sizeof(q));
+'''+s[s.index('\n',a):]
+    if 'quad' in n or 'wide' in n:
+        # Compile the wide reader for the feature-checked target. Keep the regular fallback.
+        a=s.index('#pragma clang attribute pop')
+        s=s[:a]+s[a:].replace('#pragma clang attribute pop','''#pragma clang attribute pop
+#pragma clang attribute push(__attribute__((target("avx512f,avx512bw,avx512vl,bmi2"),min_vector_width(512))), apply_to = function)
+X86_DEFINE_DECODERS(Quad, X86_DETAIL)
+#pragma clang attribute pop''',1)
+        a=s.index('if (handle->detail_opt && __builtin_cpu_supports("avx2")')
+        s=s[:a]+'''if (handle->detail_opt && __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") &&
+               __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("avx2"))
+                return X86_FUNCTION(nextQuad);
+        '''+s[a:]
+    return s,c
 
-link("base")
-link("old")
-old = Path("capstone-old")
-
-
-def obj(name):
-    return next(Path("build/old").rglob(name + ".c.o"))
-
-
-link("core", [obj("cs")])
-link("arm", [obj("ARMMapping"), obj("ARMInstPrinter")])
-link("x86", [obj("X86WordDecoder")])
-link("prior", [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")])
-assert (build/"world-old").read_bytes() == (build/"world-prior").read_bytes()
-
-
-def changed(name, arch, tie=False, slot=False, alias=False):
-    key = "ppc" if arch == "PPC" else arch.lower()
-    root = "PowerPC" if arch == "PPC" else arch
-    path = f"arch/{root}/{arch}Mapping.c"
-    body = (src/path).read_text()
-    if tie or slot:
-        # Use a copy of the shared definitions, keeping their guards in place.
-        mapping = (src/"Mapping.h").read_text()
-        if tie:
-            marker = "if (MCInst_opIsTied(MI, OpNum) || MCInst_opIsTying(MI, OpNum)) {"
-            assert mapping.count(marker) == 1
-            mapping = mapping.replace(marker, "if (!MI->tied_op_idx_size) return access; " + marker)
-        if slot:
-            mc = (src/"Mapping.c").read_text()
-            define = mc[mc.index("#define DEFINE_get_detail_op("):mc.index("DEFINE_get_detail_op(arm,")]
-            define = define.replace("cs_##arch##_op *ARCH##_get_detail_op", "static inline cs_##arch##_op *ARCH##_get_detail_op")
-            mapping = mapping.replace(f"DECL_get_detail_op({key}, {arch});", define + f"DEFINE_get_detail_op({key}, {arch}, {arch.upper()});")
-        folder = build / name
-        folder.mkdir(exist_ok=True)
-        header = folder / (arch + "MappingPrivate.h")
-        header.write_text(mapping)
-        body = body.replace('#include "../../Mapping.h"', '#include "' + header.name + '"')
-    if alias:
-        body = "#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS" + chr(10) + body
-    out = [compile_one(name, path, body)]
-    if arch == "AArch64":
-        path = "arch/AArch64/AArch64InstPrinter.c"
-        text = (src/path).read_text()
-        if alias:
-            text = "#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS" + chr(10) + text
-        out.append(compile_one(name, path, text))
-    return out
-
-
-
-for name in ("control", "tie", "alias", "plain", "tied", "both", "mixed"):
-    slot = name in ("both", "mixed")
-    objects = changed(name, "AArch64", name not in ("control", "alias"),
-                      slot, name not in ("control", "tie"))
-    if name in ("tied", "mixed"):
-        objects += changed(name, "ARM", True)
-    link(name, objects)
-    if name in ("plain", "both"):
-        link("prior" + name, [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")] + objects)
-assert (build/"world-control").read_bytes() == (build/"world-base").read_bytes()
+link('base')
+x86=src/'arch/X86'
+s=(x86/'X86WordDecode.h').read_text()
+c=(x86/'X86WordDecoder.c').read_text()
+for name in ['control', 'block', 'pack', 'combo', 'split', 'share', 'reuse', 'packreuse', 'wide', 'quad', 'combowide']:
+    h,source=transform(s,c,name)
+    assert (s==h and source==c)==(name=='control')
+    link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',source,h)])
+assert (build/'world-control').read_bytes()==(build/'world-base').read_bytes()
