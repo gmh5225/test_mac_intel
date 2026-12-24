@@ -31,10 +31,33 @@ impl iced_x86::SpecializedFormatterTraitOptions for Fast {
     }
 }
 
-fn iced(mode: u32, bits: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
+fn boundaries(bits: u32, bytes: &[u8], out: &mut Counts) {
+    use iced_x86::*;
+    let mut decoder = Decoder::with_ip(bits, bytes, 0x100000, DecoderOptions::NONE);
+    let mut insn = Instruction::default();
+    while decoder.can_decode() {
+        let pos = decoder.position();
+        decoder.decode_out(&mut insn);
+        let ok = !insn.is_invalid();
+        if ok {
+            out.ok += 1;
+        } else {
+            out.bad += 1;
+            decoder.try_set_position(pos + 1).unwrap();
+            decoder.set_ip(0x100000 + pos as u64 + 1);
+        }
+        let size = (decoder.position() - pos) as u64;
+        out.sum = (out.sum ^ (2 * size + ok as u64)).wrapping_mul(1099511628211);
+    }
+}
+
+// Keep the original compact operand loop. Also time the same formatter
+// with instruction access info requested, under a separate name.
+fn iced<const INFO: bool>(mode: u32, bits: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
     use iced_x86::*;
     let mut text = String::with_capacity(512);
     let mut formatter = SpecializedFormatter::<Fast>::new();
+    let mut factory = INFO.then(InstructionInfoFactory::new);
     let mut insn = Instruction::default();
     for _ in 0..repeats {
         let mut decoder = Decoder::with_ip(bits, bytes, 0x100000, DecoderOptions::NONE);
@@ -58,6 +81,14 @@ fn iced(mode: u32, bits: u32, bytes: &[u8], repeats: u32, out: &mut Counts) {
                         .wrapping_add(insn.op_kind(i) as u64 + insn.op_register(i) as u64);
                 }
                 out.sum = out.sum.wrapping_add(insn.memory_displacement64());
+                if let Some(f) = &mut factory {
+                    let info = f.info(&insn);
+                    for i in 0..insn.op_count() {
+                        out.sum = out.sum.wrapping_add(info.op_access(i) as u64);
+                    }
+                    std::hint::black_box(info.used_registers());
+                    std::hint::black_box(info.used_memory());
+                }
             }
             if mode == FORMAT || mode == DETAIL {
                 text.clear();
@@ -284,8 +315,12 @@ pub unsafe extern "C" fn rs_run(
         )
     };
     match (lib, arch) {
-        ("iced", "x64") => iced(mode, 64, bytes, repeats, out),
-        ("iced", "x32") => iced(mode, 32, bytes, repeats, out),
+        ("iced", "x64") if mode == 4 => boundaries(64, bytes, out),
+        ("iced", "x32") if mode == 4 => boundaries(32, bytes, out),
+        ("iced", "x64") => iced::<false>(mode, 64, bytes, repeats, out),
+        ("iced", "x32") => iced::<false>(mode, 32, bytes, repeats, out),
+        ("iced-info", "x64") => iced::<true>(mode, 64, bytes, repeats, out),
+        ("iced-info", "x32") => iced::<true>(mode, 32, bytes, repeats, out),
         ("yaxpeax", "x64") => yax64(mode, bytes, repeats, out),
         ("yaxpeax", "x32") => yax32(mode, bytes, repeats, out),
         ("yaxpeax", "a64") => yax_a64(mode, bytes, repeats, out),

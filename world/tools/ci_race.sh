@@ -16,12 +16,12 @@ python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
-for name in next word; do
+for name in next prev word; do
   opts=()
   targets=(world records)
-  if [[ $name == word ]]; then
+  if [[ $name != next ]]; then
     opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
-    targets+=(x86_verify)
+    if [[ $name == word ]]; then targets+=(x86_verify x86_word_scan); fi
   fi
   cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
   cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
@@ -30,6 +30,8 @@ for name in next word; do
     build/$name/records "$backend" samples/$backend-bash.text
   done >evidence/records-$name.txt
 done
+build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
+diff -u evidence/records-{next,prev}.txt
 diff -u evidence/records-{next,word}.txt
 test "$(wc -l <evidence/records-next.txt)" -eq 40
 sha256sum build/world-* >> evidence/rivals.txt

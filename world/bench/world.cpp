@@ -135,6 +135,32 @@ static int capstone_run(const std::string &arch, unsigned mode, const uint8_t *b
   return r;
 }
 
+// Diagnostic pass outside the timed race: fingerprint every accepted and
+// rejected boundary. Matching totals alone can hide a different traversal.
+static int x86_boundaries(const std::string &arch, const uint8_t *bytes, size_t len, counts *out) {
+  csh h;
+  if (cs_open(CS_ARCH_X86, arch == "x64" ? CS_MODE_64 : CS_MODE_32, &h) != CS_ERR_OK ||
+      cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) != CS_ERR_OK)
+    return 1;
+  cs_insn *insn = cs_malloc(h);
+  if (!insn) return 1;
+  uint64_t address = 0x100000;
+  while (len) {
+    const uint8_t *start = bytes;
+    bool ok = cs_disasm_iter(h, &bytes, &len, &address, insn);
+    if (ok) {
+      out->ok++;
+    } else {
+      out->bad++;
+      bytes++, len--, address++;
+    }
+    out->sum = (out->sum ^ ((bytes - start) * 2 + ok)) * 1099511628211ULL;
+  }
+  cs_free(insn, 1);
+  cs_close(&h);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   // A decoder that crashes must not wait for the system's crash reporter.
   for (int s : {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGTRAP})
@@ -142,13 +168,15 @@ int main(int argc, char **argv) {
   if (argc < 6)
     return fprintf(stderr, "world LIB ARCH MODE REPEATS FILE\n"), 2;
   std::string lib = argv[1], arch = argv[2], name = argv[3];
-  unsigned mode = name == "scan" ? SCAN : name == "operands" ? OPERANDS : name == "format" ? FORMAT : DETAIL;
+  unsigned mode = name == "boundaries" ? 4 : name == "scan" ? SCAN : name == "operands" ? OPERANDS : name == "format" ? FORMAT : DETAIL;
   unsigned repeats = std::atoi(argv[4]);
   std::ifstream f(argv[5], std::ios::binary);
   std::vector<uint8_t> bytes{std::istreambuf_iterator<char>(f), {}};
   if (!f || bytes.empty())
     return fprintf(stderr, "missing or empty input: %s\n", argv[5]), 2;
   auto run = [&](unsigned n, counts *c) {
+    if (lib == "capstone" && mode == 4)
+      return x86_boundaries(arch, bytes.data(), bytes.size(), c);
     if (lib == "capstone")
       return capstone_run(arch, mode, bytes.data(), bytes.size(), n, c);
     if (c_run(lib.c_str(), arch.c_str(), mode, bytes.data(), bytes.size(), n, c) == 0)
