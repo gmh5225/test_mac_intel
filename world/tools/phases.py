@@ -17,7 +17,7 @@ def bench(labels, tests):
                                   str(reps), "samples/" + sample + ".text"]))
 
             seed = read(labels[0], 0)
-            reps = max(1, round(seed["repeats"] * 0.45))
+            reps = max(1, round(seed["repeats"] * 0.68))
             rows = {k: [] for k in labels}
             results = {}
             for pair in range(10):
@@ -58,4 +58,5 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("word control tokens tokensforce tokensclear tokenszero tokenslate fast narrow fastnarrow reg mem load all tokensall tokensload tokensinline inline tokensinlineall", "x64:amd64-crypto-common:d x64:amd64-openblas:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d x64:amd64-crypto-common:f")
+bench("base control blockflat blockflattext blockflatguard blockflatoption blockflatshortnum blockflatdirectshortnum blockdirectshortnum trip zip blockzip inter",
+      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
