@@ -63,6 +63,73 @@ def link(name, objects=(), parent="word"):
 
 link("word")
 arch = "arch/X86/X86WordDecoder.c"
+def guards(h,c,n):
+    if any(z in n for z in ['pairchk','maskchk','soft','cmp','guard','optchk','small','equal','ccmp','honest','fuse','thru']):
+        expect='''typedef struct x86_native_output {
+	Disasm_t decoder;
+	GetID_t id;
+	Printer_t printer;
+	PostPrinter_t post;
+	cs_vsnprintf_t format;
+} x86_native_output;
+static const x86_native_output word_defaults={X86_getInstruction, X86_get_insn_id, X86_Intel_printInst, X86_postprinter, cs_default_vsnprintf};
+'''
+        use=any(z in n for z in ('pairchk','maskchk','equal','soft','small','fuse','thru'))
+        f='WORD_INLINE bool test_output(const cs_struct *h) {\n'
+        if use:f+='	const x86_native_output *p=(const x86_native_output*)word_opaque(&word_defaults);\n'
+        options=['h->no_text','h->imm_unsigned!=0','h->mnem_list!=NULL','h->doing_mem','h->syntax!=CS_OPT_SYNTAX_INTEL && h->syntax!=CS_OPT_SYNTAX_DEFAULT']
+        actual=['h->disasm','h->insn_id','h->printer','h->post_printer','cs_vsnprintf']
+        wanted=['p->decoder','p->id','p->printer','p->post','p->format'] if use else ['X86_getInstruction','X86_get_insn_id','X86_Intel_printInst','X86_postprinter','cs_default_vsnprintf']
+        def join(q,sep):return '('+(' '+sep+' ').join('('+t+')' for t in q)+')'
+        cb=[a+'!='+b for a,b in zip(actual,wanted)]
+        if 'small'in n or 'honest'in n:options=options[1:4]
+        if 'soft'in n or 'optchk'in n:
+            expr=join(options,'|')+' || '+join(cb,'||')
+        elif 'ccmp' in n or 'maskchk' in n:
+            expr=join(options,'|')+' || '+join(cb,'|')
+        elif 'fuse' in n or 'guard' in n:
+            expr=join(options+cb,'|')
+        elif 'thru'in n:
+            expr=join(cb+options,'||')
+        elif 'equal'in n:
+            expr=join(options,'||')+' || '+join(cb,'|')
+        else:expr=join(options+cb,'||')
+        f+='	return '+expr+';\n}\n'
+        c=c.replace('/* How many bytes', (expect if use else '')+f+'/* How many bytes')
+        h=h.replace('X86_OUTPUT_UNSUPPORTED(handle, false)','test_output(handle)')
+        if use:
+            h=h.replace('		if (WORD_UNLIKELY( \\', '		const x86_native_output *p=(const x86_native_output*)word_opaque(&word_defaults); '+chr(92)+'\n		if (WORD_UNLIKELY( '+chr(92))
+            h=h.replace('handle->disasm != X86_getInstruction','handle->disasm != p->decoder').replace('X86_get_insn_id :','p->id :')
+    if 'splitter' in n:
+        h=h.replace('if (split_map) {','if (split_map || X86_WIDE) {')
+    if 'pick' in n:
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex=(first&240)==64;
+		const uint32_t *plans=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		const uint64_t body=WORD_CHOICE(rex)?bytes>>8:bytes;
+		const unsigned prefix=WORD_CHOICE(rex)? ((first&15)+1)*512 : 0;
+		const bool escaped=(body&255)==15;
+		const uint32_t root=WORD_CHOICE(escaped)? 256+(body>>8&255):body&255;
+		const uint32_t plan=plans[prefix+root];
+		const uint32_t modrm=body>>(escaped?16:8);
+		const uint32_t a=lengths[first>>8&2047],b=lengths[first>>16&2047];
+		const uint32_t len=WORD_CHOICE(rex)? b:a;
+		length=rex+((plan>>3)&15)+(plan&(WORD_CHOICE(escaped)?lengths[modrm&2047]:len));
+'''+h[b:]
+    if 'save' in n:
+        a=h.index('			x86_write_header(insn, id, where, length, at, masked);')
+        b=h.index('			*code = at + length;',a)
+        e=h.index('			return true;',b)
+        f=h.index('			insn->mnemonic[0]',a)
+        h=h[:a]+h[a:f]+h[b:b+len('			*code = at + length;')+3]+h[f:b]+h[b+len('			*code = at + length;')+3:]
+    if 'planid' in n:
+        h=h.replace('id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];','id = (plan&0xff00) ? ids[(plan>>16)+(modrm&255)]: plan>>16;')
+    if 'shortcut' in n:
+        # Reuse decoded address byte fields; off the cursor dependency no need to read low bits of SIB to pick a group.
+        h=h.replace('const uint32_t bits = x86_scan64.vex_shape[opcode];','if (WORD_LIKELY(opcode != 0x77))return 3+three+tail+(x86_scan64.vex_shape[opcode]&1);\n	const uint32_t bits = x86_scan64.vex_shape[opcode];')
+    return h,c
 def nextprobe(h,c,n):
     if 'pred' in n or 'vec' in n:
         assert 'X86_MASKED' in c
@@ -499,7 +566,7 @@ def edit(h,c,n):
 		const uint8x16_t tail = vextq_u8(empty,vreinterpretq_u8_u16(vsetq_lane_u16(pair,vdupq_n_u16(0),0)),7);
 '''+s[j:].replace('vreinterpretq_u8_u64(tail)','tail')
         c=c.replace('#include "../../WordTemplateOutput.h"',s)
-    return nextprobe(*new(h,c,n),n)
+    return guards(*nextprobe(*new(h,c,n),n),n)
 def cross(name,path):
     s=(src/path).read_text()
     if path=='cs.c':
@@ -560,7 +627,7 @@ def cross(name,path):
 
 import platform
 a=platform.machine()=='aarch64'
-for name in dict.fromkeys(("control merge mapkey skipmap singlemerge flashmerge byte glide pred vec predmerge predmapkey predskipmap predglide predfragtop predmergetop mergetop glidemerge pred vec predshorter predfreshpublish part predpart look predlook" if a else "control reuse frag reusefrag").split()):
+for name in dict.fromkeys(("control pairchk maskchk soft guard optchk small honest equal ccmp fuse thru pairchkmergetop softmergetop cmpmergetop ccmpmergetop optchkmergetop honestmergetop predroot vecroot vecpairchk predpairchk predplanid predsplitter predpick predsave predshortcut predpublish" if a else "control reuse frag reusefrag").split()):
     c = (src / arch).read_text()
     orig=(src / "arch/X86/X86WordDecode.h").read_text()
     h,c = edit(orig,c,name)

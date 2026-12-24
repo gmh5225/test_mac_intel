@@ -1,4 +1,4 @@
-name: Time checked Arm byte stores and independent output-plan inputs
+name: Compare live callback checks and predicated AMD64 byte writes
 on:
   push:
     branches: ["codex/paired-detail-12724"]
