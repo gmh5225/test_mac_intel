@@ -1,25 +1,44 @@
-name: Check x86 word records and time complete outputs
+name: Recheck complete outputs on Xeon 6975P-C
 on:
   push:
-    branches: ["codex/x86-word-12719"]
+    branches: ["codex/xeon-12722"]
 permissions:
   contents: read
 jobs:
   race:
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { host: ubuntu-24.04, replica: 1 }
           - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04-arm, replica: 1 }
+          - { host: ubuntu-24.04, replica: 3 }
+          - { host: ubuntu-24.04, replica: 4 }
+          - { host: ubuntu-24.04, replica: 5 }
+          - { host: ubuntu-24.04, replica: 6 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # A bounded hardware-only filter. Report every assignment and
+      # keep every result; do not build dependencies on unrelated CPUs.
+      - name: Record assigned CPU
+        id: cpu
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p world/evidence
+          LC_ALL=C lscpu >world/evidence/assignment.txt
+          grep '^Model name:' world/evidence/assignment.txt
+          if grep -Eiq '^Model name:.*Xeon.*6975P-C([[:space:]]|$)' world/evidence/assignment.txt; then
+            echo 'target=yes' >>"$GITHUB_OUTPUT"
+          fi
+      - if: steps.cpu.outputs.target == 'yes'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Build and race
+        if: steps.cpu.outputs.target == 'yes'
         run: |
           set -e
           sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
