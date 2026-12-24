@@ -1,4 +1,4 @@
-name: Measure live operand slots, mapping calls and visible copies on assigned V3 cores
+name: Check bounded text splitting and live callback selection on Arm
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 65
     steps:
       # A bounded hardware-only filter. Report every assignment and
-      # keep all assignments and time only the requested model.
+      # include the first Arm control independently of CPU model.
       - name: Record assigned CPU
         id: cpu
         shell: bash
@@ -32,7 +32,7 @@ jobs:
           mkdir -p world/evidence
           LC_ALL=C lscpu >world/evidence/assignment.txt
           grep '^Model name:' world/evidence/assignment.txt
-          if grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
+          if [[ "$REPLICA" == 1 ]] || grep -Eiq '^Model name:.*Neoverse-V3([[:space:]]|$)' world/evidence/assignment.txt; then
             echo 'target=yes' >>"$GITHUB_OUTPUT"
           fi
       - if: steps.cpu.outputs.target == 'yes'

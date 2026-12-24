@@ -88,92 +88,48 @@ print("Objects differing:",different,flush=True)
 assert different == ["X86WordDecoder.c.o"]
 link("x86", [obj("X86WordDecoder")])
 assert (build/"world-old").read_bytes() == (build/"world-x86").read_bytes()
-def native_slots(name, arch, metadata):
-    key = arch.lower()
-    path = "arch/" + ("PowerPC" if arch == "PPC" else arch) + "/" + arch + "Mapping.c"
-    body = (src/path).read_text()
-    if arch != "AArch64":
-        folder = build/name
-        folder.mkdir(exist_ok=True)
-        hh = (src/"Mapping.h").read_text()
-        if arch == "RISCV":
-            mc = (src/"Mapping.c").read_text()
-            at = mc[mc.index("#define DEFINE_get_detail_op_at("):mc.index("DEFINE_get_detail_op_at(arm,")]
-            hh = hh.replace("DECL_get_detail_op_at(riscv, RISCV);", at + "static inline DEFINE_get_detail_op_at(riscv, RISCV, RISCV);")
-        else:
-            hh = hh.replace(f"DECL_get_detail_op({key}, {arch});",
-                            f"static inline DEFINE_get_detail_op({key}, {arch}, {arch});")
-        private = folder / (arch + "Slot.h")
-        private.write_text(hh)
-        body = body.replace('#include "../../Mapping.h"', '#include "' + private.name + '"')
-    if metadata and arch in ("ARM","AArch64","PPC"):
-        start = body.index("void "+arch+"_set_instr_map_data") if arch != "PPC" else body.index("static void PPC_map_detail(")
-        left, right = body[:start], body[start:]
-        if arch == "ARM":
-            right = right.replace("MI->flat_insn->id = arm_insns[MCInst_getOpcode(MI)].mapid;",
-                    "const insn_map *row = &arm_insns[MCInst_getOpcode(MI)];\n\tMI->flat_insn->id = row->mapid;",1)
-        if arch == "AArch64":
-            right = right.replace("map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));", """const unsigned idx = MCInst_getOpcode(MI);
-    if (idx < ARR_SIZE(aarch64_insns) && aarch64_insns[idx].id == idx &&
-        (idx == 0 || aarch64_insns[idx-1].id < idx) &&
-        (idx + 1 == ARR_SIZE(aarch64_insns) || aarch64_insns[idx+1].id > idx))
-        MI->flat_insn->id = aarch64_insns[idx].mapid;
-    else
-        map_cs_id(MI, aarch64_insns, ARR_SIZE(aarch64_insns));""",1)
-        for target, field in (("implicit_reads","regs_use"),("implicit_writes","regs_mod"),("groups","groups")):
-            op = "map_" + target + "(MI, " + key + "_insns);"
-            assert op in right
-            right = right.replace(op, "if (row->" + field + "[0])\n\t\t" + op,1)
-        body = left + right
-    return compile_one(name,path,body)
 
-
-def stream(name):
+splith="/* The built-in stream starts with two initialized blocks. Only bytes up to\n * the first terminator are visible, even after rewriting register aliases. */\n#include <arm_neon.h>\nstatic inline unsigned text_run(uint8x16_t ends)\n{\n    uint64_t bits = vget_lane_u64(vreinterpret_u64_u8(vshrn_n_u16(vreinterpretq_u16_u8(ends),4)),0);\n    return bits ? (unsigned)__builtin_ctzll(bits) / 4 : 16;\n}\nstatic inline bool split_small(cs_insn *insn,const char *text)\n{\n    static const uint8x16_t idx = {0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15};\n    const uint8x16_t m = vld1q_u8((const uint8_t *)text);\n    const uint8x16_t sep=vorrq_u8(vceqq_u8(m,vdupq_n_u8(' ')),vceqq_u8(m,vdupq_n_u8('\\t')));\n    unsigned n=text_run(vorrq_u8(sep,vceqzq_u8(m)));\n    if (n==16 || text[n]==0 || text[n+1]==' ' || text[n+1]=='\\t')\n        return false;\n    const uint8x16_t op=vld1q_u8((const uint8_t *)text+n+1);\n    unsigned len=text_run(vceqzq_u8(op));\n    if (len==16)\n        return false;\n    const uint8x16_t name=vbslq_u8(vceqq_u8(m,vdupq_n_u8('|')),vdupq_n_u8(' '),m);\n    vst1q_u8((uint8_t *)insn->mnemonic,vandq_u8(name,vcltq_u8(idx,vdupq_n_u8(n))));\n    memset(insn->mnemonic+16,0,sizeof(insn->mnemonic)-16);\n    vst1q_u8((uint8_t *)insn->op_str,vandq_u8(op,vcltq_u8(idx,vdupq_n_u8(len))));\n    memset(insn->op_str+16,0,sizeof(insn->op_str)-16);\n    return true;\n}\n"
+def fast_split(name):
     s=(src/"cs.c").read_text()
-    # Preserve the first visible NUL even for shortened aliases and embedded NUL.
-    if name in ("visible","joined","wordcopy"):
-        key = "if (stream_length_valid) {\n#ifdef CS_MIPS_VISIBLE_OPERANDS"
-        assert key in s
-        s=s.replace(key, """if (stream_length_valid) {
-#ifdef CS_MIPS_VISIBLE_OPERANDS""")
-        s=s.replace("code, known_length);","code, known_length || private_stream);")
-        s=s.replace("#ifdef CS_MIPS_VISIBLE_OPERANDS","#if defined(CS_MIPS_VISIBLE_OPERANDS) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)")
-        s=s.replace("!postprinter && !stream_length_valid","!postprinter")
-        if name=="wordcopy":
-            a=s.index("if (length > 32) {")
-            b=s.index("\n\t} else {\n\t\tfor (off = 0; operands[off]",a)
-            s=s[:a]+"memcpy(insn->op_str, operands, length);"+s[b:]
-    if name in ("words","fused"):
-        a=s.index("\t\tfor (off = 0; operands[off]")
-        b=s.index("\n\t}",a)
-        # Every full block before the cursor is initialized. Stop at an
-        # earlier NUL even if an alias moved the visible terminator.
-        s=s[:a]+"""       off=0;
-        if (handle->arch != CS_ARCH_X86 && OS->index < sizeof(OS->buffer)) {
-            size_t extent = MIN(OS->index, sizeof(OS->buffer));
-            size_t start = (size_t)(operands - OS->buffer);
-            while (start + off + 8 <= extent && off + 8 < sizeof(insn->op_str)) {
-                uint64_t word;
-                memcpy(&word, operands + off, 8);
-                if ((word - UINT64_C(0x0101010101010101)) & ~word & UINT64_C(0x8080808080808080))
-                    break;
-                memcpy(insn->op_str + off, &word, 8);
-                off += 8;
-            }
-        }
-        for (; operands[off] && off < sizeof(insn->op_str)-1; ++off)
-            insn->op_str[off]=operands[off];""" + s[b:]
+    if "guard" in name:
+        code=(src/"MCInstStorage.c").read_text().split('#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS')[1].split('#endif')[0]
+        code=code.replace('#include "arch/PowerPC/PPCMapping.h"', '#define set_mem_access cs_trial_ppc_mem\n#include "arch/PowerPC/PPCMapping.h"\n#undef set_mem_access')
+        code=code.replace("CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands","static inline bool live_operands")
+        s=s.replace("MCInst_UsesConstructedOperands(handle)","live_operands(handle)")
+        s=s.replace('#include "cs_disasm_internal.h"','#include "cs_disasm_internal.h"\n'+code)
+    if "split" in name or "wide" in name or "long" in name:
+        fast=splith
+        if "long" in name:
+            fast=fast.replace('if (len==16)\n        return false;', 'if (len==16) len=MIN(strlen(text+n+1),sizeof(insn->op_str)-1);')
+            fast=fast.replace('    return true;', '''    if (len>16) {
+        const char *tail=text+n+1+16;
+        memcpy(insn->op_str+16,tail,len-16);
+    }
+    return true;''')
+        if 'wide' in name:
+            fast=fast.replace('if (len==16)\n        return false;', '''const uint8x16_t second=vld1q_u8((const uint8_t *)text+n+17);
+    const unsigned extra=text_run(vceqzq_u8(second));
+    if (len==16 && extra==16) return false;''')
+            fast=fast.replace('    memset(insn->op_str+16,0,sizeof(insn->op_str)-16);', '''    vst1q_u8((uint8_t *)insn->op_str+16,vandq_u8(second,vcltq_u8(idx,vdupq_n_u8(len==16?extra:0))));
+    memset(insn->op_str+32,0,sizeof(insn->op_str)-32);''')
+        if 'simple' in name:
+            fast=fast.replace("const uint8x16_t sep=vorrq_u8(vceqq_u8(m,vdupq_n_u8(' ')),vceqq_u8(m,vdupq_n_u8('\\t')));","const uint8x16_t sep=vcleq_u8(m,vdupq_n_u8(' '));")
+            fast=fast.replace('text[n]==0',"(text[n]!=' ' && text[n]!='\\t')")
+        s=s.replace('#include "cs_disasm_internal.h"', '#include "cs_disasm_internal.h"\n'+fast)
+        s=s.replace('bool stream_length_valid)','bool stream_length_valid, bool direct)')
+        s=s.replace('X86_postprinter);','X86_postprinter, false);')
+        s=s.replace('code, known_length);','code, known_length, private_stream);')
+        p=s.index('if (private_stream) {')
+        s=s[:p]+s[p:].replace("ss.buffer[0] = '\\0';","memset(ss.buffer,0,"+("64" if 'wide' in name else "48")+");",1)
+        p=s.index("memset(insn->mnemonic",s.index('static inline void fill_insn'))
+        s=s[:p]+"""if (direct && text <= OS->buffer+16 && split_small(insn,text))
+        goto custom;
+    """+s[p:]
+        s=s.replace('// we might have customized mnemonic','custom:\n\t// we might have customized mnemonic')
     return compile_one(name,"cs.c",s)
 
-
-link("control",[stream("control")])
+modes="control guard split simplesplit simplewide simplelong guardsimplewide guardsimplesplit".split()
+for name in modes:
+    link(name,[fast_split(name)])
 assert (build/"world-control").read_bytes()==(build/"world-base").read_bytes()
-slots=[native_slots("slots",a,False) for a in ("ARM","PPC","RISCV")]
-full=[native_slots("mapped",a,True) for a in ("ARM","AArch64","PPC")]+slots[-1:]
-link("slots",slots)
-link("mapped",full)
-for name in ("visible","words","wordcopy"):
-    link(name,[stream(name)])
-link("joined",full+[stream("joined")])
-link("fused",full+[stream("fused")])
-link("priorjoined",full+[stream("joined"),obj("X86WordDecoder")])
