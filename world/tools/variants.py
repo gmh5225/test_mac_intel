@@ -63,6 +63,209 @@ def link(name, objects=(), parent="word"):
 
 link("word")
 arch = "arch/X86/X86WordDecoder.c"
+def new(h,c,n):
+    import ast
+    if 'edge' in n:
+        # The plan can only vary with prefix.W on mov-imm widths.
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex = (first & 0xf0) == 0x40;
+		const unsigned base = ((first & 15)+1)*512;
+		const uint32_t *p=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		uint32_t modrm,plan;
+		if (rex) {
+			if (WORD_UNLIKELY((first & 0xff00) == 0x0f00)) {
+				plan=p[base+256+(first>>16&255)];
+				modrm=bytes>>24;
+			} else {
+				plan=p[base+(first>>8&255)];
+				modrm=first>>16;
+			}
+		} else if (WORD_UNLIKELY((first&255)==15)) {
+			plan=p[256+(first>>8&255)];
+			modrm=first>>16;
+		} else {
+			plan=p[first&255];
+			modrm=first>>8;
+		}
+		length=rex+((plan>>3)&15)+(plan&lengths[modrm&2047]);
+'''+h[b:]
+    if 'dual' in n:
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex = (first & 0xf0) == 0x40;
+		const unsigned base = ((first & 15)+1)*512;
+		const uint32_t *p=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		uint32_t modrm,plan;
+		const uint32_t a=first&255,b=(first>>8)&255;
+		const uint32_t root=WORD_CHOICE(rex)?base+b:a;
+		const uint32_t fields=WORD_CHOICE(rex)?first>>16:first>>8;
+		const uint32_t selected=WORD_CHOICE(rex)?b:a;
+		if (WORD_UNLIKELY(selected==15)) {
+			plan=p[(rex?base:0)+256+(fields&255)];
+			modrm=bytes>>(rex?24:16);
+			length=rex+((plan>>3)&15)+(plan&lengths[modrm&2047]);
+		} else {
+			plan=p[root];
+			modrm=fields;
+			const uint32_t l1=lengths[first>>8&2047],l2=lengths[first>>16&2047];
+			length=rex+((plan>>3)&15)+(plan&(WORD_CHOICE(rex)?l2:l1));
+		}
+'''+h[b:]
+    if 'half' in n:
+        h=h.replace('		id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];','		id = (plan&0xff00) ? ids[(plan >> 16) + (modrm & 255)] : plan>>16;')
+    if 'fast' in n:
+        h=h.replace('if (split_map) {','if (X86_WIDE || split_map) {')
+    if 'vex' in n:
+        # Project (map,W,L,pp,memory,opcode) into two halfword plans read together.
+        data=(src/'arch/X86/X86GenWordScan.inc').read_text().split('} x86_scan64 =')[1]
+        vals=ast.literal_eval('['+data.split('/* vex */')[1].split('{')[1].split('}')[0]+']')
+        q=[vals[i] | (vals[i+16]<<16) for i in range(len(vals)) if not i&16]
+        tab='static const uint32_t grouped_vex[12288]={\n'+',\n'.join(','.join(str(z)+'u' for z in q[i:i+16]) for i in range(0,len(q),16))+'\n};\n'
+        c=c.replace('#include "X86GenWordScan.inc"',tab+'#include "X86GenWordScan.inc"')
+        h=h.replace('const uint32_t plan =\n		x86_scan64.vex[header | opcode << 5 | memory << 4];','''const uint32_t both=grouped_vex[header | opcode<<4];
+	const uint32_t plan=WORD_CHOICE(memory)? both>>16 : both&65535;''').replace('((map - 1) << 13)','((map - 1) << 12)').replace('const uint32_t map = header >> 13;', 'const uint32_t map = header >> 12;')
+    if 'add' in n:
+        h=h.replace('const uint32_t bits = x86_scan64.vex_shape[opcode];','''if (WORD_LIKELY(opcode!=0x77)) return 3+three+tail+(x86_scan64.vex_shape[opcode]&1);
+	const uint32_t bits = x86_scan64.vex_shape[opcode];''')
+    if 'slim' in n:
+        # Avoid carrying the prior insn->bytes read into the store. Split into two writes only when length > 8.
+        k=c.index('	const uint8x16_t positions')
+        c=c[:k]+'''	if (size<=8) {
+		uint64_t low,prev;
+		memcpy(&low,code,8);memcpy(&prev,insn->bytes,8);
+		const uint64_t mask=UINT64_MAX >> ((8-size)*8);
+		const uint64_t v=(low & mask)|(prev & ~mask);
+		memcpy(insn->bytes,&v,8);
+		return;
+	}
+'''+c[k:]
+    if 'long' in n:
+        k=c.index('	const uint8x16_t positions')
+        c=c[:k]+'''	if (size<=8) {
+		copy_insn_bytes(insn, code, true);
+		return;
+	}
+'''+c[k:]
+    if 'two' in n:
+        # Select both text and detail from the same two fields, skip unused copies and zero exactly.
+        i=h.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
+        h=h[:i]+'''	if (writer==X86_PLAIN && (row->slot[1].mask==31) && WORD_LIKELY(insn->detail)) {
+		const uint64_t word=parts->word;
+		const uint32_t a=x86_index(*(const uint32_t *)(row->slot),word),b=(word>>row->slot[1].shift)&31;
+		const cs_word_detail *record=tables->word_details+row->detail;
+		const cs_word_text *p=tables->word_texts+row->slot[0].base+a;
+		const x86_word_wide *q=tables->word_wides+row->slot[1].base+b;
+		const uint32_t *v0=tables->word_values+record->value[0].base+a;
+		const uint32_t *v1=tables->word_values+record->value[1].base+b;
+		cs_detail *d=insn->detail;
+		X86_FUNCTION(put_detail)(d,tables,row,code,parts,encoding,disp,number,next,X86_NOPATCH);
+		x86_put_pair((char *)&d->x86.operands[0].reg,v0);
+		x86_put_pair((char *)&d->x86.operands[1].reg,v1);
+		memcpy(insn->mnemonic,row->mnemonic,16);memset(insn->mnemonic+16,0,16);
+		char *to=insn->op_str;
+		x86_clear_text_tail(insn);
+		memcpy(to,p,16);to+=p->length;
+		memcpy(to,q,16);memset(to+16,0,16);
+		return;
+	}
+'''+h[i:]
+        h=h.replace('*(const uint32_t *)(row->slot)','((uint32_t)row->slot[0].mask<<24)|((uint32_t)row->slot[0].shift<<16)')
+        h=h.replace('if (writer != X86_NO_SLOTS) {\n		X86_PATCH','if (writer != X86_NO_SLOTS && writer != X86_NOPATCH) {\n		X86_PATCH').replace('if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)','if (writer != X86_PLAIN && writer != X86_MEMORY_PAIR && writer != X86_NOPATCH)')
+        c=c.replace('	X86_PLAIN,','	X86_PLAIN,\n	X86_NOPATCH,').replace('writer == X86_PLAIN;', 'writer == X86_PLAIN || writer == X86_NOPATCH;')
+    if 'many' in n:
+        # A static table address is sufficient. Let LLVM fold the pair of stores to each 16-byte tail.
+        a=h.index('	if (output == X86_DETAIL && WORD_LIKELY(insn->detail')
+        h=h[:a]+'''	x86_word_row local;
+	if (output==X86_DETAIL && writer!=X86_GENERAL) {
+		local=*row;
+		row=&local;
+	}
+'''+h[a:]
+    if 'zero' in n:
+        h=h.replace('	const uint32_t *values =','	const uint32_t *values =')
+        h=h.replace('	word_put_common(detail, record, X86_BLOCK_OUTPUT);','''	if (!special && (!(record->regs_read_count|record->regs_write_count|record->groups_count|record->writeback)))
+		memset(start,0,offsetof(cs_detail,x86));
+	else
+		word_put_common(detail, record, X86_BLOCK_OUTPUT);''')
+    if 'light' in n:
+        h=h.replace('	word_put_common(detail, record, X86_BLOCK_OUTPUT);','''	if (!special && (!(record->regs_read_count|record->groups_count|record->writeback)) && record->regs_write_count<=1) {
+		memset(start,0,offsetof(cs_detail,x86));
+		detail->regs_write[0]=record->regs_write[0];
+		detail->regs_write_count=record->regs_write_count;
+	} else word_put_common(detail, record, X86_BLOCK_OUTPUT);''')
+    if any(v in n for v in ('prefab','packed','spread','duo')):
+        import struct
+        data=(src/'arch/X86/X86GenWordTemplates64.inc').read_text()
+        rows=[ast.literal_eval(line.strip().rstrip(',').replace('{','[').replace('}',']')) for line in data.split('/* word_details */')[1].split('\n\t},')[0].strip().splitlines()[1:]]
+        head=[]
+        for r in rows:
+            x=bytearray(160)
+            struct.pack_into('<4H',x,0,*r[1])
+            struct.pack_into('<BB4H',x,40,r[2],r[3],*r[4])
+            struct.pack_into('<8B',x,136,r[8],*r[9])
+            struct.pack_into('<BB',x,153,r[10],r[11])
+            head.append(x)
+        key='	word_put_common(detail, record, X86_BLOCK_OUTPUT);'
+        if 'prefab' in n:
+            tab='static const uint8_t common_head[][160]={\n'+',\n'.join('{'+','.join(map(str,entry))+'}' for entry in head)+'\n};\n'
+            c=c.replace('#include "X86GenWordScan.inc"',tab+'#include "X86GenWordScan.inc"')
+            h=h.replace(key,'	word_copy(start, (const char *)common_head[row->detail], 160);')
+        if 'packed'in n:
+            tab='static const uint8_t common_head[][64]={\n'+',\n'.join('{'+','.join(map(str,x[:8]+x[40:48]+x[48:56]+x[136:144]+x[144:160]))+'}' for x in head)+'\n};\n'
+            c=c.replace('#include "X86GenWordScan.inc"',tab+'#include "X86GenWordScan.inc"')
+            h=h.replace(key,'''	const uint8_t *hh = common_head[row->detail];
+	const uint8x16_t empty=vdupq_n_u8(0), firsth=vld1q_u8(hh),secondh=vld1q_u8(hh+16),thirdh=vld1q_u8(hh+32);
+	uint8_t *u=(uint8_t *)start;
+	vst1q_u8(u,vcombine_u8(vget_low_u8(firsth),vdup_n_u8(0)));
+	vst1q_u8(u+16,empty);
+	vst1q_u8(u+32,vcombine_u8(vdup_n_u8(0),vget_high_u8(firsth)));
+	vst1q_u8(u+48,vcombine_u8(vget_low_u8(secondh),vdup_n_u8(0)));
+	vst1q_u8(u+64,empty);vst1q_u8(u+80,empty);vst1q_u8(u+96,empty);vst1q_u8(u+112,empty);
+	vst1q_u8(u+128,vcombine_u8(vdup_n_u8(0),vget_high_u8(secondh)));vst1q_u8(u+144,thirdh);''')
+        if 'spread'in n or 'duo' in n:
+            vs=ast.literal_eval('['+data.split('/* word_values */')[1].split('{')[1].split('}')[0]+']')
+            tab='static const uint64_t wide_vals[]={'+','.join(str((x&65535)|((x&0xffff0000)<<16))+'ULL' for x in vs)+'};\n'
+            c=c.replace('#include "X86GenWordScan.inc"',tab+'''WORD_INLINE void load_wide(char *to,const uint64_t *v) {memcpy(to,v,8);}
+#include "X86GenWordScan.inc"''')
+            h=h.replace('X86_PATCH(i, put)','X86_PATCH(i, put, pool)').replace('values + (patch & 0xffff)', 'pool + (patch & 0xffff)').replace(', x86_put_pair);',', load_wide, wide_vals);').replace(', x86_put_signed);',', x86_put_signed, values);')
+    if 'duo' in n:
+        h=h.replace('		uint32_t slots[3];','		uint32_t slots[3];')
+    if 'shorter' in n:
+        # Load first and second from the primary 512-entry roots; adjust only rex.W mov widths.
+        i=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        j=h.index('		id = ids[',i)
+        h=h[:i]+'''		const bool rex=(first&240)==64;
+		const uint32_t *plans=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		const unsigned prefix=WORD_CHOICE(rex)? ((first&15)+1)*512 : 0;
+		const uint32_t a=first&255,b=(first>>8)&255;
+		const uint32_t op=WORD_CHOICE(rex)? b : a;
+		uint32_t modrm,plan;
+		if (WORD_UNLIKELY(op==15)) {
+			plan=plans[prefix+256+((bytes>>(rex?16:8))&255)];
+			modrm=bytes>>(rex?24:16);
+			length=rex+((plan>>3)&15)+(plan&lengths[modrm&2047]);
+		} else {
+			const uint32_t pa=plans[a], pb=plans[b];
+			const uint32_t la=lengths[first>>8&2047],lb=lengths[first>>16&2047];
+			plan=plans[prefix+op];
+			modrm=WORD_CHOICE(rex)?first>>16:first>>8;
+			length=WORD_CHOICE(rex)? (1+((pb>>3)&15)+(pb&lb)+(((first&0xf8f8)==0xb848)?4:0)) : ((pa>>3)&15)+(pa&la);
+		}
+'''+h[j:]
+    if 'fresh' in n:
+        h=h.replace('if (split_map) {','if (X86_WIDE || split_map) {')
+        h=h.replace('bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;', 'bytes = rex ? bytes >> 8 : bytes;').replace('WORD_CHOICE(rex) ? ((first & 15) + 1) * 512 : 0;', 'rex ? ((first & 15)+1)*512 : 0;')
+    if 'publish' in n:
+        # Publish code after writing bytes, before zeroing other output fields. Preserve write ordering.
+        a=h.index('			insn->mnemonic[0] = insn->op_str[0] = 0;',h.index('x86_write_header(insn, id, where'))
+        b=h.index('			*code = at + length;',a)
+        e=h.index('			return true;',b)
+        h=h[:a]+h[b:e]+h[a:b]+h[e:]
+    return h,c
 def edit(h,c,n):
     if 'reuse' in n:
         # Freeze the slots across output stores, including the stores to cs_insn.
@@ -158,7 +361,7 @@ def edit(h,c,n):
 		const uint8x16_t tail = vextq_u8(empty,vreinterpretq_u8_u16(vsetq_lane_u16(pair,vdupq_n_u16(0),0)),7);
 '''+s[j:].replace('vreinterpretq_u8_u64(tail)','tail')
         c=c.replace('#include "../../WordTemplateOutput.h"',s)
-    return h,c
+    return new(h,c,n)
 def cross(name,path):
     s=(src/path).read_text()
     if path=='cs.c':
@@ -219,7 +422,7 @@ def cross(name,path):
 
 import platform
 a=platform.machine()=='aarch64'
-for name in ("control reuse reusefrag reusejoin frag top reusetop reusetopfrag view swap addr addrcursor copy cursor addrflat root addrhalf addrpack tail" if a else "control reuse frag reusefrag").split():
+for name in ("control two many light zero prefab packed spread spreadtop packedspread prefabspread fragspreadtop edge dual vex edgevex dualvex freshvex shorter root rootvex publish freshpublish" if a else "control reuse frag reusefrag").split():
     c = (src / arch).read_text()
     orig=(src / "arch/X86/X86WordDecode.h").read_text()
     h,c = edit(orig,c,name)
@@ -229,10 +432,3 @@ for name in ("control reuse reusefrag reusejoin frag top reusetop reusetopfrag v
         assert (build/"world-control").read_bytes()==(build/"world-word").read_bytes()
     with (asm / (name + ".asm")).open("wb") as f:
         sp.run(["llvm-objdump-18","-dr","--no-show-raw-insn",obj],stdout=f,check=True)
-for name in "rebuild noscan off native early slot meta slotmeta skip slotalias".split():
-    paths=["cs.c"] if name in ["rebuild","off","early","native","noscan"] else ["arch/ARM/ARMMapping.c","arch/PowerPC/PPCMapping.c"]
-    objs=[compile_one(name,p,cross(name,p)) for p in paths]
-    link(name,objs)
-    if name=='rebuild':assert (build/"world-rebuild").read_bytes()==(build/"world-word").read_bytes()
-    with (asm / (name + ".asm")).open("wb") as f:
-        sp.run(["llvm-objdump-18","-dr","--no-show-raw-insn",*objs],stdout=f,check=True)

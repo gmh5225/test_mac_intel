@@ -1,4 +1,4 @@
-name: Isolate cursor dependencies and checked mappings on the same clients
+name: Separate x64 prefix loads, VEX selection, and register pair output on Arm
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -11,12 +11,10 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { host: ubuntu-24.04, replica: 1 }
-          - { host: ubuntu-24.04, replica: 2 }
-          - { host: ubuntu-24.04, replica: 3 }
-          - { host: ubuntu-24.04-arm, replica: 3 }
-          - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
+          - { host: ubuntu-24.04-arm, replica: 2 }
+          - { host: ubuntu-24.04-arm, replica: 3 }
+          - { host: ubuntu-24.04-arm, replica: 4 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
