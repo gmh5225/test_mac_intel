@@ -1,4 +1,4 @@
-name: Reuse the live option guard and the existing vector address bank
+name: Isolate default markup and small integer work across mixed printers
 on:
   push:
     branches: ["codex/paired-detail-12724"]

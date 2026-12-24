@@ -58,4 +58,4 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("word control ready readytokens readytokensforce readytokensforcedetail readytokensforcebank readytokensforcebankonly readytokensforcebankdual readytokensforcedetailbank readytokensforcedetailbankonly readytokensforcedetailbankdual readytokensforceload readytokensforcemem readytokensforceall", "x64:amd64-crypto-common:d x64:amd64-openblas:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d x64:amd64-crypto-common:f")
+bench("word control tag join tagjoin stop shift imm gpr immgpr str hex dec hexdec taghexdec tagjoinshiftimm tagjoinshiftimmhexdec tagshiftimmhexdec", "a64:arm64-bash:fd a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd ppc:ppc64el-bash:fd x64:amd64-crypto-common:d x32:putty-pe32:d")
