@@ -58,5 +58,4 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("base control blockflat blockflattext blockflatguard blockflatoption blockflatshortnum blockflatdirectshortnum blockdirectshortnum trip zip blockzip inter",
-      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
+bench("word control reuse lane tail zero scalar reusetail reusetaillane reusetailzero reusetaillanezero", "x64:amd64-openblas:d x64:amd64-crypto-common:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d")
