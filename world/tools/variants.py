@@ -25,7 +25,7 @@ def compile_one(name, path, data, header=None):
 
 
 def archive(name):
-    return build / name / "libcapstone.a"
+    return build / name / "capstone/libcapstone.a"
 
 
 def get(lib, obj):
@@ -35,7 +35,7 @@ def get(lib, obj):
 def link(name, objects=(), parent="base"):
     lib = archive(name)
     if objects:
-        lib.parent.mkdir(exist_ok=True)
+        lib.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(archive(parent), lib)
         sp.run(["ar", "rsD", lib, *objects], check=True)
         for obj in objects:
@@ -43,42 +43,82 @@ def link(name, objects=(), parent="base"):
         lib_list = lambda k: sp.check_output(["ar", "t", archive(k)])
         assert lib_list(name) == lib_list(parent)
     out = build / ("world-" + name)
-    sp.run(["clang++-18", build / "client.o", lib, "-o", out], check=True)
+    root = build / "base"
+    line = sp.check_output(["ninja", "-C", root, "-t", "commands", "world"], text=True).splitlines()[-1]
+    command = shlex.split(line)
+    command = command[command.index("&&") + 1:]
+    command = command[:command.index("&&")]
+    assert "capstone/libcapstone.a" in command
+    command[command.index("capstone/libcapstone.a")] = str(lib.resolve())
+    command[command.index("-o") + 1] = str(out.resolve())
+    sp.run(command, cwd=root, check=True)
+    if name in ("base", "old"):
+        assert out.read_bytes() == (build / name / "world").read_bytes()
     with (asm / (name + ".txt")).open("w") as f:
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
                 print(line, file=f)
+    if name in ("fields","tied","minimal","control","x86"):
+        test = build / ("check-" + name)
+        sp.run(["clang-18", "-O2", "-DNDEBUG", "-Icapstone-base/include", "bench/records.c", lib, "-lcrypto", "-o", test], check=True)
+        for target in ("arm64", "armhf", "armel", "ppc64el", "riscv64"):
+            result = sp.check_output([test, target, f"samples/{target}-bash.text"])
+            assert result in (asm / "records-base.txt").read_bytes()
     if objects:
         lib.unlink()
 
 
-from pathlib import Path
-from pathlib import Path
-def fast(src,k):
-    a=src/'arch/X86'
-    c=(a/'X86WordDecoder.c').read_text()
-    h=(a/'X86WordDecode.h').read_text()
-    e=(a/'X86PlainEvexOutput.c').read_text()
-    if 'tokens' in k:
-        table=(a/'X86GenVectorOutput.inc').read_text().split('#ifdef X86_VECTOR_REGISTER_TOKENS')[1].split('#endif')[0]
-        e=e.replace('#include "X86VectorRegisterOutput.h"','#define X86_VECTOR_REGISTER_TOKENS\n'+table+'\n#include "X86VectorRegisterOutput.h"')
-    if 'early' in k:
-        c=c.replace('#include "X86OutputOptions.h"','#include "X86OutputOptions.h"\nCAPSTONE_INTERNAL bool X86_writePlainEvexRegisters(cs_struct *, const uint8_t *, size_t, cs_insn *, uint16_t *);')
-        i=h.index('#ifdef CS_X86_WORD_EVEX',h.index('X86_FUNCTION(rare)'))
-        h=h[:i]+'''		if (output == X86_DETAIL && size >= 6 && code[5] >= 0xc0) {
-			uint16_t length;
-			if (X86_writePlainEvexRegisters((cs_struct *)(uintptr_t)ud, code, size, insn, &length)) {
-				insn->address = address;
-				return true;
-			}
-		}
-'''+h[i:]
-        h=h.replace('X86_FUNCTION(rare)(cs_insn *insn,','X86_FUNCTION(rare)(csh ud, cs_insn *insn,').replace('X86_FUNCTION(rare)(insn, *code,','X86_FUNCTION(rare)(ud, insn, *code,')
-    return h,c,e
 
-link('base')
-for name in ['control','tokens','early','earlytokens']:
-    h,c,e=fast(src,name)
-    link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',c,h),
-               compile_one(name,'arch/X86/X86PlainEvexOutput.c',e)])
-assert (build/'world-control').read_bytes()==(build/'world-base').read_bytes()
+link("base")
+link("old")
+old = Path("capstone-old")
+
+
+def obj(name):
+    return next(Path("build/old").rglob(name + ".c.o"))
+
+
+
+# Establish exactly what changed, then restore only that object.
+objects = sp.check_output(["ar","t",archive("base")],text=True).splitlines()
+assert len(objects)==len(set(objects))
+different=[n for n in objects if get("base",n)!=get("old",n)]
+print("Objects differing:",different,flush=True)
+(asm/"changed.txt").write_text("\n".join(different)+"\n")
+assert different == ["X86WordDecoder.c.o"]
+link("x86", [obj("X86WordDecoder")])
+assert (build/"world-old").read_bytes() == (build/"world-x86").read_bytes()
+orig=(src/"cs.c").read_text()
+for name in ("control","fields","tied","minimal"):
+    # Only for built-in constructed ARM, A64, PPC and RV callbacks that
+    # cannot read the EVM, TMS, WASM or HPPA private payloads. Keep ties.
+    s=orig
+    key="MCInst_InitStorage(&mci, handle->arch, false);"
+    point=s.index(key,s.index("if (constructed)"))
+    if name=="fields":
+        body='''{
+            MCInst_InitX86(&mci);
+            memset(mci.tied_op_idx, -1, sizeof(mci.tied_op_idx));
+        }'''
+    elif name=="tied":
+        body='''{
+            memset(&mci, 0, offsetof(MCInst, Operands) + sizeof(mci.Operands[0]));
+            memset((char *)&mci + offsetof(MCInst,flat_insn), 0,offsetof(MCInst,tied_op_idx) - offsetof(MCInst,flat_insn));
+            memset(mci.tied_op_idx, -1, sizeof(mci.tied_op_idx));
+            memset((char *)&mci + offsetof(MCInst,ac_idx),0,sizeof(mci)-offsetof(MCInst,ac_idx));
+        }'''
+    elif name=="minimal":
+        # The three fields before x86opsize are assigned explicitly
+        # after initialization. Retain the default flags and all ties.
+        body='''{
+            memset(&mci, 0, offsetof(MCInst, Operands) + sizeof(mci.Operands[0]));
+            memset((char *)&mci + offsetof(MCInst,x86opsize), 0,offsetof(MCInst,tied_op_idx) - offsetof(MCInst,x86opsize));
+            memset(mci.tied_op_idx, -1, sizeof(mci.tied_op_idx));
+            memset((char *)&mci + offsetof(MCInst,ac_idx),0,offsetof(MCInst,evm_data)-offsetof(MCInst,ac_idx));
+            memset((char *)&mci + offsetof(MCInst,MRI),0,offsetof(MCInst,hppa_ext)-offsetof(MCInst,MRI));
+            memset((char *)&mci + offsetof(MCInst,MAI),0,sizeof(mci)-offsetof(MCInst,MAI));
+        }'''
+    else:body=key
+    s=s[:point]+body+s[point+len(key):]
+    link(name,[compile_one(name,"cs.c",s)])
+assert (build/"world-control").read_bytes()==(build/"world-base").read_bytes()
