@@ -17,7 +17,7 @@ def bench(labels, tests):
                                   str(reps), "samples/" + sample + ".text"]))
 
             seed = read(labels[0], 0)
-            reps = max(1, round(seed["repeats"] * 0.45))
+            reps = max(1, round(seed["repeats"] * 0.68))
             rows = {k: [] for k in labels}
             results = {}
             for pair in range(10):
@@ -58,7 +58,5 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-import platform
-a=platform.machine()=='aarch64'
-bench("word control pairchk maskchk soft guard optchk small honest equal ccmp fuse thru pairchkmergetop softmergetop cmpmergetop ccmpmergetop optchkmergetop honestmergetop" if a else "word control reuse frag reusefrag", "x64:amd64-crypto-common:d x64:amd64-openblas:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d")
-if a:bench("word control predroot vecroot vecpairchk predpairchk predplanid predsplitter predpick predsave predshortcut predpublish", "x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64-common:s x64:amd64-crypto-common:s x64:amd64-bash:s")
+bench("base control blockflat blockflattext blockflatguard blockflatoption blockflatshortnum blockflatdirectshortnum blockdirectshortnum trip zip blockzip inter",
+      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
