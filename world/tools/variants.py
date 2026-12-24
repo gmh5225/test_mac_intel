@@ -63,6 +63,144 @@ def link(name, objects=(), parent="word"):
 
 link("word")
 arch = "arch/X86/X86WordDecoder.c"
+def nextprobe(h,c,n):
+    if 'pred' in n or 'vec' in n:
+        assert 'X86_MASKED' in c
+        mode='svc' if 'vec' in n else 'sve'
+        v='''	svbool_t p=svwhilelt_b8_u32(0,size);
+	svst1_u8(p,to,svld1_u8(p,src));'''
+        if mode=='svc':
+            v='''	svbool_t p=svwhilelt_b8_u32(0,size);
+	svst1_u8(p,to,svld1_u8(svwhilelt_b8_u32(0,16),src));'''
+        c=c.replace('/* Write the members of an instruction', '''#include <arm_sve.h>
+#include <sys/auxv.h>
+#include <asm/hwcap.h>
+static inline __attribute__((target("sve"))) void use_bytes(uint8_t *to,const uint8_t *src,unsigned size) {
+'''+v+'''
+}
+/* Write the members of an instruction''')
+        c=c.replace('	(void)masked;', '''	if (masked) {
+		use_bytes(insn->bytes,code,size);
+		return;
+	}''')
+        h=h.replace('#undef X86_DEFINE_NEXT','''__attribute__((target("sve")))
+X86_DEFINE_NEXT(Pred, X86_ID, ID, true, false)
+__attribute__((target("sve")))
+X86_DEFINE_NEXT(PredFull, X86_DETAIL, Detail, true, false)
+#undef X86_DEFINE_NEXT''')
+        h=h.replace('		return X86_FUNCTION(nextID);','''		if (getauxval(AT_HWCAP)&HWCAP_SVE) return X86_FUNCTION(nextPred);
+		return X86_FUNCTION(nextID);''')
+        h=h.replace('	return handle->detail_opt ? X86_FUNCTION(nextDetail) :','''	if (handle->detail_opt && (getauxval(AT_HWCAP)&HWCAP_SVE)) return X86_FUNCTION(nextPredFull);
+	return handle->detail_opt ? X86_FUNCTION(nextDetail) :''')
+        a=h.index('#define X86_DEFINE_NEXT')
+        h=h[:a]+h[a:].replace('x86_put_header(insn, row->id, where,','x86_write_header(insn, row->id, where,').replace('parts.length, at);','parts.length, at, masked);')
+    if 'look' in n:
+        # short primary addresses without an escape branch, only add an escape byte to the selected address
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex=(first&240)==64;
+		const uint32_t *plans=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		const unsigned prefix=WORD_CHOICE(rex)? ((first&15)+1)*512 : 0;
+		const uint32_t a=first&255,b=(first>>8)&255;
+		const uint32_t op=WORD_CHOICE(rex)? b : a;
+		const uint64_t after=WORD_CHOICE(rex)?bytes>>16:bytes>>8;
+		const uint32_t sub=WORD_CHOICE(op==15)?256+(after&255):op;
+		const uint32_t plan=plans[prefix+sub];
+		const uint32_t modrm=WORD_CHOICE(op==15)?(after>>8):after;
+		const uint32_t pa=plans[a], pb=plans[b];
+		const uint32_t la=lengths[first>>8&2047],lb=lengths[first>>16&2047];
+		const uint32_t one=WORD_CHOICE(rex)? (1+((pb>>3)&15)+(pb&lb)+(((first&0xf8f8)==0xb848)?4:0)) : ((pa>>3)&15)+(pa&la);
+		length=WORD_CHOICE(op==15)? rex+((plan>>3)&15)+(plan&lengths[modrm&2047]):one;
+'''+h[b:]
+    if 'part' in n:
+        # Derive byte positions independently from 0f and REX fields
+        a=h.index('		const bool rex = X86_WIDE && (first & 0xf0) == 0x40;')
+        b=h.index('		id = ids[',a)
+        h=h[:a]+'''		const bool rex=(first&240)==64;
+		const uint32_t *plans=x86_scan64.primary;
+		const uint16_t *ids=x86_scan64.ids;
+		const unsigned prefix=WORD_CHOICE(rex)? ((first&15)+1)*512 : 0;
+		const uint32_t a=first&255,b=(first>>8)&255;
+		const uint32_t op=WORD_CHOICE(rex)? b : a;
+		const uint64_t after=WORD_CHOICE(rex)?bytes>>16:bytes>>8;
+		const uint32_t sub=WORD_CHOICE(op==15)?256+(after&255):op;
+		const uint32_t plan=plans[prefix+sub];
+		const uint32_t modrm=WORD_CHOICE(op==15)?(after>>8):after;
+		length=rex+((plan>>3)&15)+(plan&lengths[modrm&2047]);
+'''+h[b:]
+    if 'merge' in n:
+        h=h.replace('	const uint32_t fields = (uint32_t)(bytes >> (escaped ? 16 : 8));','	const uint32_t fields = WORD_CHOICE(escaped)? (uint32_t)(bytes>>16) : (uint32_t)(bytes>>8);')
+        a=h.index('	bytes >>= 8 * escaped;')
+        b=h.index('	encoding->rex = extended ?',a)
+        h=h[:a]+h[a:b].replace('	bytes >>= 8 * escaped;','').replace('(uint32_t)(bytes >> 8) & 0xff','fields & 0xff').replace('(uint32_t)(bytes >> 16) & 0xff','(fields >> 8) & 0xff').split('	encoding->opcode =')[0]+'''	encoding->opcode = (uint32_t)bytes & (escaped ? 65535u : 255u);
+'''+h[b:]
+    if 'single' in n:
+        h=h.replace('	if (WORD_UNLIKELY(!entry))\n		return NULL;\n','')
+    if 'planbit' in n:
+        # Select the short writer without inspecting row->control.
+        a=h.index('	const uint16_t choice = rows[')
+        b=h.index('	*choice_out = choice;',a)
+        # Spare bit of primary entry stores immediate classification; synthetic choice needs a separate channel.
+        h=h.replace('	uint32_t *choice_out','	uint32_t *choice_out')
+        h=h.replace('if (!(row->control & \\\n					      X86_CONTROL_IMMEDIATE))','if (!parts.immediate_size)')
+    if 'mapkey' in n:
+        # First two table lookups use the same encoded ModR/M address
+        a=h.index('	const uint64_t behind = bytes >> 8;')
+        b=h.index('	const uint8_t key = x86_row_key',a)
+        h=h[:a]+'''	const uint32_t op=WORD_CHOICE(extended)? (first>>8)&255 : first&255;
+	const uint32_t base=WORD_CHOICE(extended)? ((first&15)+1)*512 : 0;
+	const uint64_t tail=WORD_CHOICE(extended)?bytes>>16:bytes>>8;
+	const bool escaped=op==15;
+	const uint32_t root=WORD_CHOICE(escaped)? 256+(tail&255):op;
+	const uint32_t entry=plans[base+root];
+	if(WORD_UNLIKELY(!entry))return NULL;
+	const uint32_t fields=WORD_CHOICE(escaped)? tail>>8 : tail;
+'''+h[b:]
+        a=h.index('	bytes >>= 8 * escaped;')
+        b=h.index('	encoding->rex = extended ?',a)
+        h=h[:a]+h[a:b].replace('	bytes >>= 8 * escaped;','').replace('(uint32_t)(bytes >> 8) & 0xff','fields & 0xff').replace('(uint32_t)(bytes >> 16) & 0xff','(fields >> 8) & 0xff').split('	encoding->opcode =')[0]+'''	encoding->opcode = op | (WORD_CHOICE(escaped) ? ((tail&255)<<8) : 0);
+'''+h[b:]
+    if 'skipmap' in n:
+        h=h.replace('	const uint32_t root = WORD_CHOICE(escaped) ? 256 + (bytes >> 8 & 255) :','	const uint32_t root = WORD_UNLIKELY(escaped) ? 256 + (bytes >> 8 & 255) :')
+        a=h.index('	const uint32_t root = WORD_UNLIKELY(escaped)')
+        b=h.index('	const uint8_t key = x86_row_key',a)
+        h=h[:a]+'''	const uint32_t base = extended ? ((first & 15) + 1) * 512 : 0;
+	uint32_t fields,root;
+	if (WORD_UNLIKELY(escaped)){
+		fields=(uint32_t)(bytes>>16);root=256+(bytes>>8&255);
+	} else {
+		fields=(uint32_t)(bytes>>8);root=bytes&255;
+	}
+	const uint32_t entry=plans[base+root];
+	if(WORD_UNLIKELY(!entry))return NULL;
+'''+h[b:]
+        a=h.index('	bytes >>= 8 * escaped;')
+        b=h.index('	encoding->rex = extended ?',a)
+        h=h[:a]+h[a:b].replace('	bytes >>= 8 * escaped;','').replace('(uint32_t)(bytes >> 8) & 0xff','fields & 0xff').replace('(uint32_t)(bytes >> 16) & 0xff','(fields >> 8) & 0xff').split('	encoding->opcode =')[0]+'''	encoding->opcode = (uint32_t)bytes & (escaped ? 65535u : 255u);
+'''+h[b:]
+    if 'flash' in n:
+        a=h.index('	const uint32_t entry = plans[base + root];')
+        b=h.index('	uint64_t address = x86_address',a)
+        e=h.index('	const uint32_t at =',b)
+        h=h[:a]+h[a:b].split('	const uint8_t key')[0]+h[b:e]+'	const uint8_t key'+h[a:b].split('	const uint8_t key')[1]+h[e:]
+    if 'byte' in n:
+        # Clear the SIB and displacement only once on compact records and issue two whole vectors.
+        a=h.index('	memcpy(x86 + offsetof(cs_x86, disp)')
+        b=h.index('	const uint64_t offsets',a)
+        h=h[:a]+'''	if(compact)memset(x86+16,0,20);else {
+'''+h[a:b]+'''	}
+'''+h[b:]
+    if 'glide' in n:
+        a=h.index('		const uint64_t where = *address;',h.index('		*address = where + length;'))
+        b=h.index('		if (WORD_LIKELY(left >= X86_READ_AHEAD))',a)
+        h=h[:a]+h[b:]
+        a=h.index('					x86_put_header(insn, row->id, where,') if 'x86_put_header(insn, row->id, where,' in h else h.index('					x86_write_header(insn, row->id, where,')
+        h=h[:a]+'					const uint64_t where = *address; '+chr(92)+'\n'+h[a:]
+        a=h.index('				/* From here the writer')
+        a=h.rindex('\n				x86_',0,a)
+        h=h[:a]+'\n				const uint64_t where = *address; '+chr(92)+h[a:]
+    return h,c
 def new(h,c,n):
     import ast
     if 'edge' in n:
@@ -361,7 +499,7 @@ def edit(h,c,n):
 		const uint8x16_t tail = vextq_u8(empty,vreinterpretq_u8_u16(vsetq_lane_u16(pair,vdupq_n_u16(0),0)),7);
 '''+s[j:].replace('vreinterpretq_u8_u64(tail)','tail')
         c=c.replace('#include "../../WordTemplateOutput.h"',s)
-    return new(h,c,n)
+    return nextprobe(*new(h,c,n),n)
 def cross(name,path):
     s=(src/path).read_text()
     if path=='cs.c':
@@ -422,7 +560,7 @@ def cross(name,path):
 
 import platform
 a=platform.machine()=='aarch64'
-for name in ("control two many light zero prefab packed spread spreadtop packedspread prefabspread fragspreadtop edge dual vex edgevex dualvex freshvex shorter root rootvex publish freshpublish" if a else "control reuse frag reusefrag").split():
+for name in dict.fromkeys(("control merge mapkey skipmap singlemerge flashmerge byte glide pred vec predmerge predmapkey predskipmap predglide predfragtop predmergetop mergetop glidemerge pred vec predshorter predfreshpublish part predpart look predlook" if a else "control reuse frag reusefrag").split()):
     c = (src / arch).read_text()
     orig=(src / "arch/X86/X86WordDecode.h").read_text()
     h,c = edit(orig,c,name)

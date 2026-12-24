@@ -60,5 +60,5 @@ common_span('putty-amd64')
 
 import platform
 a=platform.machine()=='aarch64'
-bench("word control two many light zero prefab packed spread spreadtop packedspread prefabspread fragspreadtop" if a else "word control reuse frag reusefrag", "x64:amd64-crypto-common:d x64:amd64-openblas:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d")
-if a:bench("word control edge dual vex edgevex dualvex freshvex shorter root rootvex publish freshpublish", "x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64-common:s x64:amd64-crypto-common:s x64:amd64-bash:s")
+bench("word control merge mapkey skipmap singlemerge flashmerge byte glide pred vec predmerge predmapkey predskipmap predglide predfragtop predmergetop mergetop glidemerge" if a else "word control reuse frag reusefrag", "x64:amd64-crypto-common:d x64:amd64-openblas:d x64:putty-amd64-common:d x64:simd64-synthetic:d x32:putty-pe32:d")
+if a:bench("word control pred vec predshorter predfreshpublish part predpart look predlook", "x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64-common:s x64:amd64-crypto-common:s x64:amd64-bash:s")

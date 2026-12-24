@@ -1,4 +1,4 @@
-name: Separate x64 prefix loads, VEX selection, and register pair output on Arm
+name: Time checked Arm byte stores and independent output-plan inputs
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -15,6 +15,7 @@ jobs:
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 3 }
           - { host: ubuntu-24.04-arm, replica: 4 }
+          - { host: ubuntu-24.04-arm, replica: 5 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
