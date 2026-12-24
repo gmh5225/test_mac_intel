@@ -104,5 +104,5 @@ for name in ('inline','copy','inlinecopy','alias'):
     link(name, [acompile(name,'Mapping',mapping),acompile(name,'InstPrinter',flags)])
 c=(src/'cs.c').read_text()
 c=c.replace('#ifdef CS_MIPS_VISIBLE_OPERANDS','#if defined(CS_MIPS_VISIBLE_OPERANDS) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)')
-c=c.replace('code, known_length);','code, private_stream);')
+c=c.replace('code, known_length);','code, known_length || private_stream);')
 link('local',[compile_one('local','cs.c',c)])
