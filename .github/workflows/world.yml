@@ -1,4 +1,4 @@
-name: Test prefixed output plans and A64 operand decisions on the same binaries
+name: Measure single primary field extraction and delayed address materialization
 on:
   push:
     branches: ["codex/paths-12723"]
