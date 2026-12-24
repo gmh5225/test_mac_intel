@@ -96,7 +96,7 @@ def experiment(src,n):
             if 'imm' in n:
                 s=s.replace('printInt64(markup_OS(O, Markup_Immediate),','printInt64(O->markup_stream ? markup_OS(O, Markup_Immediate):O,').replace('printUInt64(markup_OS(O, Markup_Target),','printUInt64(O->markup_stream ? markup_OS(O, Markup_Target):O,').replace('printInt64(markup_OS(O, Markup_Target),','printInt64(O->markup_stream ? markup_OS(O, Markup_Target):O,')
             if 'gpr'in n:
-                s=s.replace('RISCV_X0) &&\n	    name[2] == \'\\0\') {\n		SStream_concat0_small(O, name, 2);','RISCV_X0)) {\n		SStream_concat0_small(O,name,2+(name[2]!=0));')
+                s=s.replace('RISCV_X0) &&\n	    name[2] == \'\\0\') {\n		SStream_concat0_small(O, name, 2);','RISCV_X0)) {\n		SStream_concat0_small(O,name,name[2] ? (name[3] ? 4 : 3) : 2);')
         if k==stream:
             if 'str' in n:
                 s=s.replace('	va_start(ap, fmt);\n	ret = cs_vsnprintf','''	va_start(ap, fmt);
