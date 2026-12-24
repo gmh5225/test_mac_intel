@@ -47,3 +47,8 @@ if(EXISTS "${B}/xed/kit/lib/libxed.a")
   target_include_directories(world PRIVATE "${B}/xed/kit/include")
   target_link_libraries(world PRIVATE "${B}/xed/kit/lib/libxed.a")
 endif()
+
+# Check public cursor, text, flags and all detail storage outside the timed loop.
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+add_executable(records records.c)
+target_link_libraries(records PRIVATE capstone_static OpenSSL::Crypto)

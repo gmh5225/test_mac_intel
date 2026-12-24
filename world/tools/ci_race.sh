@@ -18,15 +18,20 @@ cp samples/manifest*.json evidence/
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 for name in next word; do
   opts=()
-  targets=(world)
+  targets=(world records)
   if [[ $name == word ]]; then
-    opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON)
+    opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
     targets+=(x86_verify)
   fi
   cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
   cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
   cp build/$name/world build/world-$name
+  for backend in arm64 armel armhf ppc64el riscv64; do
+    build/$name/records "$backend" samples/$backend-bash.text
+  done >evidence/records-$name.txt
 done
+diff -u evidence/records-{next,word}.txt
+test "$(wc -l <evidence/records-next.txt)" -eq 40
 sha256sum build/world-* >> evidence/rivals.txt
 check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
 check 32
