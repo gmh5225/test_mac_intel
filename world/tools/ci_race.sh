@@ -43,10 +43,17 @@ check 64
 check 16 samples/putty-pe32.text samples/i386-bash.text
 check 32 samples/putty-pe32.text samples/i386-{bash,crypto,avcodec}.text
 check 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text
+# Keep the synthetic AVX2/FMA section separate from whole application inputs.
+python3 -I tools/simd_input.py
+clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
+  -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
+llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
+sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
 taskset -c 0 python3 -I tools/paired.py \
   x32:putty-pe32:iced:yaxpeax x64:putty-amd64:iced:yaxpeax \
   x64:amd64-bash:iced:yaxpeax x32:i386-bash:iced:yaxpeax \
   x64:amd64-crypto:iced x32:i386-crypto:iced \
   a64:arm64-bash a32:armel-bash t32:armhf-bash ppc:ppc64el-bash rv64:riscv64-bash \
   x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced:yaxpeax \
-  x64:putty-amd64-common:iced x32:i386-crypto-common:iced x64:amd64-crypto-common:iced | tee evidence/table.txt
+  x64:putty-amd64-common:iced x32:i386-crypto-common:iced x64:amd64-crypto-common:iced \
+  x64:simd64-synthetic:iced | tee evidence/table.txt
