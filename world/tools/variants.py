@@ -52,57 +52,137 @@ def link(name, objects=(), parent="base"):
         lib.unlink()
 
 
-def test_header(s, k):
-    # Test whether the ID reader's masked append also helps full output.
-    if 'mask' in k:
-        s=s.replace('x86_put_header(insn, row->id, where,','x86_write_header(insn, row->id, where,').replace('parts.length, at);','parts.length, at, masked);')
-        a=s.index('X86_MASKED X86_DEFINE_NEXT(Masked')
-        s=s[:a]+'X86_MASKED X86_DEFINE_NEXT(Record, X86_DETAIL, Wide, true, false)\n'+s[a:]
-        a=s.index('if (handle->detail_opt && __builtin_cpu_supports("avx2")')
-        s=s[:a]+'''if (handle->detail_opt && __builtin_cpu_supports("avx512bw") &&
-             __builtin_cpu_supports("avx512vl") && __builtin_cpu_supports("bmi2") &&
-             __builtin_cpu_supports("avx2"))
-            return X86_FUNCTION(nextRecord);
-    '''+s[a:]
-    if 'byte' in k or 'slot' in k or 'nosum' in k:
-        a=s.index('\t\t\t\tparts.word |=')
-        b=s.index('\t\t\t\tif (output',a)
-        immediate=s[a:b]
-        s=s[:a]+s[b:]
-        j=s.index('\t\t\t\t\tX86_FUNCTION(emit)',s.index('} else {',a))
-        if 'slot' in k:
-            immediate='\t\t\t\tif (row->slot[3].shift == X86_WORD_IMMEDIATE) '+chr(92)+'\n'+immediate
-        s=s[:j]+immediate+s[j:]
-    if 'nosum' in k:
-        a=s.index('const uint64_t number =',s.index('X86_FUNCTION(emit)'))
-        b=s.index('X86_FUNCTION(number)',a)
-        s=s[:b]+'''compact && !(control & (X86_CONTROL_IMMEDIATE | X86_CONTROL_TARGET)) ? 0 :
-        '''+s[b:]
-    if k=='zlmask':
-        s=s.replace('X86_MASKED X86_DEFINE_NEXT(Record','__attribute__((target("avx512bw,avx512vl,bmi2,avx512f"), min_vector_width(512))) X86_DEFINE_NEXT(Record')
-    return s
+from pathlib import Path
+def extend_gen(s):
+    a=s.index('constexpr uint64_t vectorFields')
+    s=s[:a]+'''/// One mandatory prefix with an optional REX, 0F and a ModR/M.
+/// No assumption that a scan ID implies a particular output row. Keep
+/// register and memory separate; check every extension, address and guard.
+/// Slot indices (including the immediate byte) are filled after selection.
+template <class Tables> void prefixRows(Writer &out, const Tables &t)
+{
+    std::vector<uint16_t> rows(3 * 1024);
+    size_t accepted = 0;
+    for (unsigned g = 0; g < 3; ++g) {
+        const unsigned pre = g ? g << X86_WORD_REPEAT : 1u << X86_WORD_OPSIZE;
+        for (unsigned i = 0; i < 256; ++i) {
+            const unsigned root = 256 + i;
+            const unsigned op = t.opcodes[root];
+            if ((op & (X86_OPCODE_OTHER | X86_OPCODE_GROUP3)) ||
+                !(op & X86_OPCODE_MODRM) ||
+                dependencies<true>(t, t.rows_root[root]) >> 16)
+                continue;
+            for (unsigned w = 0; w < 2; ++w) {
+                const unsigned imm = op >> X86_OPCODE_IMMEDIATE_SHIFT(w+(g?0:2)) & 15;
+                if (imm > 1)
+                    continue;
+                for (unsigned mem = 0; mem < 2; ++mem) {
+                    unsigned id = 0;
+                    bool same = true;
+                    for (unsigned r=w?24:0; same && r<=(w?31u:23u); r=r?r+1:16) {
+                        for (unsigned k=mem?0:192; k<(mem?192u:256u); ++k) {
+                            const uint64_t addr=t.modrm[k];
+                            const uint32_t word=pre|uint32_t(addr)|(t.rex[r] & (addr >> 32));
+                            const auto index=lookup<true>(t,root,word);
+                            const auto &row=t.word_rows[index];
+                            if (!index || (id && index!=id) ||
+                                (row.control & (X86_CONTROL_SPECIAL|X86_CONTROL_SPECIAL_DETAIL)) ||
+                                (word & row.check_mask)!=row.check_value) {
+                                same=false;
+                                break;
+                            }
+                            id=index;
+                        }
+                    }
+                    if (same && id) {
+                        rows[g*1024 + w*512 + mem*256 + i] = id;
+                        ++accepted;
+                    }
+                }
+            }
+        }
+    }
+    fprintf(stderr, "verified prefix leaves: %zu/%zu\\n",accepted,rows.size());
+    out.integers("uint16_t", "prefix_rows", rows);
+}
 
+'''+s[a:]
+    return s.replace('vectorOutputs(b, X86_64_word_tables);','vectorOutputs(b, X86_64_word_tables);\n\tprefixRows(b, X86_64_word_tables);')
+
+def extend_h(s,opts):
+    a=s.index('/* Split an instruction with any prefixes')
+    body='''WORD_INLINE const x86_word_row *
+X86_FUNCTION(prefix_row)(const struct X86_TABLES *tables, const uint8_t *code,
+                          x86_word_parts *parts, x86_word_encoding *encoding)
+{
+    const uint8_t lead = code[0];
+    if (lead != 0x66 && (lead & 0xfe) != 0xf2)
+        return NULL;
+    const uint32_t g = lead == 0x66 ? 0 : 0xf4 - lead;
+    const bool has_rex = (code[1] & 0xf0) == 0x40;
+    const uint32_t rex = has_rex ? code[1] : 0;
+    const uint32_t at = 2 + has_rex;
+    if (code[at-1] != 0x0f)
+        return NULL;
+    const uint32_t op = code[at];
+    const bool memory = code[at+1] < 192;
+    const uint16_t row = x86_scan64.prefix_rows[g*1024 + (rex & 8)*64 + memory*256 + op];
+    if (!row)
+        return NULL;
+    uint64_t bytes;
+    memcpy(&bytes, code+at, sizeof(bytes));
+    const uint32_t prefix = g ? g << X86_WORD_REPEAT : 1u << X86_WORD_OPSIZE;
+    X86_FUNCTION(split)(tables,code,bytes,at,256+op,
+        tables->rex[rex ? 16+(rex&15):0]|prefix,parts);
+    encoding->prefix = g ? lead : 0x660000;
+    encoding->opcode = 0x0f | op << 8;
+    encoding->rex = rex;
+    return tables->word_rows + row;
+}
+
+'''
+    s=s[:a]+body+s[a:]
+    i=s.index('			if (WORD_LIKELY(row))')
+    s=s[:i]+'''			if (!row && X86_WIDE && (output == X86_DETAIL || OUTPUT_TEXT))
+                row = X86_FUNCTION(prefix_row)(tables, at, &parts, &encoding);
+'''.replace('OUTPUT_TEXT','1'if 'text'in opts else '0').replace(chr(10),' '+chr(92)+chr(10))+s[i:]
+    return s
 
 link('base')
 x86 = src / 'arch/X86'
 s = (x86 / 'X86WordDecode.h').read_text()
 c = (x86 / 'X86WordDecoder.c').read_text()
-for name in ('control','byte','slot','nosum','zlmask','masked','maskedbyte','maskedslot','maskednosum'):
-    h=test_header(s,name)
-    assert (name=='control')==(s==h)
+g = src/'suite/synctools'
+sp.run(['clang++-18','-std=c++17','-O2','-I'+str(g),'-I'+str(src/'include'),'-x','c++','-','-o',build/'gen'],
+       input=extend_gen((g/'x86_word_scan.cpp').read_text()),text=True,check=True)
+sp.run([build/'gen',build/'X86GenWordScan.inc'],check=True)
+for name in ('control','prefix','prefixtext','outline','outlinetext','prefixmap','split'):
+    h=s
+    if name not in ['split','control']:
+        (build/name).mkdir(exist_ok=True)
+        shutil.copyfile(build/'X86GenWordScan.inc',build/name/'X86GenWordScan.inc')
+        h=extend_h(s,name)
+        if 'outline' in name:
+            h=h.replace('WORD_INLINE const x86_word_row *\nX86_FUNCTION(prefix_row)', 'WORD_OUTLINE const x86_word_row *\nX86_FUNCTION(prefix_row)')
+    if name in ['prefixmap','split']:
+        h=h.replace('X86_DEFINE_NEXT(name, output, name, false, false)','X86_DEFINE_NEXT(name, output, name, false, X86_WIDE)')
     link(name,[compile_one(name,'arch/X86/X86WordDecoder.c',c,h)])
 assert (build/'world-control').read_bytes()==(build/'world-base').read_bytes()
-def acompile(name,n,flags):
-    path='arch/AArch64/AArch64'+n+'.c'
-    txt=(src/path).read_text()
-    if 'copy' in name and n=='Mapping':
-        txt=txt.replace('defined(CAPSTONE_AARCH64_FOUR_OUTPUT)) &&','1) &&')
-    return compile_one(name,path,flags+txt)
-for name in ('inline','copy','inlinecopy','alias'):
-    flags='#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS\n' if name!='copy' else ''
-    mapping=flags if name!='alias' else ''
-    link(name, [acompile(name,'Mapping',mapping),acompile(name,'InstPrinter',flags)])
-c=(src/'cs.c').read_text()
-c=c.replace('#ifdef CS_MIPS_VISIBLE_OPERANDS','#if defined(CS_MIPS_VISIBLE_OPERANDS) || defined(CAPSTONE_MIXED_NATIVE_OPERANDS)')
-c=c.replace('code, known_length);','code, known_length || private_stream);')
-link('local',[compile_one('local','cs.c',c)])
+
+def arms(name,copy=False,inline=True):
+    objects=[]
+    for f in ['AArch64Mapping.c','AArch64InstPrinter.c']:
+        path='arch/AArch64/'+f
+        data=(src/path).read_text()
+        if inline:data='#define CAPSTONE_ARM_INLINE_ALIAS_DETAILS\n'+data
+        if copy and f=='AArch64Mapping.c':
+            data=data.replace('defined(CAPSTONE_AARCH64_FOUR_OUTPUT)) &&','1) &&')
+        objects.append(compile_one(name,path,data))
+    return objects
+for name in ['inline','inlinecopy','copy']:
+    objs=arms(name,'copy'in name, 'inline'in name)
+    link(name,objs)
+    if name=='inline':
+        link('both',objs+[build/'prefix'/'X86WordDecoder.c.o'])
+    if name=='inlinecopy':
+        link('other',objs+[build/'outlinetext'/'X86WordDecoder.c.o'])
