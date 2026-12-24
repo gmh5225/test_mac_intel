@@ -1,4 +1,4 @@
-name: Isolate default markup and small integer work across mixed printers
+name: Validate AMD64 scan, detail, PE32 and mixed-backend regressions with four builds
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -12,10 +12,11 @@ jobs:
       matrix:
         include:
           - { host: ubuntu-24.04-arm, replica: 1 }
-          - { host: ubuntu-24.04-arm, replica: 2 }
-          - { host: ubuntu-24.04-arm, replica: 3 }
           - { host: ubuntu-24.04, replica: 1 }
+          - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04, replica: 2 }
+          - { host: ubuntu-24.04-arm, replica: 3 }
+          - { host: ubuntu-24.04, replica: 3 }
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:

@@ -17,7 +17,7 @@ def bench(labels, tests):
                                   str(reps), "samples/" + sample + ".text"]))
 
             seed = read(labels[0], 0)
-            reps = max(1, round(seed["repeats"] * 0.45))
+            reps = max(1, round(seed["repeats"] * 0.68))
             rows = {k: [] for k in labels}
             results = {}
             for pair in range(10):
@@ -58,4 +58,5 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("word control tag join tagjoin stop shift imm gpr immgpr str hex dec hexdec taghexdec tagjoinshiftimm tagjoinshiftimmhexdec tagshiftimmhexdec", "a64:arm64-bash:fd a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd ppc:ppc64el-bash:fd x64:amd64-crypto-common:d x32:putty-pe32:d")
+bench("base control blockflat blockflattext blockflatguard blockflatoption blockflatshortnum blockflatdirectshortnum blockdirectshortnum trip zip blockzip inter",
+      "x32:putty-pe32:d x32:i386-bash:d x64:amd64-openblas:d x64:simd64-synthetic:d x64:amd64-bash:d x64:putty-amd64-common:d x64:amd64-crypto-common:d")
