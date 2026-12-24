@@ -1,4 +1,4 @@
-name: Replicate Xeon 6975P-C and Neoverse V3 on the public release comparison
+name: Replicate the mixed Intel scan and detail comparison on Xeon 6975P-C
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -11,9 +11,9 @@ jobs:
       max-parallel: 6
       matrix:
         include:
-          - { host: ubuntu-24.04-arm, replica: 6 }
-          - { host: ubuntu-24.04-arm, replica: 5 }
-          - { host: ubuntu-24.04-arm, replica: 4 }
+          - { host: ubuntu-24.04, replica: 6 }
+          - { host: ubuntu-24.04, replica: 5 }
+          - { host: ubuntu-24.04, replica: 4 }
           - { host: ubuntu-24.04, replica: 3 }
           - { host: ubuntu-24.04, replica: 2 }
           - { host: ubuntu-24.04, replica: 1 }
