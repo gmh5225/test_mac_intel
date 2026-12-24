@@ -25,7 +25,7 @@ def compile_one(name, path, data, header=None):
 
 
 def archive(name):
-    return build / name / "libcapstone.a"
+    return build / name / "capstone/libcapstone.a"
 
 
 def get(lib, obj):
@@ -35,7 +35,7 @@ def get(lib, obj):
 def link(name, objects=(), parent="base"):
     lib = archive(name)
     if objects:
-        lib.parent.mkdir(exist_ok=True)
+        lib.parent.mkdir(exist_ok=True, parents=True)
         shutil.copyfile(archive(parent), lib)
         sp.run(["ar", "rsD", lib, *objects], check=True)
         for obj in objects:
@@ -43,12 +43,22 @@ def link(name, objects=(), parent="base"):
         lib_list = lambda k: sp.check_output(["ar", "t", archive(k)])
         assert lib_list(name) == lib_list(parent)
     out = build / ("world-" + name)
-    sp.run(["clang++-18", build / "client.o", lib, "-o", out], check=True)
+    root = build / "base"
+    line = sp.check_output(["ninja", "-C", root, "-t", "commands", "world"], text=True).splitlines()[-1]
+    command = shlex.split(line)
+    command = command[command.index("&&") + 1:]
+    command = command[:command.index("&&")]
+    assert "capstone/libcapstone.a" in command
+    command[command.index("capstone/libcapstone.a")] = str(lib.resolve())
+    command[command.index("-o") + 1] = str(out.resolve())
+    sp.run(command, cwd=root, check=True)
+    if name in ("base", "old"):
+        assert out.read_bytes() == (build / name / "world").read_bytes()
     with (asm / (name + ".txt")).open("w") as f:
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
                 print(line, file=f)
-    if name in ("both", "mixed"):
+    if name in ("both", "mixed", "plain", "tied"):
         test = build / ("check-" + name)
         sp.run(["clang-18", "-O2", "-DNDEBUG", "-Icapstone-base/include", "bench/records.c", lib, "-lcrypto", "-o", test], check=True)
         for target in ("arm64", "armhf", "armel", "ppc64el"):
@@ -109,13 +119,14 @@ def changed(name, arch, tie=False, slot=False, alias=False):
     return out
 
 
-for name in ("control", "tie", "slot", "alias", "pair", "both", "mixed"):
-    objects = changed(name, "AArch64", name in ("tie", "pair", "both", "mixed"),
-                      name in ("slot", "pair", "both", "mixed"), name in ("alias", "both", "mixed"))
-    if name == "mixed":
-        for arch in ("ARM", "PPC"):
-            objects += changed(name, arch, True, True)
+
+for name in ("control", "tie", "alias", "plain", "tied", "both", "mixed"):
+    slot = name in ("both", "mixed")
+    objects = changed(name, "AArch64", name not in ("control", "alias"),
+                      slot, name not in ("control", "tie"))
+    if name in ("tied", "mixed"):
+        objects += changed(name, "ARM", True)
     link(name, objects)
-    if name == "both":
-        link("priorboth", [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")] + objects)
+    if name in ("plain", "both"):
+        link("prior" + name, [obj(n) for n in ("cs", "ARMMapping", "ARMInstPrinter", "X86WordDecoder")] + objects)
 assert (build/"world-control").read_bytes() == (build/"world-base").read_bytes()

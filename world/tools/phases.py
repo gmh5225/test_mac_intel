@@ -58,9 +58,9 @@ def common_span(name):
 common_span('amd64-crypto')
 common_span('putty-amd64')
 
-bench("base control old core arm x86 prior tie slot alias pair both priorboth mixed",
+bench("base control old core arm x86 prior tie alias plain tied both mixed priorplain priorboth",
       "a64:arm64-bash:d")
-bench("base control old tie slot alias pair both mixed",
+bench("base control old plain tied both mixed",
       "a64:arm64-bash:sf a64:arm64-crypto:d a64:arm64-sqlite:d")
-bench("base control old pair both mixed",
+bench("base control old plain tied both mixed",
       "a32:armel-bash:d t32:armhf-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d x32:putty-pe32:d x64:amd64-openblas:d")

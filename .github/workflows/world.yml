@@ -1,4 +1,4 @@
-name: Isolate AArch64 operand construction and common dispatch on V3
+name: Recheck AArch64 regressions with the identical full rival client and untied operands
 on:
   push:
     branches: ["codex/paired-detail-12724"]
@@ -18,7 +18,7 @@ jobs:
           - { host: ubuntu-24.04-arm, replica: 2 }
           - { host: ubuntu-24.04-arm, replica: 1 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 40
+    timeout-minutes: 65
     steps:
       # A bounded hardware-only filter. Report every assignment and
       # keep every result; do not build dependencies on unrelated CPUs.
@@ -44,6 +44,8 @@ jobs:
         run: |
           set -e
           sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
+          rustup toolchain install 1.100.1 --profile minimal >/dev/null 2>&1
+          export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
           bash tools/paths.sh
