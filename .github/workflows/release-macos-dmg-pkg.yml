@@ -1,0 +1,514 @@
+name: release-macos-dmg-pkg
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: "Source GitHub repository holding the unsigned macOS .tar.xz"
+        required: true
+        default: "NeverSight/NeverD"
+        type: string
+      source_tag:
+        description: "Release tag in source_repo"
+        required: true
+        default: "v3389.0.1-nightly.20261224"
+        type: string
+      asset_name:
+        description: "Unsigned macOS .tar.xz asset file name"
+        required: true
+        default: "neverd-3389.0.1-nightly.20261224-macos-arm64.tar.xz"
+        type: string
+      output_prefix:
+        description: "Output filename prefix (without .dmg / .pkg)"
+        required: true
+        default: "neverd-3389.0.1-nightly.20261224-macos-arm64"
+        type: string
+      output_release_tag:
+        description: "Draft release tag in this repository to hold outputs"
+        required: true
+        default: "tmp-macos-nightly-20261224"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sign-and-notarize:
+    runs-on: macos-15
+    timeout-minutes: 360
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_REPO: ${{ inputs.source_repo }}
+      SOURCE_TAG: ${{ inputs.source_tag }}
+      ASSET_NAME: ${{ inputs.asset_name }}
+      OUTPUT_PREFIX: ${{ inputs.output_prefix }}
+      OUTPUT_RELEASE_TAG: ${{ inputs.output_release_tag }}
+    steps:
+      - name: Import Application and Installer certificates into temporary keychain
+        env:
+          APPLE_CERTIFICATE_BASE64: ${{ secrets.APPLE_CERTIFICATE_BASE64 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_INSTALLER_CERTIFICATE_BASE64: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_BASE64 }}
+          APPLE_INSTALLER_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          for key in APPLE_CERTIFICATE_BASE64 APPLE_CERTIFICATE_PASSWORD APPLE_INSTALLER_CERTIFICATE_BASE64 APPLE_INSTALLER_CERTIFICATE_PASSWORD APPLE_TEAM_ID; do
+            if [[ -z "${!key}" ]]; then echo "::error::Required secret is missing: $key"; exit 1; fi
+          done
+          umask 077
+          tmp="$RUNNER_TEMP/signing"; mkdir -p "$tmp"
+          keychain="$tmp/signing.keychain-db"
+          keypass=$(openssl rand -hex 32)
+          echo "::add-mask::$keypass"
+
+          security create-keychain -p "$keypass" "$keychain" >/dev/null
+          security set-keychain-settings -lut 14400 "$keychain"
+          security unlock-keychain -p "$keypass" "$keychain"
+
+          printf '%s' "$APPLE_CERTIFICATE_BASE64" | base64 -D > "$tmp/app.p12"
+          if ! security import "$tmp/app.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security >/dev/null 2>&1; then
+            echo '::error::Application PKCS#12 import failed.'; exit 1
+          fi
+          rm -f "$tmp/app.p12"
+
+          printf '%s' "$APPLE_INSTALLER_CERTIFICATE_BASE64" | base64 -D > "$tmp/installer.p12"
+          if ! security import "$tmp/installer.p12" -k "$keychain" -P "$APPLE_INSTALLER_CERTIFICATE_PASSWORD" -T /usr/bin/productsign -T /usr/bin/productbuild -T /usr/bin/pkgbuild -T /usr/bin/codesign -T /usr/bin/security >/dev/null 2>&1; then
+            echo '::error::Installer PKCS#12 import failed.'; exit 1
+          fi
+          rm -f "$tmp/installer.p12"
+
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keypass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | sed -E 's/^[[:space:]]*"([^"]*)"$/\1/')
+
+          app_identity=$(security find-identity -v -p codesigning "$keychain" | awk -v team="$APPLE_TEAM_ID" 'index($0,"Developer ID Application:") && index($0,"(" team ")") {print $2}' | head -1)
+          if [[ ! "$app_identity" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+            echo '::error::No Developer ID Application identity for team.'
+            security find-identity -v "$keychain" | sed -E 's/[0-9A-F]{40}/<sha1>/'
+            exit 1
+          fi
+
+          installer_identity=$(security find-identity -v "$keychain" | awk -v team="$APPLE_TEAM_ID" 'index($0,"Developer ID Installer:") && index($0,"(" team ")") {print $2}' | head -1)
+          if [[ ! "$installer_identity" =~ ^[0-9A-Fa-f]{40}$ ]]; then
+            echo '::error::No Developer ID Installer identity for team.'
+            security find-identity -v "$keychain" | sed -E 's/[0-9A-F]{40}/<sha1>/'
+            exit 1
+          fi
+
+          echo "---- identities in temporary keychain ----"
+          security find-identity -v "$keychain" | sed -E 's/[0-9A-F]{40}/<sha1>/'
+          echo "---- Application cert ----"
+          security find-certificate -c "Developer ID Application" -p "$keychain" | openssl x509 -noout -subject -issuer -dates
+          echo "---- Installer cert ----"
+          security find-certificate -c "Developer ID Installer" -p "$keychain" | openssl x509 -noout -subject -issuer -dates
+
+          echo "KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "APP_IDENTITY=$app_identity" >> "$GITHUB_ENV"
+          echo "INSTALLER_IDENTITY=$installer_identity" >> "$GITHUB_ENV"
+
+          cat > "$tmp/neverd-hypervisor.entitlements" <<'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>com.apple.security.hypervisor</key><true/>
+          </dict></plist>
+          EOF
+          echo "ENTITLEMENTS=$tmp/neverd-hypervisor.entitlements" >> "$GITHUB_ENV"
+
+      - name: Download unsigned macOS package
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/runner-pkg"
+          url="https://github.com/$SOURCE_REPO/releases/download/$SOURCE_TAG/$ASSET_NAME"
+          echo "Downloading $url"
+          curl -sS -L --fail --retry 3 --retry-delay 5 -o "$HOME/runner-pkg/$ASSET_NAME" "$url"
+          ls -lh "$HOME/runner-pkg/$ASSET_NAME"
+          shasum -a 256 "$HOME/runner-pkg/$ASSET_NAME"
+          sw_vers; uname -m
+
+      - name: Extract and clean extended attributes
+        run: |
+          set -euo pipefail
+          rm -rf "$HOME/neverd-sign"; mkdir -p "$HOME/neverd-sign"
+          tar -xJpf "$HOME/runner-pkg/$ASSET_NAME" -C "$HOME/neverd-sign"
+          find "$HOME/neverd-sign" -name '._*' -delete
+          find "$HOME/neverd-sign" -name '.DS_Store' -delete
+          ( cd "$HOME/neverd-sign" && chmod -R u+w . && xattr -cr . ) || true
+          root=$(echo "$HOME"/neverd-sign/*)
+          ls -la "$root"
+          echo "ROOT=$root" >> "$GITHUB_ENV"
+
+      - name: Write listing helpers
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/list_leaves.py" <<'PY'
+          import os, sys
+          ps = [os.path.join(d, f) for d, _, fs in os.walk(".") for f in fs]
+          ps.sort(key=lambda p: (-p.count("/"), p))
+          sys.stdout.buffer.write(bytes([0]).join(p.encode() for p in ps) + bytes([0]))
+          PY
+          cat > "$RUNNER_TEMP/list_bundles.py" <<'PY'
+          import os
+          bs = []
+          for d, ds, fs in os.walk("."):
+              for x in ds:
+                  if x.endswith((".framework", ".app", ".xpc", ".appex", ".bundle")):
+                      q = os.path.join(d, x)
+                      if q not in ("./NeverD.app", "./NeverD Harness.app") and not os.path.islink(q):
+                          bs.append(q)
+          bs.sort(key=lambda p: (-p.count("/"), p))
+          print(chr(10).join(bs))
+          PY
+          python3 - "$RUNNER_TEMP/list_leaves.py" "$RUNNER_TEMP/list_bundles.py" <<'PY'
+          import sys
+          from pathlib import Path
+          for arg in sys.argv[1:]:
+              path = Path(arg)
+              lines = path.read_text().splitlines()
+              indents = [len(line) - len(line.lstrip(" ")) for line in lines if line.strip()]
+              cut = min(indents) if indents else 0
+              path.write_text("\n".join(line[cut:] if len(line) >= cut else "" for line in lines) + "\n")
+          PY
+
+      - name: Sign binaries, frameworks, and app bundles (Developer ID Application)
+        run: |
+          set -euo pipefail
+          cd "$ROOT"
+          is_macho() { file -b "$1" | grep -q 'Mach-O'; }
+          SIGN=(codesign --force --timestamp --options runtime --keychain "$KEYCHAIN" --sign "$APP_IDENTITY")
+
+          # 0) Non-Mach-O files inside frameworks/PlugIns or with +x bit
+          : > "$RUNNER_TEMP/nonmacho_exec.txt"
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            is_macho "$f" && continue
+            case "$f" in
+              *.framework/*|*/Contents/PlugIns/*) ;;
+              *) [ -x "$f" ] || continue ;;
+            esac
+            echo "$f" >> "$RUNNER_TEMP/nonmacho_exec.txt"
+          done < <(python3 "$RUNNER_TEMP/list_leaves.py")
+          echo "Non-Mach-O candidate files: $(wc -l < "$RUNNER_TEMP/nonmacho_exec.txt")"
+          okc=0; failc=0
+          while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            if "${SIGN[@]}" "$f" > "$RUNNER_TEMP/cs.out" 2>&1; then okc=$((okc+1)); else failc=$((failc+1)); fi
+          done < "$RUNNER_TEMP/nonmacho_exec.txt"
+          echo "non-Mach-O signed ok=$okc failed=$failc"
+
+          # 1) Every loose Mach-O leaf, deepest first
+          count=0
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            is_macho "$f" || continue
+            "${SIGN[@]}" "$f"
+            count=$((count+1))
+          done < <(python3 "$RUNNER_TEMP/list_leaves.py")
+          echo "Signed $count Mach-O leaf files"
+
+          # 2) Nested bundles deepest first
+          python3 "$RUNNER_TEMP/list_bundles.py" > "$RUNNER_TEMP/bundles.txt"
+          nested=0
+          while IFS= read -r b; do
+            [ -n "$b" ] || continue
+            "${SIGN[@]}" "$b"
+            nested=$((nested+1))
+          done < "$RUNNER_TEMP/bundles.txt"
+          echo "Signed nested bundles: $nested"
+          [ "$nested" -gt 0 ] || { echo "::error::No nested bundles were signed"; exit 1; }
+
+          # 3) Hypervisor entitlement on engine hosts
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            "${SIGN[@]}" --entitlements "$ENTITLEMENTS" "$h"
+            echo "signed with hypervisor entitlement: $h"
+          done
+
+          # 4) Standalone CLI executables in bin/
+          for f in bin/*; do
+            [ -L "$f" ] && continue
+            [ -f "$f" ] || continue
+            is_macho "$f" || continue
+            case "$f" in bin/neverd-worker|bin/neverd-mcp) continue ;; esac
+            "${SIGN[@]}" "$f"
+            echo "signed bin: $f"
+          done
+
+          # 5) Top-level app bundles (keep nested entitlements)
+          "${SIGN[@]}" --preserve-metadata=entitlements "NeverD.app"
+          "${SIGN[@]}" --preserve-metadata=entitlements "NeverD Harness.app"
+          echo "Signed top-level apps"
+
+      - name: Verify app and CLI signatures
+        run: |
+          set -uo pipefail
+          cd "$ROOT"
+          fail=0
+          for t in "NeverD.app" "NeverD Harness.app"; do
+            if codesign --verify --deep --strict --verbose=2 "$t"; then echo "VERIFY PASS: $t"; else echo "VERIFY FAIL: $t"; fail=1; fi
+          done
+          for f in bin/*; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            if codesign --verify --strict "$f"; then echo "VERIFY PASS: $f"; else echo "VERIFY FAIL: $f"; fail=1; fi
+          done
+          for h in bin/neverd-worker bin/neverd-mcp "NeverD.app/Contents/MacOS/neverd-worker" "NeverD.app/Contents/MacOS/neverd-mcp"; do
+            if codesign --display --entitlements :- "$h" 2>/dev/null | grep -q 'com.apple.security.hypervisor'; then
+              echo "HVF ENTITLEMENT PASS: $h"
+            else
+              echo "HVF ENTITLEMENT FAIL: $h"; fail=1
+            fi
+          done
+          bad=0; total=0
+          while IFS= read -r -d '' f; do
+            [ -L "$f" ] && continue
+            file -b "$f" | grep -q 'Mach-O' || continue
+            total=$((total+1))
+            if ! codesign --verify --strict "$f" 2>/dev/null; then echo "BAD: $f"; bad=$((bad+1)); fi
+            if codesign -dv "$f" 2>&1 | grep -q 'Signature=adhoc'; then echo "ADHOC: $f"; bad=$((bad+1)); fi
+          done < <(find . -type f -print0)
+          echo "Mach-O files checked: $total, problems: $bad"
+          [ $bad -eq 0 ] || fail=1
+          exit $fail
+
+      - name: Build and sign DMG (Developer ID Application)
+        run: |
+          set -euo pipefail
+          OUT_DIR="$HOME/out"
+          DMG_STAGE="$HOME/dmg-stage"
+          rm -rf "$OUT_DIR" "$DMG_STAGE"
+          mkdir -p "$OUT_DIR" "$DMG_STAGE"
+
+          cp -a "$ROOT/NeverD.app" "$DMG_STAGE/"
+          cp -a "$ROOT/NeverD Harness.app" "$DMG_STAGE/"
+          cp -a "$ROOT/bin" "$DMG_STAGE/"
+          cp -a "$ROOT/include" "$DMG_STAGE/"
+          cp -a "$ROOT/share" "$DMG_STAGE/"
+          ln -s /Applications "$DMG_STAGE/Applications"
+          find "$DMG_STAGE" -name '._*' -delete
+          find "$DMG_STAGE" -name '.DS_Store' -delete
+
+          ver_label="${OUTPUT_PREFIX#neverd-}"
+          ver_label="${ver_label%-macos-arm64}"
+          vol_name="NeverD $ver_label"
+          dmg_name="${OUTPUT_PREFIX}.dmg"
+
+          echo "Creating DMG: $dmg_name (Volume: $vol_name)"
+          hdiutil create -volname "$vol_name" -srcfolder "$DMG_STAGE" -ov -format UDZO -fs HFS+ "$OUT_DIR/$dmg_name"
+          codesign --force --timestamp --keychain "$KEYCHAIN" --sign "$APP_IDENTITY" "$OUT_DIR/$dmg_name"
+          codesign --verify --verbose=2 "$OUT_DIR/$dmg_name"
+          codesign -dv --verbose=4 "$OUT_DIR/$dmg_name" 2>&1 | grep -E '^(Identifier|Format|Authority|TeamIdentifier|Timestamp)'
+          ls -lh "$OUT_DIR/$dmg_name"
+          shasum -a 256 "$OUT_DIR/$dmg_name"
+
+          echo "OUT_DIR=$OUT_DIR" >> "$GITHUB_ENV"
+          echo "DMG_NAME=$dmg_name" >> "$GITHUB_ENV"
+
+      - name: Build and sign PKG (Developer ID Installer)
+        run: |
+          set -euo pipefail
+          PKG_WORK="$HOME/pkg-work"
+          PKG_ROOT="$PKG_WORK/root"
+          rm -rf "$PKG_WORK"
+          mkdir -p "$PKG_ROOT/Applications" "$PKG_ROOT/Library/Application Support/NeverD" "$PKG_ROOT/usr/local/bin"
+
+          cp -a "$ROOT/NeverD.app" "$PKG_ROOT/Applications/"
+          cp -a "$ROOT/NeverD Harness.app" "$PKG_ROOT/Applications/"
+          cp -a "$ROOT/bin" "$PKG_ROOT/Applications/bin"
+          cp -a "$ROOT/include" "$PKG_ROOT/Library/Application Support/NeverD/include"
+          cp -a "$ROOT/share" "$PKG_ROOT/Library/Application Support/NeverD/share"
+          ln -s /Applications/bin/neverd "$PKG_ROOT/usr/local/bin/neverd"
+          find "$PKG_ROOT" -name '._*' -delete
+          find "$PKG_ROOT" -name '.DS_Store' -delete
+
+          pkg_version=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$ROOT/NeverD.app/Contents/Info.plist" 2>/dev/null || echo "3389.0.1")
+          pkg_name="${OUTPUT_PREFIX}.pkg"
+
+          pkgbuild --analyze --root "$PKG_ROOT" "$PKG_WORK/components.plist"
+          python3 - "$PKG_WORK/components.plist" <<'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, "rb") as f:
+              data = plistlib.load(f)
+          for item in data:
+              item["BundleIsRelocatable"] = False
+          with open(p, "wb") as f:
+              plistlib.dump(data, f)
+          print(f"Updated {len(data)} component(s) with BundleIsRelocatable=False")
+          PY
+
+          pkgbuild \
+            --root "$PKG_ROOT" \
+            --component-plist "$PKG_WORK/components.plist" \
+            --identifier "dev.neversight.neverd.pkg" \
+            --version "$pkg_version" \
+            --install-location "/" \
+            --ownership recommended \
+            "$PKG_WORK/NeverD-component.pkg"
+
+          cat > "$PKG_WORK/Distribution.xml" <<EOF
+          <?xml version="1.0" encoding="utf-8"?>
+          <installer-gui-script minSpecVersion="2">
+            <title>NeverD $pkg_version</title>
+            <options customize="never" require-scripts="false" hostArchitectures="arm64"/>
+            <domains enable_localSystem="true"/>
+            <choices-outline>
+              <line choice="default">
+                <line choice="dev.neversight.neverd.pkg"/>
+              </line>
+            </choices-outline>
+            <choice id="default"/>
+            <choice id="dev.neversight.neverd.pkg" visible="false">
+              <pkg-ref id="dev.neversight.neverd.pkg"/>
+            </choice>
+            <pkg-ref id="dev.neversight.neverd.pkg" version="$pkg_version" onConclusion="none">NeverD-component.pkg</pkg-ref>
+          </installer-gui-script>
+          EOF
+
+          productbuild \
+            --distribution "$PKG_WORK/Distribution.xml" \
+            --package-path "$PKG_WORK" \
+            --sign "$INSTALLER_IDENTITY" \
+            --keychain "$KEYCHAIN" \
+            --timestamp \
+            "$OUT_DIR/$pkg_name"
+
+          pkgutil --check-signature "$OUT_DIR/$pkg_name"
+          pkgutil --check-signature "$OUT_DIR/$pkg_name" | grep -q "Status: signed by a developer certificate issued by Apple for distribution"
+          ls -lh "$OUT_DIR/$pkg_name"
+          shasum -a 256 "$OUT_DIR/$pkg_name"
+
+          echo "PKG_NAME=$pkg_name" >> "$GITHUB_ENV"
+
+      - name: Ensure draft release and upload signed pre-notarization DMG and PKG
+        run: |
+          set -euo pipefail
+          rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$OUTPUT_RELEASE_TAG\") | .id" | head -1 || true)
+          if [ -z "$rel_id" ]; then
+            echo "Creating draft release $OUTPUT_RELEASE_TAG"
+            gh release create "$OUTPUT_RELEASE_TAG" --draft --title "$OUTPUT_RELEASE_TAG" --notes "macOS signed/notarized DMG & PKG for $SOURCE_REPO $SOURCE_TAG" -R "$GITHUB_REPOSITORY"
+            rel_id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$OUTPUT_RELEASE_TAG\") | .id" | head -1)
+          fi
+          echo "REL_ID=$rel_id" >> "$GITHUB_ENV"
+          echo "Uploading signed (pre-notarization) $DMG_NAME and $PKG_NAME to draft release $OUTPUT_RELEASE_TAG (id=$rel_id)"
+          gh release upload "$OUTPUT_RELEASE_TAG" "$OUT_DIR/$DMG_NAME" "$OUT_DIR/$PKG_NAME" --clobber -R "$GITHUB_REPOSITORY"
+
+      - name: Submit DMG and PKG to Apple notarization (in parallel) and wait
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cd "$OUT_DIR"
+
+          echo "Submitting $DMG_NAME at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          xcrun notarytool submit "$DMG_NAME" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/dmg-submit.json" 2> "$RUNNER_TEMP/dmg-submit.err" || true
+          cat "$RUNNER_TEMP/dmg-submit.json" || true
+          tail -20 "$RUNNER_TEMP/dmg-submit.err" || true
+          dmg_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/dmg-submit.json" 2>/dev/null || true)
+          echo "DMG_NOTARY_ID=$dmg_id"
+          [ -n "$dmg_id" ] || { echo "::error::DMG notarization submission id missing"; exit 1; }
+          echo "DMG_NOTARY_ID=$dmg_id" >> "$GITHUB_ENV"
+
+          echo "Submitting $PKG_NAME at $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          xcrun notarytool submit "$PKG_NAME" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/pkg-submit.json" 2> "$RUNNER_TEMP/pkg-submit.err" || true
+          cat "$RUNNER_TEMP/pkg-submit.json" || true
+          tail -20 "$RUNNER_TEMP/pkg-submit.err" || true
+          pkg_id=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("id",""))' "$RUNNER_TEMP/pkg-submit.json" 2>/dev/null || true)
+          echo "PKG_NOTARY_ID=$pkg_id"
+          [ -n "$pkg_id" ] || { echo "::error::PKG notarization submission id missing"; exit 1; }
+          echo "PKG_NOTARY_ID=$pkg_id" >> "$GITHUB_ENV"
+
+          dmg_status=""
+          pkg_status=""
+          deadline=$((SECONDS + 4*3600))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            case "$dmg_status" in
+              Accepted|Invalid|Rejected) ;;
+              *)
+                xcrun notarytool info "$dmg_id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/dmg-info.json" 2>/dev/null || true
+                dmg_status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/dmg-info.json" 2>/dev/null || true)
+                ;;
+            esac
+            case "$pkg_status" in
+              Accepted|Invalid|Rejected) ;;
+              *)
+                xcrun notarytool info "$pkg_id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" --output-format json > "$RUNNER_TEMP/pkg-info.json" 2>/dev/null || true
+                pkg_status=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("status",""))' "$RUNNER_TEMP/pkg-info.json" 2>/dev/null || true)
+                ;;
+            esac
+            echo "$(date -u +%H:%M:%S) DMG($dmg_id)=$dmg_status PKG($pkg_id)=$pkg_status"
+            if [[ "$dmg_status" =~ ^(Accepted|Invalid|Rejected)$ ]] && [[ "$pkg_status" =~ ^(Accepted|Invalid|Rejected)$ ]]; then
+              break
+            fi
+            sleep 30
+          done
+
+          echo "FINAL DMG_STATUS=$dmg_status PKG_STATUS=$pkg_status"
+          echo "DMG_STATUS=$dmg_status" >> "$GITHUB_ENV"
+          echo "PKG_STATUS=$pkg_status" >> "$GITHUB_ENV"
+
+          if [ "$dmg_status" != "Accepted" ]; then
+            echo "---- DMG notarization log ----"
+            xcrun notarytool log "$dmg_id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/dmg-log.json" || true
+            head -c 20000 "$RUNNER_TEMP/dmg-log.json" || true
+          fi
+          if [ "$pkg_status" != "Accepted" ]; then
+            echo "---- PKG notarization log ----"
+            xcrun notarytool log "$pkg_id" --apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID" "$RUNNER_TEMP/pkg-log.json" || true
+            head -c 20000 "$RUNNER_TEMP/pkg-log.json" || true
+          fi
+
+      - name: Staple, assess, smoke test, and upload final DMG and PKG
+        run: |
+          set -uo pipefail
+          cd "$OUT_DIR"
+          fail=0
+
+          if [ "${DMG_STATUS:-}" = "Accepted" ]; then
+            echo "=== Stapling and verifying $DMG_NAME ==="
+            xcrun stapler staple -v "$DMG_NAME" && echo "DMG STAPLE PASS" || { echo "DMG STAPLE FAIL"; fail=1; }
+            xcrun stapler validate -v "$DMG_NAME" && echo "DMG STAPLE VALIDATE PASS" || { echo "DMG STAPLE VALIDATE FAIL"; fail=1; }
+            spctl --assess -vv --type open --context context:primary-signature "$DMG_NAME" && echo "DMG SPCTL PASS" || { echo "DMG SPCTL FAIL"; fail=1; }
+
+            MP="$HOME/dmg-mnt"
+            mkdir -p "$MP"
+            hdiutil attach -nobrowse -readonly -mountpoint "$MP" "$DMG_NAME"
+            for t in "NeverD.app" "NeverD Harness.app"; do
+              codesign --verify --deep --strict "$MP/$t" && echo "VERIFY PASS: $t" || { echo "VERIFY FAIL: $t"; fail=1; }
+              spctl --assess -vv --type execute "$MP/$t" && echo "SPCTL EXECUTE PASS: $t" || { echo "SPCTL EXECUTE FAIL: $t"; fail=1; }
+            done
+            "$MP/bin/neverd" --version && echo "SMOKE PASS: bin/neverd" || { echo "SMOKE FAIL: bin/neverd"; fail=1; }
+            hdiutil detach "$MP" || hdiutil detach -force "$MP"
+
+            gh release upload "$OUTPUT_RELEASE_TAG" "$DMG_NAME" --clobber -R "$GITHUB_REPOSITORY"
+            echo "UPLOADED STAPLED DMG"
+          else
+            echo "::error::DMG notarization was not Accepted (status=${DMG_STATUS:-unknown})"
+            fail=1
+          fi
+
+          if [ "${PKG_STATUS:-}" = "Accepted" ]; then
+            echo "=== Stapling and verifying $PKG_NAME ==="
+            xcrun stapler staple -v "$PKG_NAME" && echo "PKG STAPLE PASS" || { echo "PKG STAPLE FAIL"; fail=1; }
+            xcrun stapler validate -v "$PKG_NAME" && echo "PKG STAPLE VALIDATE PASS" || { echo "PKG STAPLE VALIDATE FAIL"; fail=1; }
+            spctl -a -vvv --type install "$PKG_NAME" && echo "PKG SPCTL INSTALL PASS" || { echo "PKG SPCTL INSTALL FAIL"; fail=1; }
+            pkgutil --check-signature "$PKG_NAME" || true
+
+            gh release upload "$OUTPUT_RELEASE_TAG" "$PKG_NAME" --clobber -R "$GITHUB_REPOSITORY"
+            echo "UPLOADED STAPLED PKG"
+          else
+            echo "::error::PKG notarization was not Accepted (status=${PKG_STATUS:-unknown})"
+            fail=1
+          fi
+
+          shasum -a 256 "$DMG_NAME" "$PKG_NAME" | tee SHA256SUMS
+          gh release upload "$OUTPUT_RELEASE_TAG" SHA256SUMS --clobber -R "$GITHUB_REPOSITORY"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$REL_ID/assets" --jq '.[] | "\(.name) \(.size) \(.state)"'
+          exit $fail
+
+      - name: Cleanup keychain
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing/signing.keychain-db" >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/signing"
