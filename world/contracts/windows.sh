@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 mkdir -p evidence
-rev=eebc217673098fc42d4bd4ece7aa48e9ac5cc754
+rev=010417df88bcb0988c23a1b5fa6b0ba9fdbf4f96
 git init -q capstone
 git -C capstone fetch -q --depth 1 https://github.com/NeverSight/capstone.git "$rev"
 git -C capstone checkout -q FETCH_HEAD
