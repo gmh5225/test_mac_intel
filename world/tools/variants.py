@@ -137,7 +137,7 @@ def front(c,h,p,n):
         '''+h[j:]
     return c,h,p
 
-labels=['avx', 'vex', 'pre', 'vexpre', 'special', 'rol', 'lengthrol', 'fast', 'flatpre', 'flatvex', 'flatvexpre', 'sse', 'sseflat', 'index', 'indexvexpre', 'indexrol']
+labels=['avx', 'vex', 'pre', 'vexpre', 'special', 'rol', 'lengthrol', 'fast', 'flatpre', 'flatvex', 'flatvexpre', 'sse', 'sseflat', 'index', 'indexvexpre']
 def rv(s,name):
     if 'gpr' in name:
         i=s.index('if ((unsigned)Reg - RISCV_X0')
