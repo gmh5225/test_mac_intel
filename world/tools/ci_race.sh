@@ -12,19 +12,34 @@ for ref in $CAPSTONE_REFS; do
   test "$(git -C capstone-$name rev-parse HEAD)" = "$commit"
   echo "capstone-$name $commit" >> evidence/rivals.txt
 done
-test "$(git -C capstone-word rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118efb1f507817494f2465
+# perf is NeverD's exact pin. Keep the V3-only length reader a separate arm.
+test "$(git -C capstone-perf rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118efb1f507817494f2465
+apply_trial() {
+  local base=$1 name=$2 file=$3 expected=$4
+  cp -R "capstone-$base" "capstone-$name"
+  # The copy has different inodes. Recheck working files against the staged tree.
+  git -C "capstone-$name" update-index --refresh
+  python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])),end="")' "tools/$file.json" | git -C "capstone-$name" apply --index
+  local tree
+  tree=$(git -C "capstone-$name" write-tree)
+  echo "capstone-$name-tree $tree" >>evidence/rivals.txt
+  test "$tree" = "$expected"
+}
+apply_trial perf word trial f44db1207053d1cd00abd8d9b56fe7e5ec0a428c
+apply_trial word start rex 63294e843103f8ed1841e6ea28861221d7fc4930
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
-
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
-names=(next word)
-
+names=(next word perf)
+if [[ -d capstone-start ]]; then names+=(start); fi
 for name in "${names[@]}"; do
   opts=()
   targets=(world records)
+  if [[ $name == next ]]; then targets+=(stale); fi
   if [[ $name != next || ${ALL_TEMPLATES:-0} == 1 ]]; then
     opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
+    if [[ $name == word || $name == start ]]; then targets+=(x86_verify x86_word_scan); fi
   fi
   cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
   cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
@@ -32,15 +47,66 @@ for name in "${names[@]}"; do
   for backend in arm64 armel armhf ppc64el riscv64; do
     build/$name/records "$backend" samples/$backend-bash.text
   done >evidence/records-$name.txt
+  for backend in armel armhf ppc64el riscv64; do
+    build/$name/records "$backend" "samples/$backend-sqlite.text"
+  done >"evidence/sqlite-$name.txt"
+  # Includes reuse of sentinel-filled storage, not just successful decodes.
+  for sample in putty-pe32 i386-crypto i386-avcodec; do
+    build/$name/records x32 samples/$sample.text
+  done >evidence/pe32-$name.txt
+  if [[ "$name" == next ]]; then
+    for backend in arm64 armel armhf ppc64el riscv64; do
+      build/next/stale "$backend" samples/$backend-bash.text
+    done >evidence/records-stale.txt
+  fi
 done
-test "$(wc -l <evidence/records-word.txt)" -eq 40
+build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
+build/start/capstone/x86_word_scan capstone-start/arch/X86/X86GenWordScan.inc --check
+for flavor in perf word start; do
+  diff -u evidence/pe32-{next,$flavor}.txt
+  diff -u evidence/sqlite-{next,$flavor}.txt
+done
+test "$(wc -l <evidence/pe32-next.txt)" -eq 24
 diff -u evidence/records-{next,word}.txt
+diff -u evidence/records-{next,perf}.txt
+if [[ -d capstone-start ]]; then diff -u evidence/records-{next,start}.txt; fi
+test "$(wc -l <evidence/records-next.txt)" -eq 40
+sha256sum build/world-* >> evidence/rivals.txt
+cmake --build build/word --target audit >/dev/null
+for name in putty-amd64 i386-crypto amd64-crypto; do
+  bits=64; [[ "$name" != i386-crypto ]] || bits=32
+  for profile in default intel; do
+    unset AUDIT_INTEL
+    if [[ "$profile" == intel ]]; then export AUDIT_INTEL=1; fi
+    build/word/audit "$bits" "samples/$name.text" >"evidence/$profile-$name.text"
+    diff -u "audit/$profile-$name.text" "evidence/$profile-$name.text"
+  done
+done
+unset AUDIT_INTEL
+check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
+check 16
+check 32
+check 64
+# Stress 16-bit coverage on arbitrary input offsets, not a 16-bit timing sample.
+check 16 samples/putty-pe32.text samples/i386-bash.text
+check 32 samples/putty-pe32.text samples/i386-{bash,crypto,avcodec}.text
+check 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text
+build/start/capstone/x86_verify 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text --seed=12719 --threads=4 | tee evidence/rexverification.txt
 # Keep the synthetic AVX2/FMA section separate from whole application inputs.
 python3 -I tools/simd_input.py
 clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
   -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
 llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
 sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
-python3 -I tools/isolate31.py
-sha256sum build/world-* >>evidence/rivals.txt
-taskset -c 0 python3 -I tools/isotime31.py | tee evidence/table.txt
+if [[ ${CROSS_BACKENDS:-0} == 1 ]]; then
+  taskset -c 0 python3 -I tools/crossover.py | tee evidence/cross.txt
+  exit 0
+fi
+taskset -c 0 python3 -I tools/paired.py \
+  x32:putty-pe32:iced x64:putty-amd64:iced \
+  x64:amd64-bash:iced x32:i386-bash:iced \
+  x64:amd64-crypto:iced x32:i386-crypto:iced \
+  a64:arm64-bash a32:armel-bash t32:armhf-bash ppc:ppc64el-bash rv64:riscv64-bash \
+  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced \
+  x64:simd64-synthetic:iced \
+  a32:armel-sqlite t32:armhf-sqlite ppc:ppc64el-sqlite rv64:riscv64-sqlite | tee evidence/table.txt
