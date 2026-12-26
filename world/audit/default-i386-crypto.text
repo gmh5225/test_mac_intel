@@ -1,0 +1,8 @@
+arbitrary-offset differences: 113
+000d7c37	883767	0fff3144086c2379ad3595c5c8260f	cs=2 ud0 	iced=3 Ud0_r32_rm32(3) ud0 esi,[ecx]	span=9
+000dde3b	908859	0ffff71974c238248db287b6eb4950	cs=2 ud0 	iced=3 Ud0_r32_rm32(3) ud0 esi,edi	span=13
+000e1e1b	925211	0f1eff2dbf9c481672be28058b3a20	cs=0 - 	iced=3 Reservednop_rm32_r32_0F1E(3) nop edi,edi	span=8
+000e6d07	945415	0f1bda8587e9da9625c681778b56ae	cs=0 - 	iced=3 Reservednop_rm32_r32_0F1B(3) nop edx,ebx	span=3
+x32 mode=1 bytes=2823732/2823732 joint=874918 segments=4 span_bytes=33 cs_ok=872829 cs_bad=2097 iced_ok=872831 iced_bad=2095
+x32 mode=0 bytes=2823732/2823732 joint=874918 segments=4 span_bytes=33 cs_ok=872829 cs_bad=2097 iced_ok=872831 iced_bad=2095
+x32 mode=2 bytes=2823732/2823732 joint=874918 segments=4 span_bytes=33 cs_ok=872829 cs_bad=2097 iced_ok=872831 iced_bad=2095

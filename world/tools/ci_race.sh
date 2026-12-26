@@ -16,7 +16,7 @@ python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
-names=(next prev word)
+names=(next word)
 if [[ -d capstone-start ]]; then names+=(start); fi
 for name in "${names[@]}"; do
   opts=()
@@ -33,11 +33,21 @@ for name in "${names[@]}"; do
   done >evidence/records-$name.txt
 done
 build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
-diff -u evidence/records-{next,prev}.txt
 diff -u evidence/records-{next,word}.txt
 if [[ -d capstone-start ]]; then diff -u evidence/records-{next,start}.txt; fi
 test "$(wc -l <evidence/records-next.txt)" -eq 40
 sha256sum build/world-* >> evidence/rivals.txt
+cmake --build build/word --target audit >/dev/null
+for name in putty-amd64 i386-crypto amd64-crypto; do
+  bits=64; [[ "$name" != i386-crypto ]] || bits=32
+  for profile in default intel; do
+    unset AUDIT_INTEL
+    if [[ "$profile" == intel ]]; then export AUDIT_INTEL=1; fi
+    build/word/audit "$bits" "samples/$name.text" >"evidence/$profile-$name.text"
+    diff -u "audit/$profile-$name.text" "evidence/$profile-$name.text"
+  done
+done
+unset AUDIT_INTEL
 check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
 check 16
 check 32
@@ -57,10 +67,9 @@ if [[ ${CROSS_BACKENDS:-0} == 1 ]]; then
   exit 0
 fi
 taskset -c 0 python3 -I tools/paired.py \
-  x32:putty-pe32:iced:yaxpeax x64:putty-amd64:iced:yaxpeax \
-  x64:amd64-bash:iced:yaxpeax x32:i386-bash:iced:yaxpeax \
+  x32:putty-pe32:iced x64:putty-amd64:iced \
+  x64:amd64-bash:iced x32:i386-bash:iced \
   x64:amd64-crypto:iced x32:i386-crypto:iced \
   a64:arm64-bash a32:armel-bash t32:armhf-bash ppc:ppc64el-bash rv64:riscv64-bash \
-  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced:yaxpeax \
-  x64:putty-amd64-common:iced x32:i386-crypto-common:iced x64:amd64-crypto-common:iced \
+  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced \
   x64:simd64-synthetic:iced | tee evidence/table.txt

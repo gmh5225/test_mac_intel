@@ -52,3 +52,9 @@ endif()
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_executable(records records.c)
 target_link_libraries(records PRIVATE capstone_static OpenSSL::Crypto)
+
+# Separate from the two timed clients: assertions and exhaustive offsets.
+add_executable(audit EXCLUDE_FROM_ALL ../audit/compare.cpp)
+target_compile_features(audit PRIVATE cxx_std_17)
+target_compile_options(audit PRIVATE -UNDEBUG)
+target_link_libraries(audit PRIVATE capstone_static "${RIVALS}/target/release/librivals.a" pthread ${CMAKE_DL_LIBS} m)

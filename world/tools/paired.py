@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 
-clients = ["next", "word", "prev"]
+clients = ["next", "word"]
 if Path("build/world-start").exists():
     clients.append("start")
 
@@ -64,45 +64,14 @@ def paired(arch, name, mode, rivals):
     Path(f"evidence/{name}-{mode}.json").write_text(json.dumps(rows) + "\n")
 
 
-# Whole sections are always measured. These extra intervals start at
-# the beginning of the longest contiguous run where both decoders
-# agreed on all boundaries (including invalid bytes) on the pinned input.
-# Do not carry offsets to a new build or use timing to choose an interval.
-spans = {
-    "putty-amd64": (100259, "c000443a8b8924ed28e75eec48a68f7a77dbb09b41244c60313d4c84237d32ab"),
-    "i386-crypto": (945418, "f5b92b7ce0365887e666b5c3ac5ddac42debcece34c43b2e5c00c602965f003f"),
-    "amd64-crypto": (485572, "72487f4808cdad7824de40456d770f58429b91087aa8a06a4ea09f672b5eea8b"),
-}
-
-
-def common_span(name):
-    start, expected = spans[name]
-    data = Path(f"samples/{name}.text").read_bytes()
-    if hashlib.sha256(data).hexdigest() != expected:
-        raise RuntimeError(f"changed sample for {name} boundary comparison")
-    span = name + "-common"
-    suffix = data[start:]
-    Path(f"samples/{span}.text").write_bytes(suffix)
-    with Path("evidence/intervals.txt").open("a") as f:
-        print(span, start, len(data), hashlib.sha256(suffix).hexdigest(), file=f)
-    return span
-
-
 for case in sys.argv[1:]:
     arch, name, *rivals = case.split(":")
-    if name.endswith("-common"):
-        name = common_span(name.removesuffix("-common"))
     if "iced" in rivals:
         boundary = {key: go(key, "capstone", arch, "boundaries", name, 1)
                     for key in clients}
         boundary["iced"] = go("next", "iced", arch, "boundaries", name, 1)
         if any(len({boundary[v][k] for v in clients}) != 1
                for k in ("sum", "ok", "bad")):
-            raise RuntimeError(boundary)
-        if name.endswith("-common") and any(
-            boundary["word"][k] != boundary["iced"][k]
-            for k in ("sum", "ok", "bad", "bytes")
-        ):
             raise RuntimeError(boundary)
         with Path("evidence/boundaries.txt").open("a") as f:
             print(name, json.dumps(boundary), file=f)

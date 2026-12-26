@@ -333,3 +333,6 @@ pub unsafe extern "C" fn rs_run(
     let _ = SCAN;
     0
 }
+
+#[path = "../../../audit/audit.rs"]
+mod audit;

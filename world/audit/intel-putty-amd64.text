@@ -1,0 +1,7 @@
+arbitrary-offset differences: 871
+00018701	100097	d5ffff32d5ffffe4e3ffffe4e3ffff	cs=4 ud0 r30d, dword ptr [r26]	iced=0 InvalidInstruction(2) relaxed=InvalidInstruction(2)	span=4
+00018705	100101	d5ffffe4e3ffffe4e3ffffe4e3ffff	cs=4 ud0 r28d, r28d	iced=0 InvalidInstruction(2) relaxed=InvalidInstruction(2)	span=4
+0001879d	100253	d5ffff4ce3ffff4ce3ffff4ce3ffff	cs=6 ud0 r25d, dword ptr [r27 + r28*8 - 1]	iced=0 InvalidInstruction(2) relaxed=InvalidInstruction(2)	span=6
+x64 mode=1 bytes=971334/971334 joint=263206 segments=3 span_bytes=14 cs_ok=259692 cs_bad=3514 iced_ok=259692 iced_bad=3520
+x64 mode=0 bytes=971334/971334 joint=263206 segments=3 span_bytes=14 cs_ok=259692 cs_bad=3514 iced_ok=259692 iced_bad=3520
+x64 mode=2 bytes=971334/971334 joint=263206 segments=3 span_bytes=14 cs_ok=259692 cs_bad=3514 iced_ok=259692 iced_bad=3520

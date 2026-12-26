@@ -137,6 +137,8 @@ def main(out, only):
             continue
         idx = index(arch)
         for pkg, want, short in wanted:
+            if short != "bash" and (arch not in ("amd64", "i386") or short not in ("crypto", "avcodec", "openblas")):
+                continue
             row = idx.get(pkg)
             if not row:
                 print("missing", arch, pkg)

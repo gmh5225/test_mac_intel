@@ -17,7 +17,7 @@ get zydis https://github.com/zyantific/zydis.git 4dccded0896c210b605fad30e145488
 git -C zydis submodule update -q --init --depth 1
 get yaxpeax-x86 https://github.com/iximeow/yaxpeax-x86.git 2d5ee5aac4c724cda308003f8103b15fe6ab2be7
 get yaxpeax-arm https://github.com/iximeow/yaxpeax-arm.git 16696f064b97bbb405c381b548519d41ca2bf117
-get iced https://github.com/icedland/iced.git 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
+get iced https://github.com/NeverSight/iced.git 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
 get xed https://github.com/intelxed/xed.git 0bcb6237345c5066726dcc08b3d87928df3b5b26
 get mbuild https://github.com/intelxed/mbuild.git 1b437e409221a2b5703b4d8896baa20d43e4ba1a
 "$here/tools/build_c_rivals.sh"

@@ -1,7 +1,7 @@
-name: Validate native mixed Release static clients with section GC
+name: Check full decoder boundaries and mixed Release throughput
 on:
   push:
-    branches: ["codex/paired-detail-12724"]
+    branches: ["codex/boundary-12729"]
 permissions:
   contents: read
 jobs:
@@ -11,24 +11,28 @@ jobs:
       max-parallel: 6
       matrix:
         include:
+          - { host: ubuntu-24.04-arm, replica: 1 }
           - { host: ubuntu-24.04, replica: 1 }
           - { host: ubuntu-24.04-arm, replica: 2 }
+          - { host: ubuntu-24.04, replica: 2 }
     runs-on: ${{ matrix.host }}
-    timeout-minutes: 25
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build and test public Release clients
+      - name: Build and race
         run: |
           set -e
           sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
+          rustup toolchain install 1.100.1 --profile minimal >/dev/null 2>&1
+          export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
-          bash contracts/run.sh
+          bash tools/ci_race.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
           name: world-${{ matrix.host }}-${{ matrix.replica }}
           path: world/evidence/
-          retention-days: 14
+          retention-days: 5

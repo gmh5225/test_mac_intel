@@ -1,0 +1,6 @@
+arbitrary-offset differences: 900
+00018701	100097	d5ffff32d5ffffe4e3ffffe4e3ffff	cs=3 ud0 	iced=0 InvalidInstruction(2) relaxed=InvalidInstruction(2)	span=5
+0001879d	100253	d5ffff4ce3ffff4ce3ffff4ce3ffff	cs=3 ud0 	iced=0 InvalidInstruction(2) relaxed=InvalidInstruction(2)	span=6
+x64 mode=1 bytes=971334/971334 joint=263207 segments=2 span_bytes=11 cs_ok=259694 cs_bad=3515 iced_ok=259692 iced_bad=3520
+x64 mode=0 bytes=971334/971334 joint=263207 segments=2 span_bytes=11 cs_ok=259694 cs_bad=3515 iced_ok=259692 iced_bad=3520
+x64 mode=2 bytes=971334/971334 joint=263207 segments=2 span_bytes=11 cs_ok=259694 cs_bad=3515 iced_ok=259692 iced_bad=3520
