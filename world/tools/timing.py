@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl checked front width frontwidth','a32:armel-bash:fd t32:armhf-bash:fd a32:armel-sqlite:fd t32:armhf-sqlite:fd')
-bench('word next ctrl frontwidth','a64:arm64-bash:d ppc:ppc64el-bash:d x32:putty-pe32:d')
+bench('word next ctrl base sparse rowid lists rowlist rowwrite both','a64:arm64-bash:fd a64:arm64-sqlite:fd')
+bench('word next ctrl base sparse rowlist both','ppc:ppc64el-bash:d ppc:ppc64el-sqlite:d a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d')
