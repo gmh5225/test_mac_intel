@@ -58,8 +58,7 @@ def link(name, objects=(), parent="word"):
         for line in sp.check_output(["nm", "-nS", out], text=True).splitlines():
             if any(k in line for k in ("cs_disasm_iter", "_next", "cs_decode_full", "_getInstruction", "_printer")):
                 print(line, file=f)
-    if objects:
-        lib.unlink()
+
 
 link("word")
 arch = "arch/X86/X86WordDecoder.c"
@@ -68,65 +67,6 @@ import re,platform
 def snap(n,obj,symbols):
     out=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',obj],text=True)
     (asm/(n+'.asm')).write_text('\n'.join(k for k in out.split('\n\n') if any(f'<{fn}>:' in k for fn in symbols)))
-def common(s,n):
-    i=s.index('enum { tail = offsetof(cs_detail, x86)')
-    j=s.index('memset(out, 0, offsetof(cs_detail, x86));',i)
-    k=s.index('return;',j)
-    if 'stage' in n:
-        s=s[:j]+'''uint64_t low, mid, group;
-        uint16_t last_write;
-        memcpy(&low,record->regs_read,8);
-        memcpy(&mid,in+offsetof(cs_word_detail,regs_read_count),8);
-        memcpy(&last_write,in+offsetof(cs_word_detail,regs_read_count)+8,2);
-        memcpy(&group,in+offsetof(cs_word_detail,regs_write_count),8);
-        memset(out,0,offsetof(cs_detail,x86));
-        memcpy(out,&low,8);
-        memcpy(out+writes,&mid,8);
-        memcpy(out+writes+8,&last_write,2);
-        memcpy(out+groups,&group,8);
-        memcpy(out+tail,&last,8);
-        '''+s[k:]
-    if 'pieces' in n:
-        s=s[:i]+'''if(block && read_end==8 && writes==40 && write_end==50 && groups==136 && group_end==144 && count==153 && end==155 && offsetof(cs_detail,x86)==160) {
-        uint64_t lo,middle,gr;uint16_t edge,counts;
-        memcpy(&lo,record->regs_read,8);
-        memcpy(&middle,in+offsetof(cs_word_detail,regs_read_count),8);
-        memcpy(&edge,in+offsetof(cs_word_detail,regs_read_count)+8,2);
-        memcpy(&gr,in+offsetof(cs_word_detail,regs_write_count),8);
-        memcpy(&counts,in+offsetof(cs_word_detail,groups_count),2);
-        const uint64_t z[20]={lo,0,0,0,0,middle,edge,0,0,0,0,0,0,0,0,0,0,gr,0,(uint64_t)counts<<8};
-        memcpy(out,z,sizeof z);
-        return;
-    }
-    '''+s[i:]
-    if 'lanes' in n or 'laneblock' in n:
-        p='''#if defined(WORD_SSE2)
-    if(block && read_end==8 && writes==40 && write_end==50 && groups==136 && group_end==144 && count==153 && end==155 && offsetof(cs_detail,x86)==160) {
-        const __m128i lo=_mm_loadl_epi64((const __m128i*)record->regs_read);
-        const __m128i head=_mm_slli_si128(_mm_loadl_epi64((const __m128i*)(in+offsetof(cs_word_detail,regs_read_count))),8);
-        const __m128i edge=_mm_cvtsi32_si128(record->regs_write[3]);
-        const __m128i gr=_mm_slli_si128(_mm_loadl_epi64((const __m128i*)(in+offsetof(cs_word_detail,regs_write_count))),8);
-        uint16_t counts;
-        memcpy(&counts,in+offsetof(cs_word_detail,groups_count),2);
-        const __m128i pair=_mm_slli_si128(_mm_cvtsi32_si128(counts),9);
-        const __m128i zero=_mm_setzero_si128();
-        _mm_storeu_si128((__m128i*)out,lo);
-        _mm_storeu_si128((__m128i*)(out+16),zero);
-        _mm_storeu_si128((__m128i*)(out+32),head);
-        _mm_storeu_si128((__m128i*)(out+48),edge);
-        memset(out+64,0,64);
-        _mm_storeu_si128((__m128i*)(out+128),gr);
-        _mm_storeu_si128((__m128i*)(out+144),pair);
-        return;
-    }
-#endif
-    '''
-        if 'laneblock' in n:
-            p='\n'.join(line for line in p.split('\n') if 'const __m128i head=' not in line and 'const __m128i zero=' not in line)
-            p=p.replace('_mm_storeu_si128((__m128i*)(out+16),zero);','memset(out+16,0,24);').replace('_mm_storeu_si128((__m128i*)(out+32),head);','memcpy(out+40,in+offsetof(cs_word_detail,regs_read_count),8);')
-        s=s[:i]+p+s[i:]
-    return s
-
 def ppc(a,n):
     if 'defaults' in n:
         i=a.index('PPC_get_detail(MI)->bc.bi = UINT8_MAX;')
@@ -162,87 +102,77 @@ __attribute__((noinline, nouwtable, section(".cs_ppc_short_metadata_text")))
         a=a.replace('map_implicit_reads(MI, ppc_insns);','if(row->regs_use[0]) map_implicit_reads(MI, ppc_insns);').replace('map_implicit_writes(MI, ppc_insns);','if(row->regs_mod[0]) map_implicit_writes(MI, ppc_insns);').replace('map_groups(MI, ppc_insns);','if(row->groups[0]) map_groups(MI, ppc_insns);')
     return ppc(a,n)
 
-def mixed(c,m,n):
-    if 'inline' in n or 'fuse' in n:
-        start=m.index('#include "arch/AArch64')
-        tail=m.index('/* The same built-in',start)
-        pre=m[start:tail]
-        func=m[m.index('CAPSTONE_INTERNAL bool MCInst_Uses',tail):m.rindex('#endif')]
-        if 'inline' in n:
-            c=c.replace('#include "cs_disasm_internal.h"','#include "cs_disasm_internal.h"\n'+pre+func.replace('CAPSTONE_INTERNAL bool MCInst_Uses','static inline __attribute__((always_inline)) bool Local_Uses')).replace('MCInst_UsesConstructedOperands(handle);','Local_UsesConstructedOperands(handle);')
-        if 'fuse' in n:
-            proto='unsigned local_scan(const cs_struct *handle,const uint8_t *code,size_t size,uint16_t *length,bool scan)'
-            func=func.replace('bool MCInst_UsesConstructedOperands(const cs_struct *handle)',proto)
-            for k,v in [('ARM','ARM_scanID(handle,code,size,length)'),('AARCH64','size>=4 && handle->mode==CS_MODE_ARM?AArch64_scanID(code):0'),('PPC','size>=4 && handle->mode==CS_MODE_64?PPC_scanID(code):0'),('RISCV','RISCV_scanID(handle,code,size,length)')]:
-                a=func.index('return handle',func.index('case CS_ARCH_'+k+':'));b=func.index(';',a)
-                func=func[:a]+'if (!('+func[a+7:b]+'))return ~0u;\n        return scan ? ('+v+') : 0'+func[b:]
-            func=func.replace('return false;', 'return ~0u;')
-            m=m[:m.rindex('#endif')]+func+m[m.rindex('#endif'):]
-            a=c.index('const bool constructed = handle->arch != CS_ARCH_X86')
-            b=c.index('if (id) {',a)
-            c=c[:a]+'CAPSTONE_INTERNAL '+proto+''';
-    uint16_t length=4;
-    const unsigned id=handle->arch != CS_ARCH_X86 ? local_scan(handle,code,size,&length,handle->no_text && !handle->detail_opt && !insn->detail) : ~0u;
-    const bool constructed=id!=~0u;
-    if (constructed) {
-        '''+c[b:]
-    if 'copy' in n:
-        i=c.index('fill_insn_without_text(insn, 0, code, true);',c.index('id = ARM_scanID' if 'fuse' not in n else 'const unsigned id=handle'))
-        h='''if (length==4) memcpy(insn->bytes,code,4);
-            else memcpy(insn->bytes,code,2);
-            insn->mnemonic[0]=insn->op_str[0]=0;'''
-        c=c[:i]+h+c[i+len('fill_insn_without_text(insn, 0, code, true);'):]
-    if 'only' in n:
-        c=c.replace('fill_insn_without_text(insn, MCInst_getOpcodePub(&mci), code,\n\t\t\t\t       false);','''if(constructed && (insn->size==4 || insn->size==2)) {
-            if(insn->size==4)memcpy(insn->bytes,code,4);else memcpy(insn->bytes,code,2);
-            insn->mnemonic[0]=insn->op_str[0]=0;
-            if (MCInst_getOpcodePub(&mci)) insn->id=MCInst_getOpcodePub(&mci);
-        }else fill_insn_without_text(insn, MCInst_getOpcodePub(&mci),code,false);''')
-    return c,m
+def ppcpaths(a,n):
+    if n=='check':return a
+    if n=='needed' or n=='neededwrites':return rows(a,n)
+    if 'tiny' in n:
+        b=a.index('/* Empty rows append nothing, including to a partially filled record.')
+        e=a.index('const ppc_insn_form form',b)
+        out='''#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS
+    cs_detail *out = get_detail(MI);
+'''
+        if 'all' in n:
+            out+='''    if (!(row->regs_use[2] | row->regs_mod[2] | row->groups[2] |
+          out->regs_read_count | out->regs_write_count | out->groups_count)) {
+'''
+        for source,dest,func in [('regs_use','regs_read','map_implicit_reads'),('regs_mod','regs_write','map_implicit_writes'),('groups','groups','map_groups')]:
+            out+=f'''    if (row->{source}[0]) {{
+'''
+            if 'all' not in n:
+                out+=f'''        if (!out->{dest}_count && !row->{source}[2]) {{
+'''
+            out+=f'''            out->{dest}[0] = row->{source}[0];
+            if (row->{source}[1])
+                out->{dest}[1] = row->{source}[1];
+            out->{dest}_count = 1 + (row->{source}[1] != 0);
+'''
+            if 'all' not in n:
+                out+=f'''        }} else
+            {func}(MI, ppc_insns);
+'''
+            out+='    }\n'
+        if 'all' in n:
+            out+='''    } else {
+        map_implicit_reads(MI, ppc_insns);
+        map_implicit_writes(MI, ppc_insns);
+        map_groups(MI, ppc_insns);
+    }
+'''
+        a=a[:b]+out+'#else\n    '+a[b:e]+'\n#endif\n    '+a[e:]
+        return ppc(a,n)
+    a=rows(a,'inline'+n)
+    for source,dest in [('regs_use','regs_read'),('regs_mod','regs_write'),('groups','groups')]:
+        old=f'memcpy(detail->{dest}, row->{source}, 2 * sizeof(row->{source}[0]));'
+        assert old in a
+        a=a.replace(old,f'''detail->{dest}[0] = row->{source}[0];
+        if (row->{source}[1])
+            detail->{dest}[1] = row->{source}[1];''')
+    return a
 
-def scans(c,m,n):
-    c,m=mixed(c,m,n)
-    if 'four' in n:
-        c=c.replace('fill_insn_without_text(insn, 0, code, true);','''if(length==4){
-              memcpy(insn->bytes,code,4);
-              insn->mnemonic[0]=insn->op_str[0]=0;
-            } else fill_insn_without_text(insn,0,code,true);''',1)
-        c=c.replace('fill_insn_without_text(insn, MCInst_getOpcodePub(&mci), code,\n\t\t\t\t       false);','''if(insn->size==4) {
-            memcpy(insn->bytes,code,4);
-            insn->mnemonic[0]=insn->op_str[0]=0;
-            if (MCInst_getOpcodePub(&mci)) insn->id=MCInst_getOpcodePub(&mci);
-        }else fill_insn_without_text(insn, MCInst_getOpcodePub(&mci),code,false);''')
-    return c,m
+actual=['check', 'needed', 'neededwrites', 'tiny', 'tinywrites', 'tinyall', 'tinyallwrites', 'exact', 'exactwrites', 'exactdefaults']
 
-detail,power,scanv=(['stage', 'pieces', 'lanes', 'laneblock'], ['needed', 'short', 'inline', 'inlinedefaults', 'neededwrites', 'inlinedefaultswrites'], ['copyonly', 'four', 'fusecopy', 'fusecopyonly', 'fusefour'])
-
-if platform.machine()=='x86_64':
-    c=(src/arch).read_text()
-    f=(src/'WordTemplateOutput.h').read_text()
-    for n in ['control']+detail:
-        ff=common(f,n)
-        assert n=='control' or ff!=f
-        cc=c.replace('#include "../../WordTemplateOutput.h"',ff)
-        obj=compile_one(n,arch,cc)
-        link(n,[obj])
-        if n=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
-        snap(n,obj,['x64_nextWide','x64_rareWide'])
 path='arch/PowerPC/PPCMapping.c'
 a=(src/path).read_text()
-for n in ['ppccheck']+power:
-    aa=rows(a,n)
-    assert n=='ppccheck' or aa!=a
+def verify(name):
+    root=build/'word'
+    line=sp.check_output(['ninja','-C',root,'-t','commands','records'],text=True).splitlines()[-1]
+    cmd=shlex.split(line)
+    cmd=cmd[cmd.index('&&')+1:]
+    cmd=cmd[:cmd.index('&&')]
+    cmd[cmd.index('capstone/libcapstone.a')]=str(archive(name).resolve())
+    exe=build/('record-'+name)
+    cmd[cmd.index('-o')+1]=str(exe.resolve())
+    sp.run(cmd,cwd=root,check=True)
+    records=sp.check_output([exe,'ppc64el','samples/ppc64el-bash.text'],text=True)
+    (asm/('ppc-'+name+'.txt')).write_text(records)
+    expected=''.join(l for l in (asm/'records-word.txt').read_text().splitlines(keepends=True) if l.startswith('ppc64el '))
+    assert len(expected.splitlines())==8 and records==expected
+for n in actual:
+    aa=ppcpaths(a,n)
+    assert n=='check' or aa!=a
     obj=compile_one(n,path,aa)
     link(n,[obj])
-    if n=='ppccheck':assert (build/'world-ppccheck').read_bytes()==(build/'world-word').read_bytes()
-    snap(n,obj,['PPC_getInstruction','PPC_map_detail','PPC_init_cs_detail','PPC_set_instr_map_data','PPC_set_short_metadata'])
-c=(src/'cs.c').read_text()
-m=(src/'MCInstStorage.c').read_text()
-for n in ['check']+scanv:
-    cc,mm=scans(c,m,n)
-    assert n=='check' or cc!=c
-    obj=compile_one(n,'cs.c',cc)
-    obj2=compile_one(n,'MCInstStorage.c',mm)
-    link(n,[obj,obj2])
     if n=='check':assert (build/'world-check').read_bytes()==(build/'world-word').read_bytes()
-    snap(n,obj,['cs_decode_full_insn','cs_decode_full_insn_body'])
+    verify(n)
+    archive(n).unlink()
+    snap(n,obj,['PPC_getInstruction','PPC_map_detail','PPC_init_cs_detail','PPC_set_instr_map_data','PPC_set_short_metadata'])

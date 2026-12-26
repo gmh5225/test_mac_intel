@@ -35,7 +35,4 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word ppccheck next needed short inline inlinedefaults neededwrites inlinedefaultswrites','ppc:ppc64el-bash:df')
-bench('word check next copyonly four fusecopy fusecopyonly fusefour','a64:arm64-bash:s a32:armel-bash:s ppc:ppc64el-bash:sd t32:armhf-bash:s rv64:riscv64-bash:sd a64:arm64-bash:d a32:armel-bash:d t32:armhf-bash:d')
-if platform.machine()=='x86_64':
-    bench('word control next stage pieces lanes laneblock','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:amd64-bash:d x64:amd64-avcodec:d x32:putty-pe32:d')
+bench('word next check needed neededwrites tiny tinywrites tinyall tinyallwrites exact exactwrites exactdefaults','ppc:ppc64el-bash:dsf')

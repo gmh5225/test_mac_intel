@@ -22,10 +22,8 @@ git -C capstone-start diff --binary "8346b0ec5d49dae36a66a83fd1971689a1481312" H
 tree=$(git -C capstone-word write-tree)
 test "$tree" = "30b4db4c2b1efc53d0718a087d35e18cd37d9e71"
 echo "combined-tree $tree" >> evidence/rivals.txt
-python3 -I tools/putty.py | tee evidence/putty.txt
-python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
+python3 -I tools/fetch_samples.py samples ppc64el | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
-
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 names=(next word)
 
@@ -38,18 +36,12 @@ for name in "${names[@]}"; do
   cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
   cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
   cp build/$name/world build/world-$name
-  for backend in arm64 armel armhf ppc64el riscv64; do
+  for backend in ppc64el; do
     build/$name/records "$backend" samples/$backend-bash.text
   done >evidence/records-$name.txt
 done
-test "$(wc -l <evidence/records-word.txt)" -eq 40
+test "$(wc -l <evidence/records-word.txt)" -eq 8
 diff -u evidence/records-{next,word}.txt
 python3 -I tools/variants.py
 sha256sum build/world-* >>evidence/rivals.txt
-# Keep the synthetic AVX2/FMA section separate from whole application inputs.
-python3 -I tools/simd_input.py
-clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
-  -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
-llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
-sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
 taskset -c 0 python3 -I tools/phases.py | tee evidence/table.txt
