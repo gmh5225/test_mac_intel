@@ -13,7 +13,7 @@ for ref in $CAPSTONE_REFS; do
   echo "capstone-$name $commit" >> evidence/rivals.txt
 done
 # The raw next, standalone flag fix, and merge result are three distinct libraries.
-test "$(git -C capstone-start rev-parse 'HEAD^{tree}')" = "b09dfd6f964d243dcf86837c6c336dfbde1b8daf"
+test "$(git -C capstone-start rev-parse 'HEAD^{tree}')" = "9e5cd6eae4192b58855bd18ffd339951cde41667"
 test "$(git -C capstone-word rev-parse 'HEAD^{tree}')" = "7255ddd0f6419a05b5323f8f5061097ed1a0faf3"
 git -C capstone-word fetch -q --depth=1 https://github.com/NeverSight/capstone.git "8346b0ec5d49dae36a66a83fd1971689a1481312"
 test "$(git -C capstone-word rev-parse FETCH_HEAD)" = "$(git -C capstone-next rev-parse HEAD)"
@@ -23,7 +23,7 @@ cp -R capstone-word capstone-perf
 echo "capstone-perf $(git -C capstone-perf rev-parse HEAD)" >>evidence/rivals.txt
 git -C capstone-start diff --binary "8346b0ec5d49dae36a66a83fd1971689a1481312" HEAD | git -C capstone-word apply --index
 tree=$(git -C capstone-word write-tree)
-test "$tree" = "4e38456f79edafa783f5c549a77e1b92c1468638"
+test "$tree" = "cb2e0a0339eb5ecdcf118efb1f507817494f2465"
 echo "combined-tree $tree" >> evidence/rivals.txt
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
