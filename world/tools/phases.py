@@ -35,6 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word control ds','ppc:ppc64el-bash:s')
-bench('word control flag trie flagtrie operflagtrie','rv64:riscv64-bash:fd')
-if platform.machine()=='x86_64':bench('word control avx scalarnoadd scalar flat flatnoadd shift noadd compact dual fields tail branchless branchlessfields','x64:amd64-crypto:s x64:amd64-bash:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-openblas:s x64:simd64-synthetic:s')
+if platform.machine()=='x86_64':bench('word control avx vex pre vexpre special rol lengthrol fast flatpre flatvex flatvexpre sse sseflat index indexvexpre indexrol','x64:amd64-crypto:s x64:amd64-bash:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-openblas:s x64:simd64-synthetic:s')
+else:bench('word control flagtrie','rv64:riscv64-bash:fd')

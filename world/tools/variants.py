@@ -65,79 +65,79 @@ link("word")
 arch = "arch/X86/X86WordDecoder.c"
 
 import re,platform
-def xvariant(c,h,p,n):
+def front(c,h,p,n):
     if n=='control':return c,h,p
-    # Avoid selecting the masked path even on AVX512. Do not change CPU checks on the AVX2 path.
     h=h.replace('if (__builtin_cpu_supports("avx512bw")', 'if (!X86_WIDE && __builtin_cpu_supports("avx512bw")')
-    if 'scalar' in n:
-        h=h.replace('if (__builtin_cpu_supports("avx2")','if (!X86_WIDE && __builtin_cpu_supports("avx2")')
-    if 'flat' in n:
-        h=h.replace('X86_DEFINE_NEXT(Vector, X86_ID, ID, false, X86_WIDE)','X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)')
-    if 'noadd' in n or 'compact' in n:
-        i=p.index('} x86_scan64 = {')
-        a=p.index('#ifdef X86_MASKED',i)
+    i=h.index('/* The caller initializes *result')
+    a=h.index('if (X86_WIDE && (first & 0xfe) == 0xc4)',i)
+    b=h.index('} else if ((first & 255) == 0x66',a)
+    e=h.index('} else {\n#if X86_WIDE && defined(X86_SVE_SCAN)',b)
+    vx=h[a:b]
+    secondary=h[b+7:e]
+    f='''const uint32_t first = (uint32_t)bytes;
+    const uint8_t *lengths = x86_scan32.address_length;
+    uint32_t id, length;
+    (void)code;(void)lengths;
+    '''
+    def outlined(tail,body):
+        return 'WORD_OUTLINE uint32_t X86_FUNCTION('+tail+')(const uint8_t *code, uint64_t bytes,uint32_t *result){\n'+f+body+'}\n*result=id;return length;\n}\n'
+    extra=''
+    if 'vex' in n:
+        extra+=outlined('take_vex',vx+'} else {return 0;')
+        vx='if (X86_WIDE && (first & 0xfe) == 0xc4){return X86_FUNCTION(take_vex)(code,bytes,result);'
+    if 'pre' in n:
+        extra+=outlined('take_pre',secondary+'} else {return 0;')
+        secondary='if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) { return X86_FUNCTION(take_pre)(code,bytes,result);'
+    if 'special'in n:
+        extra+=outlined('take_prefix',vx+'} else '+secondary+'} else {return 0;')
+        vx='if ((X86_WIDE && (first&0xfe)==0xc4) || (first&255)==0x66 || (first&0xfe)==0xf2){return X86_FUNCTION(take_prefix)(code,bytes,result);'
+        secondary='if(0){return 0;'
+    h=h[:i]+extra+h[i:a]+vx+'} else '+secondary+h[e:]
+    if 'flat' in n:h=h.replace('X86_DEFINE_NEXT(Vector, X86_ID, ID, false, X86_WIDE)','X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)')
+    if 'fast'in n:
+        # Fuse the escape test with the lead or REX byte rather than waiting for the shift.
+        i=h.index('const bool escaped = (bytes & 255) == 0x0f;',h.index('/* The caller initializes *result'))
+        h=h[:i]+'''const bool escaped = (first&255)==15 || ((first&0xfff0)==0xf40);
+        '''+h[h.index('#if !X86_WIDE',i):]
+    if 'narrow' in n:
+        i=h.index('const bool rex = X86_WIDE && (first & 0xf0)',h.index('/* The caller initializes *result'))
+        h=h[:i]+h[i:].replace('bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;', 'bytes = WORD_CHOICE(rex) ? (bytes >> 8)&0xffffffffu : first;',1)
+    if 'rol'in n:
+        i=h.index('const unsigned base =',h.index('/* On SSE2 hosts selecting'))
+        j=h.index('/* An explicit escape',i)
+        h=h[:i]+'''const unsigned base = WORD_CHOICE(rex) ? ((first & 15)*512) : 8192;
+        '''+h[j:]
+        a=p.index('/* primary */',p.index('} x86_scan64 = {'))
         b=p.index('#else',a)
-        e=p.index('#endif',b)
-        p=p[:a]+p[b+5:e]+p[e+6:]
-        h=h.replace('#ifndef X86_MASKED\n\t\tlength += rex;\n#endif','length += rex;')
-    if 'compact' in n:
-        i=p.index('} x86_scan64 = {')
-        a=p.index('/* primary */',i)
-        b=p.index('/* ids */',a)
         v=list(map(int,re.findall(r'\d+',p[a:b])))
-        assert len(v)==8704 and v[:512]==v[512:1024]
-        p=p[:a]+'{'+', '.join(map(str,v[512:]))+'},\n'+p[b:]
-        p=p.replace('primary[8704]','primary[8192]')
-        h=h.replace('((first & 15) + 1) * 512','(first & 15) * 512')
-    if 'fields' in n or 'tail' in n:
-        i=p.index('} x86_scan64 = {')
-        a=p.index('/* primary */',i)
+        assert len(v)==8704
+        p=p[:a]+'/* primary */{'+', '.join(map(str,v[512:]+v[:512]))+'},\n'+p[b:]
+    if 'sse' in n:
+        h=h.replace('target("avx2,bmi2")','target("bmi2")')
+    if 'length' in n:
+        # Unconditional ID indexing also allows the address tail to be summed as a byte.
+        a=p.index('/* primary */',p.index('} x86_scan64 = {'))
         b=p.index('#else',a)
         v=list(map(int,re.findall(r'\d+',p[a:b])))
-        assert len(v)==8704 and all(((t>>8)&255) in (0,255)for t in v)
-        if 'fields'in n:
-            v=[(t&0xffff0000)|((t>>8)&255)|((t&127)<<8) for t in v]
-            ll='((plan>>11)&15)+((plan>>8)&tail)'
-        else:
-            v=[(t&0xffff0000)|((t>>8)&255)|((t>>3)&15)<<8|(t&7)<<12 for t in v]
-            ll='((plan>>8)&15)+((plan>>12)&tail)'
-        p=p[:a]+'{'+', '.join(map(str,v))+'},\n'+p[b:]
-        old='length = ((plan >> 3) & 15) + (plan & tail);'
-        row='id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];'
-        assert old in h and row in h
-        h=h.replace(old,'if(X86_WIDE) length='+ll+';else '+old)
-        h=h.replace(row, 'if(X86_WIDE)id=ids[(plan>>16) + (plan & modrm & 255)];else '+row)
-    if 'dual' in n:
-        i=h.index('if (split_map) {',h.index('/* On SSE2 hosts selecting'))
-        j=h.index('const uint32_t tail = lengths',i)
-        h=h[:i]+'''if (split_map) {
-              const uint32_t a = plans[base + (bytes & 255)];
-              const uint32_t b = plans[base + 256 + (bytes>>8 &255)];
-              plan=WORD_CHOICE(escaped) ? b : a;
-              modrm=WORD_CHOICE(escaped) ? bytes>>16 : bytes>>8;
-            }else {'''+h[h.index('const uint32_t root =',i):]
-    if 'shift' in n:
-        old='bytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;'
-        h=h.replace(old,'bytes >>= (rex?8:0);')
-    if 'blend' in n:
-        c=c.replace('_mm_or_si128(_mm_and_si128(mask, bytes),\n\t\t\t\t      _mm_andnot_si128(mask, old))','_mm_xor_si128(old, _mm_and_si128(mask, _mm_xor_si128(old, bytes)))')
-        assert '_mm_xor_si128(old' in c
-    if 'branchless' in n:
-
-        a=h.index('const uint32_t root = WORD_CHOICE(escaped) ?',h.index('/* On SSE2 hosts selecting'))
-        b=h.index('const uint32_t tail = lengths',a)
-        h=h[:a]+'''const uint32_t top=(uint32_t)(bytes >> (escaped ? 8:0));
-             plan=plans[base+(escaped<<8)+(top&255)];
-             modrm=top>>8;
-            }
-            '''+h[b:]
-        h=h.replace('X86_DEFINE_NEXT(Vector, X86_ID, ID, false, X86_WIDE)','X86_DEFINE_NEXT(Vector, X86_ID, ID, false, false)')
+        assert len(v)==8704
+        v=[(t&0xffff0000)|((t>>8)&255)|((t>>3)&15)<<8|(t&7)<<12 for t in v]
+        p=p[:a]+'/* primary */{'+', '.join(map(str,v))+'},\n'+p[b:]
+        a='length = ((plan >> 3) & 15) + (plan & tail);'
+        b='id = ids[(plan >> 16) + ((plan >> 8) & modrm & 255)];'
+        h=h.replace(a,'if(X86_WIDE) length=((plan>>8)&15)+((plan>>12)&tail);else '+a)
+        h=h.replace(b, 'if(X86_WIDE)id=ids[(plan>>16) + (plan & modrm & 255)];else '+b)
+    if 'index' in n:
+        i=h.index('const unsigned base =',h.index('/* On SSE2 hosts selecting'))
+        j=h.index('const uint32_t tail = lengths[modrm',i)
+        h=h[:i]+'''const unsigned bank= ((first&15)+1)*512;
+        const unsigned base= WORD_CHOICE(rex)?bank:0;
+        const uint32_t modrm = WORD_CHOICE(escaped)?bytes>>16:bytes>>8;
+        const uint32_t root= WORD_CHOICE(escaped)?(256+(bytes>>8&255)):(bytes&255);
+        const uint32_t plan=plans[base+root];
+        '''+h[j:]
     return c,h,p
-def power(s):
-    return s.replace('return primary[major];','''if ((major & 59)==58 && !(bytes[0]&3))
-        return major==58?PPC_LD:PPC_STD;
-    if (major==58 && (bytes[0]&3)==2)return PPC_LWA;
-    return primary[major];''')
+
+labels=['avx', 'vex', 'pre', 'vexpre', 'special', 'rol', 'lengthrol', 'fast', 'flatpre', 'flatvex', 'flatvexpre', 'sse', 'sseflat', 'index', 'indexvexpre', 'indexrol']
 def rv(s,name):
     if 'gpr' in name:
         i=s.index('if ((unsigned)Reg - RISCV_X0')
@@ -162,29 +162,24 @@ void RISCV_LLVM_printInstruction(''').replace('MCInst_setIsAlias(MI,','assignAli
         s=s.replace('static inline void printOperand(', 'static inline __attribute__((always_inline)) void printOperand(')
     return s
 
-labels=['avx', 'scalarnoadd', 'scalar', 'flat', 'flatnoadd', 'shift', 'noadd', 'compact', 'dual', 'fields', 'tail', 'branchless', 'branchlessfields']
-rvlabels=['flag', 'trie', 'flagtrie', 'operflagtrie']
 folder=src/'arch/X86'
 p=(folder/'X86GenWordScan.inc').read_text()
 c=(src/arch).read_text()
 h=(folder/'X86WordDecode.h').read_text()
-r='arch/RISCV/RISCVInstPrinter.c'
-pp='arch/PowerPC/PPCMapping.c'
-for name in ['control','ds']+rvlabels+(labels if platform.machine()=='x86_64' else []):
-    objs=[]
-    if name=='control' or name in labels:
+if platform.machine()=='x86_64':
+    for name in ['control']+labels:
         trialpath=build/name
         trialpath.mkdir(exist_ok=True)
-        data,header,ppp=xvariant(c,h,p,name)
+        data,header,ppp=front(c,h,p,name)
         (trialpath/'X86GenWordScan.inc').write_text(ppp)
-        objs.append(compile_one(name,arch,data,header))
-    if name=='control' or name in rvlabels:
-        objs.append(compile_one(name,r,rv((src/r).read_text(),name)))
-    if name in ['control','ds']:
-        s=(src/pp).read_text()
-        objs.append(compile_one(name,pp,power(s) if name=='ds' else s))
-    link(name,objs)
-    if name=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
-    if name in labels:
-        out=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',objs[0]],text=True)
-        (asm/(name+'.asm')).write_text('\n'.join(k for k in out.split('\n\n') if 'x64_nextVector>:' in k or 'x64_nextID>:' in k))
+        obj=compile_one(name,arch,data,header)
+        link(name,[obj])
+        if name=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
+        out=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',obj],text=True)
+        (asm/(name+'.asm')).write_text('\n'.join(k for k in out.split('\n\n') if 'x64_nextVector>:' in k))
+else:
+    printer='arch/RISCV/RISCVInstPrinter.c'
+    for name in ('control','flagtrie'):
+        obj=compile_one(name,printer,rv((src/printer).read_text(),name))
+        link(name,[obj])
+        if name=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
