@@ -44,7 +44,8 @@ arm='arch/ARM/ARMInstPrinter.c'
 mp='arch/ARM/ARMMapping.c'
 x86='arch/X86/X86WordDecoder.c'
 cs='cs.c'
-source={'ctrl':[arm,mp,x86,cs],'armval':[arm,mp],'armscalar':[mp],'armoutval':[arm,mp],'armfold':[mp],'foldval':[arm,mp],'compact':[x86],'parallel':[x86],'direct':[x86],'padcopy':[cs],'tailcopy':[cs]}
+pp='arch/PowerPC/PPCMapping.c';rv='arch/RISCV/RISCVMapping.c'
+source={'ctrl':[pp,rv], 'mapped':[pp], 'predicate':[pp], 'both':[pp], 'dispatch':[rv]}
 same=lambda s:s
 def runpatch(x,rev=False):
     cmd=['git','-C',src,'apply']+(['-R'] if rev else [])
@@ -62,7 +63,7 @@ for n,objs in source.items():
     pp=patches.get(n)
     if pp:
         # Applying overlapping staged diffs in one invocation is ambiguous.
-        parts=[patches['armfold'],patches['armval']] if n=='foldval' else [pp]
+        parts=[patches['armfold'],patches['armval']] if n=='foldval' else [patches['mapped'],patches['predicate']] if n=='both' else [pp]
     else:parts=[]
     for p in parts:runpatch(p)
     try:
