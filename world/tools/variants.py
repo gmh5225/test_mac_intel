@@ -122,6 +122,7 @@ def common(s,n):
 #endif
     '''
         if 'laneblock' in n:
+            p='\n'.join(line for line in p.split('\n') if 'const __m128i head=' not in line and 'const __m128i zero=' not in line)
             p=p.replace('_mm_storeu_si128((__m128i*)(out+16),zero);','memset(out+16,0,24);').replace('_mm_storeu_si128((__m128i*)(out+32),head);','memcpy(out+40,in+offsetof(cs_word_detail,regs_read_count),8);')
         s=s[:i]+p+s[i:]
     return s
