@@ -31,11 +31,30 @@ foreach(object IN ITEMS capstone capstone_x86_iter32 capstone_x86_iter64)
     target_compile_definitions(${object} PRIVATE "$<$<NOT:$<CONFIG:Debug>>:NDEBUG>")
   endif()
 endforeach()
-add_executable(world arm_only.cpp)
+set(B "${RIVALS}/b")
+add_executable(world world.cpp c_rivals.c)
 target_compile_features(world PRIVATE cxx_std_17)
-target_link_libraries(world PRIVATE capstone_static)
+target_include_directories(world PRIVATE
+  "${CAPSTONE_SOURCE}/include" "${RIVALS}/fadec" "${B}/fadec/include" "${RIVALS}/disarm" "${B}/disarm" "${B}/disarm/include"
+  "${RIVALS}/zydis/include" "${RIVALS}/zydis/dependencies/zycore/include" "${B}/zydis" "${B}/zydis/zycore"
+  "${RIVALS}/bddisasm/inc" "${RIVALS}/distorm/include")
+target_compile_definitions(world PRIVATE ZYDIS_STATIC_BUILD ZYCORE_STATIC_BUILD SUPPORT_64BIT_OFFSET)
+target_link_libraries(world PRIVATE capstone_static "${B}/fadec/libfadec.a" "${B}/disarm/libdisarm64.a"
+  "${B}/zydis/libZydis.a" "${B}/zydis/zycore/libZycore.a" "${B}/bddisasm/libbddisasm.a" "${B}/distorm/libdistorm3.a"
+  "${RIVALS}/target/release/librivals.a" pthread ${CMAKE_DL_LIBS} m)
+if(EXISTS "${B}/xed/kit/lib/libxed.a")
+  target_compile_definitions(world PRIVATE HAVE_XED)
+  target_include_directories(world PRIVATE "${B}/xed/kit/include")
+  target_link_libraries(world PRIVATE "${B}/xed/kit/lib/libxed.a")
+endif()
 
 # Check public cursor, text, flags and all detail storage outside the timed loop.
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_executable(records records.c)
 target_link_libraries(records PRIVATE capstone_static OpenSSL::Crypto)
+
+# Separate from the two timed clients: assertions and exhaustive offsets.
+add_executable(audit EXCLUDE_FROM_ALL ../audit/compare.cpp)
+target_compile_features(audit PRIVATE cxx_std_17)
+target_compile_options(audit PRIVATE -UNDEBUG)
+target_link_libraries(audit PRIVATE capstone_static "${RIVALS}/target/release/librivals.a" pthread ${CMAKE_DL_LIBS} m)
