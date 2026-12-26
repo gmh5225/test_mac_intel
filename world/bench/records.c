@@ -61,6 +61,10 @@ static void run(const target *t, const char *path, const uint8_t *data,
 	const uint8_t *at = data;
 	while (left) {
 		size_t before = left;
+#ifdef REPLAY_FRESH
+		/* The old library needs a fresh flag; never modify the timed harness. */
+		ins.illegal = false;
+#endif
 		bool ok = cs_disasm_iter(h, &at, &left, &address, &ins);
 		cs_err e = cs_errno(h);
 		require(at == data + n - left &&

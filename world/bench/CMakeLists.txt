@@ -52,6 +52,11 @@ endif()
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 add_executable(records records.c)
 target_link_libraries(records PRIVATE capstone_static OpenSSL::Crypto)
+if(CAPSTONE_SOURCE MATCHES "capstone-next$")
+  add_executable(stale records.c)
+  target_link_libraries(stale PRIVATE capstone_static OpenSSL::Crypto)
+  target_compile_definitions(records PRIVATE REPLAY_FRESH=1)
+endif()
 
 # Separate from the two timed clients: assertions and exhaustive offsets.
 add_executable(audit EXCLUDE_FROM_ALL ../audit/compare.cpp)

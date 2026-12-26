@@ -12,6 +12,15 @@ for ref in $CAPSTONE_REFS; do
   test "$(git -C capstone-$name rev-parse HEAD)" = "$commit"
   echo "capstone-$name $commit" >> evidence/rivals.txt
 done
+# The raw next, standalone flag fix, and merge result are three distinct libraries.
+test "$(git -C capstone-start rev-parse 'HEAD^{tree}')" = "6582349f946446942e34b3a523d493b3ed06e136"
+test "$(git -C capstone-word rev-parse 'HEAD^{tree}')" = "4a48f4cb79014addb2a8ee158a512db48e727950"
+git -C capstone-word fetch -q --depth=2 https://github.com/NeverSight/capstone.git "010417df88bcb0988c23a1b5fa6b0ba9fdbf4f96"
+test "$(git -C capstone-word rev-parse FETCH_HEAD^)" = "$(git -C capstone-next rev-parse HEAD)"
+git -C capstone-word diff --binary FETCH_HEAD^ FETCH_HEAD | git -C capstone-word apply --index
+tree=$(git -C capstone-word write-tree)
+test "$tree" = "417910058ae572de62835ac38c500098fbc0816b"
+echo "combined-tree $tree" >> evidence/rivals.txt
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
@@ -21,6 +30,7 @@ if [[ -d capstone-start ]]; then names+=(start); fi
 for name in "${names[@]}"; do
   opts=()
   targets=(world records)
+  if [[ $name == next ]]; then targets+=(stale); fi
   if [[ $name != next || ${ALL_TEMPLATES:-0} == 1 ]]; then
     opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
     if [[ $name == word ]]; then targets+=(x86_verify x86_word_scan); fi
@@ -31,6 +41,11 @@ for name in "${names[@]}"; do
   for backend in arm64 armel armhf ppc64el riscv64; do
     build/$name/records "$backend" samples/$backend-bash.text
   done >evidence/records-$name.txt
+  if [[ "$name" == next ]]; then
+    for backend in arm64 armel armhf ppc64el riscv64; do
+      build/next/stale "$backend" samples/$backend-bash.text
+    done >evidence/records-stale.txt
+  fi
 done
 build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
 diff -u evidence/records-{next,word}.txt
