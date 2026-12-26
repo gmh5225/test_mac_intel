@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 
-clients = ["next", "word", "perf"]
+clients = ["next", "word"]
 if Path("build/world-start").exists():
     clients.append("start")
 
