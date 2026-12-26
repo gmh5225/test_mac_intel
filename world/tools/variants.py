@@ -199,7 +199,7 @@ def rv2(s,n):
     return rv(s,n)
 
 labels=['avx', 'rol', 'rx', 'small', 'fastrol', 'fastrx', 'fastsmall', 'vexrol', 'vexrx', 'vexsmall', 'vexprerol', 'vexprerx', 'flatrol', 'autorol', 'autorx', 'autosmall']
-rvlabels=['flagtrie', 'range', 'rangeflagtrie', 'flag', 'trie', 'inline', 'rangeinline', 'outline', 'plain', 'plainflagtrie', 'reg', 'regflagtrie']
+rvlabels=['flagtrie', 'range', 'rangeflagtrie', 'flag', 'trie', 'inline', 'rangeinline', 'outline', 'plain', 'plainflagtrie']
 folder=src/'arch/X86'
 p=(folder/'X86GenWordScan.inc').read_text()
 c=(src/arch).read_text()

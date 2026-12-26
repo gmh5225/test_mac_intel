@@ -36,4 +36,4 @@ def bench(labels, tests):
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
 if platform.machine()=='x86_64':bench('word control avx rol rx small fastrol fastrx fastsmall vexrol vexrx vexsmall vexprerol vexprerx flatrol autorol autorx autosmall','x64:amd64-crypto:s x64:amd64-bash:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-openblas:s x64:simd64-synthetic:s')
-else:bench('word control flagtrie range rangeflagtrie flag trie inline rangeinline outline plain plainflagtrie reg regflagtrie','rv64:riscv64-bash:fd')
+else:bench('word control flagtrie range rangeflagtrie flag trie inline rangeinline outline plain plainflagtrie','rv64:riscv64-bash:fd')
