@@ -58,10 +58,6 @@ if(CAPSTONE_SOURCE MATCHES "capstone-next$")
   target_compile_definitions(records PRIVATE REPLAY_FRESH=1)
 endif()
 
-if(CAPSTONE_SOURCE MATCHES "capstone-perf$")
-  target_compile_definitions(records PRIVATE REPLAY_FRESH=1)
-endif()
-
 # Separate from the two timed clients: assertions and exhaustive offsets.
 add_executable(audit EXCLUDE_FROM_ALL ../audit/compare.cpp)
 target_compile_features(audit PRIVATE cxx_std_17)
