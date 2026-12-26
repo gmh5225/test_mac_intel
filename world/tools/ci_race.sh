@@ -17,6 +17,8 @@ test "$(git -C capstone-perf rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118ef
 apply_trial() {
   local base=$1 name=$2 file=$3 expected=$4
   cp -R "capstone-$base" "capstone-$name"
+  # The copy has different inodes. Recheck working files against the staged tree.
+  git -C "capstone-$name" update-index --refresh
   python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])),end="")' "tools/$file.json" | git -C "capstone-$name" apply --index
   local tree
   tree=$(git -C "capstone-$name" write-tree)
