@@ -26,6 +26,7 @@ python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
 
+bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 names=(next word)
 
 for name in "${names[@]}"; do
