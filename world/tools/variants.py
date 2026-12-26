@@ -164,23 +164,109 @@ ds,gs=(['front', 'bits', 'three', 'pair', 'slots', 'late', 'disp', 'frontbits', 
 def snap(n,obj,symbols):
     out=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',obj],text=True)
     (asm/(n+'.asm')).write_text('\n'.join(k for k in out.split('\n\n') if any(f'<{fn}>:' in k for fn in symbols)))
-x86=platform.machine()=='x86_64'
-if x86:
+def merge(h,n):
+    if 'three' in n:
+        # Keep the source of truth for the prefix form explicit. Fold it on the direct route.
+        a=h.index('const uint32_t three = code[0] == 0xc4, at = 2 + three;')
+        k=h.rindex('uint16_t *choice_out)',0,a)
+        h=h[:k]+'''uint16_t *choice_out, bool three)
+{
+    const uint32_t at = 2 + three;'''+h[a+len('const uint32_t three = code[0] == 0xc4, at = 2 + three;'):]
+        h=h.replace('NULL, NULL))','NULL, NULL, code[0] == 0xc4))',1)
+        a=h.index('X86_FUNCTION(parse_vex) \\',h.index('#define X86_DEFINE_NEXT'))
+        b=h.index('if ((choice &',a)
+        s=h[a:b].rstrip().rstrip(chr(92)).rstrip()
+        h=h[:a]+'''if (at[0]==0xc4) \\
+                    '''+s.replace('&choice);','&choice, true);')+''' \\
+                else \\
+                    '''+s.replace('&choice);','&choice, false);')+''' \\
+                '''+h[b:]
+    if 'late' in n:
+        h=vex(h,'late')
+    if 'slots' in n:
+        h=vex(h,'slots')
+    if 'lead' in n:
+        h=h.replace('const uint32_t root = (X86_MAP_VEX_0F + map - 1) << 8 | code[at];','''const uint32_t opcode = three ? code[3] : code[2];
+    const uint32_t root = (X86_MAP_VEX_0F + map - 1) << 8 | opcode;''').replace('memcpy(&bytes, code + at, 8);\n\tif (direct)', '''if (three) memcpy(&bytes, code+3, 8);
+    else memcpy(&bytes, code+2, 8);
+    if (direct)''')
+    if 'shorter' in n:
+        a=h.index('if (!special)',h.index('enum { spare_head'))
+        b=h.index('/* Unused patches',a)
+        h=h[:a]+h[a:b].replace('if (!special)', 'if (!special && !compact)')+h[b:]
+    return h
+
+def finish(c,n):
+    if 'chunk' in n or 'extent' in n:
+        i=c.index('if (stream_length_valid) {',c.index('const char *operands = CS_SPLIT_TEXT'))
+        j=c.index('const size_t length = MIN(extent',i)
+        if 'chunk' in n:
+            k=c.index('// we might have customized mnemonic',j)
+            c=c[:i]+'''const size_t extent = strlen(operands);
+    const size_t length = MIN(extent,sizeof(insn->op_str)-1);
+    memcpy(insn->op_str,operands,length);
+
+    '''+c[k:]
+        else:
+            c=c[:i]+'''{
+        const size_t extent = strlen(operands);
+        '''+c[j:]
+            i=c.index('} else {\n\t\tfor (off = 0; operands[off]',i)
+            j=c.index('// we might have customized mnemonic',i)
+            c=c[:i]+'''}
+    '''+c[j:]
+    if 'exact' in n:
+        c=c.replace('uint16_t copy_size = copy_insn_bytes(insn, code, false);','''uint16_t copy_size=insn->size;
+    if(copy_size==4)memcpy(insn->bytes,code,4);
+    else if(copy_size==2)memcpy(insn->bytes,code,2);
+    else copy_size=copy_insn_bytes(insn,code,false);''',1)
+    if 'quad' in n:
+        c=c.replace('uint16_t copy_size = copy_insn_bytes(insn, code, false);','''uint16_t copy_size=insn->size;
+    if(copy_size==4)memcpy(insn->bytes,code,4);
+    else copy_size=copy_insn_bytes(insn,code,false);''',1)
+    if 'copy' in n:
+        c=mixed(c,'','copy')[0]
+    return c
+
+def a64init(a,n):
+    if n=='defaults':
+        a=a.replace('#if (defined(CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS) ||', '#if (defined(CAPSTONE_MIXED_NATIVE_OPERANDS) || defined(CAPSTONE_AARCH64_INIT_CONSTRUCTED_OPERANDS) ||',1)
+    if n in ('fold','defaultsFold'):
+        if n=='defaultsFold':a=a64init(a,'defaults')
+        i=a.index('if (detail_is_set(MI)) {',a.index('AArch64_LLVM_printInstruction(MI, O, info);'))
+        j=a.index('AArch64_check_updates_flags(MI);',i)
+        k=a.index('#ifdef CAPSTONE_USE_ALIAS_TRIE',j)
+        a=a[:j]+'''if (detail_is_set(MI)) {
+        AArch64_check_updates_flags(MI);
+        AArch64_add_sysreg_alias_access(MI);
+    }
+'''+a[k:]
+        i=a.index('AArch64_add_not_defined_ops(MI, O);')
+        j=a.index('\n}',i)
+        a=a[:i]+'if (detail_is_set(MI)) {\n        '+a[i:j]+'\n    }'+a[j:]
+    return a
+
+force,finishers,sets=(['three', 'threelate', 'threeslots', 'lead', 'late', 'shorter'], ['chunk', 'extent', 'exact', 'quad', 'exactextent', 'exactcopy', 'chunkcopy'], ['defaults', 'fold', 'defaultsFold'])
+
+if platform.machine()=='x86_64':
     c=(src/arch).read_text()
     h=(src/'arch/X86/X86WordDecode.h').read_text()
-    for n in ['control']+ds:
-        hh=vex(h,n)
+    for n in ['control']+force:
+        hh=merge(h,n)
         if n!='control':assert hh!=h
         obj=compile_one(n,arch,c,hh)
         link(n,[obj])
         if n=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
         snap(n,obj,['x64_nextWide','x64_rareWide'])
+path='arch/AArch64/AArch64Mapping.c'
+a=(src/path).read_text()
 c=(src/'cs.c').read_text()
-m=(src/'MCInstStorage.c').read_text()
-for n in ['check']+gs:
-    cc,mm=mixed(c,m,n)
+for n in ['check']+finishers+sets:
+    cc,aa=finish(c,n),a64init(a,n)
+    assert n=='check' or (cc,aa)!=(c,a)
     obj=compile_one(n,'cs.c',cc)
-    obj2=compile_one(n,'MCInstStorage.c',mm)
-    link(n,[obj,obj2])
+    obj2=compile_one(n,path,aa) if aa!=a or n=='check' else None
+    link(n,[obj,obj2] if obj2 else [obj])
     if n=='check':assert (build/'world-check').read_bytes()==(build/'world-word').read_bytes()
-    snap(n,obj,['cs_decode_full_insn','cs_decode_full_insn_body'])
+    snap(n,obj,['cs_decode_full_insn','cs_decode_full_insn_body','fill_insn'])
+    if obj2:snap(n+'-a',obj2,['AArch64_printer','AArch64_init_cs_detail','AArch64_getInstruction'])

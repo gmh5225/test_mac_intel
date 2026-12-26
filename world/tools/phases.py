@@ -36,5 +36,7 @@ def bench(labels, tests):
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
 if platform.machine()=='x86_64':
-    bench('word control next front bits three pair slots late disp frontbits frontpair bitspair','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:amd64-bash:d x64:amd64-avcodec:d')
-bench('word check next copy copyonly fuse fusecopy','a32:armel-bash:sd a64:arm64-bash:sd t32:armhf-bash:sd ppc:ppc64el-bash:sd rv64:riscv64-bash:sd')
+    bench('word control next three threelate threeslots lead late shorter','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:amd64-bash:d x64:amd64-avcodec:d')
+bench('word check next chunk extent exact quad exactextent exactcopy chunkcopy defaults fold defaultsFold','a64:arm64-bash:fd')
+bench('word check next chunk extent exact quad exactextent exactcopy chunkcopy','a32:armel-bash:d t32:armhf-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d')
+bench('word check next defaults fold defaultsFold','a64:arm64-bash:s')
