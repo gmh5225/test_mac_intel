@@ -1,5 +1,5 @@
 export CAPSTONE_REFS="next=8346b0ec5d49dae36a66a83fd1971689a1481312 word=38f1912cc5390857252f50c9799584a7003df4a7"
 export ALL_TEMPLATES=1
-export PROBE_CPU=""
+export PROBE_CPU="Neoverse-(N2|V3)"
 export USE_PUTTY=1
-export USE_SIMD=0
+export USE_SIMD=1
