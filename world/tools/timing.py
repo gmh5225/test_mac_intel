@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl totals maptotal prefixrun formpair route both bundle','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s')
-bench('word next ctrl route both bundle','x32:putty-pe32:sd t32:armhf-bash:d ppc:ppc64el-bash:d')
+bench('word next ctrl route share solo one two flat full form','x32:putty-pe32:d x32:i386-crypto:d x32:i386-avcodec:d x32:i386-bash:d')
+bench('word next ctrl route share full form','x32:putty-pe32:f x64:putty-amd64:d x64:amd64-crypto:d x64:amd64-openblas:d x64:simd64-synthetic:sd x64:amd64-avcodec:s x64:amd64-bash:s')
