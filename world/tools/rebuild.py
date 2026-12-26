@@ -45,6 +45,10 @@ for n,v in spec['variants'].items():
         run('git','-C',src,'apply','--check','-',input=patch.encode())
         run('git','-C',src,'apply','-',input=patch.encode())
     try:
+        run('git','-C',src,'add','-u')
+        tree=read('git','-C',src,'write-tree',text=True).strip()
+        assert v['tree']==tree,(n,tree,v['tree'])
+        with (e/'trees.txt').open('a') as fp:print(n,tree,file=fp)
         if v.get('generator'):
             gen=w/'gen'
             run('clang++-18','-O2','-std=c++17','-I'+str(src/'suite/synctools'),'-I'+str(src/'include'),src/'suite/synctools/x86_word_scan.cpp','-o',gen)
@@ -61,5 +65,6 @@ for n,v in spec['variants'].items():
         for obj in objs:obj.unlink()
         (w/'records').unlink()
     finally:
+        run('git','-C',src,'restore','--staged','--','.')
         for patch in reversed(v['patches']):run('git','-C',src,'apply','-R','-',input=patch.encode())
     run('git','-C',src,'diff','--exit-code','--name-only')
