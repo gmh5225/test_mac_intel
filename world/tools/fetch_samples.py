@@ -128,46 +128,17 @@ def text(elf):
     raise SystemExit("no .text")
 
 
-def main(out, only):
-    out = pathlib.Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    manifest = []
-    for arch, wanted in WANTED.items():
-        if only and arch not in only:
-            continue
-        idx = index(arch)
-        for pkg, want, short in wanted:
-            if short == "sqlite" and arch in ("armel", "armhf", "ppc64el", "riscv64"):
-                pass
-            elif short != "bash" and (arch not in ("amd64", "i386") or short not in ("crypto", "avcodec", "openblas")):
-                continue
-            row = idx.get(pkg)
-            if not row:
-                print("missing", arch, pkg)
-                continue
-            blob = get(MIRROR + row["Filename"])
-            digest = hashlib.sha256(blob).hexdigest()
-            assert digest == row["SHA256"], (pkg, digest)
-            tar = data_tar(blob)
-            best = None
-            for m in tar.getmembers():
-                n = m.name.lstrip("./")
-                if m.isfile() and (n == want or n.rsplit("/", 1)[-1].startswith(want.rsplit("/", 1)[-1])):
-                    if best is None or m.size > best.size:
-                        best = m
-            if best is None:
-                print("no member", arch, pkg, want)
-                continue
-            elf = tar.extractfile(best).read()
-            addr, body = text(elf)
-            path = out / f"{arch}-{short}.text"
-            path.write_bytes(body)
-            manifest.append(dict(name=f"{arch}-{short}", arch=arch, package=pkg, version=row["Version"],
-                                 url=MIRROR + row["Filename"], package_sha256=digest, member=best.name,
-                                 address=addr, bytes=len(body), text_sha256=hashlib.sha256(body).hexdigest()))
-            print(arch, short, row["Version"], len(body), hex(addr), flush=True)
-    name = "manifest.json" if not only else "manifest-" + "-".join(only) + ".json"
-    (out / name).write_text(json.dumps(manifest, indent=1) + "\n")
-
-
-main(sys.argv[1], sys.argv[2:])
+def frozen():
+    specs=json.loads(pathlib.Path('tools/probe.json').read_text())
+    out=pathlib.Path('samples')
+    manifest=specs['manifest']
+    for r in manifest:
+        blob=get(r['url'])
+        assert hashlib.sha256(blob).hexdigest()==r['package_sha256']
+        tar=data_tar(blob)
+        addr,body=text(tar.extractfile(r['member']).read())
+        assert addr==r['address'] and len(body)==r['bytes'] and hashlib.sha256(body).hexdigest()==r['text_sha256']
+        (out/(r['name']+'.text')).write_bytes(body)
+        print(r['name'],r['text_sha256'],flush=True)
+    pathlib.Path('evidence/manifest.json').write_text(json.dumps(manifest))
+frozen()

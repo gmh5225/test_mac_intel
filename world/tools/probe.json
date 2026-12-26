@@ -1,0 +1,163 @@
+{
+  "tag": "arm32",
+  "phases": [
+    [
+      "word next ctrl checked front width frontwidth",
+      "a32:armel-bash:fd t32:armhf-bash:fd a32:armel-sqlite:fd t32:armhf-sqlite:fd"
+    ],
+    [
+      "word next ctrl frontwidth",
+      "a64:arm64-bash:d ppc:ppc64el-bash:d x32:putty-pe32:d"
+    ]
+  ],
+  "records": [
+    [
+      "armel",
+      "armel-bash"
+    ],
+    [
+      "armel",
+      "armel-sqlite"
+    ],
+    [
+      "armhf",
+      "armhf-bash"
+    ],
+    [
+      "armhf",
+      "armhf-sqlite"
+    ]
+  ],
+  "variants": {
+    "ctrl": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [],
+      "tree": "cb2e0a0339eb5ecdcf118efb1f507817494f2465",
+      "generator": false
+    },
+    "front": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -156,22 +156,49 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n-static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n-{\n-\tif (map_fill_detail_ops(MI))\n-\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n+static inline void ARM_printPlainValue(MCInst *MI, unsigned OpNo, SStream *O,\n+\t\t\t\t      bool fill)\n+{\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (fill)\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (fill)\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (fill)\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n+}\n+\n+static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n+{\n+#if ARM_USE_PLAIN_DETAIL_VALUE\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_printPlainValue(MI, OpNo, O, true);\n+\telse\n+\t\tARM_printPlainValue(MI, OpNo, O, false);\n+#else\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+\tARM_printPlainValue(MI, OpNo, O, false);\n+#endif\n }\n \n static inline void printRegisterList(MCInst *MI, unsigned OpNum, SStream *O)\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
+      ],
+      "tree": "7ab7c447fcb58c9efa6da59556e6d4021ee60882",
+      "generator": false
+    },
+    "width": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -140,7 +140,13 @@\n \t * generic formatter still owns custom callbacks and full streams. */\n \tif (cs_vsnprintf == cs_default_vsnprintf && !getUseMarkup() &&\n \t    OS->index < SSTREAM_BUF_LEN - 1 && name && name[0]) {\n-\t\tif (name[1] && !name[2])\n+\t\t/* Canonical ARM integer register names r0..r12 have a fixed\n+\t\t * width. Keep their spelling in the generated register printer. */\n+\t\tif (RegNo >= ARM_R0 && RegNo <= ARM_R9)\n+\t\t\tSStream_concat0_small(OS, name, 2);\n+\t\telse if (RegNo >= ARM_R10 && RegNo <= ARM_R12)\n+\t\t\tSStream_concat0_small(OS, name, 3);\n+\t\telse if (name[1] && !name[2])\n \t\t\tSStream_concat0_small(OS, name, 2);\n \t\telse if (name[1] && name[2] && !name[3])\n \t\t\tSStream_concat0_small(OS, name, 3);\n@@ -156,20 +162,34 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (!ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n }\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
+      ],
+      "tree": "79f0b44c7b2cd8e96375289767dd7ff763ef8ce8",
+      "generator": false
+    },
+    "frontwidth": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -140,7 +140,13 @@\n \t * generic formatter still owns custom callbacks and full streams. */\n \tif (cs_vsnprintf == cs_default_vsnprintf && !getUseMarkup() &&\n \t    OS->index < SSTREAM_BUF_LEN - 1 && name && name[0]) {\n-\t\tif (name[1] && !name[2])\n+\t\t/* Canonical ARM integer register names r0..r12 have a fixed\n+\t\t * width. Keep their spelling in the generated register printer. */\n+\t\tif (RegNo >= ARM_R0 && RegNo <= ARM_R9)\n+\t\t\tSStream_concat0_small(OS, name, 2);\n+\t\telse if (RegNo >= ARM_R10 && RegNo <= ARM_R12)\n+\t\t\tSStream_concat0_small(OS, name, 3);\n+\t\telse if (name[1] && !name[2])\n \t\t\tSStream_concat0_small(OS, name, 2);\n \t\telse if (name[1] && name[2] && !name[3])\n \t\t\tSStream_concat0_small(OS, name, 3);\n@@ -156,22 +162,49 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n-static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n-{\n-\tif (map_fill_detail_ops(MI))\n-\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n+static inline void ARM_printPlainValue(MCInst *MI, unsigned OpNo, SStream *O,\n+\t\t\t\t      bool fill)\n+{\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (fill)\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (fill)\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (fill)\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n+}\n+\n+static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n+{\n+#if ARM_USE_PLAIN_DETAIL_VALUE\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_printPlainValue(MI, OpNo, O, true);\n+\telse\n+\t\tARM_printPlainValue(MI, OpNo, O, false);\n+#else\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+\tARM_printPlainValue(MI, OpNo, O, false);\n+#endif\n }\n \n static inline void printRegisterList(MCInst *MI, unsigned OpNum, SStream *O)\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
+      ],
+      "tree": "220e8743a8eda1fd44d3d050d9c887714e14fddf",
+      "generator": false
+    },
+    "checked": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -156,20 +156,34 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (!ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n }\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
+      ],
+      "tree": "6ce1e7366755fd4ac3fe8912bc85fec71a0031f8",
+      "generator": false
+    }
+  },
+  "assembly": {
+    "arch/ARM/ARMInstPrinter.c": "<(printOperand|printRegName|ARM_printPlainValue)>:"
+  },
+  "manifest": [
+    {
+      "name": "arm64-bash",
+      "arch": "arm64",
+      "package": "bash",
+      "version": "5.2.37-2+b10",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_arm64.deb",
+      "package_sha256": "9e2d2b3646b250f53be79b6128d9cff5e99cc5ff4a8c84e58efab59ad9bb0ddc",
+      "member": "./usr/bin/bash",
+      "address": 209856,
+      "bytes": 847876,
+      "text_sha256": "695beb80271f89033cc0ccf9df741858bcb732b3222b1522fe25a4adb99da758"
+    },
+    {
+      "name": "armel-bash",
+      "arch": "armel",
+      "package": "bash",
+      "version": "5.2.37-2+b10",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_armel.deb",
+      "package_sha256": "317ff149907aff253e6f3c8fcd91394b9ab9e97de2e63d7d86358a3c12af0c9c",
+      "member": "./usr/bin/bash",
+      "address": 136100,
+      "bytes": 897856,
+      "text_sha256": "29f932a95bb9782147d839696e69ce74ad66748d4d769633697bf93bac5c78bc"
+    },
+    {
+      "name": "armel-sqlite",
+      "arch": "armel",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armel.deb",
+      "package_sha256": "582d2c2592bb2c9f6e503f26c8c346a5518ce7f05d34ac0074645b89c5dea8e0",
+      "member": "./usr/lib/arm-linux-gnueabi/libsqlite3.so.0.8.6",
+      "address": 112080,
+      "bytes": 1116796,
+      "text_sha256": "ff07a3da89104deb22ddb6a556f19f2ef8dbc98391c3cd6444f593117f4d2e97"
+    },
+    {
+      "name": "armhf-bash",
+      "arch": "armhf",
+      "package": "bash",
+      "version": "5.2.37-2+b10",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_armhf.deb",
+      "package_sha256": "6c5083dc7361f6d162186d1290f66cf597069f4aeb5cb95798fc1d125dc67c6d",
+      "member": "./usr/bin/bash",
+      "address": 136264,
+      "bytes": 605452,
+      "text_sha256": "f8a01889cc3f9c517e39a620320791a3aaee0bffb7d8d24f087533f8697f3735"
+    },
+    {
+      "name": "armhf-sqlite",
+      "arch": "armhf",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armhf.deb",
+      "package_sha256": "15d6a91264010e8ee439d0b3e95782dd87e31fea71aee379deca53fbb99ea957",
+      "member": "./usr/lib/arm-linux-gnueabihf/libsqlite3.so.0.8.6",
+      "address": 113048,
+      "bytes": 736552,
+      "text_sha256": "6cb9cc5cfb953178d88741ad218f09f6d7726affb5160b197b2dfab6d695f3d1"
+    },
+    {
+      "name": "ppc64el-bash",
+      "arch": "ppc64el",
+      "package": "bash",
+      "version": "5.2.37-2+b10",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_ppc64el.deb",
+      "package_sha256": "0640e86a3f601ed6483f023b5c115b6bd7f2c5d6a36869eb475c3d6d3068c9f5",
+      "member": "./usr/bin/bash",
+      "address": 192224,
+      "bytes": 1180884,
+      "text_sha256": "94a2df6c7962f72cc8e13427e53b7df968b29a7050af015adfd4bd6ceb24e1a1"
+    }
+  ]
+}
