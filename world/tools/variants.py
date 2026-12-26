@@ -136,8 +136,32 @@ def front(c,h,p,n):
         const uint32_t plan=plans[base+root];
         '''+h[j:]
     return c,h,p
-
-labels=['avx', 'vex', 'pre', 'vexpre', 'special', 'rol', 'lengthrol', 'fast', 'flatpre', 'flatvex', 'flatvexpre', 'sse', 'sseflat', 'index', 'indexvexpre']
+def bank(c,h,p,n):
+    normal=n.removeprefix('auto')
+    shifted='rx' in normal or 'small' in normal
+    c,h,p=front(c,h,p,normal.replace('rx','rol').replace('small','rol'))
+    if 'auto' in n:
+        h=h.replace('if (!X86_WIDE && __builtin_cpu_supports("avx512bw")', 'if (__builtin_cpu_supports("avx512bw")')
+    if shifted:
+        a=p.index('/* primary */',p.index('} x86_scan64 = {'))
+        b=p.index('#else',a)
+        v=list(map(int,re.findall(r'\d+',p[a:b])))
+        assert len(v)==8704 and v[:512]!=v[8192:]
+        banks=[v[i:i+512]for i in range(0,len(v),512)]
+        assert all(banks[k]==banks[k&13]for k in range(16))
+        if 'rx' in normal:
+            z=banks[:14]
+            z[2]=banks[16]
+            key='WORD_CHOICE(rex) ? ((first & 13)*512) : 1024;'
+        else:
+            z=[banks[k] for k in (0,1,4,5,8,9,12,13,16)]
+            key='WORD_CHOICE(rex) ? (((first&1)<<9)|((first&12)<<8)) : 4096;'
+        flat=[x for r in z for x in r]
+        p=p[:a]+'/* primary */{'+', '.join(map(str,flat))+'},\n'+p[b:]
+        p=p.replace('primary[8704]',f'primary[{len(flat)}]',1)
+        assert 'WORD_CHOICE(rex) ? ((first & 15)*512) : 8192;' in h
+        h=h.replace('WORD_CHOICE(rex) ? ((first & 15)*512) : 8192;',key)
+    return c,h,p
 def rv(s,name):
     if 'gpr' in name:
         i=s.index('if ((unsigned)Reg - RISCV_X0')
@@ -161,7 +185,21 @@ void RISCV_LLVM_printInstruction(''').replace('MCInst_setIsAlias(MI,','assignAli
     if 'oper' in name:
         s=s.replace('static inline void printOperand(', 'static inline __attribute__((always_inline)) void printOperand(')
     return s
+def rv2(s,n):
+    if 'range' in n:
+        s=s.replace('#define GEN_UNCOMPRESS_INSTR','#define CAPSTONE_RISCV_ONLY\n#define GEN_UNCOMPRESS_INSTR').replace('#undef MCInst_addOperand2','#undef CAPSTONE_RISCV_ONLY\n#undef MCInst_addOperand2')
+    if 'inline' in n:
+        s=s.replace('#define GEN_UNCOMPRESS_INSTR','#define GEN_UNCOMPRESS_INSTR').replace('#include "RISCVGenCompressedInstructionsInfo.inc"', '#pragma clang attribute push(__attribute__((always_inline)), apply_to=function)\n#include "RISCVGenCompressedInstructionsInfo.inc"\n#pragma clang attribute pop')
+    if 'outline' in n:
+        s=s.replace('#include "RISCVGenCompressedInstructionsInfo.inc"', '#pragma clang attribute push(__attribute__((noinline)), apply_to=function)\n#include "RISCVGenCompressedInstructionsInfo.inc"\n#pragma clang attribute pop')
+    if 'plain' in n:
+        s=s.replace('#include <capstone/capstone.h>', '#undef RISCV_INLINE_REGISTER_CLASSES\n#include <capstone/capstone.h>')
+    if 'reg' in n:
+        s=s.replace('const char *doGetRegisterName(MCRegister Reg)', 'static inline const char *getPrintedName(MCRegister Reg)').replace('static inline void printRegName(SStream *O, MCRegister Reg)','const char *doGetRegisterName(MCRegister Reg){return getPrintedName(Reg);}\nstatic inline void printRegName(SStream *O, MCRegister Reg)').replace('const char *name = doGetRegisterName(Reg);','const char *name = getPrintedName(Reg);')
+    return rv(s,n)
 
+labels=['avx', 'rol', 'rx', 'small', 'fastrol', 'fastrx', 'fastsmall', 'vexrol', 'vexrx', 'vexsmall', 'vexprerol', 'vexprerx', 'flatrol', 'autorol', 'autorx', 'autosmall']
+rvlabels=['flagtrie', 'range', 'rangeflagtrie', 'flag', 'trie', 'inline', 'rangeinline', 'outline', 'plain', 'plainflagtrie', 'reg', 'regflagtrie']
 folder=src/'arch/X86'
 p=(folder/'X86GenWordScan.inc').read_text()
 c=(src/arch).read_text()
@@ -170,7 +208,7 @@ if platform.machine()=='x86_64':
     for name in ['control']+labels:
         trialpath=build/name
         trialpath.mkdir(exist_ok=True)
-        data,header,ppp=front(c,h,p,name)
+        data,header,ppp=bank(c,h,p,name)
         (trialpath/'X86GenWordScan.inc').write_text(ppp)
         obj=compile_one(name,arch,data,header)
         link(name,[obj])
@@ -179,7 +217,7 @@ if platform.machine()=='x86_64':
         (asm/(name+'.asm')).write_text('\n'.join(k for k in out.split('\n\n') if 'x64_nextVector>:' in k))
 else:
     printer='arch/RISCV/RISCVInstPrinter.c'
-    for name in ('control','flagtrie'):
-        obj=compile_one(name,printer,rv((src/printer).read_text(),name))
+    for name in ['control']+rvlabels:
+        obj=compile_one(name,printer,rv2((src/printer).read_text(),name))
         link(name,[obj])
         if name=='control':assert (build/'world-control').read_bytes()==(build/'world-word').read_bytes()
