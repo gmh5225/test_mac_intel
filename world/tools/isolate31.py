@@ -39,69 +39,52 @@ def link(n,objects,ref='word'):
         for isa in ['armel','armhf','arm64','ppc64el','riscv64']:
             sp.run([w/'records',isa,'samples/'+isa+'-bash.text'],check=True,stdout=f)
     assert (e/('rec-'+n+'.txt')).read_bytes()==(e/'records-word.txt').read_bytes()
-    (w/'records').unlink()
-def change(s,a,b):
-    assert s.count(a)==1,a
-    return s.replace(a,b)
-def initialize(s,n):
-    stmt='if (constructed)\n\t\tMCInst_InitStorage(&mci, handle->arch, false);'
-    loc=s.index(stmt)
-    # Delegated decoder + printer + mapping and absence of post-printer were already checked.
-    body=s[s.index('#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS\n\tuint16_t length = 4;',s.index('cs_decode_full_insn_body')):loc]
-    assert 'const bool constructed = id != CS_MIXED_FULL_INIT;' in body
-    prolog='''if (constructed) {
-        memset(&mci, 0, offsetof(MCInst, Operands) + sizeof(mci.Operands[0]));
-        /* flat_insn, address and csh are assigned immediately below. */
-'''
-    if n=='image':
-        init='''        static const MCInst defaults = { .tied_op_idx = { TIES } };
-        const size_t tail = offsetof(MCInst, x86opsize);
-        memcpy((char *)&mci + tail, (const char *)&defaults + tail, sizeof(mci)-tail);
-'''.replace('TIES',', '.join(['-1']*48))
-        init+='        _Static_assert(MAX_MC_OPS == 48, "tie defaults");\n'
-    elif n=='ranges':
-        init='''        memset((char *)&mci + offsetof(MCInst, x86opsize), 0,
-               offsetof(MCInst, tied_op_idx) - offsetof(MCInst, x86opsize));
-        memset(mci.tied_op_idx, -1, sizeof(mci.tied_op_idx));
-        memset((char *)&mci + offsetof(MCInst, ac_idx), 0, sizeof(mci)-offsetof(MCInst, ac_idx));
-'''
-    else:raise AssertionError(n)
-    return change(s,stmt,prolog+init+'    }')
-def printer(n,path,ed):
-    return (n,[(path,ed)])
-cs='cs.c';ap='arch/ARM/ARMInstPrinter.c';mp='arch/ARM/ARMMapping.c'
-pp='arch/PowerPC/PPCInstPrinter.c';rv='arch/RISCV/RISCVInstPrinter.c'
-def flag(name):return lambda s:'#undef '+name+'\n'+s
+patches=json.loads(Path('tools/choices31.json').read_text())
+arm='arch/ARM/ARMInstPrinter.c'
+mp='arch/ARM/ARMMapping.c'
+x86='arch/X86/X86WordDecoder.c'
+cs='cs.c'
+source={'ctrl':[arm,mp,x86,cs],'armval':[arm,mp],'armscalar':[mp],'armoutval':[arm,mp],'armfold':[mp],'foldval':[arm,mp],'compact':[x86],'parallel':[x86],'direct':[x86],'padcopy':[cs],'tailcopy':[cs]}
 same=lambda s:s
-def guard(s):
-    # Only compare the legacy split scanner membership on details. Never skip the illegal reset.
-    nextcs=Path('capstone-next/cs.c').read_text()
-    k='MCInst mci;\n#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS\n'
-    a=s.index(k,s.index('cs_decode_full_insn_body'))+len(k);b=s.index('#endif',a)
-    old=nextcs.index(k,nextcs.index('cs_decode_full_insn_body'))+len(k)
-    return s[:a]+'\textern bool MCInst_UsesConstructedOperands(const cs_struct *);\n'+nextcs[old:nextcs.index('#endif',old)]+s[b:]
-def oldStorage(s):
-    p=Path('capstone-next/MCInstStorage.c').read_text()
-    a=p.index('CAPSTONE_INTERNAL bool MCInst_UsesConstructedOperands')
-    return s+'\n#ifdef CAPSTONE_MIXED_NATIVE_OPERANDS\n'+p[a:]
-def fold(s):
-    patch=json.loads(Path('tools/arm-fold.json').read_text())
-    path=src/'arch/ARM/ARMMapping.c'
-    sp.run(['git','-C',src,'apply','--check','-'],input=patch,text=True,check=True)
+def runpatch(x,rev=False):
+    cmd=['git','-C',src,'apply']+(['-R'] if rev else [])
+    sp.run(cmd+['--check','-'],input=x,text=True,check=True)
+    sp.run(cmd+['-'],input=x,text=True,check=True)
+def checks(n,samples):
+    replay=build/n/'records'
+    out=b''.join(sp.check_output([replay,isa,'samples/'+sample+'.text'])for isa,sample in samples)
+    name='v3' if samples[0][0]=='x64' else 'sqlite'
+    (e/(name+'-'+n+'.txt')).write_bytes(out)
+    assert len(out.splitlines())==8*len(samples)
+    if n!='ctrl':assert out==(e/(name+'-ctrl.txt')).read_bytes()
+for n,objs in source.items():
+    if n in ('compact','parallel','direct') and platform.machine()!='aarch64':continue
+    pp=patches.get(n)
+    if pp:
+        # Applying overlapping staged diffs in one invocation is ambiguous.
+        parts=[patches['armfold'],patches['armval']] if n=='foldval' else [pp]
+    else:parts=[]
+    for p in parts:runpatch(p)
     try:
-        sp.run(['git','-C',src,'apply','-'],input=patch,text=True,check=True)
-        return path.read_text()
-    finally:path.write_text(s)
-variants=[('control',[(cs,same),(ap,same),(pp,same),(rv,same)]),
-          ('splitguard',[(cs,guard),('MCInstStorage.c',oldStorage)]),
-          ('image',[(cs,lambda s:initialize(s,'image'))]),('ranges',[(cs,lambda s:initialize(s,'ranges'))]),
-          printer('oldmarkup',ap,flag('CAPSTONE_INLINE_PRINTER_MARKUP')),printer('oldpp',pp,flag('CAPSTONE_PPC_MIXED_PRINT')),
-          printer('oldrv',rv,lambda s:change(flag('RISCV_INLINE_REGISTER_CLASSES')(s),'#if defined(RISCV_INLINE_EXPANSION_COPY) && defined(__clang__)\n/* Expand', '#if 0\n/* Expand').replace('#if defined(RISCV_INLINE_EXPANSION_COPY) && defined(__clang__)\n#pragma clang attribute pop','#if 0\n#pragma clang attribute pop')),
-          printer('armfold',mp,fold)]
-for n,objects in variants:
-    objs=[compileobj(n,p,edit)for p,edit in objects]
-    link(n,objs)
-    with (e/(n+'.sym')).open('w')as f:
-        syms=sp.check_output(['nm','-nS',build/('world-'+n)],text=True)
-        print('\n'.join(l for l in syms.splitlines() if any(t in l for t in ('cs_decode_full_insn','MCInst_MixedScan','MCInst_UsesConstructedOperands','_printer','PPC_map_detail','_nextParallel','_nextPredicated','ARM_printInst','PPC_printInst','RISCV_LLVM_printInstruction'))),file=f)
-    for o in objs:o.unlink()
+        if n in ('parallel','compact'):
+            cm=build/'word'
+            gen=build/n/'generator'
+            gen.parent.mkdir(exist_ok=True)
+            sp.run(['clang++-18','-O2','-std=c++17','-I'+str(src/'suite/synctools'),'-I'+str(src/'include'),src/'suite/synctools/x86_word_scan.cpp','-o',gen],check=True)
+            sp.run([gen,src/'arch/X86/X86GenWordScan.inc','--check'],check=True)
+            gen.unlink()
+        objects=[compileobj(n,path,same)for path in objs]
+        link(n,objects)
+        if n=='ctrl':assert (build/'world-ctrl').read_bytes()==(build/'world-word').read_bytes()
+        samples=[(a,a+'-sqlite') for a in ['armel','armhf','ppc64el','riscv64']]
+        if n in ('compact','parallel','direct','ctrl'):checks(n,[('x64','simd64-synthetic'),('x64','putty-amd64')])
+        if n not in ('compact','parallel','direct'):checks(n,samples)
+        (build/n/'records').unlink()
+        for obj in objects:
+            if n in ('compact','parallel','direct','ctrl') and obj.name=='X86WordDecoder.c.o':
+                o=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',obj],text=True)
+                (e/(n+'-scan.asm')).write_text('\n'.join(b for b in o.split('\n\n')if '<x64_nextParallel>:' in b or '<x64_nextPredicated>:' in b))
+            obj.unlink()
+    finally:
+        for p in reversed(parts):runpatch(p,True)
+    assert not sp.check_output(['git','-C',src,'diff','--name-only']).strip()
