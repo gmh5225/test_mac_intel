@@ -58,7 +58,6 @@ def checks(n,samples):
     assert len(out.splitlines())==8*len(samples)
     if n!='ctrl':assert out==(e/(name+'-ctrl.txt')).read_bytes()
 for n,objs in source.items():
-    if n in ('compact','parallel','direct') and platform.machine()!='aarch64':continue
     pp=patches.get(n)
     if pp:
         # Applying overlapping staged diffs in one invocation is ambiguous.
