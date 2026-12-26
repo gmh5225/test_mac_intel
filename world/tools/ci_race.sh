@@ -25,8 +25,8 @@ apply_trial() {
   echo "capstone-$name-tree $tree" >>evidence/rivals.txt
   test "$tree" = "$expected"
 }
-apply_trial perf word trial f44db1207053d1cd00abd8d9b56fe7e5ec0a428c
-apply_trial word start rex 63294e843103f8ed1841e6ea28861221d7fc4930
+apply_trial perf word trial f4ba86aa22abda298faa3ed6a21c7397679f2f9d
+apply_trial word start rex e09e17252face6fe926cdc430455ee2b0538c974
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
