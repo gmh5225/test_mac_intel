@@ -22,6 +22,8 @@ typedef struct {
 	unsigned step;
 } target;
 static const target targets[] = {
+    { "x32", CS_ARCH_X86, CS_MODE_32, 1 },
+    { "x64", CS_ARCH_X86, CS_MODE_64, 1 },
 	{ "arm64", CS_ARCH_AARCH64, CS_MODE_ARM, 4 },
 	{ "armel", CS_ARCH_ARM, CS_MODE_ARM, 4 },
 	{ "armhf", CS_ARCH_ARM, CS_MODE_THUMB, 2 },

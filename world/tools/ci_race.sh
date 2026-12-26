@@ -44,12 +44,12 @@ for name in "${names[@]}"; do
 done
 test "$(wc -l <evidence/records-word.txt)" -eq 40
 diff -u evidence/records-{next,word}.txt
-python3 -I tools/variants.py
-sha256sum build/world-* >>evidence/rivals.txt
 # Keep the synthetic AVX2/FMA section separate from whole application inputs.
 python3 -I tools/simd_input.py
 clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
   -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
 llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
 sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
+python3 -I tools/variants.py
+sha256sum build/world-* >>evidence/rivals.txt
 taskset -c 0 python3 -I tools/phases.py | tee evidence/table.txt
