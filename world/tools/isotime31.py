@@ -35,6 +35,4 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl mapped predicate both','ppc:ppc64el-bash:df ppc:ppc64el-sqlite:df')
-bench('word next ctrl dispatch','rv64:riscv64-bash:df rv64:riscv64-sqlite:df')
-bench('word next ctrl both dispatch','a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d x64:amd64-openblas:d x64:simd64-synthetic:s')
+bench('word next ctrl direct vexrow','x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64:s x64:amd64-bash:s x64:amd64-crypto:s x64:amd64-avcodec:s x32:putty-pe32:s t32:armhf-bash:d a32:armel-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d')

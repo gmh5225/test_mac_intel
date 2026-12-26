@@ -44,8 +44,7 @@ arm='arch/ARM/ARMInstPrinter.c'
 mp='arch/ARM/ARMMapping.c'
 x86='arch/X86/X86WordDecoder.c'
 cs='cs.c'
-pp='arch/PowerPC/PPCMapping.c';rv='arch/RISCV/RISCVMapping.c'
-source={'ctrl':[pp,rv], 'mapped':[pp], 'predicate':[pp], 'both':[pp], 'dispatch':[rv]}
+source={'ctrl':[x86], 'direct':[x86], 'vexrow':[x86]}
 same=lambda s:s
 def runpatch(x,rev=False):
     cmd=['git','-C',src,'apply']+(['-R'] if rev else [])
@@ -63,11 +62,11 @@ for n,objs in source.items():
     pp=patches.get(n)
     if pp:
         # Applying overlapping staged diffs in one invocation is ambiguous.
-        parts=[patches['armfold'],patches['armval']] if n=='foldval' else [patches['mapped'],patches['predicate']] if n=='both' else [pp]
+        parts=[patches['armfold'],patches['armval']] if n=='foldval' else [pp]
     else:parts=[]
     for p in parts:runpatch(p)
     try:
-        if n in ('parallel','compact'):
+        if n=='vexrow':
             cm=build/'word'
             gen=build/n/'generator'
             gen.parent.mkdir(exist_ok=True)
@@ -78,11 +77,11 @@ for n,objs in source.items():
         link(n,objects)
         if n=='ctrl':assert (build/'world-ctrl').read_bytes()==(build/'world-word').read_bytes()
         samples=[(a,a+'-sqlite') for a in ['armel','armhf','ppc64el','riscv64']]
-        if n in ('compact','parallel','direct','ctrl'):checks(n,[('x64','simd64-synthetic'),('x64','putty-amd64')])
-        if n not in ('compact','parallel','direct'):checks(n,samples)
+        if n in ('vexrow','direct','ctrl'):checks(n,[('x64','simd64-synthetic'),('x64','putty-amd64')])
+        if n=='ctrl':checks(n,samples)
         (build/n/'records').unlink()
         for obj in objects:
-            if n in ('compact','parallel','direct','ctrl') and obj.name=='X86WordDecoder.c.o':
+            if n in ('vexrow','direct','ctrl') and obj.name=='X86WordDecoder.c.o':
                 o=sp.check_output(['llvm-objdump-18','-dr','--no-show-raw-insn',obj],text=True)
                 (e/(n+'-scan.asm')).write_text('\n'.join(b for b in o.split('\n\n')if '<x64_nextParallel>:' in b or '<x64_nextPredicated>:' in b))
             obj.unlink()
