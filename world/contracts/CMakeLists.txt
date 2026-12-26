@@ -38,7 +38,7 @@ enable_testing()
 get_directory_property(defs DIRECTORY "${CAPSTONE_SOURCE}" COMPILE_DEFINITIONS)
 set(cases x86_encoding_accuracy mixed_scan x86_scan_batch x86_simple_output x86_x87_environment
           instruction_bytes sstream arm_private_stream aarch64_scan
-          ppc_register_syntax riscv_scan_options api mips_single)
+          ppc_register_syntax riscv_scan_options api mips_single detail_option)
 if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
   list(APPEND cases x86_x87_environment_hardware)
 endif()
