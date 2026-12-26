@@ -35,4 +35,4 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl direct vexrow','x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64:s x64:amd64-bash:s x64:amd64-crypto:s x64:amd64-avcodec:s x32:putty-pe32:s t32:armhf-bash:d a32:armel-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d')
+bench('word next ctrl direct','x64:simd64-synthetic:s x64:amd64-openblas:s x64:putty-amd64:s x64:amd64-bash:s x64:amd64-crypto:s x64:amd64-avcodec:s x32:putty-pe32:s t32:armhf-bash:d a32:armel-bash:d ppc:ppc64el-bash:d rv64:riscv64-bash:d')

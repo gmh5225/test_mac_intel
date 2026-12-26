@@ -3,6 +3,11 @@
 set -euo pipefail
 mkdir -p evidence build samples
 { lscpu; clang-18 --version; rustc --version; uname -a; } > evidence/host.txt
+# All non-V3 allocations are predeclared no-op controls, not measurements.
+if ! grep -Eq '^Model name:[[:space:]]+Neoverse-V3[[:space:]]*$' evidence/host.txt; then
+  printf 'allocation is not V3; no timing attempted\n' >evidence/not-v3.txt
+  exit 0
+fi
 export CC=clang-18 CXX=clang++-18
 for ref in $CAPSTONE_REFS; do
   name=${ref%%=*}; commit=${ref#*=}
