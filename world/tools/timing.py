@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl mapshape window tailbypass tailform totals','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s')
-bench('word next ctrl totals','x32:putty-pe32:sd t32:armhf-bash:d ppc:ppc64el-bash:d')
+bench('word next ctrl checked reader group groupreader all','a32:armel-bash:fd t32:armhf-bash:fd a32:armel-sqlite:fd t32:armhf-sqlite:fd')
+bench('word next ctrl group groupreader','a64:arm64-bash:d ppc:ppc64el-bash:d x32:putty-pe32:d')

@@ -1,140 +1,138 @@
 {
-  "tag": "v332",
+  "tag": "armb32",
   "phases": [
     [
-      "word next ctrl mapshape window tailbypass tailform totals",
-      "x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s"
+      "word next ctrl checked reader group groupreader all",
+      "a32:armel-bash:fd t32:armhf-bash:fd a32:armel-sqlite:fd t32:armhf-sqlite:fd"
     ],
     [
-      "word next ctrl totals",
-      "x32:putty-pe32:sd t32:armhf-bash:d ppc:ppc64el-bash:d"
+      "word next ctrl group groupreader",
+      "a64:arm64-bash:d ppc:ppc64el-bash:d x32:putty-pe32:d"
     ]
   ],
   "records": [
     [
-      "x64",
-      "simd64-synthetic"
+      "armel",
+      "armel-bash"
     ],
     [
-      "x64",
-      "putty-amd64"
+      "armel",
+      "armel-sqlite"
     ],
     [
-      "x32",
-      "putty-pe32"
+      "armhf",
+      "armhf-bash"
+    ],
+    [
+      "armhf",
+      "armhf-sqlite"
     ]
   ],
   "variants": {
     "ctrl": {
       "files": [
-        "arch/X86/X86WordDecoder.c"
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
       ],
       "patches": [],
       "tree": "cb2e0a0339eb5ecdcf118efb1f507817494f2465",
       "generator": false
     },
-    "mapshape": {
+    "group": {
       "files": [
-        "arch/X86/X86WordDecoder.c"
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
       ],
       "patches": [
-        "--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -741,7 +741,7 @@\n /* C5 implies map 1 and W=0. Use constant shifts on either side of\n  * the C4 map check, which already needs to distinguish the two. */\n WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,\n-\t\t\t\t\t    bool three, uint32_t *id)\n+\t\t\t\t\t    bool three, bool parallel, uint32_t *id)\n {\n \tconst uint32_t opcode = fields >> 8 & 255;\n \tconst uint32_t memory = (fields >> 16 & 255) < 0xc0;\n@@ -757,6 +757,16 @@\n \tconst uint32_t map = header >> 13;\n \tif (three && map)\n \t\treturn 4 + tail + (map - 1);\n+\t#if X86_WIDE && defined(X86_SVE_SCAN)\n+\tif (parallel) {\n+\t\t/* Valid map-1 roots have one ModR/M byte, except VZERO*.\n+\t\t * The four immediates below and the exception are checked for\n+\t\t * every admitted plan by x86_word_scan.cpp. Invalid plans\n+\t\t * cannot commit a length. Keep the actual ID and vvvv guard. */\n+\t\tconst unsigned imm = opcode == 0x70 || opcode - 0xc4 < 3;\n+\t\treturn 3 + three + (opcode == 0x77 ? 0 : tail) + imm;\n+\t}\n+#endif\n \tconst uint32_t bits = x86_scan64.vex_shape[opcode];\n \treturn 3 + three + (bits & 1) + ((bits >> 1) & tail);\n }\n@@ -808,7 +818,7 @@\n \tif (X86_WIDE && (first & 0xfe) == 0xc4) {\n \t\tif (first & 1) {\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 8),\n-\t\t\t\t\t\t\tfirst >> 8 & 7, false,\n+\t\t\t\t\t\t\tfirst >> 8 & 7, false, split_map,\n \t\t\t\t\t\t\t&id);\n \t\t} else {\n \t\t\tconst uint32_t map = first >> 8 & 31;\n@@ -818,7 +828,7 @@\n \t\t\t\t\t\t(first >> 20 & 8) |\n \t\t\t\t\t\t(first >> 16 & 7);\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 16),\n-\t\t\t\t\t\t\theader, true, &id);\n+\t\t\t\t\t\t\theader, true, split_map, &id);\n \t\t}\n \t} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {\n \t\tconst uint8_t lead = (uint8_t)first;\n--- a/suite/synctools/x86_word_scan.cpp\n+++ b/suite/synctools/x86_word_scan.cpp\n@@ -528,6 +528,10 @@\n \t\t\t// decision. Only successful entries can publish the length.\n \t\t\tconst unsigned shape = (modrm ? 14 : 0) | immediate;\n \t\t\tif (i < 256) {\n+\t\t\t\tconst bool parallel_modrm = i != 0x77;\n+\t\t\t\tconst bool parallel_imm = i == 0x70 || i - 0xc4 < 3;\n+\t\t\t\tif (parallel_modrm != modrm || parallel_imm != !!immediate)\n+\t\t\t\t\tdie(\"unhandled parallel VEX shape: %#x\", root);\n \t\t\t\tif (seen && shapes[i] != shape)\n \t\t\t\t\tdie(\"VEX length depends on selector: %#x\",\n \t\t\t\t\t    root);\n"
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -48,6 +48,33 @@\n #define CONCAT_(a, b) a##_##b\n \n #define DEBUG_TYPE \"asm-printer\"\n+\n+/* Avoid entering the out-of-line group dispatcher when the printer\n+ * is producing text only. Keep the mapper's own gates for all other\n+ * callers (including direct callers of its unmodified private ABI). */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+static inline void ARM_print_detail_0(MCInst *MI, int group, size_t op)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_0(MI, group, op);\n+}\n+\n+static inline void ARM_print_detail_1(MCInst *MI, int group, size_t op, uint64_t a)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_1(MI, group, op, a);\n+}\n+\n+static inline void ARM_print_detail_2(MCInst *MI, int group, size_t op, uint64_t a, uint64_t b)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_2(MI, group, op, a, b);\n+}\n+#define ARM_add_cs_detail_0(...) ARM_print_detail_0(__VA_ARGS__)\n+#define ARM_add_cs_detail_1(...) ARM_print_detail_1(__VA_ARGS__)\n+#define ARM_add_cs_detail_2(...) ARM_print_detail_2(__VA_ARGS__)\n+#endif\n+\n \n // Static function declarations. These are functions which have the same identifiers\n // over all architectures. Therefor they need to be static.\n@@ -156,20 +183,34 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (!ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n }\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
       ],
-      "tree": "dad29e5a5b9dbe83e4e907b7f1e1163dd76959ae",
-      "generator": true
-    },
-    "window": {
-      "files": [
-        "arch/X86/X86WordDecoder.c"
-      ],
-      "patches": [
-        "--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -798,11 +798,9 @@\n /* The caller initializes *result to zero. Only a nonzero ID commits\n  * the length; early prefix failures and rejected plans leave a miss. */\n WORD_INLINE uint32_t X86_FUNCTION(scan)(const uint8_t *code, uint32_t *result,\n-\t\t\t\t\tbool split_map)\n+\t\t\t\t\tbool split_map, uint64_t bytes)\n {\n \tconst uint8_t *lengths = x86_scan32.address_length;\n-\tuint64_t bytes;\n-\tmemcpy(&bytes, code, sizeof(bytes));\n \tconst uint32_t first = (uint32_t)bytes;\n \tuint32_t id, length;\n \tif (X86_WIDE && (first & 0xfe) == 0xc4) {\n@@ -959,6 +957,36 @@\n \t} \\\n \tX86_DEFINE_NEXT(name, output, name, false, false)\n \n+/* Every next handler reaches this block with at least X86_READ_AHEAD bytes.\n+ * Reuse one input window for the scalar decoder and the masked destination\n+ * store. No read past input and no write beyond instruction length. */\n+#if X86_WIDE && defined(X86_SVE_WINDOW)\n+#define X86_WINDOW_VAR uint8x16_t window;\n+#define X86_LOAD_WINDOW(parallel) \\\n+\tdo { \\\n+\t\tif (parallel) { \\\n+\t\t\twindow = vld1q_u8(at); \\\n+\t\t\tbytes = vgetq_lane_u64(vreinterpretq_u64_u8(window), 0); \\\n+\t\t} else \\\n+\t\t\tmemcpy(&bytes, at, sizeof(bytes)); \\\n+\t} while (0)\n+#define X86_PUT_WINDOW(parallel, id, where, length, masked) \\\n+\tdo { \\\n+\t\tif (parallel) { \\\n+\t\t\tinsn->id = (id); \\\n+\t\t\tinsn->address = (where); \\\n+\t\t\tinsn->size = (uint16_t)(length); \\\n+\t\t\tsvst1_u8(svwhilelt_b8_u32(0, (length)), insn->bytes, \\\n+\t\t\t\t svset_neonq_u8(svundef_u8(), window)); \\\n+\t\t} else \\\n+\t\t\tx86_write_header(insn, id, where, length, at, masked); \\\n+\t} while (0)\n+#else\n+#define X86_WINDOW_VAR\n+#define X86_LOAD_WINDOW(parallel) memcpy(&bytes, at, sizeof(bytes))\n+#define X86_PUT_WINDOW(parallel, id, where, length, masked) \\\n+\tx86_write_header(insn, id, where, length, at, masked)\n+#endif\n #define X86_DEFINE_NEXT(name, output, fallback, masked, split_map) \\\n \tWORD_INLINE bool X86_FUNCTION( \\\n \t\tnext##name)(csh ud, const uint8_t **code, size_t *size, \\\n@@ -980,16 +1008,18 @@\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n \t\t\tuint32_t id = 0; \\\n-\t\t\tconst uint32_t length = \\\n-\t\t\t\tleft >= X86_READ_AHEAD ? \\\n-\t\t\t\t\tX86_FUNCTION(scan)(at, &id, \\\n-\t\t\t\t\t\t\t   split_map) : \\\n-\t\t\t\t\t0; \\\n+\t\t\tuint64_t bytes; \\\n+\t\t\tX86_WINDOW_VAR \\\n+\t\t\tuint32_t length = 0; \\\n+\t\t\tif (left >= X86_READ_AHEAD) { \\\n+\t\t\t\tX86_LOAD_WINDOW(split_map); \\\n+\t\t\t\tlength = X86_FUNCTION(scan)(at, &id, split_map, bytes); \\\n+\t\t\t} \\\n \t\t\tif (WORD_UNLIKELY(!id)) \\\n \t\t\t\treturn X86_FUNCTION(rare##fallback)( \\\n \t\t\t\t\tud, code, size, address, insn); \\\n \t\t\tconst uint64_t where = *address; \\\n-\t\t\tx86_write_header(insn, id, where, length, at, masked); \\\n+\t\t\tX86_PUT_WINDOW(split_map, id, where, length, masked); \\\n \t\t\tinsn->mnemonic[0] = insn->op_str[0] = 0; \\\n \t\t\thandle->errnum = CS_ERR_OK; \\\n \t\t\t*code = at + length; \\\n@@ -1100,6 +1130,9 @@\n #endif\n #endif\n #undef X86_DEFINE_NEXT\n+#undef X86_WINDOW_VAR\n+#undef X86_LOAD_WINDOW\n+#undef X86_PUT_WINDOW\n #undef X86_DEFINE_DECODERS\n \n static x86_word_iter X86_FUNCTION(select)(const cs_struct *handle)\n--- a/arch/X86/X86WordDecoder.c\n+++ b/arch/X86/X86WordDecoder.c\n@@ -81,6 +81,10 @@\n #include <sys/auxv.h>\n #if defined(AT_HWCAP) && defined(HWCAP_SVE)\n #include <arm_sve.h>\n+#if __has_include(<arm_neon_sve_bridge.h>)\n+#include <arm_neon_sve_bridge.h>\n+#define X86_SVE_WINDOW 1\n+#endif\n #define X86_SVE_SCAN __attribute__((target(\"sve\")))\n #endif\n #endif\n"
-      ],
-      "tree": "68dd7c74d1e8207967ac83dbce35c8af064f4bb3",
+      "tree": "eda01fd38418a71adbf73abd823e52b2c26b1b40",
       "generator": false
     },
-    "tailbypass": {
+    "all": {
       "files": [
-        "arch/X86/X86WordDecoder.c"
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
       ],
       "patches": [
-        "--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -738,16 +738,35 @@\n \treturn true;\n }\n \n+#if X86_WIDE && defined(X86_SVE_SCAN)\n+WORD_INLINE uint32_t X86_FUNCTION(vex_tail)(uint32_t field)\n+{\n+\t/* The common zero/disp8 cases use only the low five bits.\n+\t * Indexing the general length table also waits for the first\n+\t * SIB byte. Bypass it when the mode determines the full tail. */\n+\tconst uint32_t mod = field >> 6 & 3;\n+\tconst uint32_t sib = (field & 7) == 4;\n+\tif (WORD_LIKELY(mod == 1 || (mod == 0 && !sib && (field & 7) != 5)))\n+\t\treturn 1 + mod + sib;\n+\treturn x86_scan32.address_length[field & 2047];\n+}\n+#endif\n+\n /* C5 implies map 1 and W=0. Use constant shifts on either side of\n  * the C4 map check, which already needs to distinguish the two. */\n WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,\n-\t\t\t\t\t    bool three, uint32_t *id)\n+\t\t\t\t\t    bool three, bool parallel, uint32_t *id)\n {\n \tconst uint32_t opcode = fields >> 8 & 255;\n \tconst uint32_t memory = (fields >> 16 & 255) < 0xc0;\n \tconst uint32_t plan =\n \t\tx86_scan64.vex[header | opcode << 5 | memory << 4];\n+\t#if X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst uint32_t tail = parallel ? X86_FUNCTION(vex_tail)(fields >> 16) :\n+\t\tx86_scan32.address_length[fields >> 16 & 2047];\n+#else\n \tconst uint32_t tail = x86_scan32.address_length[fields >> 16 & 2047];\n+#endif\n \t/* vvvv is inverted on the wire. The plan tests all four bits for\n \t * reserved forms, none for forms with a register operand. */\n \tconst uint32_t invalid = plan & (~fields >> 3) & 15;\n@@ -808,7 +827,7 @@\n \tif (X86_WIDE && (first & 0xfe) == 0xc4) {\n \t\tif (first & 1) {\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 8),\n-\t\t\t\t\t\t\tfirst >> 8 & 7, false,\n+\t\t\t\t\t\t\tfirst >> 8 & 7, false, split_map,\n \t\t\t\t\t\t\t&id);\n \t\t} else {\n \t\t\tconst uint32_t map = first >> 8 & 31;\n@@ -818,7 +837,7 @@\n \t\t\t\t\t\t(first >> 20 & 8) |\n \t\t\t\t\t\t(first >> 16 & 7);\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 16),\n-\t\t\t\t\t\t\theader, true, &id);\n+\t\t\t\t\t\t\theader, true, split_map, &id);\n \t\t}\n \t} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {\n \t\tconst uint8_t lead = (uint8_t)first;\n"
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -48,6 +48,40 @@\n #define CONCAT_(a, b) a##_##b\n \n #define DEBUG_TYPE \"asm-printer\"\n+\n+/* Avoid entering the out-of-line group dispatcher when the printer\n+ * is producing text only. Keep the mapper's own gates for all other\n+ * callers (including direct callers of its unmodified private ABI). */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+static inline void ARM_print_detail_0(MCInst *MI, int group, size_t op)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_0(MI, group, op);\n+}\n+\n+static inline void ARM_print_detail_1(MCInst *MI, int group, size_t op, uint64_t a)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_1(MI, group, op, a);\n+}\n+\n+static inline void ARM_print_detail_2(MCInst *MI, int group, size_t op, uint64_t a, uint64_t b)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_2(MI, group, op, a, b);\n+}\n+\n+static inline void ARM_print_detail_imm(MCInst *MI, unsigned pos, arm_op_type type, int64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_set_detail_op_imm(MI, pos, type, value);\n+}\n+#define ARM_add_cs_detail_0(...) ARM_print_detail_0(__VA_ARGS__)\n+#define ARM_add_cs_detail_1(...) ARM_print_detail_1(__VA_ARGS__)\n+#define ARM_add_cs_detail_2(...) ARM_print_detail_2(__VA_ARGS__)\n+#define ARM_set_detail_op_imm(...) ARM_print_detail_imm(__VA_ARGS__)\n+#endif\n+\n \n // Static function declarations. These are functions which have the same identifiers\n // over all architectures. Therefor they need to be static.\n@@ -156,20 +190,34 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (!ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n }\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
       ],
-      "tree": "7c1834dede020891d2b168072cf6bdf373ab1691",
+      "tree": "66c85ef342b768b2fa5f7887176740a508b7088b",
       "generator": false
     },
-    "tailform": {
+    "reader": {
       "files": [
-        "arch/X86/X86WordDecoder.c"
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
       ],
       "patches": [
-        "--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -738,16 +738,36 @@\n \treturn true;\n }\n \n+#if X86_WIDE && defined(X86_SVE_SCAN)\n+WORD_INLINE uint32_t X86_FUNCTION(vex_tail)(uint32_t field)\n+{\n+\tconst uint32_t lo = (uint8_t)field;\n+\tconst uint32_t mod = lo >> 6;\n+\tif (mod == 3)\n+\t\treturn 1;\n+\tconst uint32_t sib = (lo & 7) == 4;\n+\tconst bool disp32 = mod == 2 ||\n+\t\t\t    (mod == 0 && ((lo & 7) == 5 ||\n+\t\t\t\t\t (sib && ((field >> 8 & 7) == 5))));\n+\treturn 1 + sib + (mod == 1) + 4 * disp32;\n+}\n+#endif\n+\n /* C5 implies map 1 and W=0. Use constant shifts on either side of\n  * the C4 map check, which already needs to distinguish the two. */\n WORD_INLINE uint32_t X86_FUNCTION(vex_scan)(uint32_t fields, uint32_t header,\n-\t\t\t\t\t    bool three, uint32_t *id)\n+\t\t\t\t\t    bool three, bool parallel, uint32_t *id)\n {\n \tconst uint32_t opcode = fields >> 8 & 255;\n \tconst uint32_t memory = (fields >> 16 & 255) < 0xc0;\n \tconst uint32_t plan =\n \t\tx86_scan64.vex[header | opcode << 5 | memory << 4];\n+\t#if X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst uint32_t tail = parallel ? X86_FUNCTION(vex_tail)(fields >> 16) :\n+\t\tx86_scan32.address_length[fields >> 16 & 2047];\n+#else\n \tconst uint32_t tail = x86_scan32.address_length[fields >> 16 & 2047];\n+#endif\n \t/* vvvv is inverted on the wire. The plan tests all four bits for\n \t * reserved forms, none for forms with a register operand. */\n \tconst uint32_t invalid = plan & (~fields >> 3) & 15;\n@@ -808,7 +828,7 @@\n \tif (X86_WIDE && (first & 0xfe) == 0xc4) {\n \t\tif (first & 1) {\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 8),\n-\t\t\t\t\t\t\tfirst >> 8 & 7, false,\n+\t\t\t\t\t\t\tfirst >> 8 & 7, false, split_map,\n \t\t\t\t\t\t\t&id);\n \t\t} else {\n \t\t\tconst uint32_t map = first >> 8 & 31;\n@@ -818,7 +838,7 @@\n \t\t\t\t\t\t(first >> 20 & 8) |\n \t\t\t\t\t\t(first >> 16 & 7);\n \t\t\tlength = X86_FUNCTION(vex_scan)((uint32_t)(bytes >> 16),\n-\t\t\t\t\t\t\theader, true, &id);\n+\t\t\t\t\t\t\theader, true, split_map, &id);\n \t\t}\n \t} else if ((first & 255) == 0x66 || (first & 0xfe) == 0xf2) {\n \t\tconst uint8_t lead = (uint8_t)first;\n"
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_mcoperand(MCInst *MI, unsigned OpNum)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, MCInst_getOpVal(MI, OpNum));\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -156,10 +156,22 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (map_fill_detail_ops(MI)) {\n+#if ARM_USE_PLAIN_DETAIL_VALUE\n+\t\tARM_add_plain_mcoperand(MI, OpNo);\n+#else\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+#endif\n+\t}\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,7 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_mcoperand(MCInst *MI, unsigned OpNum);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
       ],
-      "tree": "66ce2b184982b5eb7d1841013889267a95f7f551",
+      "tree": "2b1146f4c2b19cfdf29f986eb3ad555af79b0185",
       "generator": false
     },
-    "totals": {
+    "groupreader": {
       "files": [
-        "arch/X86/X86WordDecoder.c"
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
       ],
       "patches": [
-        "--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -770,23 +770,23 @@\n {\n \tconst uint32_t first = (uint32_t)bytes;\n \tconst bool rex = (first & 0xf0) == 0x40;\n-\tconst unsigned bank = ((first & 15) + 1) * 512;\n+\tconst unsigned bank = (first & 15) * 512;\n \tconst uint32_t *plans = x86_scan64.primary;\n \tconst uint8_t *lengths = x86_scan32.address_length;\n-\tconst uint32_t a = plans[first & 255];\n+\tconst uint32_t a = plans[16 * 512 + (first & 255)];\n \tconst uint32_t b = plans[bank + (first >> 8 & 255)];\n \tconst uint32_t tail_a = lengths[first >> 8 & 2047];\n \tconst uint32_t tail_b = lengths[first >> 16 & 2047];\n \tuint32_t modrm, plan, length;\n \tbytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;\n \tif (WORD_UNLIKELY((bytes & 255) == 0x0f)) {\n-\t\tplan = plans[(rex ? bank : 0) + 256 + (bytes >> 8 & 255)];\n+\t\tplan = plans[(rex ? bank : 16 * 512) + 256 + (bytes >> 8 & 255)];\n \t\tmodrm = (uint32_t)(bytes >> 16);\n-\t\tlength = rex + ((plan >> 3) & 15) +\n+\t\tlength = ((plan >> 3) & 15) +\n \t\t\t (plan & lengths[modrm & 2047]);\n \t} else {\n \t\tplan = WORD_CHOICE(rex) ? b : a;\n-\t\tlength = WORD_CHOICE(rex) ? 1 + ((b >> 3) & 15) + (b & tail_b) :\n+\t\tlength = WORD_CHOICE(rex) ? ((b >> 3) & 15) + (b & tail_b) :\n \t\t\t\t\t    ((a >> 3) & 15) + (a & tail_a);\n \t\tmodrm = (uint32_t)(bytes >> 8);\n \t}\n@@ -898,7 +898,7 @@\n \t\tconst bool rex = (first & 0xf0) == 0x40;\n \t\tbytes = WORD_CHOICE(rex) ? bytes >> 8 : bytes;\n \t\tconst bool escaped = (bytes & 255) == 0x0f;\n-#ifdef X86_MASKED\n+#if defined(X86_MASKED) || defined(X86_SVE_SCAN)\n \t\t/* REX 40..4F select banks 0..15 directly; bank 16 has\n \t\t * no prefix. No increment on the opcode-to-length path. */\n \t\tconst unsigned base =\n@@ -927,7 +927,7 @@\n \t\t}\n \t\tconst uint32_t tail = lengths[modrm & 2047];\n \t\tlength = ((plan >> 3) & 15) + (plan & tail);\n-#ifndef X86_MASKED\n+#if !defined(X86_MASKED) && !defined(X86_SVE_SCAN)\n \t\tlength += rex;\n #endif\n #endif\n--- a/suite/synctools/x86_word_scan.cpp\n+++ b/suite/synctools/x86_word_scan.cpp\n@@ -159,7 +159,7 @@\n \t\t// Number the prefixed banks by the low nibble of REX.\n \t\t// The unprefixed bank is the only one without the extra byte.\n \t\tstd::rotate(total.begin(), total.begin() + 512, total.end());\n-\t\tout.directive(\"#ifdef X86_MASKED\");\n+\t\tout.directive(\"#if defined(X86_MASKED) || defined(X86_SVE_SCAN)\");\n \t\tout.integers(\"uint32_t\", \"primary\", total);\n \t\tout.directive(\"#else\");\n \t}\n--- a/arch/X86/X86GenWordScan.inc\n+++ b/arch/X86/X86GenWordScan.inc\n@@ -1969,7 +1969,7 @@\n /* Generated by suite/synctools/x86_word_scan.cpp. */\n \n static const struct x86_scan64 {\n-#ifdef X86_MASKED\n+#if defined(X86_MASKED) || defined(X86_SVE_SCAN)\n \tCS_WORD_PAGE uint32_t primary[8704];\n #else\n \tCS_WORD_PAGE uint32_t primary[8704];\n@@ -1982,7 +1982,7 @@\n \tCS_WORD_PAGE uint32_t output_plans[8704];\n \tCS_WORD_PAGE uint16_t output_rows[17726];\n } x86_scan64 = {\n-#ifdef X86_MASKED\n+#if defined(X86_MASKED) || defined(X86_SVE_SCAN)\n \t/* primary */\n \t{\n \t524311, 524311, 524311, 524311, 524312, 524336, 0, 0, 33554455, 33554455,\n"
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_mcoperand(MCInst *MI, unsigned OpNum)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, MCInst_getOpVal(MI, OpNum));\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -48,6 +48,33 @@\n #define CONCAT_(a, b) a##_##b\n \n #define DEBUG_TYPE \"asm-printer\"\n+\n+/* Avoid entering the out-of-line group dispatcher when the printer\n+ * is producing text only. Keep the mapper's own gates for all other\n+ * callers (including direct callers of its unmodified private ABI). */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+static inline void ARM_print_detail_0(MCInst *MI, int group, size_t op)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_0(MI, group, op);\n+}\n+\n+static inline void ARM_print_detail_1(MCInst *MI, int group, size_t op, uint64_t a)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_1(MI, group, op, a);\n+}\n+\n+static inline void ARM_print_detail_2(MCInst *MI, int group, size_t op, uint64_t a, uint64_t b)\n+{\n+\tif (map_fill_detail_ops(MI))\n+\t\tARM_add_cs_detail_2(MI, group, op, a, b);\n+}\n+#define ARM_add_cs_detail_0(...) ARM_print_detail_0(__VA_ARGS__)\n+#define ARM_add_cs_detail_1(...) ARM_print_detail_1(__VA_ARGS__)\n+#define ARM_add_cs_detail_2(...) ARM_print_detail_2(__VA_ARGS__)\n+#endif\n+\n \n // Static function declarations. These are functions which have the same identifiers\n // over all architectures. Therefor they need to be static.\n@@ -156,10 +183,22 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (map_fill_detail_ops(MI)) {\n+#if ARM_USE_PLAIN_DETAIL_VALUE\n+\t\tARM_add_plain_mcoperand(MI, OpNo);\n+#else\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n+#endif\n+\t}\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,7 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_mcoperand(MCInst *MI, unsigned OpNum);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
       ],
-      "tree": "ff28e54f24218617b4e55d49af3f07c38a551a4b",
-      "generator": true
+      "tree": "0f5f8d40f22bf9b2ac356b1e657ff85cb9bd6789",
+      "generator": false
+    },
+    "checked": {
+      "files": [
+        "arch/ARM/ARMInstPrinter.c",
+        "arch/ARM/ARMMapping.c"
+      ],
+      "patches": [
+        "--- a/arch/ARM/ARMMapping.c\n+++ b/arch/ARM/ARMMapping.c\n@@ -1387,6 +1387,44 @@\n \t}\n }\n \n+/* Mapped type and access belong to the same operand row. An open\n+ * memory operand still uses the regular memory-field path. */\n+static void ARM_write_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+#ifndef CAPSTONE_DIET\n+\tconst mapping_op *entry = map_indexed_operand(MI, OpNum);\n+\tcs_op_type type = (cs_op_type)entry->type;\n+#else\n+\tcs_op_type type = map_get_op_type(MI, OpNum);\n+#endif\n+\tCS_ASSERT_RET(type == CS_OP_REG || type == CS_OP_IMM);\n+\tif (doing_mem(MI)) {\n+\t\tARM_set_detail_op_mem(MI, OpNum, false, 0, value);\n+\t\treturn;\n+\t}\n+\tARM_check_safe_inc(MI);\n+\tcs_arm_op *op = ARM_get_detail_op(MI, 0);\n+\tif (type == CS_OP_REG) {\n+\t\top->type = ARM_OP_REG;\n+\t\top->reg = (arm_reg)value;\n+\t} else {\n+\t\top->type = ARM_OP_IMM;\n+\t\top->imm = t_add_pc(MI, value);\n+\t}\n+#ifndef CAPSTONE_DIET\n+\top->access = mapping_operand_access(MI, OpNum, (cs_ac_type)entry->access);\n+#else\n+\top->access = CS_AC_INVALID;\n+#endif\n+\tARM_inc_op_count(MI);\n+}\n+\n+void ARM_add_plain_operand(MCInst *MI, unsigned OpNum, uint64_t value)\n+{\n+\tif (detail_is_set(MI))\n+\t\tARM_write_plain_operand(MI, OpNum, value);\n+}\n+\n /// Fills cs_detail with the data of the operand.\n /// This function handles operands which's original printer function has no\n /// specialities.\n--- a/arch/ARM/ARMInstPrinter.c\n+++ b/arch/ARM/ARMInstPrinter.c\n@@ -156,20 +156,34 @@\n \tSStream_concat0(OS, markup(\">\"));\n }\n \n+/* Keep internal diagnostic order when invariant checks report or abort. */\n+#if defined(NDEBUG) && !defined(CAPSTONE_DEBUG) && !defined(CAPSTONE_ASSERTION_WARNINGS)\n+#define ARM_USE_PLAIN_DETAIL_VALUE 1\n+#else\n+#define ARM_USE_PLAIN_DETAIL_VALUE 0\n+#endif\n+\n static inline void printOperand(MCInst *MI, unsigned OpNo, SStream *O)\n {\n-\tif (map_fill_detail_ops(MI))\n+\tif (!ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n \t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \tMCOperand *Op = MCInst_getOperand(MI, (OpNo));\n \tif (MCOperand_isReg(Op)) {\n \t\tunsigned Reg = MCOperand_getReg(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, Reg);\n \t\tprintRegName(O, Reg);\n \t} else if (MCOperand_isImm(Op)) {\n+\t\tint64_t imm = MCOperand_getImm(Op);\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_plain_operand(MI, OpNo, (uint64_t)imm);\n \t\tARM_printMarkup(O, \"<imm:\");\n \t\tSStream_concat1(O, '#');\n-\t\tprintInt64(O, MCOperand_getImm(Op));\n+\t\tprintInt64(O, imm);\n \t\tSStream_concat0(O, markup(\">\"));\n \t} else {\n+\t\tif (ARM_USE_PLAIN_DETAIL_VALUE && map_fill_detail_ops(MI))\n+\t\t\tARM_add_cs_detail_0(MI, ARM_OP_GROUP_Operand, OpNo);\n \t\tCS_ASSERT_RET(0 && \"Expressions are not supported.\");\n \t}\n }\n--- a/arch/ARM/ARMMapping.h\n+++ b/arch/ARM/ARMMapping.h\n@@ -170,6 +170,8 @@\n \t\tmap_add_implicit_read(MI, ARM_REG_CPSR);\n }\n \n+CAPSTONE_INTERNAL void ARM_add_plain_operand(MCInst *MI, unsigned OpNum,\n+\t\t\t\t\t    uint64_t value);\n void ARM_add_cs_detail_0(MCInst *MI, int /* arm_op_group */ op_group,\n \t\t\t size_t op_num);\n void ARM_add_cs_detail_1(MCInst *MI, int /* arm_op_group */ op_group,\n"
+      ],
+      "tree": "6ce1e7366755fd4ac3fe8912bc85fec71a0031f8",
+      "generator": false
     }
   },
   "assembly": {
-    "arch/X86/X86WordDecoder.c": "<x64_next(Parallel|Predicated)>:"
+    "arch/ARM/ARMInstPrinter.c": "<(printOperand|printRegName|ARM_printPlainValue)>:"
   },
   "manifest": [
     {
-      "name": "amd64-avcodec",
-      "arch": "amd64",
-      "package": "libavcodec61",
-      "version": "7:7.1.5-0+deb13u1",
-      "url": "https://deb.debian.org/debian/pool/main/f/ffmpeg/libavcodec61_7.1.5-0+deb13u1_amd64.deb",
-      "package_sha256": "6c07da16b276827973463bdd22607721df1c2877641c753d2418cf6bf49a0f2e",
-      "member": "./usr/lib/x86_64-linux-gnu/libavcodec.so.61.19.101",
-      "address": 553280,
-      "bytes": 12324078,
-      "text_sha256": "01f6a9e5973c10722a0b12469d1fa64da67a8b1d3781f425b3baee94f8b20221"
-    },
-    {
-      "name": "amd64-bash",
-      "arch": "amd64",
+      "name": "arm64-bash",
+      "arch": "arm64",
       "package": "bash",
       "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_amd64.deb",
-      "package_sha256": "2fd7b04f1b7caa29c4e683f5216e6af354a41e3cdcf6e75394d7cda680f9ab82",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_arm64.deb",
+      "package_sha256": "9e2d2b3646b250f53be79b6128d9cff5e99cc5ff4a8c84e58efab59ad9bb0ddc",
       "member": "./usr/bin/bash",
-      "address": 196160,
-      "bytes": 819477,
-      "text_sha256": "27d988f69471c82927950a9d0843a776043e28f67f87513894dd31b8ebb327d0"
+      "address": 209856,
+      "bytes": 847876,
+      "text_sha256": "695beb80271f89033cc0ccf9df741858bcb732b3222b1522fe25a4adb99da758"
     },
     {
-      "name": "amd64-crypto",
-      "arch": "amd64",
-      "package": "libssl3t64",
-      "version": "3.5.9-1~deb13u1",
-      "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_amd64.deb",
-      "package_sha256": "ffefb9af363e0e4592251b2533eb06453c8e470f7772e40263c4b2129251a6d5",
-      "member": "./usr/lib/x86_64-linux-gnu/libcrypto.so.3",
-      "address": 1064896,
-      "bytes": 3636446,
-      "text_sha256": "72487f4808cdad7824de40456d770f58429b91087aa8a06a4ea09f672b5eea8b"
+      "name": "armel-bash",
+      "arch": "armel",
+      "package": "bash",
+      "version": "5.2.37-2+b10",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_armel.deb",
+      "package_sha256": "317ff149907aff253e6f3c8fcd91394b9ab9e97de2e63d7d86358a3c12af0c9c",
+      "member": "./usr/bin/bash",
+      "address": 136100,
+      "bytes": 897856,
+      "text_sha256": "29f932a95bb9782147d839696e69ce74ad66748d4d769633697bf93bac5c78bc"
     },
     {
-      "name": "amd64-openblas",
-      "arch": "amd64",
-      "package": "libopenblas0-pthread",
-      "version": "0.3.29+ds-3",
-      "url": "https://deb.debian.org/debian/pool/main/o/openblas/libopenblas0-pthread_0.3.29+ds-3_amd64.deb",
-      "package_sha256": "e3541ee2c956c64383054ba116fb6ef86bbaf40035d64e1795185029fdcf0807",
-      "member": "./usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.29.so",
-      "address": 1310720,
-      "bytes": 36309564,
-      "text_sha256": "9e6b25bd57a78df2d6cf9054691fec3305dc672d385baa6d4e66850572da69ab"
+      "name": "armel-sqlite",
+      "arch": "armel",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armel.deb",
+      "package_sha256": "582d2c2592bb2c9f6e503f26c8c346a5518ce7f05d34ac0074645b89c5dea8e0",
+      "member": "./usr/lib/arm-linux-gnueabi/libsqlite3.so.0.8.6",
+      "address": 112080,
+      "bytes": 1116796,
+      "text_sha256": "ff07a3da89104deb22ddb6a556f19f2ef8dbc98391c3cd6444f593117f4d2e97"
     },
     {
       "name": "armhf-bash",
@@ -147,6 +145,18 @@
       "address": 136264,
       "bytes": 605452,
       "text_sha256": "f8a01889cc3f9c517e39a620320791a3aaee0bffb7d8d24f087533f8697f3735"
+    },
+    {
+      "name": "armhf-sqlite",
+      "arch": "armhf",
+      "package": "libsqlite3-0",
+      "version": "3.46.1-7+deb13u2",
+      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armhf.deb",
+      "package_sha256": "15d6a91264010e8ee439d0b3e95782dd87e31fea71aee379deca53fbb99ea957",
+      "member": "./usr/lib/arm-linux-gnueabihf/libsqlite3.so.0.8.6",
+      "address": 113048,
+      "bytes": 736552,
+      "text_sha256": "6cb9cc5cfb953178d88741ad218f09f6d7726affb5160b197b2dfab6d695f3d1"
     },
     {
       "name": "ppc64el-bash",
