@@ -35,7 +35,7 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next control oldmarkup splitguard ranges image armfold','a32:armel-bash:df t32:armhf-bash:df')
-bench('word next control oldpp splitguard ranges image','ppc:ppc64el-bash:df')
-bench('word next control oldrv splitguard ranges image','rv64:riscv64-bash:df')
-bench('word next control ranges image splitguard','a64:arm64-bash:ds x32:putty-pe32:ds x64:amd64-openblas:d x64:simd64-synthetic:s')
+bench('word next ctrl armval armscalar armoutval armfold foldval padcopy tailcopy','a32:armel-bash:df t32:armhf-bash:df a32:armel-sqlite:d t32:armhf-sqlite:d')
+bench('word next ctrl padcopy tailcopy','ppc:ppc64el-bash:df rv64:riscv64-bash:df ppc:ppc64el-sqlite:d rv64:riscv64-sqlite:d a64:arm64-bash:d x32:putty-pe32:df x64:amd64-openblas:d')
+if platform.machine()=='aarch64':
+    bench('word next ctrl direct compact parallel','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-openblas:s x64:amd64-bash:s x64:amd64-crypto:s')

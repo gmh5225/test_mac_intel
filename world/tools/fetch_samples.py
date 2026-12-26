@@ -11,8 +11,8 @@ SUITE = "trixie"
 MIRROR = "https://deb.debian.org/debian/"
 # (package, path inside the package, short name)
 WANTED = {
-    "ppc64el": [("bash", "usr/bin/bash", "bash")],
-    "riscv64": [("bash", "usr/bin/bash", "bash")],
+    "ppc64el": [("bash", "usr/bin/bash", "bash"), ("libsqlite3-0", "libsqlite3.so.0", "sqlite")],
+    "riscv64": [("bash", "usr/bin/bash", "bash"), ("libsqlite3-0", "libsqlite3.so.0", "sqlite")],
     "amd64": [
         ("bash", "usr/bin/bash", "bash"),
         ("libssl3t64", "libcrypto.so.3", "crypto"),
@@ -137,7 +137,9 @@ def main(out, only):
             continue
         idx = index(arch)
         for pkg, want, short in wanted:
-            if short != "bash" and (arch not in ("amd64", "i386") or short not in ("crypto", "avcodec", "openblas")):
+            if short == "sqlite" and arch in ("armel", "armhf", "ppc64el", "riscv64"):
+                pass
+            elif short != "bash" and (arch not in ("amd64", "i386") or short not in ("crypto", "avcodec", "openblas")):
                 continue
             row = idx.get(pkg)
             if not row:
