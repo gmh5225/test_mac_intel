@@ -121,7 +121,7 @@ def variants(src,name):
 	}
 '''+p[at:]
     if 'mem' in name:
-        c=c.replace('#include "X86OutputOptions.h"', '#include "X86OutputOptions.h"\n#include "X86SimpleOutput.h"\n#include "X86GenSimpleOutput.inc"')
+        c=c.replace('#include "X86OutputOptions.h"', '#include "X86OutputOptions.h"\n#define X86_VEX_HEX_BYTE_PAIRS\n#include "X86SimpleOutput.h"\n#undef X86_VEX_HEX_BYTE_PAIRS\n#include "X86GenSimpleOutput.inc"')
         i=h.index('		if (output == X86_DETAIL && size >= 6')
         j=h.index('		/* Only a full input window',i)
         h=h[:i]+'''		if (output == X86_DETAIL && size >= 6 && X86_plainEvexMap(code)) {
