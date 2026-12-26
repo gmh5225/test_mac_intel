@@ -11,8 +11,8 @@ SUITE = "trixie"
 MIRROR = "https://deb.debian.org/debian/"
 # (package, path inside the package, short name)
 WANTED = {
-    "ppc64el": [("bash", "usr/bin/bash", "bash"), ("libsqlite3-0", "libsqlite3.so.0", "sqlite")],
-    "riscv64": [("bash", "usr/bin/bash", "bash"), ("libsqlite3-0", "libsqlite3.so.0", "sqlite")],
+    "ppc64el": [("bash", "usr/bin/bash", "bash")],
+    "riscv64": [("bash", "usr/bin/bash", "bash")],
     "amd64": [
         ("bash", "usr/bin/bash", "bash"),
         ("libssl3t64", "libcrypto.so.3", "crypto"),
