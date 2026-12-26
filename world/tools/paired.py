@@ -40,7 +40,7 @@ def paired(arch, name, mode, rivals):
     if len({meta(warm[k]) for k in clients}) != 1:
         raise RuntimeError((arch, name, mode, warm))
     rows = {label: [] for label in libraries}
-    for pair in range(8):
+    for pair in range(12):
         sequence = list(libraries)
         if pair % 2:
             sequence.reverse()
@@ -49,7 +49,7 @@ def paired(arch, name, mode, rivals):
             if meta(row) != meta(warm[label]):
                 raise RuntimeError((label, name, mode, row))
             rows[label].append(row)
-    data = {label: [r["ns_per_insn"] for r in rr] for label, rr in rows.items()}
+    data = {label: [r["cpu_ns"] / r["repeats"] for r in rr] for label, rr in rows.items()}
     med = {k: round(median(v), 3) for k, v in data.items()}
     print(
         name,

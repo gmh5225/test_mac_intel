@@ -192,7 +192,7 @@ int main(int argc, char **argv) {
     counts w{};
     run(1, &w);
     double ns = double(std::clock() - t) * 1e9 / CLOCKS_PER_SEC;
-    repeats = ns > 0 ? unsigned(60e6 / ns) + 1 : 1000;
+    repeats = ns > 0 ? unsigned(90e6 / ns) + 1 : 1000;
   }
   timespec a, b;
   Counters k0, k1;
