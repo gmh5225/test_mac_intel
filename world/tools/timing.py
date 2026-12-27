@@ -35,6 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl blend mixed all prefix none pair','x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:i386-avcodec:s')
-bench('word next ctrl blend mixed separate keyind clblend clmixed clseparate clkeyind','x64:simd64-synthetic:s x64:amd64-avcodec:s x64:amd64-bash:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s')
-bench('word next ctrl blend clblend clseparate clkeyind pair','x32:putty-pe32:d x64:amd64-crypto:d a64:arm64-bash:d')
+bench('word next ctrl blend restore packed fresh carried typed freshstate state','x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:i386-avcodec:s')
+bench('word next ctrl blend typed freshstate','x32:putty-pe32:fd x32:i386-avcodec:fd x64:amd64-crypto:sfd a64:arm64-bash:d')
