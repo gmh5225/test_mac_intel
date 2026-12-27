@@ -1,0 +1,32 @@
+name: WMF static Swift reference sort profiles
+on:
+  push:
+    branches: [codex/wmf-swift-reference-sort-static-r3205]
+    paths:
+      - .github/workflows/wmf-swift-reference-sort-static.yml
+      - wmf-swift-reference-sort-static/**
+permissions:
+  contents: read
+jobs:
+  collect:
+    if: github.repository == 'gmh5225/test_mac_intel' && github.event.created && github.run_attempt == '1'
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Check compiler and SDK boundaries
+        run: python3 -B -m unittest discover -s wmf-swift-reference-sort-static -p 'test_collect.py' -v
+      - name: Compile standalone Swift library to IR, SIL and assembly only
+        run: python3 -B wmf-swift-reference-sort-static/collect.py
+      - name: Preserve raw static compiler evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wmf-swift-reference-sort-static-${{ github.run_id }}-${{ github.run_attempt }}
+          path: apple-static-results/
+          if-no-files-found: error
+          retention-days: 7
