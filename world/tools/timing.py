@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl blend mixed separate keyind hotop leadgate gateseparate gatekeyind','x64:simd64-synthetic:s x64:amd64-avcodec:s x64:amd64-bash:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s')
-bench('word next ctrl mixed leadgate gateseparate gatekeyind','x32:putty-pe32:s x32:i386-avcodec:s x64:amd64-crypto:d a64:arm64-bash:d')
+bench('word next ctrl count bounded bank row together','rv64:riscv64-bash:df rv64:riscv64-sqlite:df')
+bench('word next ctrl count bank together','a64:arm64-bash:d a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d x64:amd64-crypto:d ppc:ppc64el-bash:df rv64:riscv64-bash:s')
