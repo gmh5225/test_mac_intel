@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word ctrl next blend adjacent formroot all nomodonly','x64:simd64-synthetic:fd x64:amd64-openblas:fd x64:amd64-crypto:fd x64:putty-amd64:fd x64:amd64-avcodec:fd x64:amd64-bash:fd')
-bench('word next ctrl blend adjacent formroot all','x64:simd64-synthetic:s x64:amd64-openblas:s x32:i386-crypto:fd x32:putty-pe32:d a64:arm64-bash:d')
+bench('word ctrl next blend refresh nullable','x64:simd64-synthetic:sd x64:amd64-openblas:sd x64:amd64-crypto:sd x64:putty-amd64:sd x64:amd64-avcodec:sd x64:amd64-bash:sd x32:putty-pe32:sd x32:i386-crypto:sd x32:i386-avcodec:sd x32:i386-bash:sd')
+bench('word ctrl next blend refresh nullable','a32:armel-bash:sfd t32:armhf-bash:sfd a64:arm64-bash:sfd ppc:ppc64el-bash:sfd rv64:riscv64-bash:sfd x64:putty-amd64:f x32:i386-avcodec:f')
