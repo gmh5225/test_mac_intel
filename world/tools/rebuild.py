@@ -55,7 +55,7 @@ for n,v in spec['variants'].items():
             run(gen,src/'arch/X86/X86GenWordScan.inc','--check');gen.unlink()
         objs=[]
         for path in v['files']:
-            obj=w/(Path(path).name+'.o');cc(['-DCAPSTONE_PPC_INLINE_ALIAS_DETAILS'] if path=='arch/PowerPC/PPCInstPrinter.c' and n!='ctrl' else [],path,obj);objs.append(obj)
+            obj=w/(Path(path).name+'.o');cc([],path,obj);objs.append(obj)
             if path in spec['assembly']:
                 asm=read('llvm-objdump-18','-dr','--no-show-raw-insn',obj,text=True)
                 select=re.compile(spec['assembly'][path])
