@@ -35,6 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl plain opbytes countmask masklut guarded','x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:i386-avcodec:s')
-bench('word next ctrl plain jcc fixedesc','x64:simd64-synthetic:s x64:amd64-avcodec:s x64:amd64-bash:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s')
-bench('word next ctrl plain opbytes countmask masklut','x32:i386-avcodec:fd x32:putty-pe32:fd x64:amd64-avcodec:d a64:arm64-bash:d')
+bench('word next ctrl blend lane bytes base index narrow','x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:i386-avcodec:s')
+bench('word next ctrl blend lane bytes base index jcc','x64:simd64-synthetic:s x64:amd64-avcodec:s x64:amd64-bash:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s')
+bench('word next ctrl blend lane bytes base index','x32:putty-pe32:fd x64:amd64-avcodec:d x64:amd64-crypto:d a64:arm64-bash:d')
