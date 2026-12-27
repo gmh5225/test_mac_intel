@@ -35,7 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl aonly ponly pair reuse preuse core pcore both pboth','a64:arm64-bash:d a64:arm64-sqlite:d')
-bench('next word aonly pair reuse core both pboth','a64:arm64-bash:f a64:arm64-sqlite:f')
-bench('next ctrl aonly ponly pair preuse pcore pboth','ppc:ppc64el-bash:df ppc:ppc64el-sqlite:df')
-bench('next ctrl aonly pair core both pboth','a64:arm64-bash:s a64:arm64-sqlite:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
+bench('next ctrl safe core pair lanes lanepair lean','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:putty-amd64:d x64:amd64-avcodec:d x64:amd64-bash:d x32:i386-avcodec:d x32:putty-pe32:d x32:i386-crypto:d x32:i386-bash:d x32:scalar32:d x64:scalar64:d')
+bench('next safe core pair lanes lanepair lean','x32:putty-pe32:f x32:i386-bash:f x64:amd64-crypto:f x64:simd64-synthetic:f a64:arm64-bash:d')
+bench('next safe core lanes lean','x64:simd64-synthetic:s x64:amd64-openblas:s x32:putty-pe32:s')
