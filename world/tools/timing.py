@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl cohort safe doubled onestem maskkey inside','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next cohort safe doubled onestem inside','x32:putty-pe32:sd x64:amd64-crypto:d a64:arm64-bash:d')
+bench('next ctrl safe texts tail anchor reuses first retain capture tailempty retainempty captureempty','x32:i386-avcodec:d x32:putty-pe32:d x32:i386-crypto:d x32:i386-bash:d x32:scalar32:d')
+bench('next safe texts tail reuses first retain capture tailempty','x32:putty-pe32:f x32:i386-avcodec:f x64:amd64-crypto:d a64:arm64-bash:d x32:scalar32:f x64:scalar64:d')
