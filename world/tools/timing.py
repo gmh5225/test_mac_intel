@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl early short memsize memfold memquick','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:putty-amd64:d x64:amd64-avcodec:d x64:amd64-bash:d x32:i386-avcodec:d x32:putty-pe32:d x32:i386-crypto:d x32:i386-bash:d x32:scalar32:d x64:scalar64:d')
-bench('next early short memsize memfold memquick','x32:putty-pe32:f x32:i386-avcodec:f x64:amd64-crypto:f x64:amd64-openblas:f x64:simd64-synthetic:f a64:arm64-bash:d x32:scalar32:f x64:scalar64:f')
+bench('next ctrl done gather post read after loaded donefold gatherfold','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:putty-amd64:d x64:amd64-avcodec:d x64:amd64-bash:d x32:i386-avcodec:d x32:putty-pe32:d x32:i386-crypto:d x32:i386-bash:d x32:scalar32:d x64:scalar64:d')
+bench('next done gather post read after loaded donefold gatherfold','x32:putty-pe32:f x32:i386-avcodec:f x64:amd64-crypto:f x64:amd64-openblas:f x64:simd64-synthetic:f a64:arm64-bash:d x32:scalar32:f x64:scalar64:f')
