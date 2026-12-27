@@ -46,6 +46,12 @@ for n,v in spec['variants'].items():
         run('git','-C',src,'apply','-',input=patch.encode())
     try:
         run('git','-C',src,'add','-u')
+        if n!='ctrl':
+            run('git','-C',src,'add','--','arch/RISCV/RISCVGenMappingCounts.inc','suite/synctools/riscv_mapping_counts.py')
+            run('python3','-I',src/'suite/synctools/riscv_mapping_counts.py','--check')
+        if n!='ctrl':
+            run('git','-C',src,'add','--','arch/RISCV/RISCVGenGPRPrint.inc','suite/synctools/riscv_gpr_print.py')
+            run('python3','-I',src/'suite/synctools/riscv_gpr_print.py','--check')
         tree=read('git','-C',src,'write-tree',text=True).strip()
         assert v['tree']==tree,(n,tree,v['tree'])
         with (e/'trees.txt').open('a') as fp:print(n,tree,file=fp)

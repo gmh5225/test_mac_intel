@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl normal retire callers guard pairs slim dual','x64:simd64-synthetic:d x64:amd64-openblas:d x64:amd64-crypto:d x64:putty-amd64:d x64:amd64-avcodec:d x64:amd64-bash:d x32:i386-avcodec:d x32:putty-pe32:d x32:i386-crypto:d x32:i386-bash:d x32:scalar32:d x64:scalar64:d')
-bench('next normal retire callers guard pairs slim dual','x32:putty-pe32:f x32:i386-avcodec:f x64:amd64-crypto:f x64:simd64-synthetic:f a64:arm64-bash:d x32:scalar32:f x64:scalar64:f')
+bench('word next ctrl old ch token','rv64:riscv64-bash:df rv64:riscv64-sqlite:df')
+bench('word next ctrl old ch token','a64:arm64-bash:d a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d x64:amd64-crypto:d ppc:ppc64el-bash:df rv64:riscv64-bash:s')
