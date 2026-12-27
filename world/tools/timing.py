@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl count bounded bank row together','rv64:riscv64-bash:df rv64:riscv64-sqlite:df')
-bench('word next ctrl count bank together','a64:arm64-bash:d a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d x64:amd64-crypto:d ppc:ppc64el-bash:df rv64:riscv64-bash:s')
+bench('word next ctrl read mixed pair apart early shifts leading twoword dual pairearly','x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:i386-avcodec:s')
+bench('word next ctrl read mixed pair apart shifts','x32:putty-pe32:d x32:i386-avcodec:d x64:amd64-crypto:d a64:arm64-bash:d')
