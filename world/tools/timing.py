@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl cohort bufeach packpair packtwin packtop argchoice argplain arggroup basechoice baseplain basegroup','x32:i386-avcodec:s x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:scalar32:s')
-bench('next cohort packpair packtwin packtop argchoice argplain arggroup','x32:putty-pe32:fd x64:amd64-crypto:s x64:simd64-synthetic:s x64:scalar64:s')
+bench('next ctrl cohort shift routeshift keytrans keydouble keypath keyload','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next cohort shift keytrans keydouble keypath keyload','x32:putty-pe32:sd x64:amd64-crypto:d a64:arm64-bash:d')
