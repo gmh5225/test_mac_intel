@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl check styleclean stylepicked runctzraw runctzlate rundirectraw rundirectctzlate','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
-bench('next check styleclean runctzraw runctzlate rundirectctzlate','x32:putty-pe32:d x64:amd64-crypto:s')
+bench('next ctrl check swap indexedplain indexedword indexedterm foldxor foldsum esctest swapfast indexedplainfast','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
+bench('next check swap indexedplain foldxor foldsum','x32:putty-pe32:s x64:amd64-crypto:s x64:amd64-openblas:s')
