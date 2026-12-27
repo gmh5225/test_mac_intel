@@ -35,5 +35,7 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl cohort safe altback altsidestep alttag alttagback alttagsidestep altlate altlateback alttagall altlateall','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next safe alttag altback altsidestep altlate alttagall altlateall','x32:putty-pe32:sd x64:amd64-crypto:d a64:arm64-bash:d')
+bench('word next ctrl aonly ponly pair reuse preuse core pcore both pboth','a64:arm64-bash:d a64:arm64-sqlite:d')
+bench('next word aonly pair reuse core both pboth','a64:arm64-bash:f a64:arm64-sqlite:f')
+bench('next ctrl aonly ponly pair preuse pcore pboth','ppc:ppc64el-bash:df ppc:ppc64el-sqlite:df')
+bench('next ctrl aonly pair core both pboth','a64:arm64-bash:s a64:arm64-sqlite:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
