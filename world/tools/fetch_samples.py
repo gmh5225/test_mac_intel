@@ -128,57 +128,17 @@ def text(elf):
     raise SystemExit("no .text")
 
 
-def main(out, only):
-    out = pathlib.Path(out)
-    out.mkdir(parents=True, exist_ok=True)
-    if list(only)==['arm64+sqlite']:
-        item = {'name': 'arm64-sqlite', 'arch': 'arm64', 'package': 'libsqlite3-0', 'member': './usr/lib/aarch64-linux-gnu/libsqlite3.so.0.8.6', 'version': '3.46.1-7+deb13u2', 'url': 'https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_arm64.deb', 'package_sha256': '5b09efca71cb7a16d67f5453af3989ae1a84fe6b68c6dd3913de527cb0ca23aa', 'address': 182528, 'bytes': 1072724, 'text_sha256': 'f6218fe465235f08ef10b15d6fa4b0e201bf4f997b75e6de4a3be013afcb5eab'}
-        blob = get(item['url'])
-        assert hashlib.sha256(blob).hexdigest() == item['package_sha256']
-        addr, body = text(data_tar(blob).extractfile(item['member']).read())
-        assert addr == item['address'] and len(body) == item['bytes']
-        assert hashlib.sha256(body).hexdigest() == item['text_sha256']
-        (out / 'arm64-sqlite.text').write_bytes(body)
-        (out / 'manifest-arm64+sqlite.json').write_text(json.dumps([item]))
-        return
-
-    manifest = []
-    for arch, wanted in WANTED.items():
-        if only and arch not in only:
-            continue
-        idx = index(arch)
-        for pkg, want, short in wanted:
-            if short == "sqlite" and arch in ("armel", "armhf", "ppc64el", "riscv64"):
-                pass
-            elif short != "bash" and (arch not in ("amd64", "i386") or short not in ("crypto", "avcodec", "openblas")):
-                continue
-            row = idx.get(pkg)
-            if not row:
-                print("missing", arch, pkg)
-                continue
-            blob = get(MIRROR + row["Filename"])
-            digest = hashlib.sha256(blob).hexdigest()
-            assert digest == row["SHA256"], (pkg, digest)
-            tar = data_tar(blob)
-            best = None
-            for m in tar.getmembers():
-                n = m.name.lstrip("./")
-                if m.isfile() and (n == want or n.rsplit("/", 1)[-1].startswith(want.rsplit("/", 1)[-1])):
-                    if best is None or m.size > best.size:
-                        best = m
-            if best is None:
-                print("no member", arch, pkg, want)
-                continue
-            elf = tar.extractfile(best).read()
-            addr, body = text(elf)
-            path = out / f"{arch}-{short}.text"
-            path.write_bytes(body)
-            manifest.append(dict(name=f"{arch}-{short}", arch=arch, package=pkg, version=row["Version"],
-                                 url=MIRROR + row["Filename"], package_sha256=digest, member=best.name,
-                                 address=addr, bytes=len(body), text_sha256=hashlib.sha256(body).hexdigest()))
-            print(arch, short, row["Version"], len(body), hex(addr), flush=True)
-    name = "manifest.json" if not only else "manifest-" + "-".join(only) + ".json"
-    (out / name).write_text(json.dumps(manifest, indent=1) + "\n")
-
-
-main(sys.argv[1], sys.argv[2:])
+def frozen():
+    specs=json.loads(pathlib.Path('tools/probe.json').read_text())
+    out=pathlib.Path('samples')
+    manifest=specs['manifest']
+    for r in manifest:
+        blob=get(r['url'])
+        assert hashlib.sha256(blob).hexdigest()==r['package_sha256']
+        tar=data_tar(blob)
+        addr,body=text(tar.extractfile(r['member']).read())
+        assert addr==r['address'] and len(body)==r['bytes'] and hashlib.sha256(body).hexdigest()==r['text_sha256']
+        (out/(r['name']+'.text')).write_bytes(body)
+        print(r['name'],r['text_sha256'],flush=True)
+    pathlib.Path('evidence/manifest.json').write_text(json.dumps(manifest))
+frozen()

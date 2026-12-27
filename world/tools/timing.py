@@ -35,6 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl check recordpin recordguard recordafter recordorder','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next ctrl check recordpin recordguard recordafter recordorder','x32:i386-avcodec:s x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:scalar32:s')
-bench('next check recordpin recordguard recordafter recordorder','x32:putty-pe32:d x64:amd64-crypto:d a64:arm64-bash:d')
+bench('next ctrl check swap rootcheck rootsingle rootshift roottwo rootplain rootraw rootprefield','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
+bench('next check swap rootcheck rootsingle rootshift rootplain','x64:amd64-crypto:s x64:amd64-openblas:s')
