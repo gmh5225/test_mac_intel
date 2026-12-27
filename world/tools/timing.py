@@ -35,5 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('word next ctrl old ch token','rv64:riscv64-bash:df rv64:riscv64-sqlite:df')
-bench('word next ctrl old ch token','a64:arm64-bash:d a32:armel-bash:d t32:armhf-bash:d x32:putty-pe32:d x64:amd64-crypto:d ppc:ppc64el-bash:df rv64:riscv64-bash:s')
+bench('next ctrl cohort indep rex avoid map swap shift both index','x64:simd64-synthetic:s x64:amd64-openblas:s x64:amd64-crypto:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl cohort reg row','x32:i386-avcodec:s x32:putty-pe32:s x32:i386-crypto:s x32:i386-bash:s x32:scalar32:s')
+bench('next cohort rex swap reg row','x32:putty-pe32:d x64:amd64-crypto:d a64:arm64-bash:d')
