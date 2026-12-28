@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex prtag dpwidth dpbyte dpmask dpposb dpposbyteb dpposmaskb dpbranch dpposbranchb dpend dppossameoffsetb dpposbytesameoffsetb dpnoneshortcut dpposshortcutb dppostakeb dpposbytetakeb','x32:putty-pe32:df x32:i386-bash:df x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl vxdualvex prtag dpwidth dpbyte dpmask dpposb dpposbyteb dpposmaskb dpbranch dpposbranchb dpend dppossameoffsetb dpposbytesameoffsetb dpnoneshortcut dpposshortcutb dppostakeb dpposbytetakeb','x64:putty-amd64:df x64:amd64-bash:df x64:amd64-avcodec:d x64:amd64-openblas:df x64:amd64-crypto:df x64:simd64-synthetic:df x64:scalar64:d')
+bench('next ctrl vxdualvex prtag zrpair zrp4 zrp5 zrptag zrpsmall zrpref zrskip zrwrap zrdirect zrjoint zrtwo zrlook zrboth zrcombo','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl vxdualvex prtag zrpair zrp4 zrp5 zrptag zrpsmall zrpref zrskip zrwrap zrdirect zrjoint zrtwo zrlook zrboth zrcombo','x64:amd64-crypto:s x64:amd64-openblas:s')
