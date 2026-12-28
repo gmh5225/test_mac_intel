@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex high afall aftwo afflat aftag afdual afc5 afmixed','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next ctrl vxdualvex high afall aftwo afflat aftag afdual afc5 afmixed','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl vxdualvex high runcount runtail runsplit runguard runloop runearly runearlytail runfour','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl vxdualvex high runcount runtail runsplit runguard runloop runearly runearlytail runfour','x64:amd64-crypto:s x64:amd64-openblas:s')
