@@ -14,7 +14,7 @@ git -C capstone diff --binary "8346b0ec5d49dae36a66a83fd1971689a1481312" "96db04
 test "$(git -C capstone write-tree)" = "cb2e0a0339eb5ecdcf118efb1f507817494f2465"
 echo "96db04d72b58aa431e65cd82b62c1b3b8b22ab61" >evidence/flag.txt
 python -I -c 'import json,sys;sys.stdout.buffer.write(json.load(open("contracts/delta.json")).encode("utf-8"))' |git -C capstone apply --index --whitespace=error -
-test "$(git -C capstone write-tree)" = "40e9ff0912b6c1bb382d0e391d6bc5c366d69d8a"
+test "$(git -C capstone write-tree)" = "0a4b57a04ffd4ceb082e8a6c0a6139d962bb3bf0"
 git -C capstone diff --cached --check
 for util in riscv_gpr_print riscv_mapping_counts; do
   python -I "capstone/suite/synctools/$util.py" --check
