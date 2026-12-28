@@ -35,5 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl restoreorderreview togetherreview pairs zensingle zenpick zendual zenshort zenhishort zenbits zenfused zenearly zenlate zenlane zensingleside zendualside zendualescape zenescape zenfastescape','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next ctrl pairs restoreorderreview togetherreview zensingle zenpick zendual zenshort zenearly zenlane zensingleside zendualside','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl basis scaled empty only owner ownerboth both armboth','t32:armhf-bash:fd t32:armhf-sqlite:fd a32:armel-bash:fd a32:armel-sqlite:fd')
+bench('next ctrl basis scaled empty owner both armboth','a64:arm64-bash:fd a64:arm64-sqlite:fd')
+bench('next ctrl basis both armboth','a64:arm64-bash:s t32:armhf-sqlite:s a32:armel-bash:s ppc:ppc64el-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')

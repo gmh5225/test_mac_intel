@@ -26,24 +26,6 @@ for name in next word; do
   cmake --build build/$name --parallel 4 --target world records >>build/$name.log 2>&1 || { tail -60 build/$name.log;exit 1; }
   cp build/$name/world build/world-$name
 done
-python3 -I - <<'SCALAR'
-from pathlib import Path
-import hashlib
-out = '\n'.join(
-    "unsigned f%d(unsigned *a, unsigned n, unsigned v) { unsigned r=%d; "
-    "for(unsigned i=0;i<n;i++){ unsigned x=a[i]; if(x&%d) r+=(x^%d)*v; "
-    "else r^=(x>>%d)+v; v=(v<<3)|(v>>29); } return r; }"
-    % (k, k, 1 + k % 13, k * 113 + 3, k % 11)
-    for k in range(128)
-)
-assert hashlib.sha256(out.encode()).hexdigest() == '98e97b880dd6374552a6abfde363a018c3ad033117785e34e375a99c55f551cb'
-Path('build/scalar.c').write_text(out)
-SCALAR
-for bits in 32 64; do
-  clang-18 -target x86_64-unknown-linux-gnu -m$bits -O2 -ffreestanding -fno-vectorize -fno-slp-vectorize -fno-asynchronous-unwind-tables -c build/scalar.c -o build/scalar$bits.o
-  llvm-objcopy-18 -O binary --only-section=.text build/scalar$bits.o samples/scalar$bits.text
-done
-sha256sum build/scalar.c samples/scalar{32,64}.text >evidence/scalar.txt
 python3 -I tools/rebuild.py
 sha256sum build/world-* >>evidence/rivals.txt
 taskset -c 0 python3 -I tools/timing.py | tee evidence/table.txt
