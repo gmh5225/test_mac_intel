@@ -35,5 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex vxdualc4 pooled high low cmovall earlyall shiftall','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next ctrl vxdualvex vxdualc4 pooled high low cmovall earlyall shiftall','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl fresh plain cr fold crid foldid','rv64:riscv64-bash:sfd rv64:riscv64-sqlite:sfd')
+bench('next ctrl fresh plain cr fold crid foldid','t32:armhf-bash:sd a64:arm64-bash:sd ppc:ppc64el-bash:sd a32:armel-bash:sd')
+bench('next ctrl fresh plain cr fold crid foldid','x32:putty-pe32:sd x64:putty-amd64:sd')
