@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex prtag hvruns hvtriple hvindirect hvhead hvtail hvclear hvshort hvvector hvhalf hvonewide hvendwide','x32:putty-pe32:df x32:i386-bash:df x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl vxdualvex prtag hvruns hvtriple hvindirect hvhead hvtail hvclear hvshort hvvector hvhalf hvonewide hvendwide','x64:putty-amd64:df x64:amd64-bash:df x64:amd64-avcodec:d x64:amd64-openblas:df x64:amd64-crypto:df x64:simd64-synthetic:df x64:scalar64:d')
+bench('next ctrl vxdualvex prtag lastboth lastdetail lasttext lastpre lastpredd lastslide lastbody lastslot lastbodyzero lastslidezero','x32:putty-pe32:df x32:i386-bash:df x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
+bench('next ctrl vxdualvex prtag lastboth lastdetail lasttext lastpre lastpredd lastslide lastbody lastslot lastbodyzero lastslidezero','x64:putty-amd64:df x64:amd64-bash:df x64:amd64-avcodec:d x64:amd64-openblas:df x64:amd64-crypto:df x64:simd64-synthetic:df x64:scalar64:d')
