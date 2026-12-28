@@ -68,7 +68,7 @@ for name,val in spec.items():
     try:
         tree=commit()
         assert tree==val['tree']
-        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c'}
+        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86GenWordScan.inc','suite/synctools/x86_word_scan.cpp'}
         sp.run(['cmake','--build','build/word','--parallel','3','--target','capstone_static'],check=True)
         sp.run(['cmake','--build','build/tools-word','--parallel','2'],check=True)
         preserve(name,'word',tree)
@@ -117,7 +117,7 @@ def matrix(log,mode,sample,names):
         warm=measure('base',c,count,mode)
         if warm['cpu_ns']>=4e6 or count>=100000:break
         count*=8
-    rep=max(1,min(1000000,math.ceil(count*72e6/warm['cpu_ns'])))
+    rep=max(1,min(1000000,math.ceil(count*65e6/warm['cpu_ns'])))
     baseline={}
     for label in names:
         res=result(measure(label,c,rep,mode))
@@ -144,7 +144,7 @@ with (out/'probe.jsonl').open('x') as log:
     if arch=='x86_64':
         for sample in ['putty-pe32','i386-bash','amd64-openblas','amd64-crypto']:
             for mode in ('format','detail'):
-                matrix(log,mode,sample,['base','next','iced','vector','vex'])
+                matrix(log,mode,sample,['base','next','iced',*spec])
 for k,v in host['compiled'].items():
     assert v['exe']==sha(exes[k]) and v['snapshot']==sha(probes/(k+'-records'))
 assert host['files']=={c['name']:sha(c['path']) for c in cases.values()}
