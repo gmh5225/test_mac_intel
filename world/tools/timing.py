@@ -35,6 +35,7 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl basis scaled empty only owner ownerboth both armboth','t32:armhf-bash:fd t32:armhf-sqlite:fd a32:armel-bash:fd a32:armel-sqlite:fd')
-bench('next ctrl basis scaled empty owner both armboth','a64:arm64-bash:fd a64:arm64-sqlite:fd')
-bench('next ctrl basis both armboth','a64:arm64-bash:s t32:armhf-sqlite:s a32:armel-bash:s ppc:ppc64el-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
+bench('next ctrl basis work share predshare normal prednormal','ppc:ppc64el-bash:d ppc:ppc64el-sqlite:d')
+bench('next ctrl basis work share predshare normal prednormal','ppc:ppc64el-bash:f ppc:ppc64el-sqlite:f')
+bench('next ctrl basis work share predshare normal prednormal','a64:arm64-bash:d a64:arm64-sqlite:d')
+bench('next ctrl work share predshare prednormal','a64:arm64-bash:f ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
