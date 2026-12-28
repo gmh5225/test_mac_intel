@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl swap togetherreview pairs leftsize leftopq left128 leftsize128 leftopq128 livesize liveopq live128 livesize128 liveopq128 live256 live512 livesize256 liveopq256','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
-bench('next swap togetherreview pairs leftsize leftopq leftsize128 leftopq128 livesize liveopq livesize128 liveopq128','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl restoreorderreview togetherreview pairs zensingle zenpick zendual zenshort zenhishort zenbits zenfused zenearly zenlate zenlane zensingleside zendualside zendualescape zenescape zenfastescape','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl pairs restoreorderreview togetherreview zensingle zenpick zendual zenshort zenearly zenlane zensingleside zendualside','x64:amd64-crypto:s x64:amd64-openblas:s')
