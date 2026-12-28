@@ -35,6 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl fresh short native typed parallel nativecopy typedcopy parallelcopy','a32:armel-bash:s a32:armel-sqlite:s t32:armhf-bash:s t32:armhf-sqlite:s a64:arm64-bash:s a64:arm64-sqlite:s ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s rv64:riscv64-bash:s rv64:riscv64-sqlite:s')
-bench('next ctrl fresh short native typed parallel nativecopy typedcopy parallelcopy','a32:armel-bash:fd t32:armhf-bash:fd a64:arm64-bash:fd ppc:ppc64el-bash:fd rv64:riscv64-bash:fd')
-bench('next ctrl fresh short native typed parallel nativecopy typedcopy parallelcopy','x32:putty-pe32:sd x64:putty-amd64:sd')
+bench('next ctrl fresh freshnative freshparallel moved generic genericnative genericparallel inline inlinenative inlineparallel','a32:armel-bash:s a32:armel-sqlite:s t32:armhf-bash:s t32:armhf-sqlite:s a64:arm64-bash:s a64:arm64-sqlite:s ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s rv64:riscv64-bash:s rv64:riscv64-sqlite:s')
+bench('next ctrl fresh freshnative freshparallel moved generic genericnative genericparallel inline inlinenative inlineparallel','a32:armel-bash:fd t32:armhf-bash:fd a64:arm64-bash:fd ppc:ppc64el-bash:fd rv64:riscv64-bash:fd')
+bench('next ctrl fresh freshnative freshparallel moved generic genericnative genericparallel inline inlinenative inlineparallel','x32:putty-pe32:sd x64:putty-amd64:sd')
