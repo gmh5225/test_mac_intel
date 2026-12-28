@@ -1,2 +1,2 @@
-export CAPSTONE_REFS="next=8346b0ec5d49dae36a66a83fd1971689a1481312 word=5a475d4601b93243f11d50eb6eec5d8d03f4416d"
+export CAPSTONE_REFS="next=151e9db8165c1d79ffd0b5aebeffd63fb9f554e4 word=3fffb760eaa9267648bd44efdceaeadb75b46ebf"
 export ALL_TEMPLATES=1
