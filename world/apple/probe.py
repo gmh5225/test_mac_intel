@@ -191,7 +191,6 @@ with (out/'probe.jsonl').open('x') as log:
     for sample in expected:
         for mode in ('detail','format','scan'):
             matrix(log,mode,sample,['base','next','iced',*spec])
-shutil.rmtree(bootdir)
 for k,v in host['compiled'].items():
     assert v['exe']==sha(exes[k]) and v['snapshot']==sha(probes/(k+'-records'))
 assert host['files']=={c['name']:sha(c['path']) for c in cases.values()}
@@ -199,4 +198,5 @@ with (out/'results.sha256').open('x') as f:
     for p in sorted(out.glob('*')):
         if p.is_file() and p.name!='results.sha256':
             print(sha(p),p.name,sep='  ',file=f)
+shutil.rmtree(bootdir)
 shutil.rmtree(probes)
