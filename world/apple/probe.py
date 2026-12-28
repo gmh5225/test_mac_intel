@@ -45,7 +45,8 @@ def preserve(name,kind,tree):
     fat=run(['lipo','-archs',exe]).decode().strip()
     assert fat==arch,(fat,arch)
     obj=list((Path('build')/kind).rglob('X86WordDecoder.c.o'))
-    assert len(obj)==1,obj
+    decoder=list((Path('build')/kind).rglob('X86DisassemblerDecoder.c.o'))
+    assert len(obj)==len(decoder)==1,(obj,decoder)
     lines=run(['nm','-nm',obj[0]]).decode().splitlines()
     syms=[l for l in lines if re.search(r'next|_scan|_select',l,re.I)]
     dis=run(['otool','-tvV',obj[0]]).decode().splitlines()
@@ -53,10 +54,10 @@ def preserve(name,kind,tree):
     with open(out/(name+'-scan.txt'),'x') as f:
         for line in dis:
             if line.endswith(':') and line.startswith('_'):
-                take=bool(re.search('next.*(ID|Scan|SplitMap|Vector|Masked)',line,re.I))
+                take=bool(re.search('cs_disasm_iter|next.*(ID|Scan|SplitMap|Vector|Masked)',line,re.I))
             if take:print(line,file=f)
     host['compiled'][name]=dict(tree=tree,exe=sha(exe),snapshot=sha(snapshot),
-                                  archive=sha(archive),object=sha(obj[0]),symbols=syms,arch=fat)
+                                  archive=sha(archive),object=sha(obj[0])+':'+sha(decoder[0]),symbols=syms,arch=fat)
     (out/'meta.json').write_text(json.dumps(host,indent=2,sort_keys=True))
     print(name,tree,sha(obj[0]),flush=True)
 
@@ -68,7 +69,7 @@ for name,val in spec.items():
     try:
         tree=commit()
         assert tree==val['tree']
-        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86GenWordScan.inc','suite/synctools/x86_word_scan.cpp'}
+        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86DisassemblerDecoder.c'}
         sp.run(['cmake','--build','build/word','--parallel','3','--target','capstone_static'],check=True)
         sp.run(['cmake','--build','build/tools-word','--parallel','2'],check=True)
         preserve(name,'word',tree)
