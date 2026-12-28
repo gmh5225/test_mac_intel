@@ -3,6 +3,7 @@ set -euo pipefail
 mkdir -p evidence
 rev=5a475d4601b93243f11d50eb6eec5d8d03f4416d
 git init -q capstone
+git -C capstone config core.autocrlf false
 git -C capstone fetch -q --depth 1 https://github.com/NeverSight/capstone.git "$rev"
 git -C capstone checkout -q FETCH_HEAD
 test "$(git -C capstone rev-parse HEAD)" = "$rev"
@@ -12,6 +13,12 @@ test "$(git -C capstone rev-parse '96db04d72b58aa431e65cd82b62c1b3b8b22ab61^{tre
 git -C capstone diff --binary "8346b0ec5d49dae36a66a83fd1971689a1481312" "96db04d72b58aa431e65cd82b62c1b3b8b22ab61" | git -C capstone apply --index
 test "$(git -C capstone write-tree)" = "cb2e0a0339eb5ecdcf118efb1f507817494f2465"
 echo "96db04d72b58aa431e65cd82b62c1b3b8b22ab61" >evidence/flag.txt
+python -I -c 'import json,sys;sys.stdout.buffer.write(json.load(open("contracts/delta.json")).encode("utf-8"))' |git -C capstone apply --index --whitespace=error -
+test "$(git -C capstone write-tree)" = "c28e48e340d299326d0f72d890cd1534ba51bc53"
+git -C capstone diff --cached --check
+for util in riscv_gpr_print riscv_mapping_counts; do
+  python -I "capstone/suite/synctools/$util.py" --check
+done
 { git -C capstone rev-parse HEAD; git -C capstone write-tree; } >evidence/revision.txt
 cmake -G Ninja -S contracts -B mixed -DCMAKE_BUILD_TYPE=Release \
   -DCAPSTONE_SOURCE="$(cygpath -m "$PWD/capstone")" -DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON
