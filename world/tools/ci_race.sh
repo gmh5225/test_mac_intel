@@ -1,9 +1,9 @@
 #!/bin/bash
+# Compare public iterators with the same arch set and linker as the baseline.
 set -euo pipefail
 mkdir -p evidence build samples
-{ lscpu; clang-18 --version; uname -a; } >evidence/host.txt
+{ lscpu; clang-18 --version; rustc --version; uname -a; } > evidence/host.txt
 export CC=clang-18 CXX=clang++-18
-if [[ -n "${PROBE_CPU:-}" ]] && ! grep -E '^Model name:' evidence/host.txt | grep -Eq "$PROBE_CPU"; then echo 'not a targeted CPU' >evidence/not-measured; exit 0; fi
 for ref in $CAPSTONE_REFS; do
   name=${ref%%=*}; commit=${ref#*=}
   git init -q capstone-$name
@@ -12,20 +12,32 @@ for ref in $CAPSTONE_REFS; do
   test "$(git -C capstone-$name rev-parse HEAD)" = "$commit"
   echo "capstone-$name $commit" >> evidence/rivals.txt
 done
-test "$(git -C capstone-word rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118efb1f507817494f2465
-if [[ $USE_PUTTY == 1 ]];then python3 -I tools/putty.py | tee evidence/putty.txt;fi
-python3 -I tools/fetch_samples.py
-if [[ $USE_SIMD == 1 ]];then
- python3 -I tools/simd_input.py
- clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
- llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
- sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
-fi
-for name in next word; do
-  cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON >build/$name.log 2>&1 || { tail -40 build/$name.log;exit 1; }
-  cmake --build build/$name --parallel 4 --target world records >>build/$name.log 2>&1 || { tail -60 build/$name.log;exit 1; }
-  cp build/$name/world build/world-$name
-done
+# perf is the previous SDK pin. Check both fully rebuilt combinations.
+test "$(git -C capstone-perf rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118efb1f507817494f2465
+apply_trial() {
+  local base=$1 name=$2 file=$3 expected=$4
+  cp -R "capstone-$base" "capstone-$name"
+  # The copy has different inodes. Recheck working files against the staged tree.
+  git -C "capstone-$name" update-index --refresh
+  python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])),end="")' "tools/$file.json" | git -C "capstone-$name" apply --index
+  local tree
+  tree=$(git -C "capstone-$name" write-tree)
+  echo "capstone-$name-tree $tree" >>evidence/rivals.txt
+  test "$tree" = "$expected"
+  for util in riscv_gpr_print riscv_mapping_counts; do
+    if test -f "capstone-$name/suite/synctools/$util.py";then
+      python3 -I "capstone-$name/suite/synctools/$util.py" --check
+    fi
+  done
+}
+apply_trial perf word trial 3ee316119aaf538f07b6c4346e19fa51f02a0c09
+apply_trial word start rex 33535def7f402d7877e6f12e04150e8ab683a324
+python3 -I tools/putty.py | tee evidence/putty.txt
+python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
+cp samples/manifest*.json evidence/
+# Use both old full-stream sets plus the frozen AArch64 SQLite input.
+python3 -I tools/fetch_samples.py samples arm64+sqlite |tee evidence/extra-samples.txt
+cp samples/manifest-arm64+sqlite.json evidence/extra-arm64.json
 python3 -I - <<'SCALAR'
 from pathlib import Path
 import hashlib
@@ -44,6 +56,98 @@ for bits in 32 64; do
   llvm-objcopy-18 -O binary --only-section=.text build/scalar$bits.o samples/scalar$bits.text
 done
 sha256sum build/scalar.c samples/scalar{32,64}.text >evidence/scalar.txt
-python3 -I tools/rebuild.py
-sha256sum build/world-* >>evidence/rivals.txt
-taskset -c 0 python3 -I tools/timing.py | tee evidence/table.txt
+bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
+names=(next word perf)
+if [[ -d capstone-start ]]; then names+=(start); fi
+for name in "${names[@]}"; do
+  opts=()
+  targets=(world records)
+  if [[ $name == next ]]; then targets+=(stale); fi
+  if [[ $name != next || ${ALL_TEMPLATES:-0} == 1 ]]; then
+    opts+=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
+    if [[ $name == word || $name == start ]]; then targets+=(x86_verify x86_word_scan); fi
+  fi
+  cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
+  cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
+  {
+    build/$name/records arm64 samples/arm64-sqlite.text
+    build/$name/records x32 samples/scalar32.text
+    build/$name/records x64 samples/scalar64.text
+    build/$name/records x32 samples/i386-bash.text
+  } >"evidence/expanded-$name.txt"
+  cp build/$name/world build/world-$name
+  sha256sum build/world-$name >>evidence/binaries.sha256
+  nm -Sn build/world-$name |grep -E 'cs_disasm_iter|_next|MCInst_MixedScan|cs_decode_full| [tT] (PPC|ARM|AArch64|RISCV)|map_implicit_|map_groups|printOperand|printRegName' >"evidence/$name.sym"
+  for sample in putty-amd64 amd64-crypto amd64-openblas amd64-avcodec amd64-bash;do
+    build/$name/records x64 samples/$sample.text
+  done >evidence/amd64-$name.txt
+  for backend in arm64 armel armhf ppc64el riscv64; do
+    build/$name/records "$backend" samples/$backend-bash.text
+  done >evidence/records-$name.txt
+  for backend in armel armhf ppc64el riscv64; do
+    build/$name/records "$backend" "samples/$backend-sqlite.text"
+  done >"evidence/sqlite-$name.txt"
+  # Includes reuse of sentinel-filled storage, not just successful decodes.
+  for sample in putty-pe32 i386-crypto i386-avcodec; do
+    build/$name/records x32 samples/$sample.text
+  done >evidence/pe32-$name.txt
+  if [[ "$name" == next ]]; then
+    for backend in arm64 armel armhf ppc64el riscv64; do
+      build/next/stale "$backend" samples/$backend-bash.text
+    done >evidence/records-stale.txt
+  fi
+done
+build/word/capstone/x86_word_scan capstone-word/arch/X86/X86GenWordScan.inc --check
+build/start/capstone/x86_word_scan capstone-start/arch/X86/X86GenWordScan.inc --check
+for flavor in perf word start; do
+  diff -u evidence/expanded-{next,$flavor}.txt
+  diff -u evidence/pe32-{next,$flavor}.txt
+  diff -u evidence/amd64-{next,$flavor}.txt
+  diff -u evidence/sqlite-{next,$flavor}.txt
+done
+test "$(wc -l <evidence/pe32-next.txt)" -eq 24
+test "$(wc -l <evidence/amd64-next.txt)" -eq 40
+diff -u evidence/records-{next,word}.txt
+diff -u evidence/records-{next,perf}.txt
+if [[ -d capstone-start ]]; then diff -u evidence/records-{next,start}.txt; fi
+test "$(wc -l <evidence/records-next.txt)" -eq 40
+sha256sum build/world-* >> evidence/rivals.txt
+cmake --build build/word --target audit >/dev/null
+for name in putty-amd64 i386-crypto amd64-crypto; do
+  bits=64; [[ "$name" != i386-crypto ]] || bits=32
+  for profile in default intel; do
+    unset AUDIT_INTEL
+    if [[ "$profile" == intel ]]; then export AUDIT_INTEL=1; fi
+    build/word/audit "$bits" "samples/$name.text" >"evidence/$profile-$name.text"
+    diff -u "audit/$profile-$name.text" "evidence/$profile-$name.text"
+  done
+done
+unset AUDIT_INTEL
+check() { build/word/capstone/x86_verify "$@" --seed=12719 --threads=4 | tee -a evidence/verification.txt; }
+check 16
+check 32
+check 64
+# Stress 16-bit coverage on arbitrary input offsets, not a 16-bit timing sample.
+check 16 samples/putty-pe32.text samples/i386-bash.text
+check 32 samples/putty-pe32.text samples/i386-{bash,crypto,avcodec}.text
+check 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text
+build/start/capstone/x86_verify 32 samples/putty-pe32.text samples/i386-{bash,crypto,avcodec}.text --seed=12719 --threads=4 | tee evidence/pe32verification.txt
+build/start/capstone/x86_verify 64 samples/putty-amd64.text samples/amd64-{bash,crypto,avcodec,openblas}.text --seed=12719 --threads=4 | tee evidence/rexverification.txt
+# Keep the synthetic AVX2/FMA section separate from whole application inputs.
+python3 -I tools/simd_input.py
+clang-18 -target x86_64-unknown-linux-gnu -O3 -mavx2 -mfma \
+  -fno-asynchronous-unwind-tables -c build/simd.c -o build/simd.o
+llvm-objcopy-18 -O binary --only-section=.text build/simd.o samples/simd64-synthetic.text
+sha256sum build/simd.c samples/simd64-synthetic.text >evidence/synthetic.txt
+if [[ ${CROSS_BACKENDS:-0} == 1 ]]; then
+  taskset -c 0 python3 -I tools/crossover.py | tee evidence/cross.txt
+  exit 0
+fi
+taskset -c 0 python3 -I tools/paired.py \
+  x32:putty-pe32:iced x64:putty-amd64:iced \
+  x64:amd64-bash:iced x32:i386-bash:iced \
+  x64:amd64-crypto:iced x32:i386-crypto:iced \
+  a64:arm64-bash a32:armel-bash t32:armhf-bash ppc:ppc64el-bash rv64:riscv64-bash \
+  x32:i386-avcodec:iced x64:amd64-avcodec:iced x64:amd64-openblas:iced \
+  x64:simd64-synthetic:iced \
+  x32:scalar32:iced x64:scalar64:iced a64:arm64-sqlite a32:armel-sqlite t32:armhf-sqlite ppc:ppc64el-sqlite rv64:riscv64-sqlite | tee evidence/table.txt
