@@ -1,0 +1,12 @@
+[package]
+name = "iced_compare"
+version = "0.1.0"
+edition = "2021"
+[lib]
+crate-type = ["staticlib"]
+path = "../neverd/tools/neverd-bench/decoder-comparison/iced.rs"
+[dependencies]
+iced-x86 = { path = "../iced/src/rust/iced-x86", default-features = false, features = ["std", "decoder", "intel", "instr_info"] }
+[profile.release]
+opt-level = 3
+panic = "abort"

@@ -1,38 +1,56 @@
-name: Check full decoder boundaries and mixed Release throughput
+name: Compare the public mixed iterator on independent macOS hosts
 on:
   push:
-    branches: ["codex/boundary-12729"]
+    branches: ["codex/apple-12739"]
 permissions:
   contents: read
 jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Regenerate synthetic corpus and verify frozen hashes
+        run: |
+          set -eu
+          sudo apt-get -qq update
+          sudo apt-get -qq install -y clang-18 llvm-18
+          cd world
+          bash apple/fixtures.sh
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: compiled-test-inputs
+          path: world/samples/*.text
+          if-no-files-found: error
+          retention-days: 1
   race:
+    needs: fixtures
     strategy:
       fail-fast: false
-      max-parallel: 6
       matrix:
-        include:
-          - { host: ubuntu-24.04-arm, replica: 1 }
-          - { host: ubuntu-24.04, replica: 1 }
-          - { host: ubuntu-24.04-arm, replica: 2 }
-          - { host: ubuntu-24.04, replica: 2 }
+        host: [macos-15, macos-15-intel]
     runs-on: ${{ matrix.host }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build and race
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c
+        with:
+          name: compiled-test-inputs
+          path: world/samples
+      - name: Run the exact NeverD comparator and independent record checks
         run: |
-          set -e
-          sudo apt-get -qq update && sudo apt-get -qq install -y ninja-build clang-18 llvm-18 zstd >/dev/null
-          rustup toolchain install 1.100.1 --profile minimal >/dev/null 2>&1
-          export RUSTUP_TOOLCHAIN=1.100.1
+          set -eu
           cd world
           . ./refs.sh
-          bash tools/ci_race.sh
+          bash apple/compare.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: world-${{ matrix.host }}-${{ matrix.replica }}
-          path: world/evidence/
+          name: apple-${{ matrix.host }}
+          path: world/evidence
+          if-no-files-found: error
           retention-days: 5
