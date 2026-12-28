@@ -46,7 +46,7 @@ cmake -G Ninja -S zydis -B build/zydis -DCMAKE_BUILD_TYPE=Release -DZYDIS_BUILD_
 cmake --build build/zydis --parallel 3 >/dev/null
 CARGO_TARGET_DIR="$root/build/iced" cargo build --locked --release --manifest-path "$root/apple/Cargo.toml"
 mkdir -p build/xed
-(cd build/xed && python3 ../../xed/mfile.py --opt=3 --no-encoder --build-dir="$PWD/obj" --install-dir="$PWD/kit" install >build.log 2>&1 || { tail -25 build.log; exit 1; })
+(cd build/xed && python3 ../../xed/mfile.py --ar="$(xcrun -f ar)" --opt=3 --no-encoder --build-dir="$PWD/obj" --install-dir="$PWD/kit" install >build.log 2>&1 || { tail -25 build.log; exit 1; })
 for name in next word; do
   cmake -G Ninja -S "capstone-$name" -B "build/$name" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_FLAGS_RELEASE='-O3 -DNDEBUG -fomit-frame-pointer -Wno-error=incompatible-pointer-types-discards-qualifiers' \
