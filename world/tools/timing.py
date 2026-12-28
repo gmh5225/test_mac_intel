@@ -35,7 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl basis work share predshare normal prednormal','ppc:ppc64el-bash:d ppc:ppc64el-sqlite:d')
-bench('next ctrl basis work share predshare normal prednormal','ppc:ppc64el-bash:f ppc:ppc64el-sqlite:f')
-bench('next ctrl basis work share predshare normal prednormal','a64:arm64-bash:d a64:arm64-sqlite:d')
-bench('next ctrl work share predshare prednormal','a64:arm64-bash:f ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
+bench('next ctrl togetherreview pairs zensingle zenpick vxonec4 vxonevex vxonekeyc4 vxonekeyvex vxdualc4 vxdualvex vxdualsinglec4 vxdualsinglevex vxdualpickvex vxdualpickc4 vxdualshortvex vxdualshortc4 vxdualsinglesidevex vxdualsinglesidec4','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl togetherreview pairs zensingle zenpick vxonec4 vxonevex vxdualc4 vxdualvex vxdualsinglec4 vxdualsinglevex vxdualpickc4 vxdualpickvex','x64:amd64-crypto:s x64:amd64-openblas:s')
