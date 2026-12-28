@@ -35,5 +35,7 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl swap rootcheck pairs pairpeel pairpeellate pairread pairpeelread pairescape pairpeelslipseparate pairmaptail pairmapkey pairmapplain pairmaprawtail pairpeelmaptail pairpeelmapkey','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
-bench('next swap rootcheck pairs pairpeel pairpeellate pairread pairpeelread pairpeelslipseparate pairmaptail pairpeelmaptail','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl basis untied work branch share early normal oldnormal values reuse joint oldjoint','ppc:ppc64el-bash:d ppc:ppc64el-sqlite:d')
+bench('next ctrl basis untied work branch share early normal joint','ppc:ppc64el-bash:f ppc:ppc64el-sqlite:f')
+bench('next ctrl basis untied work normal reuse joint oldjoint','a64:arm64-bash:d a64:arm64-sqlite:d')
+bench('next ctrl work normal joint','a64:arm64-bash:f ppc:ppc64el-bash:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
