@@ -35,8 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl aonly printer ties basis untied wb init emit aemit writes access clear work awork','a64:arm64-bash:d a64:arm64-sqlite:d')
-bench('next ctrl aonly basis untied emit work awork','a64:arm64-bash:f a64:arm64-sqlite:f')
-bench('next ctrl printer ties basis untied wb emit writes work','ppc:ppc64el-bash:d ppc:ppc64el-sqlite:d')
-bench('next ctrl printer ties basis untied work','ppc:ppc64el-bash:f ppc:ppc64el-sqlite:f')
-bench('next ctrl basis untied work','a64:arm64-bash:s ppc:ppc64el-bash:s a32:armel-bash:d t32:armhf-bash:d rv64:riscv64-bash:d x32:putty-pe32:d')
+bench('next ctrl swap rootcheck pairs pairpeel pairpeellate pairread pairpeelread pairescape pairpeelslipseparate pairmaptail pairmapkey pairmapplain pairmaprawtail pairpeelmaptail pairpeelmapkey','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
+bench('next swap rootcheck pairs pairpeel pairpeellate pairread pairpeelread pairpeelslipseparate pairmaptail pairpeelmaptail','x64:amd64-crypto:s x64:amd64-openblas:s')
