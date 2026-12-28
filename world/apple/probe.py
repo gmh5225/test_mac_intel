@@ -1,4 +1,4 @@
-"""Run independently linked output writers against a single input/repeat grid.
+"""Run independently linked scan readers against a single input/repeat grid.
 Only the X86WordDecoder translation unit may differ. Generated records are
 checked first and never retained in the runner or uploaded."""
 import hashlib, json, math, os, platform, re, shutil, subprocess as sp
@@ -48,13 +48,13 @@ def preserve(name,kind,tree):
     decoder=list((Path('build')/kind).rglob('X86DisassemblerDecoder.c.o'))
     assert len(obj)==len(decoder)==1,(obj,decoder)
     lines=run(['nm','-nm',obj[0]]).decode().splitlines()
-    syms=[l for l in lines if re.search(r'next|_put_strings|_put_detail',l,re.I)]
+    syms=[l for l in lines if re.search(r'next|_scan|_select',l,re.I)]
     dis=run(['otool','-tvV',obj[0]]).decode().splitlines()
     take=False
     with open(out/(name+'-scan.txt'),'x') as f:
         for line in dis:
             if line.endswith(':') and line.startswith('_'):
-                take=bool(re.search('cs_disasm_iter|next.*(Wide|Text|Detail)',line,re.I))
+                take=bool(re.search('cs_disasm_iter|next.*(ID|Scan|SplitMap|Vector|Masked)',line,re.I))
             if take:print(line,file=f)
     host['compiled'][name]=dict(tree=tree,exe=sha(exe),snapshot=sha(snapshot),
                                   archive=sha(archive),object=sha(obj[0])+':'+sha(decoder[0]),symbols=syms,arch=fat)
@@ -92,10 +92,10 @@ def record(name,args):
         assert p.wait()==0 and total
         return [counts,total,h.hexdigest()]
 with (out/'serialized.jsonl').open('x') as log:
-    for sample in ['scalar64', 'scalar32', 'simd64-synthetic', 'putty-pe32', 'putty-amd64', 'amd64-bash', 'i386-bash', 'amd64-openblas', 'amd64-crypto', 'amd64-avcodec', 'i386-crypto', 'i386-avcodec']:
+    for sample in ['scalar32','scalar64','simd64-synthetic','putty-pe32','putty-amd64']:
         c=cases[sample]
-        for att,text,detail in [(0,1,1),(0,1,0),(0,0,1),(1,1,1)]:
-            args=[str(c['bits']),str(att),str(text),str(detail),'0',c['path']]
+        for att in (0,1):
+            args=[str(c['bits']),str(att),'0','0','0',c['path']]
             ref=record('next',args)
             for name in exes:
                 val=ref if name=='next' else record(name,args)
@@ -140,9 +140,12 @@ def matrix(log,mode,sample,names):
             print(json.dumps(info,separators=(',',':')),file=log,flush=True)
     print(sample,mode,rep,'x',size*2)
 with (out/'probe.jsonl').open('x') as log:
-    for sample in ['scalar64', 'scalar32', 'simd64-synthetic', 'putty-pe32', 'putty-amd64', 'amd64-bash', 'i386-bash', 'amd64-openblas', 'amd64-crypto', 'amd64-avcodec', 'i386-crypto', 'i386-avcodec']:
-        for mode in ('format','detail'):
-            matrix(log,mode,sample,['base','next','iced',*spec])
+    for sample in ['scalar64','scalar32','simd64-synthetic','putty-pe32','putty-amd64','amd64-bash','i386-bash','amd64-openblas','amd64-crypto']:
+        matrix(log,'scan',sample,['base','next','iced',*spec])
+    if arch=='x86_64':
+        for sample in ['putty-pe32','i386-bash','amd64-openblas','amd64-crypto']:
+            for mode in ('format','detail'):
+                matrix(log,mode,sample,['base','next','iced',*spec])
 for k,v in host['compiled'].items():
     assert v['exe']==sha(exes[k]) and v['snapshot']==sha(probes/(k+'-records'))
 assert host['files']=={c['name']:sha(c['path']) for c in cases.values()}
