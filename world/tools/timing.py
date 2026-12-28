@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl check swap rootcheck keylimit keynarrow keyhigh keycode keyboth keybank dualreg dualhigh dualsum dualsumhigh dualsumraw dualpick duallanes','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
-bench('next swap rootcheck keynarrow keybank dualreg dualhigh dualsum','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl swap rootcheck legacypeel legacypeellate doublepeel doublepeellate writereadboth writereadsize aheadreadboth aheadreadsize peelreadboth peelreloadleft peellatereadboth peellatereloadleft','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-bash:s x64:scalar64:s')
+bench('next swap rootcheck legacypeel doublepeel doublepeellate aheadreadboth aheadreadsize peelreadboth peelreloadleft','x64:amd64-crypto:s x64:amd64-openblas:s')
