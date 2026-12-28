@@ -15,7 +15,7 @@ get() {
   echo "$name $head" >>evidence/commits.txt
 }
 # Only the public benchmark subdirectory is needed from the main repository.
-dev=eb4b220f98453c1ed6bc61214d436b5749e4f97a
+dev=dd83843c0406e4ae51cbd74e8072f96ad1573066
 git init -q neverd
 git -C neverd remote add origin https://github.com/NeverSight/NeverD.git
 git -C neverd config remote.origin.promisor true
@@ -28,7 +28,7 @@ tool="$root/neverd/tools/neverd-bench/decoder-comparison"
 test "$(git -C neverd rev-parse HEAD:tools/neverd-bench/decoder-comparison)" = a0c058885a33d77adcd3877fdcedaf2869e90f51
 echo "neverd $dev" >>evidence/commits.txt
 for spec in $CAPSTONE_REFS;do get "capstone-${spec%%=*}" NeverSight/capstone "${spec#*=}";done
-test "$(git -C capstone-perf rev-parse 'HEAD^{tree}')" = cb2e0a0339eb5ecdcf118efb1f507817494f2465
+test "$(git -C capstone-perf rev-parse 'HEAD^{tree}')" = 32dc9b94f6d1e16c5b1d5b35b540609f2e57ce18
 cp -R capstone-perf capstone-word
 git -C capstone-word update-index --refresh
 python3 -I -c 'import json; print(json.load(open("tools/trial.json")),end="")' |git -C capstone-word apply --index --whitespace=error
