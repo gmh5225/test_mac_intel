@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex prtag rvmain rtbare rtcond rvshare rtboth rtonly wbank wbyte wsel wplain','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
-bench('next ctrl vxdualvex prtag rvmain rtbare rtcond rvshare rtboth rtonly wbank wbyte wsel wplain','x64:amd64-crypto:s x64:amd64-openblas:s')
+bench('next ctrl vxdualvex prtag union unraw unjoin unearly unrawb unrawe unitem whalf wlate','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl vxdualvex prtag union unraw unjoin unearly unrawb unrawe unitem whalf wlate','x64:amd64-crypto:s x64:amd64-openblas:s')
