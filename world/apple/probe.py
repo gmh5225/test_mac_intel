@@ -69,7 +69,7 @@ for name,val in spec.items():
     try:
         tree=commit()
         assert tree==val['tree']
-        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86DisassemblerDecoder.c'}
+        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86DisassemblerDecoder.c','arch/X86/X86GenWordScan.inc','suite/synctools/x86_word_scan.cpp'}
         sp.run(['cmake','--build','build/word','--parallel','3','--target','capstone_static'],check=True)
         sp.run(['cmake','--build','build/tools-word','--parallel','2'],check=True)
         preserve(name,'word',tree)
