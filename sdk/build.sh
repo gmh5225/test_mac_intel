@@ -12,10 +12,15 @@ df -h .
 cmake -S . -B build-sdk -G Ninja -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release \
   -DNEVERD_BUILD_SHARED=ON -DNEVERD_BUILD_GUI=OFF -DNEVERD_ENABLE_CPU_EMULATION=OFF \
   -DNEVERD_ENABLE_DRIVER_EMULATION=OFF -DNEVERD_ENABLE_SEMANTIC_TESTS=ON \
-  -DNEVERD_ENABLE_Z3=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=ON \
+  -DNEVERD_ENABLE_Z3=OFF -DNEVERD_ENABLE_WEB_ANALYSIS=ON -DICU_ROOT="$RUNNER_TEMP/sdk-icu/install" \
   -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld -DCMAKE_SHARED_LINKER_FLAGS=-fuse-ld=lld \
   -DPython3_EXECUTABLE="$(command -v python3)" 2>&1 | tee "$ev/configure.log"
 verify(){
+  grep -F "$RUNNER_TEMP/sdk-icu/install/lib/libicuuc.so" build-sdk/CMakeCache.txt
+  grep -F 'Web Brotli: using native static SDK 1.2.0' "$ev/configure.log"
+  if grep -q "ASAR unavailable" "$ev/configure.log"; then exit 1; fi
+  grep -qm1 'DNEVERD_WEB_ICU=1' build-sdk/build.ninja
+  grep -qm1 'DNEVERD_WEB_BROTLI=1' build-sdk/build.ninja
   grep -Fx "LLVM_SOURCE_DIR:STATIC=$PWD/third_party/llvm-project/llvm" build-sdk/CMakeCache.txt
   grep -Fx 'NEVERD_LLVM_PREBUILT:INTERNAL=OFF' build-sdk/CMakeCache.txt
   grep -Fx 'CAPSTONE_X86_WORD_TEMPLATES:BOOL=ON' build-sdk/CMakeCache.txt

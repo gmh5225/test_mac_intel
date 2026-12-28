@@ -15,12 +15,12 @@ gpg --show-keys --with-colons "$RUNNER_TEMP/neverd-llvm.asc" | grep '^fpr:.*6084
 sudo install -m 0644 "$RUNNER_TEMP/neverd-llvm.asc" /usr/share/keyrings/neverd-llvm.asc
 echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/noble/ llvm-toolchain-noble-23 main' | sudo tee /etc/apt/sources.list.d/neverd-llvm.list
 sudo apt-get -o Acquire::Retries=3 -qq update
-sudo apt-get -o Acquire::Retries=3 -qq install -y clang-18 clang-23 libclang-rt-23-dev lld-23 llvm-23 ninja-build cmake gcc-multilib libc6-dev-arm64-cross libgcc-13-dev-arm64-cross python3-dev >"$RUNNER_TEMP/sdk-apt.log"
+sudo apt-get -o Acquire::Retries=3 -qq install -y clang-18 clang-23 libclang-rt-23-dev lld-23 llvm-23 ninja-build cmake gcc-multilib libc6-dev-arm64-cross libgcc-13-dev-arm64-cross python3-dev pkg-config >"$RUNNER_TEMP/sdk-apt.log"
 echo /usr/lib/llvm-23/bin >>"$GITHUB_PATH"
-dev=fa74c851e14fa071a6fdb6668a62b6fffef5d9b8
+dev=d3977ac7faccc9b9655f1e2b69a63188c0ea4047
 pin=3fffb760eaa9267648bd44efdceaeadb75b46ebf
 llvm=31d053f5feed4b463cd70fb0b8bc5508829caaaf
-candidate=09bbccfa2828bc2be36ab206d5ae70d2e40db2e4
+candidate=ab54a32eff656490282c43bf8b540133406c87ea
 git init -q nd
 cd nd
 git remote add origin https://github.com/NeverSight/NeverD.git
@@ -81,4 +81,49 @@ test -f third_party/llvm-project/llvm/CMakeLists.txt
 pkg=cef.redist.x64.120.2.7.nupkg
 curl --fail --silent --show-error --retry 3 --location "https://api.nuget.org/v3-flatcontainer/cef.redist.x64/120.2.7/$pkg" -o "$RUNNER_TEMP/$pkg"
 echo "e7f2e0b6860d8cce3ab66d7cb50492b9e1ea601172c850e5c7595d2a45baff17  $RUNNER_TEMP/$pkg" |sha256sum -c -
+df -h .
+# Mirror the exact source hash of scripts/build_web_icu.sh. Its default
+# runConfigureICU system is macOS; this runner uses the Linux Clang target.
+test "$(git hash-object scripts/build_web_icu.sh)" = 0bf70b99ac8caf4565492ec8dd7931355ff991de
+icu="$RUNNER_TEMP/sdk-icu"
+mkdir -p "$icu/build"
+curl -fLsS --retry 3 --max-time 600 --proto '=https' --proto-redir '=https' -o "$icu/icu.tgz" \
+  https://github.com/unicode-org/icu/releases/download/release-77-1/icu4c-77_1-src.tgz
+echo "588e431f77327c39031ffbb8843c0e3bc122c211374485fa87dc5f3faff24061  $icu/icu.tgz" |sha256sum -c -
+tar -xzf "$icu/icu.tgz" -C "$icu"
+(
+  cd "$icu/build"
+  CC=clang-18 CXX=clang++-18 "$icu/icu/source/configure" --prefix="$icu/install" \
+    --enable-shared --disable-static --enable-rpath --disable-samples --disable-tests
+  make -j4
+  make install
+) >"$ev/icu.log" 2>&1 || { tail -60 "$ev/icu.log"; exit 1; }
+test -s "$icu/install/lib/libicuuc.so.77.1"
+test -s "$icu/install/lib/libicudata.so.77.1"
+grep 'U_ICU_VERSION ' "$icu/install/include/unicode/uvernum.h"
+echo "LD_LIBRARY_PATH=$icu/install/lib" >> "$GITHUB_ENV"
+rm -rf -- "$icu/icu.tgz" "$icu/build" "$icu/icu"
+# Enable the other optional archive consumers using the project manifest.
+brotli="$RUNNER_TEMP/sdk-brotli"
+mkdir -p "$brotli"
+python3 -I - <<'PY'
+import json
+b=json.load(open('cmake/web-product-dependencies.json'))['brotli']
+assert b['version']=='1.2.0' and b['sha256']=='816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec'
+PY
+curl -fLsS --retry 3 --max-time 600 --proto '=https' --proto-redir '=https' -o "$brotli/source.tgz" \
+  https://github.com/google/brotli/archive/refs/tags/v1.2.0.tar.gz
+echo "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec  $brotli/source.tgz" |sha256sum -c -
+tar -xzf "$brotli/source.tgz" -C "$brotli"
+cmake -S "$brotli/brotli-1.2.0" -B "$brotli/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+ -DCMAKE_C_COMPILER=clang-18 -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_LIBDIR=lib \
+ -DCMAKE_INSTALL_PREFIX="$brotli/install" -DBUILD_SHARED_LIBS=OFF -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_DISABLE_TESTS=ON
+cmake --build "$brotli/build" --parallel 4
+cmake --install "$brotli/build"
+test -f "$brotli/install/lib/libbrotlidec.a"
+test -f "$brotli/install/lib/libbrotlicommon.a"
+export PKG_CONFIG_PATH="$brotli/install/lib/pkgconfig"
+pkg-config --print-errors --exact-version=1.2.0 libbrotlidec
+echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH" >> "$GITHUB_ENV"
+rm -rf -- "$brotli/source.tgz" "$brotli/brotli-1.2.0" "$brotli/build"
 df -h .
