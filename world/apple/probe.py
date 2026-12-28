@@ -1,4 +1,4 @@
-"""Run independently linked scan readers against a single input/repeat grid.
+"""Run independently linked legacy readers against a single input/repeat grid.
 Only the X86WordDecoder translation unit may differ. Generated records are
 checked first and never retained in the runner or uploaded."""
 import hashlib, json, math, os, platform, re, shutil, subprocess as sp
@@ -8,7 +8,7 @@ out=Path('evidence')
 root=Path('capstone-word')
 arch=platform.machine()
 spec=json.load(open('apple/variants.json'))[arch]
-cases={c['name']:c for c in json.load(open(out/'corpus.json')) if c['bits'] in (32,64)}
+cases={c['name']:c for c in json.load(open(out/'corpus.json')) if c['bits'] in (16,32,64)}
 for c in cases.values():
     c['path']=str(out/c['path'])
 def sha(file):
@@ -24,6 +24,54 @@ def git(*args,**kw):
 def commit():
     git('diff','--exit-code')
     return git('write-tree')
+
+"""Parse only two SHA256 pinned .bin members as bounded instruction stream data."""
+from pathlib import Path
+import os,json,hashlib,io,subprocess as sp,tarfile,tempfile
+def bootsha(b):return hashlib.sha256(b).hexdigest()
+def generate(spec,dst):
+ o=spec
+ assert o['package'].startswith('https://deb.debian.org/debian/pool/main/s/syslinux/')
+ assert o['package_sha256']=='2abf8dcb2bd456a4fc667f86e7d9d772de720389e3655a0e18c260e1d15f66a9'
+ with tempfile.TemporaryDirectory(dir=dst)as temp:
+  p=Path(temp)/'data.deb'
+  sp.run(['curl','-fsSL','--max-filesize','8000000','--proto','=https','--retry','3','--max-time','100','-o',p,o['package']],check=True)
+  assert bootsha(p.read_bytes())==o['package_sha256']
+  blob=p.read_bytes()
+  assert blob[:8]==b'!<arch>\n'
+  pos=8;data=None
+  while pos+60<=len(blob):
+   field=blob[pos:pos+16].decode().strip().rstrip('/')
+   size=int(blob[pos+48:pos+58])
+   assert size>=0 and pos+60+size<=len(blob)
+   if field.startswith("data.tar."):
+    assert data is None
+    data=blob[pos+60:pos+60+size]
+   pos+=60+size+(size&1)
+  assert data
+  with tarfile.open(fileobj=io.BytesIO(data))as td:
+   for name in ('mbr','gptmbr'):
+    item=o['images'][name]; m=td.getmember(item['member'])
+    assert m.size==item['bytes']==440 and m.isfile()
+    b=td.extractfile(m).read();assert bootsha(b)==item['binary_sha256']
+    assert item['ranges']==[[0,31,31744],[31,(63 if name=='mbr' else 151),1567]]
+    stream=b[:item['end']]
+    assert len(stream)==(94 if name=='mbr' else 182)
+    out=dst/('syslinux-'+name+'.text')
+    if out.exists():assert out.read_bytes()==stream
+    else:out.write_bytes(stream)
+    print(name,len(stream),bootsha(stream))
+  print('retire package',p.stat().st_size)
+
+import itertools
+expected={'scalar16': 'de306dfcd6a989ae3e24d022828ae8f0dd8e5ddcc6e50383cc5a1c5421582e94', 'syslinux-mbr': '076ce84733599e4a8b9d3765a0571ebd363db0720080a16b6770f1b6760f25a6', 'syslinux-gptmbr': '69085dd31635968e526a7db6791fde00f2478a0d6f884e293aebfdcfcd2f87ee'}
+bootdir=Path('build/probe-inputs')
+bootdir.mkdir()
+generate({'package': 'https://deb.debian.org/debian/pool/main/s/syslinux/syslinux-common_6.04~git20190206.bf6db5b4+dfsg1-3.2_all.deb', 'source': 'https://deb.debian.org/debian/pool/main/s/syslinux/syslinux_6.04~git20190206.bf6db5b4+dfsg1.orig.tar.xz', 'package_sha256': '2abf8dcb2bd456a4fc667f86e7d9d772de720389e3655a0e18c260e1d15f66a9', 'source_sha256': '46169f43dabb5f6cb33a3f6fb79a61008179326756481845c0a42d429d0c5bee', 'images': {'mbr': {'member': './usr/lib/syslinux/mbr/mbr.bin', 'binary_sha256': '4746f74bc9b9d3d579c41988a4a29bb7ac932ad1c70470ea779ea161eb799b64', 'bytes': 440, 'ranges': [[0, 31, 31744], [31, 63, 1567]], 'end': 94}, 'gptmbr': {'member': './usr/lib/syslinux/mbr/gptmbr.bin', 'binary_sha256': 'd2a9081727f91f4c38494e52cdeb86ebd9009fead17a739effbad4011c581d1f', 'bytes': 440, 'ranges': [[0, 31, 31744], [31, 151, 1567]], 'end': 182}}},bootdir)
+for name,digest in expected.items():
+    if name.startswith("syslinux-"):
+        cases[name]={'bits':16,'name':name,'path':str(bootdir/(name+'.text'))}
+    assert cases[name]['bits']==16 and sha(cases[name]['path'])==digest
 
 control=Path('apple/tree').read_text().strip()
 assert control==commit() and arch in ('arm64','x86_64')
@@ -48,13 +96,13 @@ def preserve(name,kind,tree):
     decoder=list((Path('build')/kind).rglob('X86DisassemblerDecoder.c.o'))
     assert len(obj)==len(decoder)==1,(obj,decoder)
     lines=run(['nm','-nm',obj[0]]).decode().splitlines()
-    syms=[l for l in lines if re.search(r'next|_scan|_select',l,re.I)]
+    syms=[l for l in lines if re.search(r'X86_disasmIter.*16|legacy16',l,re.I)]
     dis=run(['otool','-tvV',obj[0]]).decode().splitlines()
     take=False
     with open(out/(name+'-scan.txt'),'x') as f:
         for line in dis:
             if line.endswith(':') and line.startswith('_'):
-                take=bool(re.search('cs_disasm_iter|next.*(ID|Scan|SplitMap|Vector|Masked)',line,re.I))
+                take=bool(re.search('X86_disasmIter.*16|legacy16',line,re.I))
             if take:print(line,file=f)
     host['compiled'][name]=dict(tree=tree,exe=sha(exe),snapshot=sha(snapshot),
                                   archive=sha(archive),object=sha(obj[0])+':'+sha(decoder[0]),symbols=syms,arch=fat)
@@ -69,7 +117,7 @@ for name,val in spec.items():
     try:
         tree=commit()
         assert tree==val['tree']
-        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86DisassemblerDecoder.c','arch/X86/X86GenWordScan.inc','suite/synctools/x86_word_scan.cpp'}
+        assert set(git('diff','--name-only','--cached',control).splitlines())=={'arch/X86/X86Legacy16Output.h'}
         sp.run(['cmake','--build','build/word','--parallel','3','--target','capstone_static'],check=True)
         sp.run(['cmake','--build','build/tools-word','--parallel','2'],check=True)
         preserve(name,'word',tree)
@@ -92,10 +140,10 @@ def record(name,args):
         assert p.wait()==0 and total
         return [counts,total,h.hexdigest()]
 with (out/'serialized.jsonl').open('x') as log:
-    for sample in ['scalar32','scalar64','simd64-synthetic','putty-pe32','putty-amd64']:
+    for sample in expected:
         c=cases[sample]
-        for att in (0,1):
-            args=[str(c['bits']),str(att),'0','0','0',c['path']]
+        for att,text,detail in itertools.product((0,1),repeat=3):
+            args=[str(c['bits']),str(att),str(text),str(detail),'0',c['path']]
             ref=record('next',args)
             for name in exes:
                 val=ref if name=='next' else record(name,args)
@@ -140,12 +188,9 @@ def matrix(log,mode,sample,names):
             print(json.dumps(info,separators=(',',':')),file=log,flush=True)
     print(sample,mode,rep,'x',size*2)
 with (out/'probe.jsonl').open('x') as log:
-    for sample in ['scalar64','scalar32','simd64-synthetic','putty-pe32','putty-amd64','amd64-bash','i386-bash','amd64-openblas','amd64-crypto']:
-        matrix(log,'scan',sample,['base','next','iced',*spec])
-    if arch=='x86_64':
-        for sample in ['putty-pe32','i386-bash','amd64-openblas','amd64-crypto']:
-            for mode in ('format','detail'):
-                matrix(log,mode,sample,['base','next','iced',*spec])
+    for sample in expected:
+        for mode in ('detail','format','scan'):
+            matrix(log,mode,sample,['base','next','iced',*spec])
 for k,v in host['compiled'].items():
     assert v['exe']==sha(exes[k]) and v['snapshot']==sha(probes/(k+'-records'))
 assert host['files']=={c['name']:sha(c['path']) for c in cases.values()}
@@ -153,4 +198,5 @@ with (out/'results.sha256').open('x') as f:
     for p in sorted(out.glob('*')):
         if p.is_file() and p.name!='results.sha256':
             print(sha(p),p.name,sep='  ',file=f)
+shutil.rmtree(bootdir)
 shutil.rmtree(probes)
