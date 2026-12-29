@@ -30,7 +30,7 @@ apply_trial() {
     fi
   done
 }
-apply_trial perf word trial ed5a4720bfd9a70b0cb21d3ea08dd5815c73490a
+apply_trial perf word trial e5c25d357ca7762fa7a8f3db21e7a8f8f7b1861e
 apply_trial word start rex 48131cd5dd026761fafc2143d50c17d58f3195a0
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
