@@ -20,7 +20,7 @@ echo /usr/lib/llvm-23/bin >>"$GITHUB_PATH"
 dev=f6ba7a35fd7f115d2d027fdae8724107ab099266
 pin=3fffb760eaa9267648bd44efdceaeadb75b46ebf
 llvm=31d053f5feed4b463cd70fb0b8bc5508829caaaf
-candidate=bb8d38b92612e3c6121b098e408dd7856d79d22b
+candidate=56f60d1f759f2186275425707974e03d24e564d4
 git init -q nd
 cd nd
 git remote add origin https://github.com/NeverSight/NeverD.git
@@ -69,12 +69,14 @@ done
 git submodule init
 test "$(find unittests/corpus/corpus -type f -name 'xcpt4-*.exe'|wc -l)" = 2
 test -z "$(git status --porcelain --ignore-submodules=none)"
-python3 -I -c 'import sys,json; sys.stdout.buffer.write(json.load(open(sys.argv[1])).encode())' "$root/sdk/observation.json" | git apply --index --whitespace=error -
-test "$(git hash-object unittests/BinaryDiffSDKTests.cpp)" = 767786f444e0dd84f73494e1a6269118f9af2390
+test "$(cat "$root/sdk/observation.json")" = '""'
+git diff --quiet
+git diff --cached --quiet
+test "$(git hash-object unittests/BinaryDiffSDKTests.cpp)" = 16d1dc4c182fa13872189e702e78437aeaea427d
 git diff --cached --check
-test "$(git write-tree)" = e0a8fb46d61010c1b2aaf27eff5b37b2bedc4254
+test "$(git write-tree)" = 3784048a2fec7717278c45dca65a8ecb6b5082f7
 test "$(git -C third_party/unicorn rev-parse HEAD)" = 890c1cb9194f6a631620b09064c48f43cfacd420
-echo "e0a8fb46d61010c1b2aaf27eff5b37b2bedc4254" >"$ev/neverd.txt"
+echo "3784048a2fec7717278c45dca65a8ecb6b5082f7" >"$ev/neverd.txt"
 python3 -I -c 'import sys,json; sys.stdout.buffer.write(json.load(open(sys.argv[1])).encode())' "$root/world/contracts/delta.json" | git -C third_party/capstone apply --index --whitespace=error -
 git -C third_party/capstone diff --cached --check
 git -C third_party/capstone diff --exit-code

@@ -54,7 +54,10 @@ if test "$1" = semantic; then
 import sys,xml.etree.ElementTree as et
 s=et.parse(sys.argv[1]).getroot()
 print(s.attrib)
-assert any('ImmutableLaneRechecks' in t.get('name') and not list(t.iter('skipped')) for t in s.iter('testcase'))
+assert int(s.get('tests'))>=1200
+for group in ('LLVMFrameSlotProof.', 'LLVMCFrameMemory.'):
+    assert any(group in t.get('name') and not list(t.iter('skipped')) for t in s.iter('testcase')),group
+assert any('ReachingStoreIterationsReuseOnlyIdenticalFootprints' in t.get('name') and not list(t.iter('skipped')) for t in s.iter('testcase'))
 PY
 fi
 exit "$rc"
