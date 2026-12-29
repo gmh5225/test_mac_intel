@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl vxdualvex prtag azfold peplain pesize peorder pebegin peplan pemask pelater petail peadd pegain peready peinit peload pefour peloadtail pekey peearly','x32:putty-pe32:s x32:i386-bash:s x32:i386-crypto:s')
-bench('next ctrl vxdualvex prtag azfold peplain pesize peorder pebegin peplan pemask pelater petail peadd pegain peready peinit peload pefour peloadtail pekey peearly','x32:i386-avcodec:s x32:scalar32:s x64:putty-amd64:s')
+bench('next ctrl combined dpearly dpboth dpid','x32:putty-pe32:dfs x32:i386-bash:dfs x32:i386-avcodec:dfs x32:i386-crypto:dfs x32:scalar32:dfs')
+bench('next ctrl combined dpearly dpboth dpid','x64:putty-amd64:d x64:amd64-bash:d x64:scalar64:ds x64:simd64-synthetic:ds')
