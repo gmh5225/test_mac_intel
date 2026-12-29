@@ -36,18 +36,47 @@ python3 -I -c 'import json; print(json.load(open("tools/trial.json")),end="")' |
 git -C capstone-word diff --cached --check
 test "$(git -C capstone-word write-tree)" = "$(cat rivals/tree)"
 echo "capstone-word $(cat rivals/tree)" >>evidence/commits.txt
-get zydis zyantific/zydis 4dccded0896c210b605fad30e14548870aa27ff3
-get zydis/dependencies/zycore zyantific/zycore-c 958804c4e26e72d40ac328f8a11fe3dd043fb74f
-get xed intelxed/xed 0bcb6237345c5066726dcc08b3d87928df3b5b26
-get mbuild intelxed/mbuild 1b437e409221a2b5703b4d8896baa20d43e4ba1a
-get iced NeverSight/iced 8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31
 python3 -I tools/putty.py |tee evidence/putty.txt
 python3 -I rivals/samples.py
-cmake -G Ninja -S zydis -B build/zydis -DCMAKE_BUILD_TYPE=Release -DZYDIS_BUILD_TOOLS=OFF -DZYDIS_BUILD_EXAMPLES=OFF -DZYDIS_BUILD_TESTS=OFF
-cmake --build build/zydis --parallel 3 >/dev/null
-CARGO_TARGET_DIR="$root/build/iced" cargo build --locked --release --manifest-path "$root/rivals/Cargo.toml"
-mkdir -p build/xed
-(cd build/xed && python3 ../../xed/mfile.py --opt=3 --no-encoder --build-dir="$PWD/obj" --install-dir="$PWD/kit" install >build.log 2>&1 || { tail -25 build.log; exit 1; })
+python3 -I - "$tool/compare.cpp" <<'CS_DERIVE' >build/read.cpp
+"""Build a diagnostic from the same Capstone loop. All modes decode real
+detail. Control only the *consumer*. Not a substitute for the stock trial."""
+import sys
+from pathlib import Path
+def split(s):
+ def replace(a,b,n=1):
+  nonlocal s
+  assert s.count(a)==n,(s.count(a),a)
+  s=s.replace(a,b)
+ def span(a,b,v):
+  nonlocal s
+  i=s.index(a);j=s.index(b,i)
+  s=s[:i]+v+s[j:]
+ span('#include <Zydis/','struct Result', '#include <capstone/capstone.h>\n\n')
+ span('extern "C" void *iced_', 'static double process_cpu_ns','')
+ span('static Result zydis_run', 'int main(', '')
+ span('    std::string library','    unsigned bits', '''    const std::string library="capstone", mode_name="detail";
+    const unsigned consume = std::stoul(argv[1]);
+    if (consume > 7 || std::string(argv[2]) != "detail") throw std::runtime_error("consumer");
+    const unsigned mode = 2;
+''')
+ span('    xed_tables_init();','    Result warm =', '''    auto run = [&](unsigned n) {
+      return capstone_run(bytes.data(), bytes.size(), bits, mode, n, consume);
+    };
+''')
+ replace('    iced_destroy(iced);\n','')
+ replace('unsigned mode, unsigned repeats) {','unsigned mode, unsigned repeats, unsigned consume) {')
+ replace('      if (mode) {','      if (consume & 1) {')
+ replace('      if (mode == 2) {','      if (consume & 4) {')
+ replace('        const auto &x = insn->detail->x86;', '''      }
+      if (consume & 2) {
+        const auto &x = insn->detail->x86;''')
+ assert s.count('cs_regs_access(')==1 and s.count('cs_disasm_iter(')==1
+ return s
+if __name__=='__main__':
+ print(split(Path(sys.argv[1]).read_text()),end='')
+CS_DERIVE
+echo "185c3887813858dfa5d0b144a3a92954f62dd905514d0ba7399ca189ccb0ccd9  build/read.cpp" |sha256sum -c -
 native=()
 if [[ $(uname -m) = x86_64 ]];then
   native+=(-DCAPSTONE_MIPS_PRECHECK_PRINTED_ALIAS=ON -DCAPSTONE_MIPS_FINAL_OUTPUT_TRIM=ON -DCAPSTONE_X86_NEAR_INDIRECT_OUTPUT=ON)
@@ -63,13 +92,47 @@ for name in next word; do
   ninja -C "build/$name" -t commands capstone_static >"evidence/$name-commands.txt"
   grep -q X86WordDecoder.c "evidence/$name-commands.txt"
   grep -q CAPSTONE_MIXED_NATIVE_OPERANDS "evidence/$name-commands.txt"
-  cmake -G Ninja -S "$tool" -B "build/tools-$name" -DCMAKE_BUILD_TYPE=Release \
-    -DCAPSTONE_SOURCE="$root/capstone-$name" -DCAPSTONE_LIBRARY="$root/build/$name/libcapstone.a" \
-    -DZYDIS_SOURCE="$root/zydis" -DZYDIS_LIBRARY="$root/build/zydis/libZydis.a" -DZYCORE_LIBRARY="$root/build/zydis/zycore/libZycore.a" \
-    -DXED_KIT="$root/build/xed/kit" -DXED_LIBRARY="$root/build/xed/kit/lib/libxed.a" -DICED_LIBRARY="$root/build/iced/release/libiced_compare.a"
-  cmake --build "build/tools-$name" --parallel 2
+  "$CXX" -std=c++17 -O3 -DNDEBUG -I"capstone-$name/include" build/read.cpp "build/$name/libcapstone.a" -o "build/read.$name"
 done
-sha256sum rivals/Cargo.* rivals/fixtures.sh rivals/samples.py rivals/records.py rivals/compare.sh tools/trial.json build/{word,next}/libcapstone.a build/zydis/{libZydis.a,zycore/libZycore.a} build/xed/kit/lib/libxed.a build/iced/release/libiced_compare.a build/tools-{word,next}/decoder-{compare,snapshot} >evidence/sha256.txt
-python3 -I rivals/records.py
-taskset -c "$(python3 -I -c 'import os;print(min(os.sched_getaffinity(0)))')" python3 -I -u "$tool/measure.py" --baseline build/tools-next/decoder-compare --candidate build/tools-word/decoder-compare \
-  --manifest evidence/corpus.json --metadata evidence/meta.json --out evidence/run --samples 20 --minimum-cpu-ms 100
+sha256sum rivals/fixtures.sh rivals/samples.py rivals/compare.sh tools/trial.json build/{word,next}/libcapstone.a build/read.* >evidence/sha256.txt
+taskset -c "$(python3 -I -c 'import os; print(min(os.sched_getaffinity(0)))')" python3 -I -u - <<'CS_RACE' >evidence/consumers.jsonl
+from pathlib import Path
+from statistics import median
+import sys,subprocess as sp,json,os,hashlib,random,math
+def emit(obj):print(json.dumps(obj,separators=(',',':')),flush=True)
+cpus=sorted(os.sched_getaffinity(0))
+assert len(cpus)==1
+rng=random.Random(12719122)
+corpus=json.loads(Path('evidence/corpus.json').read_text())
+assert len(corpus)==13
+names=sorted(Path('build').glob('read.*'))
+keys=[p.name.removeprefix('read.')for p in names]
+assert 'next'in keys and 'word'in keys and len(keys)==len(set(keys))
+indices=[0,1,2,4,7]
+trips=16
+for item in corpus:
+ p=Path('evidence')/item['path']
+ b=p.read_bytes()
+ def call(name,mask,reps):
+  rec=json.loads(sp.check_output(['build/read.'+name,str(mask),'detail',str(item['bits']),str(reps),p]))
+  assert rec['library']=='capstone'and rec['mode']=='detail'and rec['bits']==item['bits']and rec['repeats']==reps and rec['bytes']==len(b)
+  return rec
+ def timed(mask,reps,order):
+  runs={k:call(k,mask,reps)for k in order}
+  anchor=runs['next']
+  for k,z in runs.items():
+   assert all(z[a]==anchor[a]for a in ('instructions','rejected','boundary_hash','value_hash')),(k,z,anchor)
+  return runs
+ cal={i:timed(i,1,keys)for i in indices}
+ assert len({(row['next']['instructions'],row['next']['rejected'],row['next']['boundary_hash']) for row in cal.values()})==1
+ factors={i:max(1,math.ceil(92000000/min(z['cpu_ns']for z in cal[i].values())))for i in indices}
+ rounds=[]
+ for r in range(trips):
+  masks=indices[:];rng.shuffle(masks)
+  for mask in masks:
+   order=keys[::1 if (r+mask)%2 else -1]
+   runs=timed(mask,factors[mask],order)
+   rounds.append((r,mask,runs))
+ emit(dict(case=item,sha=hashlib.sha256(b).hexdigest(),cpus=cpus,cal=cal,factors=factors,rounds=rounds))
+CS_RACE
+test "$(wc -l < evidence/consumers.jsonl)" = 13
