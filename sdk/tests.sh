@@ -48,4 +48,13 @@ if test "$1" = api;then
   tail -6 "$ev/stress.log"
 fi
 sha256sum --check "$ev/libraries.txt"
+if test "$1" = semantic; then
+  ctest --test-dir build-sdk -C Release -L '^(NeverDMachOPointerRelocationBoundaryTests|NeverDLLVMCFrameMemoryTests|NeverDJumpTableTests)$' --no-tests=error --parallel 4 --output-on-failure --output-junit "$ev/related.xml" >"$ev/related.log" 2>&1 || rc=12
+  python3 - "$ev/related.xml" <<'PY'
+import sys,xml.etree.ElementTree as et
+s=et.parse(sys.argv[1]).getroot()
+print(s.attrib)
+assert any('ImmutableLaneRechecks' in t.get('name') and not list(t.iter('skipped')) for t in s.iter('testcase'))
+PY
+fi
 exit "$rc"

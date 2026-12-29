@@ -29,14 +29,15 @@ verify(){
   git -C third_party/capstone diff --exit-code
   test -z "$(git -C third_party/llvm-project status --porcelain)"
   test "$(git -C third_party/llvm-project rev-parse HEAD)" = 31d053f5feed4b463cd70fb0b8bc5508829caaaf
-  git diff --exit-code -- unittests/BinaryDiffSDKTests.cpp
+  test "$(git write-tree)" = "$(cat "$ev/neverd.txt")"
+  git diff --exit-code -- docs/architecture.md lib/backend/c/pass/LLVMC/LLVMCDeadStoreAnalysis.cpp lib/backend/llvm/resolve/MedLLVMAddrResolve.cpp unittests/BinaryDiffSDKTests.cpp unittests/lift/core/LLVMCFrameMemoryTests.cpp unittests/lift/format/MachOPointerRelocationBoundaryTests.cpp
 }
 verify
 mapfile -t targets < "$root/sdk/targets.txt"
 test "${#targets[@]}" = 22
 export NINJA_STATUS='[%f/%t %es] '
 set +e
-python3 scripts/build.py build-sdk --config Release --target neverd "${targets[@]}" NeverDSemanticTests --parallel 4 -- -k 5 2>&1 | tee "$ev/build.log" | awk 'NR%100==1 || /FAILED:|error:|^ninja:|^Traceback/ {print substr($0,1,240); fflush()}'
+python3 scripts/build.py build-sdk --config Release --target neverd "${targets[@]}" NeverDSemanticTests NeverDMachOPointerRelocationBoundaryTests NeverDLLVMCFrameMemoryTests NeverDJumpTableTests --parallel 4 -- -k 5 2>&1 | tee "$ev/build.log" | awk 'NR%100==1 || /FAILED:|error:|^ninja:|^Traceback/ {print substr($0,1,240); fflush()}'
 rc=$?
 set -e
 df -h .
