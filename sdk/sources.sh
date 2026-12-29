@@ -17,10 +17,10 @@ echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/n
 sudo apt-get -o Acquire::Retries=3 -qq update
 sudo apt-get -o Acquire::Retries=3 -qq install -y clang-18 clang-23 libclang-rt-23-dev lld-23 llvm-23 ninja-build cmake gcc-multilib libc6-dev-arm64-cross libgcc-13-dev-arm64-cross python3-dev pkg-config >"$RUNNER_TEMP/sdk-apt.log"
 echo /usr/lib/llvm-23/bin >>"$GITHUB_PATH"
-dev=f6ba7a35fd7f115d2d027fdae8724107ab099266
+dev=67040ea1fc79c4613f1767662c03118dc5eef810
 pin=3fffb760eaa9267648bd44efdceaeadb75b46ebf
 llvm=31d053f5feed4b463cd70fb0b8bc5508829caaaf
-candidate=32dc9b94f6d1e16c5b1d5b35b540609f2e57ce18
+candidate=5e624d87e6471e9c41194978d3162a9b34924501
 git init -q nd
 cd nd
 git remote add origin https://github.com/NeverSight/NeverD.git
@@ -74,12 +74,10 @@ git diff --quiet
 git diff --cached --quiet
 test "$(git hash-object unittests/BinaryDiffSDKTests.cpp)" = 16d1dc4c182fa13872189e702e78437aeaea427d
 git diff --cached --check
-test "$(git write-tree)" = 3784048a2fec7717278c45dca65a8ecb6b5082f7
+test "$(git write-tree)" = 0ddea7538ae0463fc0d436d9ca33afe6b61c970d
 test "$(git -C third_party/unicorn rev-parse HEAD)" = 890c1cb9194f6a631620b09064c48f43cfacd420
-echo "3784048a2fec7717278c45dca65a8ecb6b5082f7" >"$ev/neverd.txt"
-test "$(cat "$root/world/contracts/delta.json")" = '""'
-test "$(git -C third_party/capstone rev-parse HEAD)" = "$pin"
-git -C third_party/capstone diff --cached --exit-code
+echo "0ddea7538ae0463fc0d436d9ca33afe6b61c970d" >"$ev/neverd.txt"
+python3 -I -c 'import sys,json; sys.stdout.buffer.write(json.load(open(sys.argv[1])).encode())' "$root/world/contracts/delta.json" | git -C third_party/capstone apply --index --whitespace=error -
 git -C third_party/capstone diff --cached --check
 git -C third_party/capstone diff --exit-code
 test "$(git -C third_party/capstone write-tree)" = "$candidate"
