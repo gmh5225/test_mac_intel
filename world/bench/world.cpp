@@ -90,10 +90,17 @@ static int capstone_loop(csh h, unsigned mode, const uint8_t *bytes, size_t len,
 static int capstone_run(const std::string &arch, unsigned mode, const uint8_t *bytes,
                         size_t len, unsigned repeats, counts *out) {
   csh h;
-  cs_arch a = arch == "ppc" ? CS_ARCH_PPC :
+  cs_arch a = arch == "mips64el" ? CS_ARCH_MIPS :
+              arch == "sparc64" ? CS_ARCH_SPARC :
+              arch == "esp32" ? CS_ARCH_XTENSA :
+              arch == "ppc" ? CS_ARCH_PPC :
               arch == "rv64" ? CS_ARCH_RISCV :
               arch[0] == 'x' ? CS_ARCH_X86 : arch == "a64" ? CS_ARCH_AARCH64 : CS_ARCH_ARM;
-  cs_mode m = arch == "ppc" ? CS_MODE_64
+  cs_mode m = arch == "mips64el" ? CS_MODE_MIPS64
+              : arch == "sparc64" ? cs_mode(CS_MODE_BIG_ENDIAN | CS_MODE_V9 | CS_MODE_64)
+              : arch == "esp32" ? CS_MODE_XTENSA_ESP32
+              : arch == "x16" ? CS_MODE_16
+              : arch == "ppc" ? CS_MODE_64
               : arch == "rv64" ? cs_mode(CS_MODE_RISCV64 | CS_MODE_RISCV_C)
               : arch == "x64"   ? CS_MODE_64
               : arch == "x32" ? CS_MODE_32
@@ -122,6 +129,22 @@ static int capstone_run(const std::string &arch, unsigned mode, const uint8_t *b
   int r;
   if (a == CS_ARCH_X86)
     r = capstone_loop(h, mode, bytes, len, repeats, 1, out, [&](const cs_detail *d) { return read(d->x86); });
+  else if (a == CS_ARCH_MIPS)
+    r = capstone_loop(h, mode, bytes, len, repeats, 4, out, [&](const cs_detail *d) { return read(d->mips); });
+  else if (a == CS_ARCH_SPARC)
+    r = capstone_loop(h, mode, bytes, len, repeats, 4, out, [&](const cs_detail *d) { return read(d->sparc); });
+  else if (a == CS_ARCH_XTENSA)
+    r = capstone_loop(h, mode, bytes, len, repeats, 1, out, [](const cs_detail *d) {
+      uint64_t sum = 0;
+      for (unsigned i = 0; i < d->xtensa.op_count; i++) {
+        const auto &op = d->xtensa.operands[i];
+        uint32_t value;
+        const auto *repr = reinterpret_cast<const unsigned char *>(&op);
+        std::memcpy(&value, repr + offsetof(cs_xtensa_op, reg), sizeof(value));
+        sum += uint64_t(op.type) + value;
+      }
+      return sum;
+    });
   else if (a == CS_ARCH_PPC)
     r = capstone_loop(h, mode, bytes, len, repeats, 4, out, [&](const cs_detail *d) { return read(d->ppc); });
   else if (a == CS_ARCH_RISCV)
@@ -139,7 +162,7 @@ static int capstone_run(const std::string &arch, unsigned mode, const uint8_t *b
 // rejected boundary. Matching totals alone can hide a different traversal.
 static int x86_boundaries(const std::string &arch, const uint8_t *bytes, size_t len, counts *out) {
   csh h;
-  if (cs_open(CS_ARCH_X86, arch == "x64" ? CS_MODE_64 : CS_MODE_32, &h) != CS_ERR_OK ||
+  if (cs_open(CS_ARCH_X86, arch == "x64" ? CS_MODE_64 : arch == "x16" ? CS_MODE_16 : CS_MODE_32, &h) != CS_ERR_OK ||
       cs_option(h, CS_OPT_TEXT, CS_OPT_OFF) != CS_ERR_OK)
     return 1;
   cs_insn *insn = cs_malloc(h);

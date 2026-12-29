@@ -1,7 +1,7 @@
-name: Check full decoder boundaries and mixed Release throughput
+name: Review additional backends and the two independent public iterator changes
 on:
   push:
-    branches: ["codex/boundary-12729"]
+    branches: ["codex/extended-12761"]
 permissions:
   contents: read
 jobs:
@@ -29,7 +29,7 @@ jobs:
           export RUSTUP_TOOLCHAIN=1.100.1
           cd world
           . ./refs.sh
-          bash tools/ci_race.sh
+          bash tools/arch_check.sh
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:

@@ -317,10 +317,13 @@ pub unsafe extern "C" fn rs_run(
     match (lib, arch) {
         ("iced", "x64") if mode == 4 => boundaries(64, bytes, out),
         ("iced", "x32") if mode == 4 => boundaries(32, bytes, out),
+        ("iced", "x16") if mode == 4 => boundaries(16, bytes, out),
         ("iced", "x64") => iced::<false>(mode, 64, bytes, repeats, out),
         ("iced", "x32") => iced::<false>(mode, 32, bytes, repeats, out),
+        ("iced", "x16") => iced::<false>(mode, 16, bytes, repeats, out),
         ("iced-info", "x64") => iced::<true>(mode, 64, bytes, repeats, out),
         ("iced-info", "x32") => iced::<true>(mode, 32, bytes, repeats, out),
+        ("iced-info", "x16") => iced::<true>(mode, 16, bytes, repeats, out),
         ("yaxpeax", "x64") => yax64(mode, bytes, repeats, out),
         ("yaxpeax", "x32") => yax32(mode, bytes, repeats, out),
         ("yaxpeax", "a64") => yax_a64(mode, bytes, repeats, out),

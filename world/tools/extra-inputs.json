@@ -1,0 +1,87 @@
+{
+  "esp32": {
+    "archive_sha256": "73723b0d6d89e887f20def187a72c8dcc76858a39c464a135103e8230f4818bc",
+    "board": "ESP32_GENERIC",
+    "elf_sha256": "38a782576e2ebca72df6895b20637dd35b2e2c3ce161dbb878f4f26570042d22",
+    "mode": "ESP32",
+    "sections": [
+      {
+        "address": 1342181376,
+        "bytes": 132,
+        "name": ".rtc.force_slow",
+        "path": "ESP32_GENERIC.rtc.force_slow.text",
+        "sha256": "6be00ce741d48a37d74d2cdce633308bcbd0ca28dec5ede5088e0088a6fedd6f"
+      },
+      {
+        "address": 1074266112,
+        "bytes": 1028,
+        "name": ".iram0.vectors",
+        "path": "ESP32_GENERIC.iram0.vectors.text",
+        "sha256": "f7d880c101ba2000f2a99e27bbc7534a78eb778a6206142ebd4f1b424ea1cc6f"
+      },
+      {
+        "address": 1074267140,
+        "bytes": 118659,
+        "name": ".iram0.text",
+        "path": "ESP32_GENERIC.iram0.text.text",
+        "sha256": "06c57d5889cdccd685011fa07d49feecb0a90821dec337e4046367146f7c495e"
+      },
+      {
+        "address": 1074593824,
+        "bytes": 1319204,
+        "name": ".flash.text",
+        "path": "ESP32_GENERIC.flash.text.text",
+        "sha256": "94ef23d78b3a2ae32b2ef416170b0316c2602496851a9eee9cb5bb57ebb78726"
+      }
+    ],
+    "source": "https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.meta.zip",
+    "source_page": "https://micropython.org/download/ESP32_GENERIC/",
+    "text_bytes": 1439023,
+    "text_sha256": "0d6accfb77089f207e052ec451f57ef50ad49050a72606b89b67352f61054d7f"
+  },
+  "mips64el": {
+    "package_sha256": "08c3a448d4853527e91c0b063a406af10e5c3d4c656b78f2c0ef765c9f9c4fc4",
+    "programs": {
+      "cp": {
+        "section_sha256": "4263b7ae6ad653f99f2ce00b2f65e53b63af61ebd7e75b1629004c9b92a85978"
+      },
+      "ls": {
+        "section_sha256": "3b48cf397f99bbee260ba1c12f976a9b790cc44b120f8ae0dfad89384ca6a2fa"
+      },
+      "sort": {
+        "section_sha256": "f34cb297e076de8304cdae8dea8001715844eff24581d6f8586e336a727765ee"
+      }
+    },
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1-1_mips64el.deb"
+  },
+  "sparc64": {
+    "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+    "programs": {
+      "cat": {
+        "bytes": 26172,
+        "elf_sha256": "b46871162c07bea5df3bbd0aee06815e2ac66e0987ca210b9a13b729c546a373",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "3fa3b70a97d2ace9a2ee97c0b59b11658457db50297624765e4de9cce9f9c5d7"
+      },
+      "cp": {
+        "bytes": 96764,
+        "elf_sha256": "f51df53a4740d361efb8886a41e3ddccfb31308dea15fd623e1fae3218faed0a",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "440f5a0e2465f1ca824c7faac73c4eea33d917a9b6832c2d95b2353f63679fd4"
+      },
+      "ls": {
+        "bytes": 114592,
+        "elf_sha256": "224411c96d927cc358a6646bd0585f5f347c22cfc951153d21d160ebe019482d",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "c3cab47f209f053de272d4c9b6fc28d5a457d8cb2c8569fcbd5e7e453010511a"
+      },
+      "sort": {
+        "bytes": 84676,
+        "elf_sha256": "d79c48e048740188a34e9739ff9cb7e15c99767a0c1e7d40429b177016468034",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "124d1ade2c7c2b3d5cc4d11487a45c85d7d711ae57678e9af3f97a9c61da128c"
+      }
+    },
+    "url": "https://snapshot.debian.org/file/26177a7b9b82de5571fa818ccceb4ff707f3fe92"
+  }
+}
