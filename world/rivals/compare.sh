@@ -105,7 +105,8 @@ assert len(cpus)==1
 rng=random.Random(12719122)
 corpus=json.loads(Path('evidence/corpus.json').read_text())
 assert len(corpus)==13
-names=sorted(Path('build').glob('read.*'))
+names=[Path('build')/('read.'+k)for k in ('next','word')]
+assert all(v.is_file() and os.access(v,os.X_OK)for v in names)
 keys=[p.name.removeprefix('read.')for p in names]
 assert 'next'in keys and 'word'in keys and len(keys)==len(set(keys))
 indices=[0,1,2,4,7]
