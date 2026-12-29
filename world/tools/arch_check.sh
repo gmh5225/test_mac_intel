@@ -49,7 +49,7 @@ cmake -S bench -B build/word -G Ninja -DCMAKE_BUILD_TYPE=Release \
 function compile_reader {
   local name=$1
   cmake --build build/word --parallel 4 --target world records >"build/$name.log" 2>&1 || { tail -40 "build/$name.log"; exit 1; }
-  grep -q 'MipsMapping.c' "build/$name.log"
+  grep -Eq 'MipsMapping.c|MipsDisassembler.c' "build/$name.log"
   if test "$name" != word; then
     grep 'Building .*object' "build/$name.log" >"evidence/$name.units"
     if grep -Ev '/(cs|arch/ARM/ARMDetailInit|arch/Mips/[^ ]+)\.c\.o$' "evidence/$name.units";then exit 12;fi
@@ -62,13 +62,13 @@ function compile_reader {
   grep -q '<Mips_add_cs_detail_0>:' "evidence/$name.asm"
 }
 compile_reader word
-grep -F ' -c ' build/word/compile_commands.json | grep -E 'MipsMapping.c|MipsInstPrinter.c' >evidence/commands.txt
+grep -F ' -c ' build/word/compile_commands.json | grep -E 'MipsMapping.c|MipsInstPrinter.c|MipsDisassembler.c' >evidence/commands.txt
 python3 -I tools/reader.py --list > evidence/variants.txt
 while read -r name;do
   python3 -I tools/reader.py "$name" >>evidence/inputs.txt
   compile_reader "$name"
 done <evidence/variants.txt
-git -C capstone-word restore --worktree -- arch/Mips/MipsMapping.c arch/Mips/MipsMapping.h arch/Mips/MipsInstPrinter.c
+git -C capstone-word restore --worktree -- arch/Mips/MipsMapping.c arch/Mips/MipsMapping.h arch/Mips/MipsInstPrinter.c arch/Mips/MipsDisassembler.c
 git -C capstone-word diff --exit-code
 test "$(git -C capstone-word write-tree)" = "$(cat tools/reader-tree)"
 taskset -c 0 python3 -I tools/reader.py --compare |tee evidence/measure.txt
