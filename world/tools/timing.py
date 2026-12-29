@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl combined dpsoft dpfast dpproj','x32:putty-pe32:dfs x32:i386-bash:dfs x32:i386-avcodec:dfs x32:i386-crypto:dfs x32:scalar32:dfs')
-bench('next ctrl combined dpsoft dpfast dpproj','x64:putty-amd64:d x64:amd64-bash:d x64:scalar64:ds x64:simd64-synthetic:ds')
+bench('next ctrl vxdualvex high admlen admid admalso admopid admxfer admcarry','x64:simd64-synthetic:s x64:putty-amd64:s x64:amd64-avcodec:s x64:amd64-bash:s x64:scalar64:s')
+bench('next ctrl vxdualvex high admlen admid admalso admopid admxfer admcarry','x64:amd64-crypto:s x64:amd64-openblas:s')
