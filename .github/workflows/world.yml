@@ -1,7 +1,7 @@
-name: Review additional backends and the two independent public iterator changes
+name: Measure complete 16-bit detail construction on two public boot inputs and the freestanding corpus
 on:
   push:
-    branches: ["codex/extended-12761"]
+    branches: ["codex/legacy-12763"]
 permissions:
   contents: read
 jobs:

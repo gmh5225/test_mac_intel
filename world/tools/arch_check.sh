@@ -31,31 +31,43 @@ apply_trial() {
   done
 }
 apply_trial perf word trial 434c7f8b315f71ad170517cbe4d678552cbb05b7
-apply_trial word isolated isolated 4252c9113abc9e813419aed38fc539a1d5c45bfd
 test "$(git -C capstone-next rev-parse 'HEAD^{tree}')" = "8cd04ff264a5e5956ea1e5728378602277c1ced3"
 test "$ALL_TEMPLATES" = 1
 bash tools/arch_fixtures.sh
 python3 -I tools/extra_samples.py | tee evidence/extra.txt
-python3 -I tools/putty.py | tee evidence/putty.txt
-python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
-cp samples/manifest*.json evidence/
-# Use both old full-stream sets plus the frozen AArch64 SQLite input.
-python3 -I tools/fetch_samples.py samples arm64+sqlite |tee evidence/extra-samples.txt
-cp samples/manifest-arm64+sqlite.json evidence/extra-arm64.json
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 test "$(git -C rivals/iced rev-parse HEAD)" = "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31"
-for name in next isolated word; do
-  targets=(world records x86_verify x86_word_scan)
-  if test "$name" != word; then targets+=(stale);fi
-  opts=(-DCAPSTONE_X86_WORD_TEMPLATES=ON -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON)
-  cmake -S bench -B build/$name -G Ninja -DCMAKE_BUILD_TYPE=Release -DCAPSTONE_SOURCE="$PWD/capstone-$name" -DRIVALS="$PWD/rivals" "${opts[@]}" >build/$name.log 2>&1 || { tail -40 build/$name.log; exit 1; }
-  cmake --build build/$name --parallel 4 --target "${targets[@]}" >>build/$name.log 2>&1 || { tail -60 build/$name.log; exit 1; }
-  build/$name/capstone/x86_word_scan capstone-$name/arch/X86/X86GenWordScan.inc --check
-  cp build/$name/world build/world-$name
-  sha256sum build/world-$name build/$name/records >>evidence/binaries.sha256
-  nm -Sn build/world-$name|grep -E 'cs_disasm_iter|[tT] (Mips|Xtensa|Sparc|ARM|AArch64|PPC|RISCV)' >"evidence/$name.sym"
-done
-for bits in 16 32 64; do
-  build/isolated/capstone/x86_verify "$bits" --seed=12719 --threads=4 | tee -a evidence/isolated.txt
-done
-taskset -c 0 python3 -I tools/arch_pairs.py 2>&1|tee evidence/measure.txt
+# Do not rebuild the other decoders between variants. This is attribution,
+# not the final product gate (which always uses independent full builds).
+cd capstone-word
+test "$(git write-tree)" = "$(cat ../tools/reader-tree)"
+cd ..
+cmake -S bench -B build/word -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCAPSTONE_SOURCE="$PWD/capstone-word" \
+  -DRIVALS="$PWD/rivals" -DCAPSTONE_X86_WORD_TEMPLATES=ON \
+  -DCAPSTONE_MIXED_NATIVE_OPERANDS=ON > build/init.log 2>&1 || { tail -50 build/init.log; exit 1; }
+function compile_reader {
+  local name=$1
+  cmake --build build/word --parallel 4 --target world records >"build/$name.log" 2>&1 || { tail -40 "build/$name.log"; exit 1; }
+  grep -q 'X86WordDecoder.c' "build/$name.log"
+  if test "$name" != word; then
+    test "$(grep -c 'Building .*object' "build/$name.log")" = 1
+  fi
+  cp build/word/world "build/world-$name"
+  cp build/word/records "build/records-$name"
+  sha256sum "build/world-$name" "build/records-$name" >>evidence/binaries.sha256
+  nm -Sn "build/world-$name" | grep -E 'X86_disasmIter.*16|legacy16[A-Z]' >"evidence/$name.sym"
+  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=X86_disasmIterIntel16,legacy16Detail,legacy16Memory,legacy16Immediate "build/world-$name" >"evidence/$name.asm" 2>/dev/null
+  grep -q '<X86_disasmIterIntel16>:' "evidence/$name.asm"
+}
+compile_reader word
+grep -F ' -c ' build/word/compile_commands.json | grep -F X86WordDecoder.c >evidence/commands.txt
+python3 -I tools/reader.py --list > evidence/variants.txt
+while read -r name;do
+  python3 -I tools/reader.py "$name" >>evidence/inputs.txt
+  compile_reader "$name"
+done <evidence/variants.txt
+git -C capstone-word restore --worktree -- arch/X86/X86Legacy16Output.h
+git -C capstone-word diff --exit-code
+test "$(git -C capstone-word write-tree)" = "$(cat tools/reader-tree)"
+taskset -c 0 python3 -I tools/reader.py --compare |tee evidence/measure.txt
