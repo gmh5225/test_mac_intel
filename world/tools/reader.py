@@ -33,7 +33,7 @@ caps=['word']+names
 targets=json.loads((EV/'extra.json').read_bytes())
 assert len(targets)==3
 def trial(sample,who,mode,count):
-    arch,path='mips64el','samples/'+sample+'.text'
+    arch,path='x16','samples/'+sample+'.text'
     exe='build/world-'+(who if who in caps else 'word')
     label='capstone' if who in caps else who
     d=json.loads(subprocess.check_output([exe,label,arch,mode,str(count),path],timeout=180))
@@ -46,17 +46,17 @@ def append(f,data):
     with (EV/f).open('a') as out:print(json.dumps(data,sort_keys=True,separators=(',',':')),file=out)
 for sample,(arch,n,digest) in targets.items():
     path=Path('samples')/(sample+'.text')
-    assert arch=='mips64el'and path.stat().st_size==n and sha(path.read_bytes())==digest
+    assert arch=='x16'and path.stat().st_size==n and sha(path.read_bytes())==digest
     rows={}
     for who in caps:
         lines=subprocess.check_output(['build/records-'+who,arch,path],text=True,timeout=60).splitlines()
         assert len(lines)==8 and [int(r.split()[2]) for r in lines]==list(range(8))
         assert who=='word' or lines==rows['word']
         rows[who]=lines
-    scan={who:counts(trial(sample,who,'scan',1))for who in caps}
-    assert all(x==scan['word']for x in scan.values())
-    append('records.jsonl',dict(sample=sample,rows=rows,scan=scan))
-    print('verified',sample,scan['word'],len(rows)*8,flush=True)
+    boundaries={who:counts(trial(sample,who,'boundaries',1))for who in caps+['iced']}
+    assert all(x==boundaries['word']for x in boundaries.values())
+    append('records.jsonl',dict(sample=sample,rows=rows,boundaries=boundaries))
+    print('verified',sample,boundaries['word'],len(rows)*8,flush=True)
 def cycle(labels):
     # Counterbalance sequence position and pair order for each half.
     for i in range(len(labels)):
@@ -65,7 +65,7 @@ def cycle(labels):
         yield seq[::-1]
 for sample in targets:
     for mode in spec['modes']:
-        labels=caps
+        labels=caps+['iced']
         ctrl={who:trial(sample,who,mode,0)for who in labels}
         assert all(counts(ctrl[who])==counts(ctrl['word'])for who in caps)
         step=min(r['cpu_ns']/r['repeats']for r in ctrl.values())

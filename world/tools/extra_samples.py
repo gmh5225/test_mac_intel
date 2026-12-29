@@ -121,6 +121,9 @@ def generate(spec,dst):
   print('retire package',p.stat().st_size)
 
 
-core('mips64el')
+expected={'scalar16': 'de306dfcd6a989ae3e24d022828ae8f0dd8e5ddcc6e50383cc5a1c5421582e94', 'syslinux-mbr': '076ce84733599e4a8b9d3765a0571ebd363db0720080a16b6770f1b6760f25a6', 'syslinux-gptmbr': '69085dd31635968e526a7db6791fde00f2478a0d6f884e293aebfdcfcd2f87ee'}
+generate({'package': 'https://deb.debian.org/debian/pool/main/s/syslinux/syslinux-common_6.04~git20190206.bf6db5b4+dfsg1-3.2_all.deb', 'source': 'https://deb.debian.org/debian/pool/main/s/syslinux/syslinux_6.04~git20190206.bf6db5b4+dfsg1.orig.tar.xz', 'package_sha256': '2abf8dcb2bd456a4fc667f86e7d9d772de720389e3655a0e18c260e1d15f66a9', 'source_sha256': '46169f43dabb5f6cb33a3f6fb79a61008179326756481845c0a42d429d0c5bee', 'images': {'mbr': {'member': './usr/lib/syslinux/mbr/mbr.bin', 'binary_sha256': '4746f74bc9b9d3d579c41988a4a29bb7ac932ad1c70470ea779ea161eb799b64', 'bytes': 440, 'ranges': [[0, 31, 31744], [31, 63, 1567]], 'end': 94}, 'gptmbr': {'member': './usr/lib/syslinux/mbr/gptmbr.bin', 'binary_sha256': 'd2a9081727f91f4c38494e52cdeb86ebd9009fead17a739effbad4011c581d1f', 'bytes': 440, 'ranges': [[0, 31, 31744], [31, 151, 1567]], 'end': 182}}},dest)
+for key,sha in expected.items():
+    save('x16',key,(dest/(key+'.text')).read_bytes(),sha)
 assert len(manifest)==3
 Path('evidence/extra.json').write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n')
