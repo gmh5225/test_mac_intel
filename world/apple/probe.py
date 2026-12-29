@@ -8,7 +8,7 @@ out=Path('evidence')
 root=Path('capstone-word')
 arch=platform.machine()
 spec=json.load(open('apple/variants.json'))[arch]
-cases={c['name']:c for c in json.load(open(out/'corpus.json')) if c['bits'] in (32,64)}
+cases={c['name']:c for c in json.load(open(out/'corpus.json')) if c['bits'] in (16,32,64)}
 for c in cases.values():
     c['path']=str(out/c['path'])
 def sha(file):
@@ -54,7 +54,7 @@ def preserve(name,kind,tree):
     with open(out/(name+'-scan.txt'),'x') as f:
         for line in dis:
             if line.endswith(':') and line.startswith('_'):
-                take=bool(re.search('cs_disasm_iter|next.*(ID|Scan|SplitMap|Vector|Masked)',line,re.I))
+                take=bool(re.search('disasmIter(Packed|Extended)16',line,re.I))
             if take:print(line,file=f)
     host['compiled'][name]=dict(tree=tree,exe=sha(exe),snapshot=sha(snapshot),
                                   archive=sha(archive),object=sha(obj[0])+':'+sha(decoder[0]),symbols=syms,arch=fat)
@@ -69,7 +69,7 @@ for name,val in spec.items():
     try:
         tree=commit()
         assert tree==val['tree']
-        assert set(git('diff','--name-only','--cached',control).splitlines())<={'arch/X86/X86WordDecode.h','arch/X86/X86WordDecoder.c','arch/X86/X86DisassemblerDecoder.c','arch/X86/X86GenWordScan.inc','suite/synctools/x86_word_scan.cpp'}
+        assert set(git('diff','--name-only','--cached',control).splitlines())=={'arch/X86/X86Legacy16Output.h'}
         sp.run(['cmake','--build','build/word','--parallel','3','--target','capstone_static'],check=True)
         sp.run(['cmake','--build','build/tools-word','--parallel','2'],check=True)
         preserve(name,'word',tree)
@@ -92,7 +92,7 @@ def record(name,args):
         assert p.wait()==0 and total
         return [counts,total,h.hexdigest()]
 with (out/'serialized.jsonl').open('x') as log:
-    for sample in ['scalar32','scalar64','simd64-synthetic','putty-pe32','putty-amd64']:
+    for sample in ['scalar16','scalar32','scalar64','putty-pe32','putty-amd64']:
         c=cases[sample]
         for att in (0,1):
             args=[str(c['bits']),str(att),'0','0','0',c['path']]
@@ -118,7 +118,7 @@ def matrix(log,mode,sample,names):
         warm=measure('base',c,count,mode)
         if warm['cpu_ns']>=4e6 or count>=100000:break
         count*=8
-    rep=max(1,min(1000000,math.ceil(count*65e6/warm['cpu_ns'])))
+    rep=max(1,min(1000000,math.ceil(count*100e6/warm['cpu_ns'])))
     baseline={}
     for label in names:
         res=result(measure(label,c,rep,mode))
@@ -140,12 +140,10 @@ def matrix(log,mode,sample,names):
             print(json.dumps(info,separators=(',',':')),file=log,flush=True)
     print(sample,mode,rep,'x',size*2)
 with (out/'probe.jsonl').open('x') as log:
-    for sample in ['scalar64','scalar32','simd64-synthetic','putty-pe32','putty-amd64','amd64-bash','i386-bash','amd64-openblas','amd64-crypto']:
+    for sample in ('scalar16','scalar32','scalar64','putty-pe32','putty-amd64'):
         matrix(log,'scan',sample,['base','next','iced',*spec])
-    if arch=='x86_64':
-        for sample in ['putty-pe32','i386-bash','amd64-openblas','amd64-crypto']:
-            for mode in ('format','detail'):
-                matrix(log,mode,sample,['base','next','iced',*spec])
+    for mode in ('format','detail'):
+        matrix(log,mode,'scalar16',['base','next','iced',*spec])
 for k,v in host['compiled'].items():
     assert v['exe']==sha(exes[k]) and v['snapshot']==sha(probes/(k+'-records'))
 assert host['files']=={c['name']:sha(c['path']) for c in cases.values()}
