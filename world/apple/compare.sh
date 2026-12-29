@@ -67,4 +67,4 @@ done
 shasum -a256 apple/Cargo.* apple/compare.sh tools/trial.json build/{word,next}/libcapstone.a build/zydis/{libZydis.a,zycore/libZycore.a} build/xed/kit/lib/libxed.a build/iced/release/libiced_compare.a build/tools-{word,next}/decoder-{compare,snapshot} >evidence/sha256.txt
 python3 -I apple/records.py
 python3 -I -u "$tool/measure.py" --baseline build/tools-next/decoder-compare --candidate build/tools-word/decoder-compare \
-  --manifest evidence/corpus.json --metadata evidence/meta.json --out evidence/run --samples 10 --minimum-cpu-ms 100
+  --manifest evidence/corpus.json --metadata evidence/meta.json --out evidence/run --samples 20 --minimum-cpu-ms 100
