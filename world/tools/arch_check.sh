@@ -30,7 +30,7 @@ apply_trial() {
     fi
   done
 }
-apply_trial perf word trial 82e04b92a5586a46ea43cbd608d4710a70a54a6d
+apply_trial perf word trial 5970feaa880d5d1bbf43875d36036070af56a45e
 test "$(git -C capstone-next rev-parse 'HEAD^{tree}')" = "8cd04ff264a5e5956ea1e5728378602277c1ced3"
 test "$ALL_TEMPLATES" = 1
 bash tools/arch_fixtures.sh
@@ -49,26 +49,26 @@ cmake -S bench -B build/word -G Ninja -DCMAKE_BUILD_TYPE=Release \
 function compile_reader {
   local name=$1
   cmake --build build/word --parallel 4 --target world records >"build/$name.log" 2>&1 || { tail -40 "build/$name.log"; exit 1; }
-  grep -Eq 'PPCInstPrinter.c|PPCMapping.c' "build/$name.log"
+  grep -q 'MipsInstPrinter.c' "build/$name.log"
   if test "$name" != word; then
     grep 'Building .*object' "build/$name.log" >"evidence/$name.units"
-    if grep -Ev '/(cs|arch/ARM/ARMDetailInit|arch/PowerPC/[^ ]+)\.c\.o$' "evidence/$name.units";then exit 12;fi
+    if grep -Ev '/(cs|arch/ARM/ARMDetailInit|arch/Mips/[^ ]+)\.c\.o$' "evidence/$name.units";then exit 12;fi
   fi
   cp build/word/world "build/world-$name"
   cp build/word/records "build/records-$name"
   sha256sum "build/world-$name" "build/records-$name" >>evidence/binaries.sha256
-  nm -Sn "build/world-$name" | grep -E 'PPC_add_cs_detail_0|PPC_set_detail_op_reg|printOperand' >"evidence/$name.sym"
-  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=PPC_add_cs_detail_0,PPC_getInstruction,PPC_set_detail_op_reg,printOperand "build/world-$name" >"evidence/$name.asm" 2>/dev/null
-  grep -q '<PPC_add_cs_detail_0>:' "evidence/$name.asm"
+  nm -Sn "build/world-$name" | grep -E 'Mips_set_detail|Mips_add_cs_detail|printOperand' >"evidence/$name.sym"
+  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=Mips_LLVM_printInst,printInstruction,printOperand "build/world-$name" >"evidence/$name.asm" 2>/dev/null
+  grep -q '<Mips_LLVM_printInst>:' "evidence/$name.asm"
 }
 compile_reader word
-grep -F ' -c ' build/word/compile_commands.json | grep -E 'PPCInstPrinter.c|PPCMapping.c' >evidence/commands.txt
+grep -F ' -c ' build/word/compile_commands.json | grep -E 'MipsMapping.c|MipsInstPrinter.c' >evidence/commands.txt
 python3 -I tools/reader.py --list > evidence/variants.txt
 while read -r name;do
   python3 -I tools/reader.py "$name" >>evidence/inputs.txt
   compile_reader "$name"
 done <evidence/variants.txt
-git -C capstone-word restore --worktree -- arch/PowerPC/PPCMapping.c arch/PowerPC/PPCGenAsmWriter.inc arch/PowerPC/PPCInstPrinter.c
+git -C capstone-word restore --worktree -- arch/Mips/MipsInstPrinter.c arch/Mips/MipsGenAsmWriter.inc
 git -C capstone-word diff --exit-code
 test "$(git -C capstone-word write-tree)" = "$(cat tools/reader-tree)"
 taskset -c 0 python3 -I tools/reader.py --compare |tee evidence/measure.txt
