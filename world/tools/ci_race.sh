@@ -30,8 +30,8 @@ apply_trial() {
     fi
   done
 }
-apply_trial perf word trial df81f33a38bcf9c42eaf61ae2b3567f7f40d7aa0
-apply_trial word start rex 1449ae81e4e4a105c50787d9166cbe513aa7fcbc
+apply_trial perf word trial 82e04b92a5586a46ea43cbd608d4710a70a54a6d
+apply_trial word start rex 9c03e6136104d9c3659ff0def28b4f3d8a656524
 python3 -I tools/putty.py | tee evidence/putty.txt
 python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
 cp samples/manifest*.json evidence/
