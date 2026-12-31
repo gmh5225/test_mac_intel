@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl ndalu ndsplit ndlanes ndboth ndtwo ndend ndlast ndsingle ndzip ndtable ndplan ndheads ndbefore ndfront ndinteger ndorder','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl ndalu ndsplit ndlanes ndboth ndtwo ndend ndlast ndsingle ndzip ndtable ndplan ndheads ndbefore ndfront ndinteger ndorder','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
+bench('next ctrl dsshort dscompact dsplain dshead dsdirect dspairs dstails dssaved dscommon dszero dshalf dsearly dsboth dstrailing dsmerge','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
+bench('next ctrl dsshort dscompact dsplain dshead dsdirect dspairs dstails dssaved dscommon dszero dshalf dsearly dsboth dstrailing dsmerge','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
