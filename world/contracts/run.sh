@@ -17,7 +17,7 @@ parent 96db04d72b58aa431e65cd82b62c1b3b8b22ab61"
 test "$(git -C capstone write-tree)" = "32dc9b94f6d1e16c5b1d5b35b540609f2e57ce18"
 echo "96db04d72b58aa431e65cd82b62c1b3b8b22ab61" >evidence/flag.txt
 python3 -I -c 'import json,sys;sys.stdout.buffer.write(json.load(open("contracts/delta.json")).encode("utf-8"))' |git -C capstone apply --index --whitespace=error -
-test "$(git -C capstone write-tree)" = "1383b1739d84c254281044cf1a6c192486b32f7b"
+test "$(git -C capstone write-tree)" = "82e04b92a5586a46ea43cbd608d4710a70a54a6d"
 git -C capstone diff --cached --check
 for util in riscv_gpr_print riscv_mapping_counts; do
   python3 -I "capstone/suite/synctools/$util.py" --check
