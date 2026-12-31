@@ -58,7 +58,7 @@ function compile_reader {
   cp build/word/records "build/records-$name"
   sha256sum "build/world-$name" "build/records-$name" >>evidence/binaries.sha256
   nm -Sn "build/world-$name" | grep -E 'Mips_set_detail|Mips_add_cs_detail|printOperand' >"evidence/$name.sym"
-  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=Mips_LLVM_printInst,printInstruction,printOperand "build/world-$name" >"evidence/$name.asm" 2>/dev/null
+  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=Mips_LLVM_printInst,printInstruction,printOperand,printRegName "build/world-$name" >"evidence/$name.asm" 2>/dev/null
   grep -q '<Mips_LLVM_printInst>:' "evidence/$name.asm"
 }
 compile_reader word
