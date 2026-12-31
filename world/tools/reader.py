@@ -33,7 +33,7 @@ caps=['word']+names
 targets=json.loads((EV/'extra.json').read_bytes())
 assert len(targets)==2
 def trial(sample,who,mode,count):
-    arch,path='rv64','samples/'+sample+'.text'
+    arch,path='ppc','samples/'+sample+'.text'
     exe='build/world-'+(who if who in caps else 'word')
     label='capstone' if who in caps else who
     d=json.loads(subprocess.check_output([exe,label,arch,mode,str(count),path],timeout=180))
@@ -46,7 +46,7 @@ def append(f,data):
     with (EV/f).open('a') as out:print(json.dumps(data,sort_keys=True,separators=(',',':')),file=out)
 for sample,(arch,n,digest) in targets.items():
     path=Path('samples')/(sample+'.text')
-    assert arch=='riscv64'and path.stat().st_size==n and sha(path.read_bytes())==digest
+    assert arch=='ppc64el'and path.stat().st_size==n and sha(path.read_bytes())==digest
     rows={}
     for who in caps:
         lines=subprocess.check_output(['build/records-'+who,arch,path],text=True,timeout=60).splitlines()

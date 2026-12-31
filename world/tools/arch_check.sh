@@ -49,26 +49,26 @@ cmake -S bench -B build/word -G Ninja -DCMAKE_BUILD_TYPE=Release \
 function compile_reader {
   local name=$1
   cmake --build build/word --parallel 4 --target world records >"build/$name.log" 2>&1 || { tail -40 "build/$name.log"; exit 1; }
-  grep -Eq 'RISCVInstPrinter.c|RISCVDisassembler.c' "build/$name.log"
+  grep -Eq 'PPCInstPrinter.c|PPCMapping.c' "build/$name.log"
   if test "$name" != word; then
     grep 'Building .*object' "build/$name.log" >"evidence/$name.units"
-    if grep -Ev '/(cs|arch/ARM/ARMDetailInit|arch/RISCV/[^ ]+)\.c\.o$' "evidence/$name.units";then exit 12;fi
+    if grep -Ev '/(cs|arch/ARM/ARMDetailInit|arch/PowerPC/[^ ]+)\.c\.o$' "evidence/$name.units";then exit 12;fi
   fi
   cp build/word/world "build/world-$name"
   cp build/word/records "build/records-$name"
   sha256sum "build/world-$name" "build/records-$name" >>evidence/binaries.sha256
-  nm -Sn "build/world-$name" | grep -E 'RISCV_LLVM_printInstruction|RISCV_set_alias_id|printOperand' >"evidence/$name.sym"
-  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=RISCV_LLVM_printInstruction,RISCV_getInstruction,RISCV_set_alias_id,printOperand "build/world-$name" >"evidence/$name.asm" 2>/dev/null
-  grep -q '<RISCV_LLVM_printInstruction>:' "evidence/$name.asm"
+  nm -Sn "build/world-$name" | grep -E 'PPC_add_cs_detail_0|PPC_set_detail_op_reg|printOperand' >"evidence/$name.sym"
+  llvm-objdump-18 --no-show-raw-insn -d --disassemble-symbols=PPC_add_cs_detail_0,PPC_getInstruction,PPC_set_detail_op_reg,printOperand "build/world-$name" >"evidence/$name.asm" 2>/dev/null
+  grep -q '<PPC_add_cs_detail_0>:' "evidence/$name.asm"
 }
 compile_reader word
-grep -F ' -c ' build/word/compile_commands.json | grep -E 'RISCVInstPrinter.c|RISCVDisassembler.c' >evidence/commands.txt
+grep -F ' -c ' build/word/compile_commands.json | grep -E 'PPCInstPrinter.c|PPCMapping.c' >evidence/commands.txt
 python3 -I tools/reader.py --list > evidence/variants.txt
 while read -r name;do
   python3 -I tools/reader.py "$name" >>evidence/inputs.txt
   compile_reader "$name"
 done <evidence/variants.txt
-git -C capstone-word restore --worktree -- arch/RISCV/RISCVScan.h
+git -C capstone-word restore --worktree -- arch/PowerPC/PPCMapping.c arch/PowerPC/PPCInstPrinter.c
 git -C capstone-word diff --exit-code
 test "$(git -C capstone-word write-tree)" = "$(cat tools/reader-tree)"
 taskset -c 0 python3 -I tools/reader.py --compare |tee evidence/measure.txt
