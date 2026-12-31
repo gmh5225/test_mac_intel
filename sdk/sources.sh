@@ -17,7 +17,7 @@ echo 'deb [signed-by=/usr/share/keyrings/neverd-llvm.asc] https://apt.llvm.org/n
 sudo apt-get -o Acquire::Retries=3 -qq update
 sudo apt-get -o Acquire::Retries=3 -qq install -y clang-18 clang-23 libclang-rt-23-dev lld-23 llvm-23 ninja-build cmake gcc-multilib libc6-dev-arm64-cross libgcc-13-dev-arm64-cross python3-dev pkg-config >"$RUNNER_TEMP/sdk-apt.log"
 echo /usr/lib/llvm-23/bin >>"$GITHUB_PATH"
-dev=92676a5d73af16ec542b7ef121a9e8c6a551b650
+dev=f1d512daf090e9307a5a1925d530344c5b167333
 pin=3fffb760eaa9267648bd44efdceaeadb75b46ebf
 llvm=31d053f5feed4b463cd70fb0b8bc5508829caaaf
 candidate=32dc9b94f6d1e16c5b1d5b35b540609f2e57ce18
@@ -74,9 +74,9 @@ git diff --quiet
 git diff --cached --quiet
 test "$(git hash-object unittests/BinaryDiffSDKTests.cpp)" = 16d1dc4c182fa13872189e702e78437aeaea427d
 git diff --cached --check
-test "$(git write-tree)" = ad046602251e63d6c89c59d54e498f1fb299ba64
-test "$(git -C third_party/unicorn rev-parse HEAD)" = c3ce028d17c3f1dc7b4e96bf6ecf30d5cb778012
-echo "ad046602251e63d6c89c59d54e498f1fb299ba64" >"$ev/neverd.txt"
+test "$(git write-tree)" = c03598a13361cd1257fd15116b19d371a7235360
+test "$(git -C third_party/unicorn rev-parse HEAD)" = 9f7193bc56ab7666599fe766ed7e534ec2c13e1c
+echo "c03598a13361cd1257fd15116b19d371a7235360" >"$ev/neverd.txt"
 test "$(cat "$root/world/contracts/delta.json")" = '""'
 test "$(git -C third_party/capstone rev-parse HEAD)" = "$pin"
 git -C third_party/capstone diff --cached --exit-code
