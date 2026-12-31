@@ -68,7 +68,7 @@ while read -r name;do
   python3 -I tools/reader.py "$name" >>evidence/inputs.txt
   compile_reader "$name"
 done <evidence/variants.txt
-git -C capstone-word restore --worktree -- arch/PowerPC/PPCMapping.c arch/PowerPC/PPCInstPrinter.c
+git -C capstone-word restore --worktree -- arch/PowerPC/PPCMapping.c arch/PowerPC/PPCGenAsmWriter.inc arch/PowerPC/PPCInstPrinter.c
 git -C capstone-word diff --exit-code
 test "$(git -C capstone-word write-tree)" = "$(cat tools/reader-tree)"
 taskset -c 0 python3 -I tools/reader.py --compare |tee evidence/measure.txt
