@@ -35,6 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','a64:arm64-bash:fd a64:arm64-sqlite:fd')
-bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','ppc:ppc64el-bash:fd ppc:ppc64el-sqlite:fd')
-bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd')
+bench('next ctrl xooption xotail naoption naoptend naopttwo naoptzip naoptpair naend','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
+bench('next ctrl xooption xotail naoption naoptend naopttwo naoptzip naoptpair naend','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
