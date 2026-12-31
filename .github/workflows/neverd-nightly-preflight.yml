@@ -1,0 +1,102 @@
+name: NeverD Nightly release preflight
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: "Verified public NeverSight/NeverD source commit (40 hex characters)"
+        required: true
+        type: string
+        default: "9bef3cd62ee579abfe1ee17494451a4cba8e813b"
+      release_id:
+        description: "Nightly release identity"
+        required: true
+        type: string
+        default: "3389.0.1-nightly.20261231"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neverd-nightly-release-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'gmh5225/test_mac_intel'
+    name: Preflight (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - {platform: linux-x86_64, runner: ubuntu-24.04, arch: X64}
+          - {platform: linux-arm64, runner: ubuntu-24.04-arm, arch: ARM64}
+          - {platform: macos-arm64, runner: macos-15, arch: ARM64}
+          - {platform: windows-x64, runner: windows-2025, arch: X64}
+          - {platform: windows-arm64, runner: windows-11-arm, arch: ARM64}
+    env:
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      RELEASE_ID: ${{ inputs.release_id }}
+      EXPECTED_ARCH: ${{ matrix.arch }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Validate requested identity and native runner
+        shell: bash
+        run: |
+          python - <<'PY'
+          import datetime, os, re
+          sha = os.environ["SOURCE_SHA"]
+          release = os.environ["RELEASE_ID"]
+          if not re.fullmatch(r"[0-9a-f]{40}", sha):
+              raise SystemExit("Expected an exact lower-case Git commit SHA")
+          match = re.fullmatch(r"(\d+\.\d+\.\d+)-nightly\.(\d{8})", release)
+          if not match:
+              raise SystemExit("Expected VERSION-nightly.YYYYMMDD")
+          datetime.datetime.strptime(match.group(2), "%Y%m%d")
+          if os.environ["RUNNER_ARCH"] != os.environ["EXPECTED_ARCH"]:
+              raise SystemExit("Native runner architecture does not match")
+          PY
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ inputs.source_sha }}
+          persist-credentials: false
+          submodules: false
+          sparse-checkout: |
+            CMakeLists.txt
+            .gitmodules
+          sparse-checkout-cone-mode: false
+      - name: Record the source version and resource availability
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, platform, re, shutil, subprocess
+          from pathlib import Path
+          sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+          if sha != os.environ["SOURCE_SHA"]:
+              raise SystemExit("Source SHA mismatch")
+          cmake = Path("CMakeLists.txt").read_text(encoding="utf-8")
+          version = re.search(r"\bproject\(NeverD\s+VERSION\s+([\d.]+)", cmake)
+          if not version or not os.environ["RELEASE_ID"].startswith(version.group(1) + "-nightly."):
+              raise SystemExit("Release identity does not match the source version")
+          evidence = {
+              "source_commit": sha,
+              "release_id": os.environ["RELEASE_ID"],
+              "platform": os.environ["PLATFORM"],
+              "runner_arch": os.environ["RUNNER_ARCH"],
+              "system": platform.platform(),
+              "workspace_free_bytes": shutil.disk_usage(".").free,
+              "tools": {tool: bool(shutil.which(tool)) for tool in ("cmake", "ninja", "git", "python")},
+              "scope": "preflight only; no product build, signing, tests, or publication"
+          }
+          Path("preflight.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(evidence, indent=2))
+          PY
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: neverd-nightly-preflight-${{ matrix.platform }}
+          path: preflight.json
+          if-no-files-found: error
+          retention-days: 1
