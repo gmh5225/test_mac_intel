@@ -1,0 +1,194 @@
+name: NeverD Nightly desktop and CLI build candidate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neverd-nightly-build-candidate
+  cancel-in-progress: false
+
+env:
+  SOURCE_SHA: '3557382f5d551854f0dab73512e87b43654722af'
+  RELEASE_ID: '3389.0.1-nightly.20261231'
+  QT_VERSION: '6.12.0'
+  PYTHONUTF8: '1'
+
+jobs:
+  build:
+    if: github.repository == 'gmh5225/test_mac_intel' && github.ref == 'refs/heads/main'
+    name: Build (${{ matrix.id }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - {id: linux-x86_64, runner: ubuntu-24.04, runner_arch: X64, qt_host: linux, qt_arch: linux_gcc_64, compiler_c: clang-18, compiler_cxx: clang++-18}
+          - {id: linux-arm64, runner: ubuntu-24.04-arm, runner_arch: ARM64, qt_host: linux_arm64, qt_arch: linux_gcc_arm64, compiler_c: clang-18, compiler_cxx: clang++-18}
+          - {id: macos-arm64, runner: macos-15, runner_arch: ARM64, qt_host: mac, qt_arch: clang_64, compiler_c: clang, compiler_cxx: clang++}
+          - {id: windows-x64, runner: windows-2025, runner_arch: X64, qt_host: windows, qt_arch: win64_msvc2022_64, compiler_c: cl, compiler_cxx: cl, msvc_arch: x64}
+          - {id: windows-arm64, runner: windows-11-arm, runner_arch: ARM64, qt_host: windows_arm64, qt_arch: win64_msvc2022_arm64, compiler_c: cl, compiler_cxx: cl, msvc_arch: arm64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Require native runner architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.runner_arch }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ARCH" = "$EXPECTED_ARCH"
+          python --version
+          cmake --version
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: NeverSight/NeverD
+          ref: ${{ env.SOURCE_SHA }}
+          path: source
+          persist-credentials: false
+          submodules: false
+
+      - name: Verify pinned source identity and initialize build dependencies
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          git -c core.longpaths=true submodule update --init --depth 1 \
+            third_party/llvm-project third_party/capstone signatures \
+            third_party/highway third_party/simdutf third_party/simdjson \
+            third_party/mimalloc third_party/oneTBB
+          git submodule status
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        if: runner.os == 'Windows'
+        with:
+          arch: ${{ matrix.msvc_arch }}
+
+      - name: Install build dependencies
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y ninja-build clang-18 patchelf \
+              libgl1-mesa-dev libxkbcommon-dev libxkbcommon-x11-0 \
+              libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 \
+              libxcb-xkb1 libegl1 libopengl0 libsecret-1-dev
+          elif ! command -v ninja >/dev/null; then
+            python -m pip install ninja==1.11.1.3
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -m pip install 'aqtinstall @ git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b'
+          else
+            python -m pip install aqtinstall==3.3.0
+          fi
+          ninja --version
+
+      - name: Install the pinned native Qt package
+        env:
+          QT_HOST: ${{ matrix.qt_host }}
+          QT_ARCH: ${{ matrix.qt_arch }}
+        run: |
+          set -euo pipefail
+          python -m aqt install-qt "$QT_HOST" desktop "$QT_VERSION" "$QT_ARCH" -O "$RUNNER_TEMP/Qt"
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          roots = list((Path(os.environ["RUNNER_TEMP"]) / "Qt" / os.environ["QT_VERSION"]).glob("*/lib/cmake/Qt6/Qt6Config.cmake"))
+          if len(roots) != 1:
+              raise SystemExit(f"Expected exactly one Qt6Config.cmake, found {len(roots)}")
+          qt_root = roots[0].parents[3]
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              output.write(f"QT_ROOT={qt_root.as_posix()}\n")
+          with open(os.environ["GITHUB_PATH"], "a", encoding="utf-8") as output:
+              output.write(f"{(qt_root / 'bin').as_posix()}\n")
+          PY
+
+      - name: Configure Release candidate
+        working-directory: source
+        env:
+          BUILD_CC: ${{ matrix.compiler_c }}
+          BUILD_CXX: ${{ matrix.compiler_cxx }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [ "$RUNNER_OS" = macOS ]; then
+            extra+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0)
+          fi
+          cmake -S . -B build-nightly -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER="$BUILD_CC" -DCMAKE_CXX_COMPILER="$BUILD_CXX" \
+            -DCMAKE_PREFIX_PATH="$QT_ROOT" \
+            -DNEVERD_RELEASE_ID="$RELEASE_ID" -DNEVERD_RELEASE_CHANNEL=nightly \
+            -DNEVERD_GIT_COMMIT="$SOURCE_SHA" \
+            -DCPACK_THREADS=2 \
+            -DBUILD_TESTING=OFF -DNEVERD_ENABLE_SEMANTIC_TESTS=OFF \
+            -DNEVERD_BUILD_SHARED=ON -DNEVERD_BUILD_GUI=ON \
+            -DNEVERD_BUILD_HARNESS=OFF -DNEVERD_BUILD_WEB_MCP=OFF \
+            -DNEVERD_ENABLE_CPU_EMULATION=OFF -DNEVERD_ENABLE_DRIVER_EMULATION=OFF \
+            -DNEVERD_ENABLE_PYTHON_PLUGINS=OFF \
+            "${extra[@]}"
+
+      - name: Compile and package native desktop and standalone CLI candidates
+        working-directory: source
+        run: |
+          set -euo pipefail
+          cmake --build build-nightly --parallel 2 --target neverd-desktop-archive
+          cmake --build build-nightly --parallel 2 --target neverd-cli-archive
+
+      - name: Verify package presence and write provenance checksums
+        working-directory: source
+        env:
+          TARGET_ID: ${{ matrix.id }}
+        run: |
+          python - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+
+          dist = Path("build-nightly/dist")
+          suffix = ".zip" if os.environ["RUNNER_OS"] == "Windows" else ".tar.xz"
+          files = sorted(dist.glob(f"neverd-*{suffix}"))
+          cli = [p for p in files if "-cli-" in p.name]
+          desktop = [p for p in files if "-cli-" not in p.name]
+          if len(cli) != 1 or len(desktop) != 1 or any(p.stat().st_size == 0 for p in files):
+              raise SystemExit("Expected exactly one nonempty desktop and one CLI archive")
+          records = []
+          for p in files:
+              sha = hashlib.sha256()
+              with p.open("rb") as stream:
+                  for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                      sha.update(chunk)
+              records.append({"name": p.name, "bytes": p.stat().st_size, "sha256": sha.hexdigest()})
+          (dist / "SHA256SUMS").write_text("".join(f"{r['sha256']}  {r['name']}\n" for r in records), encoding="utf-8")
+          evidence = {
+              "source": os.environ["SOURCE_SHA"],
+              "release_id": os.environ["RELEASE_ID"],
+              "target": os.environ["TARGET_ID"],
+              "runner_arch": os.environ["RUNNER_ARCH"],
+              "profile": "desktop-cli-candidate-no-harness-no-emulation-no-python-plugins",
+              "full_test_suite": "not_run",
+              "signing": "not_requested",
+              "publication": "not_requested",
+              "files": records,
+          }
+          (dist / "build-receipt.json").write_text(json.dumps(evidence, indent=2) + "\n", encoding="utf-8")
+          PY
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: neverd-candidate-${{ env.RELEASE_ID }}-${{ matrix.id }}
+          path: |
+            source/build-nightly/dist/neverd-*.zip
+            source/build-nightly/dist/neverd-*.tar.xz
+            source/build-nightly/dist/SHA256SUMS
+            source/build-nightly/dist/build-receipt.json
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
