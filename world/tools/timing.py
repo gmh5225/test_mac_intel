@@ -35,5 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl nastate naflags naunsigned naoption najoined naend napair nastateend nastatepair nastatezip nasignend nasignpair naoptend naoptpair naopttwo naoptzip','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl nastate naflags naunsigned naoption najoined naend napair nastateend nastatepair nastatezip nasignend nasignpair naoptend naoptpair naopttwo naoptzip','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
+bench('next ctrl txpad258 txlimit258 txpair258 txlength258 txcopies258 txsplit258 txspan258 txmem258 txop262 txhead262 txvector262 txwide262 txfast262 txwhole262 txcross262','a64:arm64-bash:fd a64:arm64-sqlite:fd')
+bench('next ctrl txpad258 txlimit258 txpair258 txlength258 txcopies258 txsplit258 txspan258 txmem258 txop262 txhead262 txvector262 txwide262 txfast262 txwhole262 txcross262','ppc:ppc64el-bash:fd ppc:ppc64el-sqlite:fd')
+bench('next ctrl txpad258 txlimit258 txpair258 txlength258 txcopies258 txsplit258 txspan258 txmem258 txop262 txhead262 txvector262 txwide262 txfast262 txwhole262 txcross262','a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd')
