@@ -20,7 +20,7 @@ echo /usr/lib/llvm-23/bin >>"$GITHUB_PATH"
 dev=f1d512daf090e9307a5a1925d530344c5b167333
 pin=3fffb760eaa9267648bd44efdceaeadb75b46ebf
 llvm=31d053f5feed4b463cd70fb0b8bc5508829caaaf
-candidate=32dc9b94f6d1e16c5b1d5b35b540609f2e57ce18
+candidate=82e04b92a5586a46ea43cbd608d4710a70a54a6d
 git init -q nd
 cd nd
 git remote add origin https://github.com/NeverSight/NeverD.git
@@ -77,9 +77,7 @@ git diff --cached --check
 test "$(git write-tree)" = c03598a13361cd1257fd15116b19d371a7235360
 test "$(git -C third_party/unicorn rev-parse HEAD)" = 9f7193bc56ab7666599fe766ed7e534ec2c13e1c
 echo "c03598a13361cd1257fd15116b19d371a7235360" >"$ev/neverd.txt"
-test "$(cat "$root/world/contracts/delta.json")" = '""'
-test "$(git -C third_party/capstone rev-parse HEAD)" = "$pin"
-git -C third_party/capstone diff --cached --exit-code
+python3 -I -c 'import sys,json; sys.stdout.buffer.write(json.load(open(sys.argv[1])).encode())' "$root/world/contracts/delta.json" | git -C third_party/capstone apply --index --whitespace=error -
 git -C third_party/capstone diff --cached --check
 git -C third_party/capstone diff --exit-code
 test "$(git -C third_party/capstone write-tree)" = "$candidate"
