@@ -30,8 +30,8 @@ apply_trial() {
     fi
   done
 }
-apply_trial perf word trial 365f547318ed4cedc5038c2175588fa8bdc55e39
-apply_trial word isolated isolated 5ab9f53fc95e4a170f6858b748db42f0a1d58f31
+apply_trial perf word trial dd7b1a4fd093e011686478b4fa13f9216246fd67
+apply_trial word isolated isolated dffbc12ed5dbb5361fdda44851e3a3d2a312af49
 test "$(git -C capstone-next rev-parse 'HEAD^{tree}')" = "8cd04ff264a5e5956ea1e5728378602277c1ced3"
 test "$ALL_TEMPLATES" = 1
 bash tools/arch_fixtures.sh
