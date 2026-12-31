@@ -117,6 +117,13 @@ jobs:
         run: |
           set -euo pipefail
           extra=()
+          if [ "$RUNNER_OS" = Linux ]; then
+            # Match the upstream desktop package job: keep the package path audit
+            # enabled and remove the hosted runner's absolute build paths at compile time.
+            maps="-ffile-prefix-map=$HOME=. -ffile-prefix-map=$GITHUB_WORKSPACE=. -ffile-prefix-map=$RUNNER_TEMP=."
+            export CFLAGS="${CFLAGS:+$CFLAGS }$maps"
+            export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }$maps"
+          fi
           if [ "$RUNNER_OS" = macOS ]; then
             extra+=(-DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0)
           fi
@@ -138,6 +145,8 @@ jobs:
         working-directory: source
         run: |
           set -euo pipefail
+          df -h .
+          trap 'df -h . || true' EXIT
           cmake --build build-nightly --parallel 2 --target neverd-desktop-archive
           cmake --build build-nightly --parallel 2 --target neverd-cli-archive
 
