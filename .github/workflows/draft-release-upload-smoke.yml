@@ -1,0 +1,54 @@
+name: Draft Release upload smoke test
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  smoke:
+    if: github.repository == 'gmh5225/test_mac_intel' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create a test-only draft and upload a harmless text asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo=gmh5225/test_mac_intel
+          test "$GITHUB_REPOSITORY" = "$repo"
+          tag="release-upload-smoke-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          asset="$RUNNER_TEMP/release-upload-smoke.txt"
+          printf 'Harmless GitHub draft release attachment test.\n' > "$asset"
+          sha256sum "$asset"
+          gh release create "$tag" --repo "$repo" --draft --target "$GITHUB_SHA" \
+            --title 'TEST ONLY: draft release asset upload' \
+            --notes 'Disposable text-file upload test. Not a product release. Do not publish.' \
+            --latest=false
+          gh release upload "$tag" "$asset" --repo "$repo"
+          gh release view "$tag" --repo "$repo" --json isDraft,assets,tagName,url > "$RUNNER_TEMP/release-smoke-receipt.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          temp = Path(os.environ["RUNNER_TEMP"])
+          asset = temp / "release-upload-smoke.txt"
+          receipt = json.loads((temp / "release-smoke-receipt.json").read_text())
+          if receipt["isDraft"] is not True:
+              raise SystemExit("Expected an unpublished draft")
+          assets = receipt["assets"]
+          if len(assets) != 1 or assets[0]["name"] != asset.name or assets[0]["size"] != asset.stat().st_size:
+              raise SystemExit("Unexpected release asset receipt")
+          print(receipt["url"])
+          print("Draft release metadata and attachment size verified.")
+          PY
+          mkdir -p "$RUNNER_TEMP/release-smoke-download"
+          gh release download "$tag" --repo "$repo" --pattern 'release-upload-smoke.txt' \
+            --dir "$RUNNER_TEMP/release-smoke-download"
+          cmp "$asset" "$RUNNER_TEMP/release-smoke-download/release-upload-smoke.txt"
+          echo 'PASS: harmless draft asset uploaded and downloaded byte-for-byte.'
