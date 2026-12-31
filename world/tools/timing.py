@@ -35,6 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl tsboth271 tshead271 tsops271 tssingle271 tsless271 tslate271 tstwice271 tsentire271 tsmostly271 tssingleall271 tstwiceall271','a64:arm64-bash:fd a64:arm64-sqlite:fd')
-bench('next ctrl tsboth271 tshead271 tsops271 tssingle271 tsless271 tslate271 tstwice271 tsentire271 tsmostly271 tssingleall271 tstwiceall271','ppc:ppc64el-bash:fd ppc:ppc64el-sqlite:fd')
-bench('next ctrl tsboth271 tshead271 tsops271 tssingle271 tsless271 tslate271 tstwice271 tsentire271 tsmostly271 tssingleall271 tstwiceall271','a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd')
+bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','a64:arm64-bash:fd a64:arm64-sqlite:fd')
+bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','ppc:ppc64el-bash:fd ppc:ppc64el-sqlite:fd')
+bench('next ctrl aalength270 aapre270 aatight270 aafour270 aaconstant270 aadirect270 aaplain270 aafused270 aajoint270 aasame270 aashort270 aacommon270 aahigh270 aawide270','a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd')
