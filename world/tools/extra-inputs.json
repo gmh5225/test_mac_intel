@@ -1,230 +1,87 @@
-[
-  {
-    "address": 164864,
-    "arch": "amd64",
-    "bytes": 1451133,
-    "member": "./usr/lib/x86_64-linux-gnu/libc.so.6",
-    "name": "amd64-libc",
-    "package": "libc6",
-    "package_sha256": "b59b0625cd1a791375d40dab23a4d5d3d0641e3d0a773501becdc3725b7f99cf",
-    "text_sha256": "cd423d6630205bf7482b4ecbdd16390ffeeada8b644862d9a94b44a374336b4f",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_amd64.deb",
-    "version": "2.41-12+deb13u5"
+{
+  "esp32": {
+    "archive_sha256": "73723b0d6d89e887f20def187a72c8dcc76858a39c464a135103e8230f4818bc",
+    "board": "ESP32_GENERIC",
+    "elf_sha256": "38a782576e2ebca72df6895b20637dd35b2e2c3ce161dbb878f4f26570042d22",
+    "mode": "ESP32",
+    "sections": [
+      {
+        "address": 1342181376,
+        "bytes": 132,
+        "name": ".rtc.force_slow",
+        "path": "ESP32_GENERIC.rtc.force_slow.text",
+        "sha256": "6be00ce741d48a37d74d2cdce633308bcbd0ca28dec5ede5088e0088a6fedd6f"
+      },
+      {
+        "address": 1074266112,
+        "bytes": 1028,
+        "name": ".iram0.vectors",
+        "path": "ESP32_GENERIC.iram0.vectors.text",
+        "sha256": "f7d880c101ba2000f2a99e27bbc7534a78eb778a6206142ebd4f1b424ea1cc6f"
+      },
+      {
+        "address": 1074267140,
+        "bytes": 118659,
+        "name": ".iram0.text",
+        "path": "ESP32_GENERIC.iram0.text.text",
+        "sha256": "06c57d5889cdccd685011fa07d49feecb0a90821dec337e4046367146f7c495e"
+      },
+      {
+        "address": 1074593824,
+        "bytes": 1319204,
+        "name": ".flash.text",
+        "path": "ESP32_GENERIC.flash.text.text",
+        "sha256": "94ef23d78b3a2ae32b2ef416170b0316c2602496851a9eee9cb5bb57ebb78726"
+      }
+    ],
+    "source": "https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.meta.zip",
+    "source_page": "https://micropython.org/download/ESP32_GENERIC/",
+    "text_bytes": 1439023,
+    "text_sha256": "0d6accfb77089f207e052ec451f57ef50ad49050a72606b89b67352f61054d7f"
   },
-  {
-    "address": 18240,
-    "arch": "amd64",
-    "bytes": 91566,
-    "member": "./usr/bin/ls",
-    "name": "amd64-ls",
-    "package": "coreutils",
-    "package_sha256": "1299ab6f9389a288eb2f5f3dd222c26cc777b9a2d5ecb6ee4cbd340cebcdada2",
-    "text_sha256": "d11b2e2ed06752ae32d98df7a21ab3a007d32f8677c3694dd9e8990eb143b15b",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_amd64.deb",
-    "version": "9.7-3"
+  "mips64el": {
+    "package_sha256": "08c3a448d4853527e91c0b063a406af10e5c3d4c656b78f2c0ef765c9f9c4fc4",
+    "programs": {
+      "cp": {
+        "section_sha256": "4263b7ae6ad653f99f2ce00b2f65e53b63af61ebd7e75b1629004c9b92a85978"
+      },
+      "ls": {
+        "section_sha256": "3b48cf397f99bbee260ba1c12f976a9b790cc44b120f8ae0dfad89384ca6a2fa"
+      },
+      "sort": {
+        "section_sha256": "f34cb297e076de8304cdae8dea8001715844eff24581d6f8586e336a727765ee"
+      }
+    },
+    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.1-1_mips64el.deb"
   },
-  {
-    "address": 180352,
-    "arch": "amd64",
-    "bytes": 1093216,
-    "member": "./usr/lib/x86_64-linux-gnu/libsqlite3.so.0.8.6",
-    "name": "amd64-sqlite",
-    "package": "libsqlite3-0",
-    "package_sha256": "0a459adaffd901109f7811ab65f58e7a957b4907d05539cf3d1184efdcde0468",
-    "text_sha256": "fea750569727163000687cffd0444282f25b5c8693cd4255182c28c1504db457",
-    "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_amd64.deb",
-    "version": "3.46.1-7+deb13u2"
-  },
-  {
-    "address": 1066752,
-    "arch": "arm64",
-    "bytes": 2858740,
-    "member": "./usr/lib/aarch64-linux-gnu/libcrypto.so.3",
-    "name": "arm64-crypto",
-    "package": "libssl3t64",
-    "package_sha256": "18edc2b123e8e81efcc14ea5502454b4505285aa9d3325c22315e9304acb25ca",
-    "text_sha256": "7f23de200afb4c9f51a9517115bb7f3f55691fbb94ac5124e4095db4224db37e",
-    "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_arm64.deb",
-    "version": "3.5.9-1~deb13u1"
-  },
-  {
-    "address": 137664,
-    "arch": "arm64",
-    "bytes": 1203476,
-    "member": "./usr/lib/aarch64-linux-gnu/libc.so.6",
-    "name": "arm64-libc",
-    "package": "libc6",
-    "package_sha256": "0966fc3da1a26cc57647c68b5736f791b6e7eb498173a7993f63b6c89b4ed4f5",
-    "text_sha256": "9cd90d612bdab426141599e124325fb91a4b8736682226f39f87e9d7c46a8bf9",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_arm64.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 17536,
-    "arch": "arm64",
-    "bytes": 95892,
-    "member": "./usr/bin/ls",
-    "name": "arm64-ls",
-    "package": "coreutils",
-    "package_sha256": "99b2531e8d16e4f2d3f239ae3cb57913ec1f43764d2d6cd5c69154cbb1e57f3e",
-    "text_sha256": "1c1aa3b8788108c32a6303fd28eb49cc665b635cfd1512aaddab1bb2c01e6e59",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_arm64.deb",
-    "version": "9.7-3"
-  },
-  {
-    "address": 546688,
-    "arch": "armel",
-    "bytes": 2740492,
-    "member": "./usr/lib/arm-linux-gnueabi/libcrypto.so.3",
-    "name": "armel-crypto",
-    "package": "libssl3t64",
-    "package_sha256": "1283134deded1d1803e6c1165ae690ace0b0ec50f71b8d9b668e5075687464ae",
-    "text_sha256": "07330bdb92d40a1a7b7af55b6a91947b3da68da78e542e9eab1656d7fb64e634",
-    "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_armel.deb",
-    "version": "3.5.9-1~deb13u1"
-  },
-  {
-    "address": 126784,
-    "arch": "armel",
-    "bytes": 1290048,
-    "member": "./usr/lib/arm-linux-gnueabi/libc.so.6",
-    "name": "armel-libc",
-    "package": "libc6",
-    "package_sha256": "e6d49111722906c475ba891b613161f1359e4d15e5e86efc68533bbf846eafdb",
-    "text_sha256": "9f0e2af19148538f3ec7fe21a64d2146af01491ff7ba4f19a4ff841440382587",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_armel.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 9024,
-    "arch": "armel",
-    "bytes": 103848,
-    "member": "./usr/bin/ls",
-    "name": "armel-ls",
-    "package": "coreutils",
-    "package_sha256": "7cf6eb05e7f5e0ea8fe9ca1dbb43a58c9c6953c89dd1f02995fc9b4cb53f7ac1",
-    "text_sha256": "c3ab7564ed458e2e97012a6436b80685573452630c13a2f5366bba908253c29e",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_armel.deb",
-    "version": "9.7-3"
-  },
-  {
-    "address": 548544,
-    "arch": "armhf",
-    "bytes": 1869176,
-    "member": "./usr/lib/arm-linux-gnueabihf/libcrypto.so.3",
-    "name": "armhf-crypto",
-    "package": "libssl3t64",
-    "package_sha256": "c5810df536c2d758f5a5fe7dd3b8bfb9ad9b899d87c28d7320e6ca75b5d073d3",
-    "text_sha256": "0e655edab93d7af07de7c6ae6c66193ce548b0ce9a44c13a904e82c01ec88df9",
-    "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_armhf.deb",
-    "version": "3.5.9-1~deb13u1"
-  },
-  {
-    "address": 126912,
-    "arch": "armhf",
-    "bytes": 857512,
-    "member": "./usr/lib/arm-linux-gnueabihf/libc.so.6",
-    "name": "armhf-libc",
-    "package": "libc6",
-    "package_sha256": "2061abc005d078226a3be33e11e2e422f712827833eedd81fae55b203f792604",
-    "text_sha256": "59ade20e908bf7fab40954ce9e39e4e201147b3d404352c9f48b0381fd24ce04",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_armhf.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 9120,
-    "arch": "armhf",
-    "bytes": 71048,
-    "member": "./usr/bin/ls",
-    "name": "armhf-ls",
-    "package": "coreutils",
-    "package_sha256": "6df222dd53265e43122806fe23194f0c75ef2367ca63fb40b3e1853285675f46",
-    "text_sha256": "fad80523cc2c270b7876cdfd1750e0f6195166acd1126f1ac3bbc9dbef24975d",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_armhf.deb",
-    "version": "9.7-3"
-  },
-  {
-    "address": 143808,
-    "arch": "i386",
-    "bytes": 1601765,
-    "member": "./usr/lib/i386-linux-gnu/libc.so.6",
-    "name": "i386-libc",
-    "package": "libc6",
-    "package_sha256": "8b29b5d68814a9dd4cbc37e2ddbae7cef608e54083a369e6545d7fcca76e813b",
-    "text_sha256": "51958be712e6ad64528a75ea632655b104250a5a4ebbda90dcb08a656e4f62cb",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_i386.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 10048,
-    "arch": "i386",
-    "bytes": 100468,
-    "member": "./usr/bin/ls",
-    "name": "i386-ls",
-    "package": "coreutils",
-    "package_sha256": "2413c33e0aea7167793062d6c07c5114b903c0b47d9df827764ff67b2cec7149",
-    "text_sha256": "23db778ae67d311dc8b3fa61df433ef605d9c557083e7dc839ece6084aaa49a7",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_i386.deb",
-    "version": "9.7-3"
-  },
-  {
-    "address": 118912,
-    "arch": "i386",
-    "bytes": 1148164,
-    "member": "./usr/lib/i386-linux-gnu/libsqlite3.so.0.8.6",
-    "name": "i386-sqlite",
-    "package": "libsqlite3-0",
-    "package_sha256": "1071476dbe1efb0aef16bbaed98de853fe82c496cd22e75ce9e1545f1e163209",
-    "text_sha256": "d6f72707d6c880765bcf0641d2b8229117f6448a9662e26b622686b8d1e516d9",
-    "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_i386.deb",
-    "version": "3.46.1-7+deb13u2"
-  },
-  {
-    "address": 155392,
-    "arch": "ppc64el",
-    "bytes": 1799968,
-    "member": "./usr/lib/powerpc64le-linux-gnu/libc.so.6",
-    "name": "ppc64el-libc",
-    "package": "libc6",
-    "package_sha256": "10f859561e413cd750d2027f7f2e6603ed507d4166494358027b372461c76d15",
-    "text_sha256": "feb8b6f7f7b5d268a92302b1a69650366bb9eee9c9cc09ebe3f4e27c5b60a10a",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_ppc64el.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 14592,
-    "arch": "ppc64el",
-    "bytes": 145872,
-    "member": "./usr/bin/ls",
-    "name": "ppc64el-ls",
-    "package": "coreutils",
-    "package_sha256": "e957dbba78571202de4302b94b977157d461c772f1710be8502e2ef920d7c124",
-    "text_sha256": "4c2fa536d2ee462f5a1841fb9754bea4d191029ff900907595da95fca16cb5e4",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_ppc64el.deb",
-    "version": "9.7-3"
-  },
-  {
-    "address": 161024,
-    "arch": "riscv64",
-    "bytes": 866524,
-    "member": "./usr/lib/riscv64-linux-gnu/libc.so.6",
-    "name": "riscv64-libc",
-    "package": "libc6",
-    "package_sha256": "107a6b5d327f81122549b1c5bfa9cfdea2532c4fddd9e0211a915bdfdf22d7f5",
-    "text_sha256": "dcb20c856ee28cbf775a446d3af2b407fde971865b9bd5b318a764016375f58a",
-    "url": "https://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12+deb13u5_riscv64.deb",
-    "version": "2.41-12+deb13u5"
-  },
-  {
-    "address": 17088,
-    "arch": "riscv64",
-    "bytes": 72566,
-    "member": "./usr/bin/ls",
-    "name": "riscv64-ls",
-    "package": "coreutils",
-    "package_sha256": "47b00d78d09c7921296f1b849cd04e5cdda7fd948abf17d8659efb906ac386d7",
-    "text_sha256": "59520508376e30943d11d74866cd5b57c323aa8161f665b61862c19d32e1f487",
-    "url": "https://deb.debian.org/debian/pool/main/c/coreutils/coreutils_9.7-3_riscv64.deb",
-    "version": "9.7-3"
+  "sparc64": {
+    "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+    "programs": {
+      "cat": {
+        "bytes": 26172,
+        "elf_sha256": "b46871162c07bea5df3bbd0aee06815e2ac66e0987ca210b9a13b729c546a373",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "3fa3b70a97d2ace9a2ee97c0b59b11658457db50297624765e4de9cce9f9c5d7"
+      },
+      "cp": {
+        "bytes": 96764,
+        "elf_sha256": "f51df53a4740d361efb8886a41e3ddccfb31308dea15fd623e1fae3218faed0a",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "440f5a0e2465f1ca824c7faac73c4eea33d917a9b6832c2d95b2353f63679fd4"
+      },
+      "ls": {
+        "bytes": 114592,
+        "elf_sha256": "224411c96d927cc358a6646bd0585f5f347c22cfc951153d21d160ebe019482d",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "c3cab47f209f053de272d4c9b6fc28d5a457d8cb2c8569fcbd5e7e453010511a"
+      },
+      "sort": {
+        "bytes": 84676,
+        "elf_sha256": "d79c48e048740188a34e9739ff9cb7e15c99767a0c1e7d40429b177016468034",
+        "package_sha256": "652ad5f0c8d28ec115d685e865cb14bfdd74a6e7cffb03c381c86d47f5bdc535",
+        "section_sha256": "124d1ade2c7c2b3d5cc4d11487a45c85d7d711ae57678e9af3f97a9c61da128c"
+      }
+    },
+    "url": "https://snapshot.debian.org/file/26177a7b9b82de5571fa818ccceb4ff707f3fe92"
   }
-]
+}
