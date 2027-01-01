@@ -1,12 +1,12 @@
 {
-  "tag": "xt325",
+  "tag": "ys330",
   "phases": [
     [
-      "next ctrl xtboth323 xtwide323 xtall323 xtshort323 xtthree323 xtone323 xtmini323 xtcompact323 xtskip323 xtspare323 xtprune323 xtonce323 xthalf323 xteach323 xtsecond323 xtfirst323",
+      "next ctrl ysshort328 yswide328 ysboth328 ysunused328 ysearlier328 yswideonly328 ysmixed328 ystwolane328 ysmerge328 ysplain328 yspaired328 yssingle328 yslate328 ysmini328 ysshorter328 yssplit328",
       "x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d"
     ],
     [
-      "next ctrl xtboth323 xtwide323 xtall323 xtshort323 xtthree323 xtone323 xtmini323 xtcompact323 xtskip323 xtspare323 xtprune323 xtonce323 xthalf323 xteach323 xtsecond323 xtfirst323",
+      "next ctrl ysshort328 yswide328 ysboth328 ysunused328 ysearlier328 yswideonly328 ysmixed328 ystwolane328 ysmerge328 ysplain328 yspaired328 yssingle328 yslate328 ysmini328 ysshorter328 yssplit328",
       "x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d"
     ]
   ],
@@ -70,180 +70,180 @@
       "tree": "145a8c0dc6e2ace8263b5426cfc59c72a3d05beb",
       "generator": false
     },
-    "xtboth323": {
+    "ysshort328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..f5113a9c 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,7 +621,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n+#if defined(X86_SVE_SCAN)\n \tconst bool clear_tail = single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..4bf25b4f 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "8a5ce421796a487d2acabfadc258c9acdc8d2392",
+      "tree": "9c1e90530d329672c762953d10007b88f1a625f3",
       "generator": false
     },
-    "xtwide323": {
+    "yswide328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..cff97449 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..b40b996f 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if X86_WIDE && defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "490dceb132be7dd80e28ab9d06bdb10c51d1958b",
+      "tree": "a7d587ed04aa6e5edfa73fa203b152784c3cba93",
       "generator": false
     },
-    "xtall323": {
+    "ysboth328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..835b8cec 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..fa88f367 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = !compact || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "3ea32f234b4705a1f010f3c7ab075812e3b686ef",
+      "tree": "81575699f9a609c8272687489e560458c55aa437",
       "generator": false
     },
-    "xtshort323": {
+    "ysunused328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..488c20d3 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = compact;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..dbd35126 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = special || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "bafaec608108dde72446b8282a67d405efacc8ab",
+      "tree": "e423e1c6ea5c0be21c5ddbf8968275125c319ab6",
       "generator": false
     },
-    "xtthree323": {
+    "ysearlier328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..e5ca87b2 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special && writer != X86_PLAIN : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..f233839e 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n-\t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool first = !compact || record->value[0].offset != spare;\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool first = true;\n+\t\tconst bool second = true;\n+#endif\n+\t\tif (first)\n+\t\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "a511252279431601d07dcfbf63b81a9075e6c056",
+      "tree": "a4c3ba3522cfc683a4f11161bdb08fd3ba4a9659",
       "generator": false
     },
-    "xtone323": {
+    "yswideonly328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..6e36b4e8 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -522,7 +522,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* The generator proves that a row without slots has\n \t * at most one live operand. Zero the rest instead of loading\n \t * two more operands containing only zeros from the image. */\n-#if (defined(WORD_NEON) && (!X86_WIDE || !defined(X86_SVE_SCAN))) || \\\n+#if defined(WORD_NEON) || \\\n \t(defined(X86_WORD_WIDE_DETAIL) && defined(__APPLE__))\n \tconst bool single = writer == X86_NO_SLOTS;\n #else\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..cd7abe8b 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if X86_WIDE && defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = special || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "122dff0cc69d2907e8a623dfc563ff6012933ddd",
+      "tree": "ff1088e394afb56886da5b26aea9bfc967d8562c",
       "generator": false
     },
-    "xtmini323": {
+    "ysmixed328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..22f5b65a 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -522,7 +522,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* The generator proves that a row without slots has\n \t * at most one live operand. Zero the rest instead of loading\n \t * two more operands containing only zeros from the image. */\n-#if (defined(WORD_NEON) && (!X86_WIDE || !defined(X86_SVE_SCAN))) || \\\n+#if defined(WORD_NEON) || \\\n \t(defined(X86_WORD_WIDE_DETAIL) && defined(__APPLE__))\n \tconst bool single = writer == X86_NO_SLOTS;\n #else\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..d4d52fd6 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = (X86_WIDE ? writer != X86_SHORT : !compact) || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "46050bd6cb967cd9aaf8086caac998f288448cf7",
+      "tree": "59ca6590fbb4f1305f382573c93c03a2abf6854c",
       "generator": false
     },
-    "xtcompact323": {
+    "ystwolane328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..a2792833 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -522,7 +522,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* The generator proves that a row without slots has\n \t * at most one live operand. Zero the rest instead of loading\n \t * two more operands containing only zeros from the image. */\n-#if (defined(WORD_NEON) && (!X86_WIDE || !defined(X86_SVE_SCAN))) || \\\n+#if defined(WORD_NEON) || \\\n \t(defined(X86_WORD_WIDE_DETAIL) && defined(__APPLE__))\n \tconst bool single = writer == X86_NO_SLOTS;\n #else\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = compact;\n #else\n \tconst bool clear_tail = single;\n #endif\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..eb95fadf 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -642,8 +642,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n-\t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool first = !compact || record->value[0].offset != spare;\n+\t\tconst bool second = !compact || record->value[1].offset != spare;\n+#else\n+\t\tconst bool first = true;\n+\t\tconst bool second = true;\n+#endif\n+\t\tif (first)\n+\t\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "4bb63fceae2104c2bb092d9b196e04318528d6f8",
+      "tree": "5fdf294ec47d1c0365a5950ee2da83defc8476e6",
       "generator": false
     },
-    "xtskip323": {
+    "ysmerge328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..5a6b3dad 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -641,10 +641,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS && (writer != X86_PLAIN || record->value[0].offset != unused || record->value[1].offset != unused)) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..5269b822 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "5a159f1b39e1dffcb2dfdb831e949eb0c85b5444",
+      "tree": "72fc1821ec0464a539dbac68eb209073a6bd66ec",
       "generator": false
     },
-    "xtspare323": {
+    "ysplain328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..7f1b8651 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS && (writer != X86_PLAIN || record->value[0].offset != unused || record->value[1].offset != unused)) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..ff4df565 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,7 +621,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n+#if defined(X86_SVE_SCAN)\n \tconst bool clear_tail = single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "9ce6844347960be9215c662981b31e183c1eabd3",
+      "tree": "b22068672911e1cf55eb900eeacf3f5a0443a014",
       "generator": false
     },
-    "xtprune323": {
+    "yspaired328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..0942cee0 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS && (writer != X86_PLAIN || record->value[0].offset != unused || record->value[1].offset != unused)) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..86ad5a0d 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = !compact || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "0384a1100297b21b616209d5f80edfdc4ab8641b",
+      "tree": "a2504478531678d7c3103d11829c78d968bc14a0",
       "generator": false
     },
-    "xtonce323": {
+    "yssingle328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..aa2d2419 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -641,10 +641,19 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (writer != X86_SHORT || record->value[1].offset != unused)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..10b7b791 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -522,7 +522,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* The generator proves that a row without slots has\n \t * at most one live operand. Zero the rest instead of loading\n \t * two more operands containing only zeros from the image. */\n-#if (defined(WORD_NEON) && (!X86_WIDE || !defined(X86_SVE_SCAN))) || \\\n+#if defined(WORD_NEON) || \\\n \t(defined(X86_WORD_WIDE_DETAIL) && defined(__APPLE__))\n \tconst bool single = writer == X86_NO_SLOTS;\n #else\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "62d9208f5f5d1cf8c3bb7ebed69f822818ed21b3",
+      "tree": "5bf8a14306bd2952cbac52adc3403abc284eff9e",
       "generator": false
     },
-    "xthalf323": {
+    "yslate328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..c09128f4 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,19 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (writer != X86_SHORT || record->value[1].offset != unused)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..3b94883f 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "8671de9f19a0ece6304b6376fbe19d0936a78bc9",
+      "tree": "fa5062b8ab23e9a6e6257e0ae6ed857710b975c2",
       "generator": false
     },
-    "xteach323": {
+    "ysmini328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..6b28851d 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,20 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS) {\n+\t\tif (!compact || record->value[0].offset != unused)\n+\t\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (!compact || record->value[1].offset != unused)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..69a24328 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -522,7 +522,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* The generator proves that a row without slots has\n \t * at most one live operand. Zero the rest instead of loading\n \t * two more operands containing only zeros from the image. */\n-#if (defined(WORD_NEON) && (!X86_WIDE || !defined(X86_SVE_SCAN))) || \\\n+#if defined(WORD_NEON) || \\\n \t(defined(X86_WORD_WIDE_DETAIL) && defined(__APPLE__))\n \tconst bool single = writer == X86_NO_SLOTS;\n #else\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = !special;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "783fe1a41055cad6f42aaca391bafda32f6dd900",
+      "tree": "df2b218781334784e4b32acdec5ef6042a4e5cfd",
       "generator": false
     },
-    "xtsecond323": {
+    "ysshorter328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..9e46461c 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,19 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tif (!compact || record->value[1].offset != unused)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..ffeb0524 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = compact;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = writer != X86_SHORT || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "66bf1dfb1e13f3c551a7a8b10aad3218c2482d2f",
+      "tree": "de04a00edef35e9cab238a3d3b305bc70927d2ad",
       "generator": false
     },
-    "xtfirst323": {
+    "yssplit328": {
       "files": [
         "arch/X86/X86WordDecoder.c",
         "arch/X86/X86DisassemblerDecoder.c"
       ],
       "patches": [
-        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..c82954a2 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -641,10 +641,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) -\n \t\t\t       spare_head);\n #endif\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tenum { unused = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) + CS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op) };\n+\tif (writer != X86_NO_SLOTS && (!compact || record->value[0].offset != unused || record->value[1].offset != unused)) {\n+\t\tX86_PATCH(0, x86_put_pair);\n+\t\tX86_PATCH(1, x86_put_pair);\n+\t}\n+#else\n \tif (writer != X86_NO_SLOTS) {\n \t\tX86_PATCH(0, x86_put_pair);\n \t\tX86_PATCH(1, x86_put_pair);\n \t}\n+#endif\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n \t\tif (writer == X86_MEMORY_PAIR) {\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex 4b746f9d..169bfe2e 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -621,8 +621,8 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t/* Plain rows copy two operands. On the i386 reader built with\n \t * SVE, clear the remaining operands together after both patches.\n \t * Unused patches still land in the spare beyond operand three. */\n-#if !X86_WIDE && defined(X86_SVE_SCAN)\n-\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#if defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = X86_WIDE ? !special : single || writer == X86_PLAIN;\n #else\n \tconst bool clear_tail = single;\n #endif\n@@ -642,8 +642,18 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\t\t       spare_head);\n #endif\n \tif (writer != X86_NO_SLOTS) {\n+#if defined(X86_SVE_SCAN)\n+\t\tenum {\n+\t\t\tspare = offsetof(cs_detail, x86) + offsetof(cs_x86, operands) +\n+\t\t\t\tCS_WORD_COPIED_OPERANDS * sizeof(cs_x86_op)\n+\t\t};\n+\t\tconst bool second = (X86_WIDE ? writer != X86_SHORT : !compact) || record->value[1].offset != spare;\n+#else\n+\t\tconst bool second = true;\n+#endif\n \t\tX86_PATCH(0, x86_put_pair);\n-\t\tX86_PATCH(1, x86_put_pair);\n+\t\tif (second)\n+\t\t\tX86_PATCH(1, x86_put_pair);\n \t}\n \tif (!compact) {\n \t\tX86_PATCH(2, x86_put_pair);\n"
       ],
-      "tree": "00de692375c52e5633559e37cc36bf63b14e19b7",
+      "tree": "d6ecacc9b8a5f1c8f610c30ca5959fbdb1844d67",
       "generator": false
     }
   },
