@@ -164,16 +164,33 @@ jobs:
           $objects = Get-ChildItem "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development" -Recurse -Filter *.obj -ErrorAction SilentlyContinue
           if (-not $objects -and $buildCode -ne 0) { exit $buildCode }
 
+      - name: Preserve objects and free engine tree
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
+          if (-not (Test-Path $objects)) { throw "Object intermediate directory not found: $objects" }
+          Remove-Item C:\ue-objects -Recurse -Force -ErrorAction SilentlyContinue
+          Move-Item $objects C:\ue-objects
+          cmd /c rmdir /s /q "C:\ue"
+          if (Test-Path "$env:UE_ROOT") { throw "Unable to remove the engine tree after preserving objects" }
+          "UE_OBJECTS=C:\ue-objects" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          Get-PSDrive C | Select-Object Name,Used,Free | Format-List
+
       - name: Clone signature tooling
         shell: pwsh
         run: |
-          git clone --depth 1 https://github.com/NeverSight/signatures.git C:\signatures
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/NeverSight/signatures.git C:\signatures
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C C:\signatures fetch --depth 1 origin "${{ inputs.signatures_ref }}"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C C:\signatures checkout --detach FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git clone --depth 1 --branch dev https://github.com/NeverSight/NeverD.git C:\NeverD
+          git -C C:\signatures sparse-checkout set scripts engines/unreal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git clone --depth 1 --filter=blob:none --sparse --branch dev https://github.com/NeverSight/NeverD.git C:\NeverD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C C:\NeverD sparse-checkout set scripts/signatures
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Download and verify NeverD CLI
@@ -199,7 +216,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "$env:OUT_ROOT" | Out-Null
-          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
+          $objects = $env:UE_OBJECTS
           if (-not (Test-Path $objects)) { throw "Object intermediate directory not found: $objects" }
           python C:\signatures\scripts\unreal_pat.py scan "$objects" > "$env:OUT_ROOT\unreal-object-scan.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -208,7 +225,7 @@ jobs:
         shell: pwsh
         timeout-minutes: 60
         run: |
-          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
+          $objects = $env:UE_OBJECTS
           python C:\signatures\scripts\unreal_pat.py generate "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-api-win64.pat" --catalog-only --machine x64 --tail 65535 --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-pat-generate.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
