@@ -173,13 +173,31 @@ jobs:
           $summary | ConvertTo-Json -Depth 8 | Set-Content "$env:OUT_ROOT\unreal-pat-summary.json" -Encoding ascii
           $summary | ConvertTo-Json -Depth 8
 
+      - name: Encrypt PAT evidence
+        shell: pwsh
+        env:
+          UE_PAT_KEY: ${{ secrets.UE_PAT_KEY }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:UE_PAT_KEY)) { throw "UE_PAT_KEY secret is required" }
+          $sevenZip = (Get-Command 7z.exe -ErrorAction SilentlyContinue).Source
+          if (-not $sevenZip) { $sevenZip = "C:\Program Files\7-Zip\7z.exe" }
+          if (-not (Test-Path $sevenZip)) { throw "7-Zip not found" }
+          $archive = "$env:OUT_ROOT\unreal-api-win64-pat.7z"
+          Remove-Item $archive -Force -ErrorAction SilentlyContinue
+          $evidence = @(
+            "$env:OUT_ROOT\unreal-api-win64.pat",
+            "$env:OUT_ROOT\unreal-api-win64.sources.json"
+          )
+          & $sevenZip a -t7z -mhe=on "-p$env:UE_PAT_KEY" $archive @evidence | Select-Object -Last 8
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path $archive)) { throw "Encrypted PAT archive missing" }
+
       - name: Upload PAT evidence
         uses: actions/upload-artifact@v4
         with:
           name: unreal-api-win64-pat
           path: |
-            ${{ env.OUT_ROOT }}\unreal-api-win64.pat
-            ${{ env.OUT_ROOT }}\unreal-api-win64.sources.json
+            ${{ env.OUT_ROOT }}\unreal-api-win64-pat.7z
             ${{ env.OUT_ROOT }}\unreal-object-scan.json
             ${{ env.OUT_ROOT }}\unreal-pat-summary.json
           retention-days: 1
