@@ -1,0 +1,157 @@
+name: unreal-win64-pat
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_commit:
+        description: "Pinned Unreal Engine release commit"
+        required: true
+        type: string
+        default: "57158df66100894d30bfab1ef1050c8ca62b4707"
+      signatures_ref:
+        description: "NeverSight/signatures branch, tag, or commit"
+        required: true
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 360
+    env:
+      ENGINE_COMMIT: ${{ inputs.engine_commit }}
+      UE_ROOT: C:\ue
+      OUT_ROOT: C:\ue-pat-output
+    steps:
+      - name: Runner information
+        shell: pwsh
+        run: |
+          Get-ComputerInfo -Property OsName,OsVersion,OsArchitecture | Format-List
+          Get-PSDrive C | Format-List
+          git --version
+          cmake --version | Select-Object -First 1
+          if (Get-Command cl.exe -ErrorAction SilentlyContinue) { cl.exe 2>&1 | Select-Object -First 1 }
+
+      - name: Clone pinned Unreal Engine release
+        shell: pwsh
+        run: |
+          git clone --depth 1 --branch release https://github.com/UnrealEngine/UnrealEngine.git "$env:UE_ROOT"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Set-Location "$env:UE_ROOT"
+          $head = git rev-parse HEAD
+          if ($head -ne $env:ENGINE_COMMIT) {
+            git fetch --depth 1 origin "$env:ENGINE_COMMIT"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git checkout --detach FETCH_HEAD
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $head = git rev-parse HEAD
+          }
+          if ($head -ne $env:ENGINE_COMMIT) { throw "Unexpected Unreal Engine commit $head" }
+          Write-Host "Unreal Engine commit: $head"
+
+      - name: Download Unreal dependencies
+        shell: pwsh
+        timeout-minutes: 90
+        run: |
+          Set-Location "$env:UE_ROOT"
+          cmd /c "Setup.bat --force --threads=4 --no-cache --exclude=/Engine/Platforms/VisionOS --exclude=Linux --exclude=Mac --exclude=Apple --exclude=IOS --exclude=Android --exclude=/Engine/Content/Localization --exclude=/Engine/Plugins/MetaHuman --exclude=/Engine/Plugins/Experimental --exclude=/Samples --exclude=/Templates"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate project files
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          Set-Location "$env:UE_ROOT"
+          cmd /c GenerateProjectFiles.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build UnrealGame Win64 Development
+        shell: pwsh
+        timeout-minutes: 240
+        run: |
+          Set-Location "$env:UE_ROOT"
+          cmd /c "Engine\Build\BatchFiles\Build.bat UnrealGame Win64 Development -WaitMutex"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Clone signature tooling
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/NeverSight/signatures.git C:\signatures
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C C:\signatures fetch --depth 1 origin "${{ inputs.signatures_ref }}"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C C:\signatures checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git clone --depth 1 --branch dev https://github.com/NeverSight/NeverD.git C:\NeverD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Download and verify NeverD CLI
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path C:\neverd-cli | Out-Null
+          $base = "https://github.com/NeverSight/NeverD/releases/download/v3389.0.1-nightly.20270101"
+          $name = "neverd-3389.0.1-nightly.20270101-cli-windows-x64.zip"
+          curl.exe -fL --retry 3 -o "C:\neverd-cli\$name" "$base/$name"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          curl.exe -fL --retry 3 -o C:\neverd-cli\SHA256SUMS "$base/SHA256SUMS"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $expected = (Select-String -Path C:\neverd-cli\SHA256SUMS -Pattern [regex]::Escape($name)).Line.Split()[0]
+          $actual = (Get-FileHash "C:\neverd-cli\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) { throw "NeverD CLI hash mismatch: $actual != $expected" }
+          Expand-Archive -Force "C:\neverd-cli\$name" C:\neverd-cli\extracted
+          $neverd = Get-ChildItem C:\neverd-cli\extracted -Recurse -Filter neverd.exe | Select-Object -First 1
+          if (-not $neverd) { throw "neverd.exe not found" }
+          "NEVERD_EXE=$($neverd.FullName)" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          & $neverd.FullName sigmaker --help | Select-Object -First 3
+
+      - name: Scan catalogued Unreal object definitions
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:OUT_ROOT" | Out-Null
+          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
+          if (-not (Test-Path $objects)) { throw "Object intermediate directory not found: $objects" }
+          python C:\signatures\scripts\unreal_pat.py scan "$objects" > "$env:OUT_ROOT\unreal-object-scan.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate and verify catalogued PAT
+        shell: pwsh
+        timeout-minutes: 60
+        run: |
+          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
+          python C:\signatures\scripts\unreal_pat.py generate "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-api-win64.pat" --catalog-only --machine x64 --tail 65535 --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-pat-generate.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Summarize coverage
+        shell: pwsh
+        run: |
+          $scan = Get-Content "$env:OUT_ROOT\unreal-object-scan.json" | ConvertFrom-Json
+          $manifest = Get-Content "$env:OUT_ROOT\unreal-api-win64.sources.json" | ConvertFrom-Json
+          $result = Get-Content "$env:OUT_ROOT\unreal-pat-generate.json" | ConvertFrom-Json
+          $summary = [ordered]@{
+            engine_commit = $env:ENGINE_COMMIT
+            target = "UnrealGame Win64 Development"
+            candidate_files = $scan.candidate_files
+            input_files = $result.inputs
+            output_lines = $result.lines
+            covered_symbols = $result.covered
+            missing_symbols = $result.missing_symbols
+            settlement = $manifest.settlement
+            pat_sha256 = (Get-FileHash "$env:OUT_ROOT\unreal-api-win64.pat" -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $summary | ConvertTo-Json -Depth 8 | Set-Content "$env:OUT_ROOT\unreal-pat-summary.json" -Encoding ascii
+          $summary | ConvertTo-Json -Depth 8
+
+      - name: Upload PAT evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: unreal-api-win64-pat
+          path: |
+            ${{ env.OUT_ROOT }}\unreal-api-win64.pat
+            ${{ env.OUT_ROOT }}\unreal-api-win64.sources.json
+            ${{ env.OUT_ROOT }}\unreal-object-scan.json
+            ${{ env.OUT_ROOT }}\unreal-pat-summary.json
+          retention-days: 1
+          if-no-files-found: error
