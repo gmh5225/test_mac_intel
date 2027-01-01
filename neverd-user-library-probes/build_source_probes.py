@@ -5,6 +5,7 @@ import hashlib
 import shutil
 import subprocess
 import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -41,7 +42,7 @@ CMAKE = ["cmake", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5", "-DCMAKE_BUILD_TYPE=Rele
 
 def run(*cmd, cwd=None):
     print("+", " ".join(map(str, cmd)), flush=True)
-    subprocess.run([str(c) for c in cmd], cwd=cwd, check=True)
+    subprocess.run([str(c) for c in cmd], cwd=cwd, check=True, timeout=1200)
 
 
 def fetch(url, dest):
@@ -57,7 +58,8 @@ def source(name):
     archive = fetch(url, SRC / url.rsplit("/", 1)[1])
     if hashlib.sha256(archive.read_bytes()).hexdigest() != sha:
         raise RuntimeError(f"hash mismatch for {url}")
-    run("tar", "-xf", archive.name, cwd=SRC)
+    with tarfile.open(archive) as t:
+        t.extractall(SRC, filter="data")
     return SRC / name
 
 
@@ -156,10 +158,6 @@ def heldout_boost():
 
 
 TASKS = [
-    lambda: lua("5.0.3", "srclua50"),
-    lambda: lua("5.4.7", "srclua54"),
-    lambda: lua("5.4.6", "heldsrclua54", False),
-    lambda: lua("5.0.3", "heldsrclua50", False, "/O1"),
     lambda: curl("8.11.1", "srccurl"),
     lambda: curl("8.11.0", "heldsrccurl", False),
     heldout_openssl, heldout_lua, heldout_boost,
