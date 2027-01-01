@@ -1,336 +1,274 @@
 {
-  "tag": "pa304",
+  "tag": "xm306",
   "phases": [
     [
-      "next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303",
-      "a64:arm64-bash:s a64:arm64-sqlite:s"
+      "next ctrl xmtail305 xmflat305 xmdirect305 xmguard305 xmpair305 xmmap305 xmmask305 xmall305 xmearly305 xmrole305",
+      "x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d"
     ],
     [
-      "next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303",
-      "ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s"
-    ],
-    [
-      "next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303",
-      "a32:armel-bash:s t32:armhf-bash:s rv64:riscv64-bash:s"
+      "next ctrl xmtail305 xmflat305 xmdirect305 xmguard305 xmpair305 xmmap305 xmmask305 xmall305 xmearly305 xmrole305",
+      "x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d"
     ]
   ],
   "records": [
     [
-      "armel",
-      "armel-bash"
+      "x64",
+      "simd64-synthetic"
     ],
     [
-      "armel",
-      "armel-sqlite"
+      "x64",
+      "amd64-openblas"
     ],
     [
-      "armhf",
-      "armhf-bash"
+      "x64",
+      "amd64-crypto"
     ],
     [
-      "armhf",
-      "armhf-sqlite"
+      "x64",
+      "putty-amd64"
     ],
     [
-      "arm64",
-      "arm64-bash"
+      "x64",
+      "amd64-avcodec"
     ],
     [
-      "arm64",
-      "arm64-sqlite"
+      "x64",
+      "amd64-bash"
     ],
     [
-      "ppc64el",
-      "ppc64el-bash"
-    ],
-    [
-      "ppc64el",
-      "ppc64el-sqlite"
-    ],
-    [
-      "riscv64",
-      "riscv64-bash"
-    ],
-    [
-      "riscv64",
-      "riscv64-sqlite"
+      "x32",
+      "i386-avcodec"
     ],
     [
       "x32",
       "putty-pe32"
     ],
     [
+      "x32",
+      "i386-crypto"
+    ],
+    [
+      "x32",
+      "i386-bash"
+    ],
+    [
+      "x32",
+      "scalar32"
+    ],
+    [
       "x64",
-      "putty-amd64"
+      "scalar64"
     ]
   ],
   "variants": {
     "ctrl": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [],
-      "tree": "7d197be2963e6174a1ce728d48c3a45515d8d4ad",
+      "tree": "c45d3fe305634c217aabae09ac11d23044a3c7d0",
       "generator": false
     },
-    "paoff303": {
+    "xmtail305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..f0edc3d9 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,6 +966,18 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Signed-offset W/X pairs: no writeback. Keep overlapping\n+\t * load destinations on DecodePairLdStInstruction. */\n+\tif ((word & 0x7f800000u) == 0x29000000u) {\n+\t\tstatic const uint16_t opcodes[2][2] = {\n+\t\t\t{ AArch64_STPWi, AArch64_LDPWi },\n+\t\t\t{ AArch64_STPXi, AArch64_LDPXi }\n+\t\t};\n+\t\tconst unsigned load = word >> 22 & 1;\n+\t\tif (load && (word & 31) == (word >> 10 & 31))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][load];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..4b746f9d 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n"
       ],
-      "tree": "6043034b7442eda3058d93dd9ef0c19209ab8a29",
+      "tree": "fd8585a8d6c101d23ed1a51041741492ff717357",
       "generator": false
     },
-    "pastack303": {
+    "xmflat305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..90d3e4fa 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,6 +966,27 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31)\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..c0562c46 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -1697,8 +1697,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    (handle->doing_mem || \\\n+\t\t\t\t    handle->disasm != X86_getInstruction || \\\n+\t\t\t\t    handle->insn_id != X86_get_insn_id || \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "02d3ae3b135fbdd4dd1be0562aa67b436021f87f",
+      "tree": "be0652638455be2535818271c4ea49b528684e70",
       "generator": false
     },
-    "papair303": {
+    "xmdirect305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..6d08f5fe 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,6 +966,27 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..6723dfaf 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    (handle->doing_mem || \\\n+\t\t\t\t    handle->disasm != X86_getInstruction || \\\n+\t\t\t\t    handle->insn_id != X86_get_insn_id || \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "60c6bfd9ef16b9c03c1621a252a215b492f15612",
+      "tree": "802ee57225273df691a251691b2a7f5446763cfc",
       "generator": false
     },
-    "pamix303": {
+    "xmguard305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..f3899b7f 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,11 +966,44 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n \t    (word >> 31 || !(word & 0x8000)))\n \t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n \tif ((word & 0x7f800000u) == 0x52800000u &&\n \t    (word >> 31 || !(word & 0x400000)))\n \t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..33ea7aa2 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    (handle->disasm != X86_getInstruction || \\\n+\t\t\t\t    handle->insn_id != X86_get_insn_id || \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf || \\\n+\t\t\t\t    handle->doing_mem))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "d8774e476f4b174fb2429f20a6ace6b75c2e4ec2",
+      "tree": "1aec38b44511ab1a5e3a8d8278b296d59d9a31d4",
       "generator": false
     },
-    "pashift303": {
+    "xmpair305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..c3f68d9f 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,11 +966,55 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n-\t/* ORR (shifted register) includes the MOV alias. W registers\n-\t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n-\tif ((word & 0x7f200000u) == 0x2a000000u &&\n-\t    (word >> 31 || !(word & 0x8000)))\n-\t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n+\t/* Shifted logical operations also allow ROR. Bit 21 inverts Rm;\n+\t * ORR includes its MOV alias. */\n+\tif ((word & 0x1f000000u) == 0x0a000000u &&\n+\t    (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8][2] = {\n+\t\t\t{ AArch64_ANDWrs, AArch64_BICWrs },\n+\t\t\t{ AArch64_ORRWrs, AArch64_ORNWrs },\n+\t\t\t{ AArch64_EORWrs, AArch64_EONWrs },\n+\t\t\t{ AArch64_ANDSWrs, AArch64_BICSWrs },\n+\t\t\t{ AArch64_ANDXrs, AArch64_BICXrs },\n+\t\t\t{ AArch64_ORRXrs, AArch64_ORNXrs },\n+\t\t\t{ AArch64_EORXrs, AArch64_EONXrs },\n+\t\t\t{ AArch64_ANDSXrs, AArch64_BICSXrs }\n+\t\t};\n+\t\treturn opcodes[word >> 29][word >> 21 & 1];\n+\t}\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n \tif ((word & 0x7f800000u) == 0x52800000u &&\n \t    (word >> 31 || !(word & 0x400000)))\n \t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..761fbce9 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    (handle->doing_mem || \\\n+\t\t\t\t    ((unsigned)(handle->disasm != X86_getInstruction) | \\\n+\t\t\t\t    (unsigned)(handle->insn_id != X86_get_insn_id)) || \\\n+\t\t\t\t    ((unsigned)(handle->printer != X86_Intel_printInst) | \\\n+\t\t\t\t    (unsigned)(handle->post_printer != X86_postprinter)) || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "469fcf73326eaa1325da3a9fa3a5bd57994c2105",
+      "tree": "37099f9e867e36d0eef9c9d5bed4c838d1b19dc1",
       "generator": false
     },
-    "paall303": {
+    "xmmap305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..4883dc65 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,14 +966,65 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n-\t/* ORR (shifted register) includes the MOV alias. W registers\n-\t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n-\tif ((word & 0x7f200000u) == 0x2a000000u &&\n-\t    (word >> 31 || !(word & 0x8000)))\n-\t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n-\tif ((word & 0x7f800000u) == 0x52800000u &&\n-\t    (word >> 31 || !(word & 0x400000)))\n-\t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n+\t/* Shifted logical operations also allow ROR. Bit 21 inverts Rm;\n+\t * ORR includes its MOV alias. */\n+\tif ((word & 0x1f000000u) == 0x0a000000u &&\n+\t    (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8][2] = {\n+\t\t\t{ AArch64_ANDWrs, AArch64_BICWrs },\n+\t\t\t{ AArch64_ORRWrs, AArch64_ORNWrs },\n+\t\t\t{ AArch64_EORWrs, AArch64_EONWrs },\n+\t\t\t{ AArch64_ANDSWrs, AArch64_BICSWrs },\n+\t\t\t{ AArch64_ANDXrs, AArch64_BICXrs },\n+\t\t\t{ AArch64_ORRXrs, AArch64_ORNXrs },\n+\t\t\t{ AArch64_EORXrs, AArch64_EONXrs },\n+\t\t\t{ AArch64_ANDSXrs, AArch64_BICSXrs }\n+\t\t};\n+\t\treturn opcodes[word >> 29][word >> 21 & 1];\n+\t}\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n+\t/* Move wide: keep the reserved opc and both out-of-range\n+\t * halfwords of the W forms on the full decoder. */\n+\tif ((word & 0x1f800000u) == 0x12800000u &&\n+\t    (word >> 31 || !(word & 0x400000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_MOVNWi, 0, AArch64_MOVZWi, AArch64_MOVKWi,\n+\t\t\tAArch64_MOVNXi, 0, AArch64_MOVZXi, AArch64_MOVKXi\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n #endif\n \tconst unsigned top = word >> 24;\n \tif ((top & 0x7c) == 0x14)\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..ee398d9e 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n+\t\t\t\t    (((unsigned)(handle->disasm != X86_getInstruction) | \\\n+\t\t\t\t    (unsigned)(handle->insn_id != X86_get_insn_id)) || \\\n \t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "5ab7fb8760a747e1d686f38b93769d19dc70f43a",
+      "tree": "9b0f84f73551f828b6776db8d3468dcca62c2a1e",
       "generator": false
     },
-    "pastshift303": {
+    "xmmask305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..f47f611b 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,11 +966,44 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31)\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n \t    (word >> 31 || !(word & 0x8000)))\n \t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n \tif ((word & 0x7f800000u) == 0x52800000u &&\n \t    (word >> 31 || !(word & 0x400000)))\n \t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..7823140b 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n+\t\t\t\t    (((unsigned)(handle->disasm != X86_getInstruction) | \\\n+\t\t\t\t    (unsigned)(handle->insn_id != X86_get_insn_id) | \\\n+\t\t\t\t    (unsigned)(handle->printer != X86_Intel_printInst) | \\\n+\t\t\t\t    (unsigned)(handle->post_printer != X86_postprinter)) || \\\n \t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "d82ba207d97f2bf617eb6ea8c3d74a6aac90d4b8",
+      "tree": "2997149c865bf6fff10e17bb0044f7aac4a75e0f",
       "generator": false
     },
-    "pabroad303": {
+    "xmall305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..d68198a8 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,14 +966,65 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n-\t/* ORR (shifted register) includes the MOV alias. W registers\n-\t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n-\tif ((word & 0x7f200000u) == 0x2a000000u &&\n-\t    (word >> 31 || !(word & 0x8000)))\n-\t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n-\tif ((word & 0x7f800000u) == 0x52800000u &&\n-\t    (word >> 31 || !(word & 0x400000)))\n-\t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31)\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n+\t/* Shifted logical operations also allow ROR. Bit 21 inverts Rm;\n+\t * ORR includes its MOV alias. */\n+\tif ((word & 0x1f000000u) == 0x0a000000u &&\n+\t    (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8][2] = {\n+\t\t\t{ AArch64_ANDWrs, AArch64_BICWrs },\n+\t\t\t{ AArch64_ORRWrs, AArch64_ORNWrs },\n+\t\t\t{ AArch64_EORWrs, AArch64_EONWrs },\n+\t\t\t{ AArch64_ANDSWrs, AArch64_BICSWrs },\n+\t\t\t{ AArch64_ANDXrs, AArch64_BICXrs },\n+\t\t\t{ AArch64_ORRXrs, AArch64_ORNXrs },\n+\t\t\t{ AArch64_EORXrs, AArch64_EONXrs },\n+\t\t\t{ AArch64_ANDSXrs, AArch64_BICSXrs }\n+\t\t};\n+\t\treturn opcodes[word >> 29][word >> 21 & 1];\n+\t}\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n+\t/* Move wide: keep the reserved opc and both out-of-range\n+\t * halfwords of the W forms on the full decoder. */\n+\tif ((word & 0x1f800000u) == 0x12800000u &&\n+\t    (word >> 31 || !(word & 0x400000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_MOVNWi, 0, AArch64_MOVZWi, AArch64_MOVKWi,\n+\t\t\tAArch64_MOVNXi, 0, AArch64_MOVZXi, AArch64_MOVKXi\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n #endif\n \tconst unsigned top = word >> 24;\n \tif ((top & 0x7c) == 0x14)\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..d957a3ba 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    ((unsigned)(handle->doing_mem) | \\\n+\t\t\t\t    (unsigned)(handle->disasm != X86_getInstruction) | \\\n+\t\t\t\t    (unsigned)(handle->insn_id != X86_get_insn_id) | \\\n+\t\t\t\t    (unsigned)(handle->printer != X86_Intel_printInst) | \\\n+\t\t\t\t    (unsigned)(handle->post_printer != X86_postprinter) | \\\n+\t\t\t\t    (unsigned)(cs_vsnprintf != cs_default_vsnprintf)))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "3ae06870d490119ed3384952cab5e8657745c3fc",
+      "tree": "f62802d4acbe02d22c60a5fb0488e2d73f32c976",
       "generator": false
     },
-    "pappair303": {
+    "xmearly305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..6d08f5fe 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,6 +966,27 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\ndiff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c\nindex 7b752303..76f4cd1d 100644\n--- a/arch/PowerPC/PPCMapping.c\n+++ b/arch/PowerPC/PPCMapping.c\n@@ -336,7 +336,10 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)\n static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n {\n \tstatic const uint16_t primary[64] = {\n-\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS, [32] = PPC_LWZ,\n+\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS,\n+\t\t[25] = PPC_ORIS, [26] = PPC_XORI, [27] = PPC_XORIS,\n+\t\t[28] = PPC_ANDI_rec, [29] = PPC_ANDIS_rec,\n+\t\t[32] = PPC_LWZ,\n \t\t[34] = PPC_LBZ, [36] = PPC_STW, [38] = PPC_STB,\n \t\t[40] = PPC_LHZ, [42] = PPC_LHA, [44] = PPC_STH,\n \t};\n@@ -345,6 +348,25 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n \t\t{ PPC_B, PPC_BL, PPC_BA, PPC_BLA },\n \t};\n \tconst unsigned major = bytes[3] >> 2;\n+\t/* X-form OR: all ten XO bits select the leaf, and bit 0 is Rc.\n+\t * MR is an alias, not a different scan ID. */\n+\tif (major == 31 && (bytes[1] & 7) == 3 &&\n+\t    (bytes[0] & 0xfe) == 0x78)\n+\t\treturn bytes[0] & 1 ? PPC_OR_rec : PPC_OR;\n+\t/* The three rotate-word forms use Rc to select the record form. */\n+\tif (major == 20 || major == 21 || major == 23) {\n+\t\tstatic const uint16_t rotate[4][2] = {\n+\t\t\t{ PPC_RLWIMI, PPC_RLWIMI_rec },\n+\t\t\t{ PPC_RLWINM, PPC_RLWINM_rec },\n+\t\t\t{ 0, 0 },\n+\t\t\t{ PPC_RLWNM, PPC_RLWNM_rec }\n+\t\t};\n+\t\treturn rotate[major - 20][bytes[0] & 1];\n+\t}\n+\t/* Major 24 has a distinct NOP leaf for all 26 low bits zero. */\n+\tif (major == 24)\n+\t\treturn (bytes[0] | bytes[1] | bytes[2] | (bytes[3] & 3)) ?\n+\t\t\t       PPC_ORI : PPC_NOP;\n \tif (major == 16 || major == 18)\n \t\treturn branch[major == 18][bytes[0] & 3];\n \t/* DecoderTable32: DS-form LD, STD and LWA share decoder 157.\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..d37e685c 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n-\t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    (handle->doing_mem || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf || \\\n+\t\t\t\t    handle->disasm != X86_getInstruction || \\\n+\t\t\t\t    handle->insn_id != X86_get_insn_id || \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "40fca67bcd9a4cd8e6b8d7577c10c2f4df402f70",
+      "tree": "2767ba23a558ec10eb2929f1751b1635792eb959",
       "generator": false
     },
-    "papstack303": {
+    "xmrole305": {
       "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
+        "arch/X86/X86WordDecoder.c",
+        "cs.c"
       ],
       "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..90d3e4fa 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,6 +966,27 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31)\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\ndiff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c\nindex 7b752303..76f4cd1d 100644\n--- a/arch/PowerPC/PPCMapping.c\n+++ b/arch/PowerPC/PPCMapping.c\n@@ -336,7 +336,10 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)\n static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n {\n \tstatic const uint16_t primary[64] = {\n-\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS, [32] = PPC_LWZ,\n+\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS,\n+\t\t[25] = PPC_ORIS, [26] = PPC_XORI, [27] = PPC_XORIS,\n+\t\t[28] = PPC_ANDI_rec, [29] = PPC_ANDIS_rec,\n+\t\t[32] = PPC_LWZ,\n \t\t[34] = PPC_LBZ, [36] = PPC_STW, [38] = PPC_STB,\n \t\t[40] = PPC_LHZ, [42] = PPC_LHA, [44] = PPC_STH,\n \t};\n@@ -345,6 +348,25 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n \t\t{ PPC_B, PPC_BL, PPC_BA, PPC_BLA },\n \t};\n \tconst unsigned major = bytes[3] >> 2;\n+\t/* X-form OR: all ten XO bits select the leaf, and bit 0 is Rc.\n+\t * MR is an alias, not a different scan ID. */\n+\tif (major == 31 && (bytes[1] & 7) == 3 &&\n+\t    (bytes[0] & 0xfe) == 0x78)\n+\t\treturn bytes[0] & 1 ? PPC_OR_rec : PPC_OR;\n+\t/* The three rotate-word forms use Rc to select the record form. */\n+\tif (major == 20 || major == 21 || major == 23) {\n+\t\tstatic const uint16_t rotate[4][2] = {\n+\t\t\t{ PPC_RLWIMI, PPC_RLWIMI_rec },\n+\t\t\t{ PPC_RLWINM, PPC_RLWINM_rec },\n+\t\t\t{ 0, 0 },\n+\t\t\t{ PPC_RLWNM, PPC_RLWNM_rec }\n+\t\t};\n+\t\treturn rotate[major - 20][bytes[0] & 1];\n+\t}\n+\t/* Major 24 has a distinct NOP leaf for all 26 low bits zero. */\n+\tif (major == 24)\n+\t\treturn (bytes[0] | bytes[1] | bytes[2] | (bytes[3] & 3)) ?\n+\t\t\t       PPC_ORI : PPC_NOP;\n \tif (major == 16 || major == 18)\n \t\treturn branch[major == 18][bytes[0] & 3];\n \t/* DecoderTable32: DS-form LD, STD and LWA share decoder 157.\n"
+        "diff --git a/arch/X86/X86WordDecode.h b/arch/X86/X86WordDecode.h\nindex a02e1ba4..74090c65 100644\n--- a/arch/X86/X86WordDecode.h\n+++ b/arch/X86/X86WordDecode.h\n@@ -618,14 +618,21 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \t\tput(start + (patch >> 16), \\\n \t\t    values + (patch & 0xffff) + x86_index(slot, word)); \\\n \t} while (0)\n-\t/* Keep the existing spare beyond operand three as the discard target. */\n-\tif (writer == X86_PLAIN)\n+\t/* Plain rows copy two operands. On the i386 reader built with\n+\t * SVE, clear the remaining operands together after both patches.\n+\t * Unused patches still land in the spare beyond operand three. */\n+#if !X86_WIDE && defined(X86_SVE_SCAN)\n+\tconst bool clear_tail = single || writer == X86_PLAIN;\n+#else\n+\tconst bool clear_tail = single;\n+#endif\n+\tif (writer == X86_PLAIN && !clear_tail)\n \t\tmemset(detail->x86.operands + copied_ops, 0, sizeof(cs_x86_op));\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n \t/* In a projected row an absent patch can only touch the first\n \t * eight bytes of the spare. Clear the rest while patch values load. */\n \tenum { spare_head = sizeof(uint64_t) };\n-\tif (!special && !single)\n+\tif (!special && !clear_tail)\n \t\tmemset((char *)(detail->x86.operands +\n \t\t\t\tCS_WORD_COPIED_OPERANDS) +\n \t\t\t       spare_head,\n@@ -656,7 +663,7 @@ X86_FUNCTION(put_detail)(cs_detail *detail, const struct X86_TABLES *tables,\n \tif (writer != X86_PLAIN && writer != X86_MEMORY_PAIR)\n \t\tmemcpy(start + record->number, &number, 8);\n #if defined(WORD_NEON) || defined(X86_WORD_WIDE_DETAIL)\n-\tif (single) {\n+\tif (clear_tail) {\n \t\tmemset(detail->x86.operands + copied_ops, 0,\n \t\t       sizeof(detail->x86.operands) -\n \t\t\t       copied_ops * sizeof(cs_x86_op));\n@@ -1697,8 +1704,12 @@ WORD_INLINE bool X86_FUNCTION(shared_output)(const cs_insn *insn,\n \t\t\t\t    handle->disasm != X86_getInstruction || \\\n \t\t\t\t\t    handle->insn_id != \\\n \t\t\t\t\t\t    X86_get_insn_id : \\\n+\t\t\t\t    (handle->disasm != X86_getInstruction || \\\n+\t\t\t\t    handle->insn_id != X86_get_insn_id || \\\n \t\t\t\t    handle->doing_mem || \\\n-\t\t\t\t\t    X86_OUTPUT_CALLBACKS_UNSUPPORTED(handle))) \\\n+\t\t\t\t    handle->printer != X86_Intel_printInst || \\\n+\t\t\t\t    handle->post_printer != X86_postprinter || \\\n+\t\t\t\t    cs_vsnprintf != cs_default_vsnprintf))) \\\n \t\t\treturn X86_disasmIterOrdinary(ud, code, size, address, \\\n \t\t\t\t\t\t      insn); \\\n \t\tif (output == X86_ID) { \\\n"
       ],
-      "tree": "b5c1c2ff09eb6a90cff4e33962c68873e88c60eb",
-      "generator": false
-    },
-    "papall303": {
-      "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
-      ],
-      "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..4883dc65 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,14 +966,65 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n-\t/* ORR (shifted register) includes the MOV alias. W registers\n-\t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n-\tif ((word & 0x7f200000u) == 0x2a000000u &&\n-\t    (word >> 31 || !(word & 0x8000)))\n-\t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n-\tif ((word & 0x7f800000u) == 0x52800000u &&\n-\t    (word >> 31 || !(word & 0x400000)))\n-\t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n+\t/* Shifted logical operations also allow ROR. Bit 21 inverts Rm;\n+\t * ORR includes its MOV alias. */\n+\tif ((word & 0x1f000000u) == 0x0a000000u &&\n+\t    (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8][2] = {\n+\t\t\t{ AArch64_ANDWrs, AArch64_BICWrs },\n+\t\t\t{ AArch64_ORRWrs, AArch64_ORNWrs },\n+\t\t\t{ AArch64_EORWrs, AArch64_EONWrs },\n+\t\t\t{ AArch64_ANDSWrs, AArch64_BICSWrs },\n+\t\t\t{ AArch64_ANDXrs, AArch64_BICXrs },\n+\t\t\t{ AArch64_ORRXrs, AArch64_ORNXrs },\n+\t\t\t{ AArch64_EORXrs, AArch64_EONXrs },\n+\t\t\t{ AArch64_ANDSXrs, AArch64_BICSXrs }\n+\t\t};\n+\t\treturn opcodes[word >> 29][word >> 21 & 1];\n+\t}\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n+\t/* Move wide: keep the reserved opc and both out-of-range\n+\t * halfwords of the W forms on the full decoder. */\n+\tif ((word & 0x1f800000u) == 0x12800000u &&\n+\t    (word >> 31 || !(word & 0x400000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_MOVNWi, 0, AArch64_MOVZWi, AArch64_MOVKWi,\n+\t\t\tAArch64_MOVNXi, 0, AArch64_MOVZXi, AArch64_MOVKXi\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n #endif\n \tconst unsigned top = word >> 24;\n \tif ((top & 0x7c) == 0x14)\ndiff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c\nindex 7b752303..76f4cd1d 100644\n--- a/arch/PowerPC/PPCMapping.c\n+++ b/arch/PowerPC/PPCMapping.c\n@@ -336,7 +336,10 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)\n static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n {\n \tstatic const uint16_t primary[64] = {\n-\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS, [32] = PPC_LWZ,\n+\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS,\n+\t\t[25] = PPC_ORIS, [26] = PPC_XORI, [27] = PPC_XORIS,\n+\t\t[28] = PPC_ANDI_rec, [29] = PPC_ANDIS_rec,\n+\t\t[32] = PPC_LWZ,\n \t\t[34] = PPC_LBZ, [36] = PPC_STW, [38] = PPC_STB,\n \t\t[40] = PPC_LHZ, [42] = PPC_LHA, [44] = PPC_STH,\n \t};\n@@ -345,6 +348,25 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n \t\t{ PPC_B, PPC_BL, PPC_BA, PPC_BLA },\n \t};\n \tconst unsigned major = bytes[3] >> 2;\n+\t/* X-form OR: all ten XO bits select the leaf, and bit 0 is Rc.\n+\t * MR is an alias, not a different scan ID. */\n+\tif (major == 31 && (bytes[1] & 7) == 3 &&\n+\t    (bytes[0] & 0xfe) == 0x78)\n+\t\treturn bytes[0] & 1 ? PPC_OR_rec : PPC_OR;\n+\t/* The three rotate-word forms use Rc to select the record form. */\n+\tif (major == 20 || major == 21 || major == 23) {\n+\t\tstatic const uint16_t rotate[4][2] = {\n+\t\t\t{ PPC_RLWIMI, PPC_RLWIMI_rec },\n+\t\t\t{ PPC_RLWINM, PPC_RLWINM_rec },\n+\t\t\t{ 0, 0 },\n+\t\t\t{ PPC_RLWNM, PPC_RLWNM_rec }\n+\t\t};\n+\t\treturn rotate[major - 20][bytes[0] & 1];\n+\t}\n+\t/* Major 24 has a distinct NOP leaf for all 26 low bits zero. */\n+\tif (major == 24)\n+\t\treturn (bytes[0] | bytes[1] | bytes[2] | (bytes[3] & 3)) ?\n+\t\t\t       PPC_ORI : PPC_NOP;\n \tif (major == 16 || major == 18)\n \t\treturn branch[major == 18][bytes[0] & 3];\n \t/* DecoderTable32: DS-form LD, STD and LWA share decoder 157.\n"
-      ],
-      "tree": "f3f01e7f7167f5c79c43d7ceb4d967e0bc8a1c48",
-      "generator": false
-    },
-    "papshift303": {
-      "files": [
-        "arch/AArch64/AArch64Mapping.c",
-        "arch/PowerPC/PPCMapping.c"
-      ],
-      "patches": [
-        "diff --git a/arch/AArch64/AArch64Mapping.c b/arch/AArch64/AArch64Mapping.c\nindex c039ba72..f3899b7f 100644\n--- a/arch/AArch64/AArch64Mapping.c\n+++ b/arch/AArch64/AArch64Mapping.c\n@@ -966,11 +966,44 @@ static unsigned scanImmediateOpcode(uint32_t word)\n \t\t};\n \t\treturn opcodes[word >> 30][word >> 22 & 1];\n \t}\n+\t/* Integer W/X pairs, indexed by addressing mode and L.\n+\t * DecodePairLdStInstruction soft-fails a repeated load\n+\t * destination or writeback to a transfer register. */\n+\tif ((word & 0x7e000000u) == 0x28000000u) {\n+\t\tstatic const uint16_t opcodes[2][8] = {\n+\t\t\t{ AArch64_STNPWi, AArch64_LDNPWi, AArch64_STPWpost,\n+\t\t\t  AArch64_LDPWpost, AArch64_STPWi, AArch64_LDPWi,\n+\t\t\t  AArch64_STPWpre, AArch64_LDPWpre },\n+\t\t\t{ AArch64_STNPXi, AArch64_LDNPXi, AArch64_STPXpost,\n+\t\t\t  AArch64_LDPXpost, AArch64_STPXi, AArch64_LDPXi,\n+\t\t\t  AArch64_STPXpre, AArch64_LDPXpre }\n+\t\t};\n+\t\tconst unsigned selector = word >> 22 & 7;\n+\t\tconst unsigned rt = word & 31, rt2 = word >> 10 & 31;\n+\t\tconst unsigned rn = word >> 5 & 31;\n+\t\tif ((selector & 1) && rt == rt2)\n+\t\t\treturn 0;\n+\t\tif ((selector & 2) && rn != 31 && (rn == rt || rn == rt2))\n+\t\t\treturn 0;\n+\t\treturn opcodes[word >> 31][selector];\n+\t}\n \t/* ORR (shifted register) includes the MOV alias. W registers\n \t * only accept shifts below 32 and MOVZ halfwords 0 and 1. */\n \tif ((word & 0x7f200000u) == 0x2a000000u &&\n \t    (word >> 31 || !(word & 0x8000)))\n \t\treturn word >> 31 ? AArch64_ORRXrs : AArch64_ORRWrs;\n+\t/* DecodeThreeAddrSRegInstruction rejects ROR for ADD/SUB. A W\n+\t * register also rejects amounts >= 32. Keep extended registers\n+\t * (bit 21) on the ordinary decoder. */\n+\tif ((word & 0x1f200000u) == 0x0b000000u &&\n+\t    (word & 0xc00000) != 0xc00000 && (word >> 31 || !(word & 0x8000))) {\n+\t\tstatic const uint16_t opcodes[8] = {\n+\t\t\tAArch64_ADDWrs,\t AArch64_ADDSWrs, AArch64_SUBWrs,\n+\t\t\tAArch64_SUBSWrs, AArch64_ADDXrs,  AArch64_ADDSXrs,\n+\t\t\tAArch64_SUBXrs,\t AArch64_SUBSXrs\n+\t\t};\n+\t\treturn opcodes[word >> 29];\n+\t}\n \tif ((word & 0x7f800000u) == 0x52800000u &&\n \t    (word >> 31 || !(word & 0x400000)))\n \t\treturn word >> 31 ? AArch64_MOVZXi : AArch64_MOVZWi;\ndiff --git a/arch/PowerPC/PPCMapping.c b/arch/PowerPC/PPCMapping.c\nindex 7b752303..76f4cd1d 100644\n--- a/arch/PowerPC/PPCMapping.c\n+++ b/arch/PowerPC/PPCMapping.c\n@@ -336,7 +336,10 @@ void PPC_printer(MCInst *MI, SStream *O, void * /* MCRegisterInfo* */ info)\n static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n {\n \tstatic const uint16_t primary[64] = {\n-\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS, [32] = PPC_LWZ,\n+\t\t[14] = PPC_ADDI, [15] = PPC_ADDIS,\n+\t\t[25] = PPC_ORIS, [26] = PPC_XORI, [27] = PPC_XORIS,\n+\t\t[28] = PPC_ANDI_rec, [29] = PPC_ANDIS_rec,\n+\t\t[32] = PPC_LWZ,\n \t\t[34] = PPC_LBZ, [36] = PPC_STW, [38] = PPC_STB,\n \t\t[40] = PPC_LHZ, [42] = PPC_LHA, [44] = PPC_STH,\n \t};\n@@ -345,6 +348,25 @@ static inline unsigned ppcScanOpcode(const uint8_t *bytes)\n \t\t{ PPC_B, PPC_BL, PPC_BA, PPC_BLA },\n \t};\n \tconst unsigned major = bytes[3] >> 2;\n+\t/* X-form OR: all ten XO bits select the leaf, and bit 0 is Rc.\n+\t * MR is an alias, not a different scan ID. */\n+\tif (major == 31 && (bytes[1] & 7) == 3 &&\n+\t    (bytes[0] & 0xfe) == 0x78)\n+\t\treturn bytes[0] & 1 ? PPC_OR_rec : PPC_OR;\n+\t/* The three rotate-word forms use Rc to select the record form. */\n+\tif (major == 20 || major == 21 || major == 23) {\n+\t\tstatic const uint16_t rotate[4][2] = {\n+\t\t\t{ PPC_RLWIMI, PPC_RLWIMI_rec },\n+\t\t\t{ PPC_RLWINM, PPC_RLWINM_rec },\n+\t\t\t{ 0, 0 },\n+\t\t\t{ PPC_RLWNM, PPC_RLWNM_rec }\n+\t\t};\n+\t\treturn rotate[major - 20][bytes[0] & 1];\n+\t}\n+\t/* Major 24 has a distinct NOP leaf for all 26 low bits zero. */\n+\tif (major == 24)\n+\t\treturn (bytes[0] | bytes[1] | bytes[2] | (bytes[3] & 3)) ?\n+\t\t\t       PPC_ORI : PPC_NOP;\n \tif (major == 16 || major == 18)\n \t\treturn branch[major == 18][bytes[0] & 3];\n \t/* DecoderTable32: DS-form LD, STD and LWA share decoder 157.\n"
-      ],
-      "tree": "c99138d3d20766733ecc49921d05d012e21eed25",
+      "tree": "7863a0f2026a79dd5e5fe3a5aa0737c0f80bc2b2",
       "generator": false
     }
   },
   "assembly": {
-    "arch/AArch64/AArch64Mapping.c": "<(AArch64_scanID|aarch64ScanOpcode)>:",
-    "arch/PowerPC/PPCMapping.c": "<(PPC_scanID|ppcScanOpcode)>:"
+    "arch/X86/X86WordDecoder.c": "<(x(32|64)_next(PredDetail|Detail|Wide|PredText)|X86_disasmIterPacked16)>:",
+    "cs.c": "<(cs_option|select_iter_record|cs_disasm_iter)>:"
   },
   "manifest": [
     {
-      "name": "arm64-bash",
-      "arch": "arm64",
+      "name": "amd64-avcodec",
+      "arch": "amd64",
+      "package": "libavcodec61",
+      "version": "7:7.1.5-0+deb13u1",
+      "url": "https://deb.debian.org/debian/pool/main/f/ffmpeg/libavcodec61_7.1.5-0+deb13u1_amd64.deb",
+      "package_sha256": "6c07da16b276827973463bdd22607721df1c2877641c753d2418cf6bf49a0f2e",
+      "member": "./usr/lib/x86_64-linux-gnu/libavcodec.so.61.19.101",
+      "address": 553280,
+      "bytes": 12324078,
+      "text_sha256": "01f6a9e5973c10722a0b12469d1fa64da67a8b1d3781f425b3baee94f8b20221"
+    },
+    {
+      "name": "amd64-bash",
+      "arch": "amd64",
       "package": "bash",
       "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_arm64.deb",
-      "package_sha256": "9e2d2b3646b250f53be79b6128d9cff5e99cc5ff4a8c84e58efab59ad9bb0ddc",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_amd64.deb",
+      "package_sha256": "2fd7b04f1b7caa29c4e683f5216e6af354a41e3cdcf6e75394d7cda680f9ab82",
       "member": "./usr/bin/bash",
-      "address": 209856,
-      "bytes": 847876,
-      "text_sha256": "695beb80271f89033cc0ccf9df741858bcb732b3222b1522fe25a4adb99da758"
+      "address": 196160,
+      "bytes": 819477,
+      "text_sha256": "27d988f69471c82927950a9d0843a776043e28f67f87513894dd31b8ebb327d0"
     },
     {
-      "name": "arm64-sqlite",
-      "arch": "arm64",
-      "package": "libsqlite3-0",
-      "member": "./usr/lib/aarch64-linux-gnu/libsqlite3.so.0.8.6",
-      "version": "3.46.1-7+deb13u2",
-      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_arm64.deb",
-      "package_sha256": "5b09efca71cb7a16d67f5453af3989ae1a84fe6b68c6dd3913de527cb0ca23aa",
-      "address": 182528,
-      "bytes": 1072724,
-      "text_sha256": "f6218fe465235f08ef10b15d6fa4b0e201bf4f997b75e6de4a3be013afcb5eab"
+      "name": "amd64-crypto",
+      "arch": "amd64",
+      "package": "libssl3t64",
+      "version": "3.5.9-1~deb13u1",
+      "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_amd64.deb",
+      "package_sha256": "ffefb9af363e0e4592251b2533eb06453c8e470f7772e40263c4b2129251a6d5",
+      "member": "./usr/lib/x86_64-linux-gnu/libcrypto.so.3",
+      "address": 1064896,
+      "bytes": 3636446,
+      "text_sha256": "72487f4808cdad7824de40456d770f58429b91087aa8a06a4ea09f672b5eea8b"
     },
     {
-      "name": "armel-bash",
-      "arch": "armel",
+      "name": "amd64-openblas",
+      "arch": "amd64",
+      "package": "libopenblas0-pthread",
+      "version": "0.3.29+ds-3",
+      "url": "https://deb.debian.org/debian/pool/main/o/openblas/libopenblas0-pthread_0.3.29+ds-3_amd64.deb",
+      "package_sha256": "e3541ee2c956c64383054ba116fb6ef86bbaf40035d64e1795185029fdcf0807",
+      "member": "./usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.29.so",
+      "address": 1310720,
+      "bytes": 36309564,
+      "text_sha256": "9e6b25bd57a78df2d6cf9054691fec3305dc672d385baa6d4e66850572da69ab"
+    },
+    {
+      "name": "i386-avcodec",
+      "arch": "i386",
+      "package": "libavcodec61",
+      "version": "7:7.1.5-0+deb13u1",
+      "url": "https://deb.debian.org/debian/pool/main/f/ffmpeg/libavcodec61_7.1.5-0+deb13u1_i386.deb",
+      "package_sha256": "a97094393e35efc3d3d6709a96a59e36de4cb75d018f2b28df4cb8fb157ba661",
+      "member": "./usr/lib/i386-linux-gnu/libavcodec.so.61.19.101",
+      "address": 348096,
+      "bytes": 11900820,
+      "text_sha256": "8a2846ee48d719d67c9799d30e269e3221b09b5198a0ab2e2cff3087549a6131"
+    },
+    {
+      "name": "i386-bash",
+      "arch": "i386",
       "package": "bash",
       "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_armel.deb",
-      "package_sha256": "317ff149907aff253e6f3c8fcd91394b9ab9e97de2e63d7d86358a3c12af0c9c",
+      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_i386.deb",
+      "package_sha256": "dace549467371d92a8ee00d682a305d93d3c0918b87505718333b4056cd82641",
       "member": "./usr/bin/bash",
-      "address": 136100,
-      "bytes": 897856,
-      "text_sha256": "29f932a95bb9782147d839696e69ce74ad66748d4d769633697bf93bac5c78bc"
+      "address": 134720,
+      "bytes": 875300,
+      "text_sha256": "24de124e269865cd4a41cc17635d28fa297f4aa374ebf1b0385ff30103e7879d"
     },
     {
-      "name": "armel-sqlite",
-      "arch": "armel",
-      "package": "libsqlite3-0",
-      "version": "3.46.1-7+deb13u2",
-      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armel.deb",
-      "package_sha256": "582d2c2592bb2c9f6e503f26c8c346a5518ce7f05d34ac0074645b89c5dea8e0",
-      "member": "./usr/lib/arm-linux-gnueabi/libsqlite3.so.0.8.6",
-      "address": 112080,
-      "bytes": 1116796,
-      "text_sha256": "ff07a3da89104deb22ddb6a556f19f2ef8dbc98391c3cd6444f593117f4d2e97"
-    },
-    {
-      "name": "armhf-bash",
-      "arch": "armhf",
-      "package": "bash",
-      "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_armhf.deb",
-      "package_sha256": "6c5083dc7361f6d162186d1290f66cf597069f4aeb5cb95798fc1d125dc67c6d",
-      "member": "./usr/bin/bash",
-      "address": 136264,
-      "bytes": 605452,
-      "text_sha256": "f8a01889cc3f9c517e39a620320791a3aaee0bffb7d8d24f087533f8697f3735"
-    },
-    {
-      "name": "armhf-sqlite",
-      "arch": "armhf",
-      "package": "libsqlite3-0",
-      "version": "3.46.1-7+deb13u2",
-      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_armhf.deb",
-      "package_sha256": "15d6a91264010e8ee439d0b3e95782dd87e31fea71aee379deca53fbb99ea957",
-      "member": "./usr/lib/arm-linux-gnueabihf/libsqlite3.so.0.8.6",
-      "address": 113048,
-      "bytes": 736552,
-      "text_sha256": "6cb9cc5cfb953178d88741ad218f09f6d7726affb5160b197b2dfab6d695f3d1"
-    },
-    {
-      "name": "ppc64el-bash",
-      "arch": "ppc64el",
-      "package": "bash",
-      "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_ppc64el.deb",
-      "package_sha256": "0640e86a3f601ed6483f023b5c115b6bd7f2c5d6a36869eb475c3d6d3068c9f5",
-      "member": "./usr/bin/bash",
-      "address": 192224,
-      "bytes": 1180884,
-      "text_sha256": "94a2df6c7962f72cc8e13427e53b7df968b29a7050af015adfd4bd6ceb24e1a1"
-    },
-    {
-      "name": "ppc64el-sqlite",
-      "arch": "ppc64el",
-      "package": "libsqlite3-0",
-      "version": "3.46.1-7+deb13u2",
-      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_ppc64el.deb",
-      "package_sha256": "e5cac625236154b11f82221089b6771453c51de9ce0939e95c4d40ebbbbc8564",
-      "member": "./usr/lib/powerpc64le-linux-gnu/libsqlite3.so.0.8.6",
-      "address": 162848,
-      "bytes": 1488448,
-      "text_sha256": "99d33d01ab8d49916db2af341d4313fb637f9c0a198c1746f70f2bb595f55751"
-    },
-    {
-      "name": "riscv64-bash",
-      "arch": "riscv64",
-      "package": "bash",
-      "version": "5.2.37-2+b10",
-      "url": "https://deb.debian.org/debian/pool/main/b/bash/bash_5.2.37-2+b10_riscv64.deb",
-      "package_sha256": "78b98784fea9e30fa1310aab8aef3784ee5a5f283293abc42fed9c50458acf6f",
-      "member": "./usr/bin/bash",
-      "address": 207792,
-      "bytes": 615740,
-      "text_sha256": "caebbd378de9f9686f63b997903d1894d07f580198a924fd71b0b47f1591f9a4"
-    },
-    {
-      "name": "riscv64-sqlite",
-      "arch": "riscv64",
-      "package": "libsqlite3-0",
-      "version": "3.46.1-7+deb13u2",
-      "url": "https://deb.debian.org/debian/pool/main/s/sqlite3/libsqlite3-0_3.46.1-7+deb13u2_riscv64.deb",
-      "package_sha256": "a878475db5df8361879060e65bfc7bc7ac7fa0e44635ac2107cf5bd7e497e330",
-      "member": "./usr/lib/riscv64-linux-gnu/libsqlite3.so.0.8.6",
-      "address": 180528,
-      "bytes": 767910,
-      "text_sha256": "1c9c8fa40d602d66226981acab245b14e2cad0af0836ed06da95d2e11552adf6"
+      "name": "i386-crypto",
+      "arch": "i386",
+      "package": "libssl3t64",
+      "version": "3.5.9-1~deb13u1",
+      "url": "https://deb.debian.org/debian/pool/main/o/openssl/libssl3t64_3.5.9-1~deb13u1_i386.deb",
+      "package_sha256": "ef61d844704251f1cc0e102999e38ee6f9d72844fca168b8e3f7627d3bbd3ac7",
+      "member": "./usr/lib/i386-linux-gnu/libcrypto.so.3",
+      "address": 561152,
+      "bytes": 2823732,
+      "text_sha256": "f5b92b7ce0365887e666b5c3ac5ddac42debcece34c43b2e5c00c602965f003f"
     }
   ]
 }
