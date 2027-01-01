@@ -203,7 +203,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           curl.exe -fL --retry 3 -o C:\neverd-cli\SHA256SUMS "$base/SHA256SUMS"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $expected = (Select-String -Path C:\neverd-cli\SHA256SUMS -Pattern [regex]::Escape($name)).Line.Split()[0]
+          $line = Get-Content C:\neverd-cli\SHA256SUMS | Where-Object { $_.TrimEnd().EndsWith($name) } | Select-Object -First 1
+          if (-not $line) { throw "NeverD CLI hash entry missing for $name" }
+          $expected = $line.Split()[0]
           $actual = (Get-FileHash "C:\neverd-cli\$name" -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) { throw "NeverD CLI hash mismatch: $actual != $expected" }
           Expand-Archive -Force "C:\neverd-cli\$name" C:\neverd-cli\extracted
