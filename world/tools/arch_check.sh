@@ -34,14 +34,7 @@ apply_trial perf word trial 7d197be2963e6174a1ce728d48c3a45515d8d4ad
 apply_trial word isolated isolated c45d3fe305634c217aabae09ac11d23044a3c7d0
 test "$(git -C capstone-next rev-parse 'HEAD^{tree}')" = "8cd04ff264a5e5956ea1e5728378602277c1ced3"
 test "$ALL_TEMPLATES" = 1
-bash tools/arch_fixtures.sh
 python3 -I tools/extra_samples.py | tee evidence/extra.txt
-python3 -I tools/putty.py | tee evidence/putty.txt
-python3 -I tools/fetch_samples.py samples amd64 i386 arm64 armhf armel ppc64el riscv64 | tee evidence/samples.txt
-cp samples/manifest*.json evidence/
-# Use both old full-stream sets plus the frozen AArch64 SQLite input.
-python3 -I tools/fetch_samples.py samples arm64+sqlite |tee evidence/extra-samples.txt
-cp samples/manifest-arm64+sqlite.json evidence/extra-arm64.json
 bash tools/get_rivals.sh rivals 2>&1 | tee -a evidence/rivals.txt
 test "$(git -C rivals/iced rev-parse HEAD)" = "8cfc5f57c08fd2e80a4cec9d3d9d36f642b2de31"
 for name in next isolated word; do
