@@ -57,8 +57,37 @@ jobs:
         timeout-minutes: 90
         run: |
           Set-Location "$env:UE_ROOT"
-          cmd /c "Setup.bat --force --threads=4 --no-cache --exclude=/Engine/Platforms/VisionOS --exclude=Linux --exclude=Mac --exclude=Apple --exclude=IOS --exclude=Android --exclude=/Engine/Content/Localization --exclude=/Engine/Plugins/MetaHuman --exclude=/Engine/Plugins/Experimental --exclude=/Samples --exclude=/Templates"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gitdeps = "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64\GitDependencies.exe"
+          if (-not (Test-Path $gitdeps)) { throw "GitDependencies.exe not found: $gitdeps" }
+          $arguments = @(
+            "--force",
+            "--threads=2",
+            "--no-cache",
+            "--http-timeout-multiplier=2",
+            "--exclude=/Engine/Platforms/VisionOS",
+            "--exclude=Linux",
+            "--exclude=Mac",
+            "--exclude=Apple",
+            "--exclude=IOS",
+            "--exclude=Android",
+            "--exclude=/Engine/Content/Localization",
+            "--exclude=/Engine/Plugins/MetaHuman",
+            "--exclude=/Engine/Plugins/Experimental",
+            "--exclude=/Samples",
+            "--exclude=/Templates"
+          )
+          $code = 1
+          foreach ($attempt in 1..3) {
+            Write-Host "GitDependencies attempt $attempt"
+            & $gitdeps @arguments
+            $code = $LASTEXITCODE
+            if ($code -eq 0) { break }
+            Write-Host "GitDependencies exited with $code"
+          }
+          if ($code -ne 0) { exit $code }
+          $dotnet = "$env:UE_ROOT\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe"
+          if (-not (Test-Path $dotnet)) { throw "Bundled .NET runtime missing after dependency setup: $dotnet" }
+          & $dotnet --info | Select-Object -First 8
 
       - name: Generate project files
         shell: pwsh
