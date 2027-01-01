@@ -35,5 +35,5 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl ysshort328 yswide328 ysboth328 ysunused328 ysearlier328 yswideonly328 ysmixed328 ystwolane328 ysmerge328 ysplain328 yspaired328 yssingle328 yslate328 ysmini328 ysshorter328 yssplit328','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl ysshort328 yswide328 ysboth328 ysunused328 ysearlier328 yswideonly328 ysmixed328 ystwolane328 ysmerge328 ysplain328 yspaired328 yssingle328 yslate328 ysmini328 ysshorter328 yssplit328','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
+bench('next ctrl sftext337 sfvalue337 sfboth337 sfpair337 sfall337 sfearly337 sfpost337 sfzero337 sfcompact337 sfless337 sfwhole337 sfclear337 sfloop337 sfshort337 sfspare337 sftiny337','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
+bench('next ctrl sftext337 sfvalue337 sfboth337 sfpair337 sfall337 sfearly337 sfpost337 sfzero337 sfcompact337 sfless337 sfwhole337 sfclear337 sfloop337 sfshort337 sfspare337 sftiny337','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
