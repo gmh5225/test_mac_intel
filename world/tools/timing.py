@@ -35,6 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl ahplain290 ahjoint290 ahmanual290 ahpair290 ahgate290 ahonly290 ahdual290 ahwords290 ahdirect290 ahmask290 ahswitch290 ahbranch290','a64:arm64-bash:fd a64:arm64-sqlite:fd')
-bench('next ctrl ahplain290 ahjoint290 ahmanual290 ahpair290 ahgate290 ahonly290 ahdual290 ahwords290 ahdirect290 ahmask290 ahswitch290 ahbranch290','ppc:ppc64el-bash:fd ppc:ppc64el-sqlite:fd')
-bench('next ctrl ahplain290 ahjoint290 ahmanual290 ahpair290 ahgate290 ahonly290 ahdual290 ahwords290 ahdirect290 ahmask290 ahswitch290 ahbranch290','a32:armel-bash:fd t32:armhf-bash:fd rv64:riscv64-bash:fd')
+bench('next ctrl afarith294 aflogic294 afmoves294 afshift294 afa64294 afreg294 afimm294 afrot294 afor294 afppc294 afboth294 afwide294','a64:arm64-bash:s a64:arm64-sqlite:s')
+bench('next ctrl afarith294 aflogic294 afmoves294 afshift294 afa64294 afreg294 afimm294 afrot294 afor294 afppc294 afboth294 afwide294','ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s')
+bench('next ctrl afarith294 aflogic294 afmoves294 afshift294 afa64294 afreg294 afimm294 afrot294 afor294 afppc294 afboth294 afwide294','a32:armel-bash:s t32:armhf-bash:s rv64:riscv64-bash:s')
