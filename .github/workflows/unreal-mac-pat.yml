@@ -1,0 +1,304 @@
+name: unreal-mac-pat
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_commit:
+        description: "Pinned Unreal Engine release commit"
+        required: true
+        type: string
+        default: "57158df66100894d30bfab1ef1050c8ca62b4707"
+      signatures_ref:
+        description: "NeverSight/signatures branch, tag, or commit"
+        required: true
+        type: string
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 360
+    env:
+      ENGINE_COMMIT: ${{ inputs.engine_commit }}
+      UE_ROOT: /Users/runner/ue
+      OUT_ROOT: /Users/runner/ue-pat-output
+    steps:
+      - name: Runner information
+        shell: bash
+        run: |
+          sw_vers
+          uname -m
+          df -h /
+          git --version
+          cmake --version | head -1
+          xcodebuild -version | head -2
+          python3 --version
+
+      - name: Clone pinned Unreal Engine release
+        shell: bash
+        run: |
+          git clone --depth 1 --branch release https://github.com/UnrealEngine/UnrealEngine.git "$UE_ROOT"
+          cd "$UE_ROOT"
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$ENGINE_COMMIT" ]; then
+            git fetch --depth 1 origin "$ENGINE_COMMIT"
+            git checkout --detach FETCH_HEAD
+            head=$(git rev-parse HEAD)
+          fi
+          if [ "$head" != "$ENGINE_COMMIT" ]; then
+            echo "Unexpected Unreal Engine commit $head" >&2
+            exit 1
+          fi
+          echo "Unreal Engine commit: $head"
+
+      - name: Download Unreal dependencies
+        shell: bash
+        timeout-minutes: 90
+        run: |
+          cd "$UE_ROOT"
+          arguments=(
+            --force
+            --threads=4
+            --http-timeout-multiplier=1
+            --exclude=/Engine/Platforms/VisionOS
+            --exclude=Linux
+            --exclude=Win64
+            --exclude=Windows
+            --exclude=WinArm64
+            --exclude=Android
+            --exclude=IOS
+            --exclude=TVOS
+            --exclude=Unix
+            --exclude=/Engine/Content
+            --exclude=/Engine/Documentation
+            --exclude=/Engine/Plugins/MetaHuman
+            --exclude=/Engine/Plugins/Experimental
+            --exclude=/Samples
+            --exclude=/Templates
+            --exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/linux-arm64
+            --exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/linux-x64
+            --exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/win-x64
+            --exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/win-arm64
+            --exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-x64
+            --exclude=/Engine/Source/ThirdParty/Intel/Embree
+            --exclude=/Engine/Source/ThirdParty/Intel/OIDN
+            --exclude=/Engine/Source/ThirdParty/Intel/oneAPILevelZero
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPCTexComp
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.16.1
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.17.0
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.18.0
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.19.0
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.21.0
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.24.0
+            --exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.25.3
+            --exclude=/Engine/Source/ThirdParty/Protobuf
+            --exclude=/Engine/Source/ThirdParty/Perforce
+            --exclude=/Engine/Source/ThirdParty/CEF3
+            --exclude=/Engine/Source/ThirdParty/FBX
+            --exclude=/Engine/Source/ThirdParty/OpenVDB
+            --exclude=/Engine/Source/ThirdParty/MaterialX
+            --exclude=/Engine/Source/ThirdParty/OpenBLAS
+            --exclude=/Engine/Source/ThirdParty/EOSSDK
+            --exclude=/Engine/Source/ThirdParty/FAISS
+            --exclude=/Engine/Source/ThirdParty/Alembic
+            --exclude=/Engine/Source/ThirdParty/Catch2
+            --exclude=/Engine/Binaries/ThirdParty/CEF3
+            --exclude=/Engine/Binaries/ThirdParty/GPUReshape
+            --exclude=/Engine/Binaries/ThirdParty/TechSoft
+            --exclude=/Engine/Binaries/ThirdParty/Oculus
+            --exclude=/Engine/Plugins/Runtime/GeoReferencing
+            --exclude=/Engine/Plugins/Runtime/OpenCV
+            --exclude=/Engine/Plugins/Runtime/USDCore
+            --exclude=/Engine/Plugins/Runtime/GooglePAD
+            --exclude=/Engine/Plugins/Runtime/Harmonix
+            --exclude=/Engine/Plugins/Runtime/HDRIBackdrop
+            --exclude=/Engine/Plugins/Runtime/CelestialVault
+            --exclude=/Engine/Plugins/Runtime/NetworkPredictionExtras
+            --exclude=/Engine/Plugins/Runtime/XR
+            --exclude=/Engine/Plugins/Runtime/OpenXR
+            --exclude=/Engine/Plugins/VirtualProduction
+            --exclude=/Engine/Plugins/Media
+            --exclude=/Engine/Plugins/Animation
+            --exclude=/Engine/Plugins/FX
+            --exclude=/Engine/Source/Programs/UnrealCloudDDC
+            --exclude=/Engine/Extras/Horde
+            --exclude=/Engine/Extras/P4VUtils
+            --exclude=/Engine/Extras/UnrealEngineLauncher
+            --exclude=/Engine/Extras/Maya_AnimationRiggingTools
+            --exclude=/Engine/Extras/VirtualProduction
+            --exclude=/Engine/Extras/UnrealVS
+            --exclude=/Engine/Extras/ThirdPartyNotUE/CMake
+          )
+          code=1
+          for attempt in 1 2 3; do
+            echo "GitDependencies attempt $attempt"
+            ./Engine/Build/BatchFiles/Mac/GitDependencies.sh "${arguments[@]}" && code=0 || code=$?
+            [ "$code" -eq 0 ] && break
+            echo "GitDependencies exited with $code"
+          done
+          [ "$code" -eq 0 ] || exit "$code"
+          dotnet="$UE_ROOT/Engine/Binaries/ThirdParty/DotNet/10.0/mac-arm64/dotnet"
+          if [ ! -x "$dotnet" ]; then
+            echo "Bundled .NET runtime missing after dependency setup: $dotnet" >&2
+            exit 1
+          fi
+          "$dotnet" --info | head -12
+
+      - name: Generate project files
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          cd "$UE_ROOT"
+          ./GenerateProjectFiles.command
+
+      - name: Build UnrealGame Mac Development arm64
+        shell: bash
+        timeout-minutes: 240
+        run: |
+          cd "$UE_ROOT"
+          set +e
+          ./Engine/Build/BatchFiles/Mac/Build.sh UnrealGame Mac Development -WaitMutex -NoLink -Module=CoreUObject+Engine+UMG -architecture=host
+          build_code=$?
+          set -e
+          echo "UnrealGame compile exited with $build_code; object scan validates required coverage"
+          objects="$UE_ROOT/Engine/Intermediate/Build/Mac/arm64/UnrealGame/Development"
+          if ! find "$objects" -name '*.o' -print -quit 2>/dev/null | grep -q . && [ "$build_code" -ne 0 ]; then
+            exit "$build_code"
+          fi
+
+      - name: Preserve objects and free engine tree
+        shell: bash
+        timeout-minutes: 30
+        run: |
+          objects="$UE_ROOT/Engine/Intermediate/Build/Mac/arm64/UnrealGame/Development"
+          if [ ! -d "$objects" ]; then
+            echo "Object intermediate directory not found: $objects" >&2
+            exit 1
+          fi
+          rm -rf /Users/runner/ue-objects
+          mv "$objects" /Users/runner/ue-objects
+          rm -rf "$UE_ROOT"
+          echo "UE_OBJECTS=/Users/runner/ue-objects" >> "$GITHUB_ENV"
+          df -h /
+
+      - name: Clone signature tooling
+        shell: bash
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/NeverSight/signatures.git /Users/runner/signatures
+          git -C /Users/runner/signatures fetch --depth 1 origin "${{ inputs.signatures_ref }}"
+          git -C /Users/runner/signatures checkout --detach FETCH_HEAD
+          git -C /Users/runner/signatures sparse-checkout set scripts engines/unreal
+          git clone --depth 1 --filter=blob:none --sparse --branch dev https://github.com/NeverSight/NeverD.git /Users/runner/NeverD
+          git -C /Users/runner/NeverD sparse-checkout set scripts/signatures
+
+      - name: Download and verify NeverD CLI
+        shell: bash
+        run: |
+          mkdir -p /Users/runner/neverd-cli/extracted
+          cd /Users/runner/neverd-cli
+          base="https://github.com/NeverSight/NeverD/releases/download/v3389.0.1-nightly.20270101"
+          name="neverd-3389.0.1-nightly.20270101-cli-macos-arm64.tar.xz"
+          curl -fL --retry 3 -o "$name" "$base/$name"
+          curl -fL --retry 3 -o SHA256SUMS "$base/SHA256SUMS"
+          expected=$(grep "$name" SHA256SUMS | awk '{print $1}' | head -1)
+          actual=$(shasum -a 256 "$name" | awk '{print $1}')
+          if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+            echo "NeverD CLI hash mismatch: $actual != $expected" >&2
+            exit 1
+          fi
+          tar -xf "$name" -C extracted
+          neverd=$(find extracted -name neverd -type f | head -1)
+          if [ -z "$neverd" ]; then
+            echo "neverd not found" >&2
+            exit 1
+          fi
+          neverd=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$neverd")
+          chmod +x "$neverd"
+          echo "NEVERD_EXE=$neverd" >> "$GITHUB_ENV"
+          "$neverd" sigmaker --help | head -3
+
+      - name: Scan catalogued Unreal object definitions
+        shell: bash
+        run: |
+          mkdir -p "$OUT_ROOT"
+          objects="$UE_OBJECTS"
+          if [ ! -d "$objects" ]; then
+            echo "Object intermediate directory not found: $objects" >&2
+            exit 1
+          fi
+          python3 /Users/runner/signatures/scripts/unreal_pat.py scan "$objects" > "$OUT_ROOT/unreal-object-scan.json"
+
+      - name: Generate and verify catalogued PAT
+        shell: bash
+        timeout-minutes: 60
+        run: |
+          python3 /Users/runner/signatures/scripts/unreal_pat.py generate "$UE_OBJECTS" \
+            --sigmaker "$NEVERD_EXE" \
+            --output "$OUT_ROOT/unreal-api-macos-arm64.pat" \
+            --catalog-only --machine arm64 --tail 65535 \
+            --neverd-source /Users/runner/NeverD \
+            > "$OUT_ROOT/unreal-pat-generate.json"
+
+      - name: Summarize coverage
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          root = Path(os.environ["OUT_ROOT"])
+          scan = json.loads((root / "unreal-object-scan.json").read_text())
+          manifest = json.loads((root / "unreal-api-macos-arm64.sources.json").read_text())
+          result = json.loads((root / "unreal-pat-generate.json").read_text())
+          summary = {
+              "engine_commit": os.environ["ENGINE_COMMIT"],
+              "target": "UnrealGame Mac Development arm64",
+              "candidate_files": scan["candidate_files"],
+              "input_files": result["inputs"],
+              "output_lines": result["lines"],
+              "covered_symbols": result["covered"],
+              "missing_symbols": result["missing_symbols"],
+              "settlement": manifest["settlement"],
+              "pat_sha256": hashlib.sha256((root / "unreal-api-macos-arm64.pat").read_bytes()).hexdigest(),
+          }
+          text = json.dumps(summary, indent=2)
+          (root / "unreal-pat-summary.json").write_text(text + "\n")
+          print(text)
+          PY
+
+      - name: Encrypt PAT evidence
+        shell: bash
+        env:
+          UE_PAT_KEY: ${{ secrets.UE_PAT_KEY }}
+        run: |
+          if [ -z "$UE_PAT_KEY" ]; then
+            echo "UE_PAT_KEY secret is required" >&2
+            exit 1
+          fi
+          python3 -m pip install --user py7zr==1.1.5
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          import py7zr
+          root = Path(os.environ["OUT_ROOT"])
+          archive = root / "unreal-api-macos-arm64-pat.7z"
+          archive.unlink(missing_ok=True)
+          with py7zr.SevenZipFile(archive, "w", password=os.environ["UE_PAT_KEY"]) as output:
+              output.write(root / "unreal-api-macos-arm64.pat", "unreal-api-macos-arm64.pat")
+              output.write(root / "unreal-api-macos-arm64.sources.json", "unreal-api-macos-arm64.sources.json")
+          if not archive.is_file():
+              raise SystemExit("Encrypted PAT archive missing")
+          PY
+
+      - name: Upload PAT evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unreal-api-macos-arm64-pat
+          path: |
+            ${{ env.OUT_ROOT }}/unreal-api-macos-arm64-pat.7z
+            ${{ env.OUT_ROOT }}/unreal-object-scan.json
+            ${{ env.OUT_ROOT }}/unreal-pat-summary.json
+          retention-days: 1
+          if-no-files-found: error
