@@ -1,4 +1,4 @@
-"""Compare next, #35 and #35+#36. Extra 16-bit iced comparisons run
+"""Compare next, #35 and #35+#36. Additional x86 iced comparisons run
 separately. Check all output storage including padding outside the timer."""
 import hashlib, itertools, json, subprocess, sys
 from pathlib import Path
@@ -7,17 +7,13 @@ from statistics import median
 EV=Path("evidence")
 expected=json.loads(Path("tools/arch_expected.json").read_bytes())
 extra=json.loads((EV/"extra.json").read_bytes())
-assert len(expected)==34 and len(extra)==12 and set(extra)<=set(expected)
+assert len(expected)==len(extra)==19 and set(extra)==set(expected)
 targets={}
 for name,sha in expected.items():
     f=Path("samples")/(name+".text")
     assert f.is_file() and f.stat().st_size>0 and hashlib.sha256(f.read_bytes()).hexdigest()==sha,name
-    if name in extra:
-        arch,size,own=extra[name]
-        assert f.stat().st_size==size and own==sha
-    elif name.startswith(("i386-","putty-pe32","scalar32")):arch="x32"
-    elif name.startswith(("amd64-","putty-amd64","scalar64","simd64-")):arch="x64"
-    else:arch=name.split("-")[0]
+    arch,size,own=extra[name]
+    assert f.stat().st_size==size and own==sha
     targets[name]=(arch,str(f))
 (EV/"checked.json").write_text(json.dumps(targets,indent=2))
 arch_id={"arm64":"a64","armel":"a32","armhf":"t32","ppc64el":"ppc","riscv64":"rv64"}
@@ -55,11 +51,11 @@ for name in targets:
     rec=replay(name)
     append("records.jsonl",rec)
     print("checked",name,"old and fresh differ",sum(a!=b for a,b in zip(rec["before"],rec["oracle"])),flush=True)
-    if targets[name][0]=="x16":
+    if targets[name][0] in ("x32","x64"):
         rows={who:counts(trial(name,who,"boundaries",1)) for who in caps+["iced"]}
         assert len({rows[w] for w in caps})==1
         append("paths.jsonl",{"sample":name,**rows})
-        print("16-bit traversal",name,rows,flush=True)
+        print("x86 traversal",name,rows,flush=True)
 # Every ordered pair is equally represented, every position equally often;
 # both halves are complete cycles. Pair counts fixed before collecting data.
 def compare(key,mode,group,who,reps):
@@ -83,8 +79,8 @@ def compare(key,mode,group,who,reps):
     print(group,key,mode,n,reps,*(f"{w} = {median(x[w]['cpu_ns']/n for _,x in runs):.0f}" for w in who),flush=True)
 for name in targets:
     for mode in ("scan","format","detail"):
-        compare(name,mode,"product",caps,24 if name in extra else 12)
-        if targets[name][0]=="x16":
+        compare(name,mode,"product",caps,24)
+        if targets[name][0] in ("x32","x64"):
             compare(name,mode,"iced",["word","iced"],24)
             if mode=="detail":
                 compare(name,mode,"iced-info",["word","iced-info"],24)
