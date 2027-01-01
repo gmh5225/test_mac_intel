@@ -35,5 +35,6 @@ def bench(labels, tests):
                 print(json.dumps([sample, mode, rows]), file=f)
             print(sample, mode, round(median(base), 3), results, flush=True)
 import platform
-bench('next ctrl xltail296 xlflat296 xldirect296 xlguard296 xlpair296 xlmap296 xlmask296 xlall296 xlearly296 xlrole296','x32:putty-pe32:d x32:i386-bash:d x32:i386-avcodec:d x32:i386-crypto:d x32:scalar32:d')
-bench('next ctrl xltail296 xlflat296 xldirect296 xlguard296 xlpair296 xlmap296 xlmask296 xlall296 xlearly296 xlrole296','x64:scalar64:d x64:simd64-synthetic:d x64:putty-amd64:d x64:amd64-bash:d x64:amd64-avcodec:d x64:amd64-crypto:d x64:amd64-openblas:d')
+bench('next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303','a64:arm64-bash:s a64:arm64-sqlite:s')
+bench('next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303','ppc:ppc64el-bash:s ppc:ppc64el-sqlite:s')
+bench('next ctrl paoff303 pastack303 papair303 pamix303 pashift303 paall303 pastshift303 pabroad303 pappair303 papstack303 papall303 papshift303','a32:armel-bash:s t32:armhf-bash:s rv64:riscv64-bash:s')
