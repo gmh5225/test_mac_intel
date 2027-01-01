@@ -1,0 +1,26 @@
+name: NeverD user-library negative probes
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: NeverSight/signatures
+          ref: 2c3ca016588f173cadae625c57b93c5b488eba74
+          sparse-checkout: |
+            scripts
+            validation
+          persist-credentials: false
+      - shell: pwsh
+        run: ./scripts/Build-ValidationProbes.ps1 -VersionRange '[17.0,18.0)' -Arch x86,x64,arm64 -Label vs2022 -OutputDirectory "$env:RUNNER_TEMP/probes"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: neverd-negative-probes
+          path: ${{ runner.temp }}/probes
+          retention-days: 14
