@@ -82,10 +82,10 @@ jobs:
           $ssl = Join-Path $openssl.FullName "lib/${{ matrix.openssl_libdir }}/native/libssl_static_v143.lib"
           $inc = Join-Path $openssl.FullName 'include'
 
-          function Build-Probe($name, $compiler, $sources, $includes, $libs) {
+          function Build-Probe($name, $compiler, $sources, $includes, $libs, $crt = '/MT') {
             $exe = Join-Path $out "$name-$token-probe.exe"
             $map = Join-Path $out "$name-$token-probe.map"
-            $args = @('/nologo', '/O2', '/MT', "/Fe:$exe") + $sources
+            $args = @('/nologo', '/O2', $crt, "/Fe:$exe") + $sources
             foreach ($i in $includes) { $args += "/I$i" }
             $args += '/link', "/MAP:$map"
             $args += $libs
@@ -102,8 +102,8 @@ jobs:
           function Add-Probe($built) {
             if ($built) { $script:probes += $built } else { $script:buildFailed = $true }
           }
-          function Try-Build($name, $compiler, $sources, $includes, $libs) {
-            try { return Build-Probe $name $compiler $sources $includes $libs }
+          function Try-Build($name, $compiler, $sources, $includes, $libs, $crt = '/MT') {
+            try { return Build-Probe $name $compiler $sources $includes $libs $crt }
             catch { Write-Host $_; return $null }
           }
           Add-Probe (Try-Build 'hello' 'cl' @('neverd-user-library-probes/hello_probe.c') @() @())
@@ -130,12 +130,12 @@ jobs:
             $lua = Get-ChildItem packages -Directory | Where-Object { $_.Name -eq 'lua.5.5.1' } | Select-Object -First 1
             $luaLib = Join-Path $lua.FullName "build/native/lib/${{ matrix.lua_libdir }}/ClangCL/Release/lua_static.lib"
             $luaInc = Join-Path $lua.FullName 'build/native/include'
-            Add-Probe (Try-Build 'lua' 'cl' @('neverd-user-library-probes/lua_probe.c') @($luaInc) @($luaLib))
+            Add-Probe (Try-Build 'lua' 'cl' @('neverd-user-library-probes/lua_probe.c') @($luaInc) @($luaLib) '/MD')
 
             $boost = Get-ChildItem packages -Directory | Where-Object { $_.Name -eq 'boost.1.87.0' } | Select-Object -First 1
             $boostFs = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'boost_filesystem-vc143.*' } | Select-Object -First 1
             $boostLibDir = Get-ChildItem -Recurse $boostFs.FullName -Filter "libboost_filesystem-vc143-mt-s-${{ matrix.boost_suffix }}-1_87.lib" | Select-Object -First 1
-            Add-Probe (Try-Build 'boost' 'cl' @('/EHsc', 'neverd-user-library-probes/boost_probe.cpp') @((Join-Path $boost.FullName 'include')) @($boostLibDir.FullName))
+            Add-Probe (Try-Build 'boost' 'cl' @('/EHsc', 'neverd-user-library-probes/boost_probe.cpp') @((Join-Path $boost.FullName 'lib/native/include')) @($boostLibDir.FullName))
           }
 
           if ('${{ matrix.arch }}' -eq 'x64') {
@@ -143,7 +143,7 @@ jobs:
             $pbn = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'protobuf-native.*' } | Select-Object -First 1
             $pbInc = Get-ChildItem -Recurse $pb.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'google/protobuf/message_lite.h') } | Select-Object -First 1
             $pbLibs = Get-ChildItem (Join-Path $pbn.FullName 'lib/windows/x64/release') -Filter '*.lib' | ForEach-Object { $_.FullName }
-            Add-Probe (Try-Build 'protobuf' 'cl' @('/EHsc', '/std:c++17', 'neverd-user-library-probes/protobuf_probe.cpp') @($pbInc.FullName) $pbLibs)
+            Add-Probe (Try-Build 'protobuf' 'cl' @('/EHsc', '/std:c++17', 'neverd-user-library-probes/protobuf_probe.cpp') @($pbInc.FullName) $pbLibs '/MD')
           }
 
           $failed = $false
