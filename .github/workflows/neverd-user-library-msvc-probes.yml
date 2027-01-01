@@ -1,0 +1,146 @@
+name: NeverD MSVC user-library signature probes
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: MSVC ${{ matrix.arch }} library probes
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86
+            token: x86
+            runner: windows-2022
+            neverd_zip: neverd-3389.0.1-nightly.20270101-cli-windows-x64.zip
+            openssl_libdir: win-x86
+            lua_libdir: Win32
+            boost_suffix: x32
+          - arch: x64
+            token: x64
+            runner: windows-2022
+            neverd_zip: neverd-3389.0.1-nightly.20270101-cli-windows-x64.zip
+            openssl_libdir: win-x64
+            lua_libdir: x64
+            boost_suffix: x64
+          - arch: arm64
+            token: arm64
+            runner: windows-11-arm
+            neverd_zip: neverd-3389.0.1-nightly.20270101-cli-windows-arm64.zip
+            openssl_libdir: win-arm64
+            lua_libdir: ""
+            boost_suffix: ""
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: "3.12"
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with:
+          arch: ${{ matrix.arch == 'x86' && 'x86' || matrix.arch == 'x64' && 'x64' || 'arm64' }}
+      - name: Fetch NeverD, signatures and NuGet libraries
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path work, packages, neverd | Out-Null
+          $zip = '${{ matrix.neverd_zip }}'
+          Invoke-WebRequest -Uri "https://github.com/NeverSight/NeverD/releases/download/v3389.0.1-nightly.20270101/$zip" -OutFile "work/$zip"
+          Expand-Archive -Path "work/$zip" -DestinationPath neverd -Force
+          git clone --depth 1 https://github.com/NeverSight/signatures.git signatures
+          nuget install openssl-native -Version 3.5.9 -OutputDirectory packages -NonInteractive
+          if ('${{ matrix.arch }}' -ne 'arm64') {
+            nuget install curl-vc140-static-32_64 -Version 7.53.0 -OutputDirectory packages -NonInteractive
+            nuget install lua -Version 5.5.1 -OutputDirectory packages -NonInteractive
+            nuget install lua -Version 5.4.8 -OutputDirectory packages -NonInteractive
+            nuget install boost -Version 1.87.0 -OutputDirectory packages -NonInteractive
+            nuget install boost_filesystem-vc143 -Version 1.87.0 -OutputDirectory packages -NonInteractive
+          }
+          if ('${{ matrix.arch }}' -eq 'x64') {
+            nuget install protobuf -Version 6.33.4 -OutputDirectory packages -NonInteractive
+            nuget install protobuf-native -Version 6.33.4.2 -OutputDirectory packages -NonInteractive
+          }
+          Get-ChildItem -Recurse neverd -Filter neverd.exe | Select-Object -ExpandProperty FullName
+      - name: Build and score MSVC probes
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $token = '${{ matrix.token }}'
+          $out = "work/$token"
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $neverd = Get-ChildItem -Recurse neverd -Filter neverd.exe | Select-Object -First 1 -ExpandProperty FullName
+          $sigdir = Join-Path (Get-Location) ("signatures/pe/" + ('${{ matrix.arch }}' -eq 'x86' ? 'x86/32' : ('${{ matrix.arch }}' -eq 'x64' ? 'x86/64' : 'arm/64')))
+          $openssl = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'openssl-native.*' } | Select-Object -First 1
+          $crypto = Join-Path $openssl.FullName "lib/${{ matrix.openssl_libdir }}/native/libcrypto_static_v143.lib"
+          $ssl = Join-Path $openssl.FullName "lib/${{ matrix.openssl_libdir }}/native/libssl_static_v143.lib"
+          $inc = Join-Path $openssl.FullName 'include'
+
+          function Build-Probe($name, $compiler, $sources, $includes, $libs) {
+            $exe = Join-Path $out "$name-$token-probe.exe"
+            $map = Join-Path $out "$name-$token-probe.map"
+            $args = @('/nologo', '/O2', '/MT', "/Fe:$exe") + $sources
+            foreach ($i in $includes) { $args += "/I$i" }
+            $args += '/link', "/MAP:$map"
+            $args += $libs
+            Write-Host "$compiler $($args -join ' ')"
+            & $compiler @args
+            if ($LASTEXITCODE -ne 0) { throw "link failed for $name" }
+            if (-not (Test-Path $map)) { throw "missing map for $name" }
+            return $exe
+          }
+
+          $probes = @()
+          $probes += Build-Probe 'hello' 'cl' @('neverd-user-library-probes/hello_probe.c') @() @()
+          $probes += Build-Probe 'openssl' 'cl' @('neverd-user-library-probes/openssl_probe.c') @($inc) @($crypto, $ssl, 'crypt32.lib', 'ws2_32.lib', 'advapi32.lib', 'user32.lib')
+
+          if ('${{ matrix.arch }}' -ne 'arm64') {
+            $curl = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'curl-vc140-static-32_64.*' } | Select-Object -First 1
+            $curlLib = if ('${{ matrix.arch }}' -eq 'x64') {
+              Join-Path $curl.FullName 'lib/native/libs/x64/static/release/libcurl.lib'
+            } else {
+              Join-Path $curl.FullName 'lib/native/libs/x86/static/Release/libcurl.lib'
+            }
+            $curlInc = Join-Path $curl.FullName 'lib/native/include'
+            $probes += Build-Probe 'curl' 'cl' @('/DCURL_STATICLIB', 'neverd-user-library-probes/curl_probe.c') @($curlInc) @($curlLib, 'ws2_32.lib', 'wldap32.lib', 'crypt32.lib', 'normaliz.lib', 'advapi32.lib')
+
+            $lua = Get-ChildItem packages -Directory | Where-Object { $_.Name -eq 'lua.5.5.1' } | Select-Object -First 1
+            $luaLib = Join-Path $lua.FullName "build/native/lib/${{ matrix.lua_libdir }}/ClangCL/Release/lua_static.lib"
+            $luaInc = Join-Path $lua.FullName 'build/native/include'
+            $probes += Build-Probe 'lua' 'cl' @('neverd-user-library-probes/lua_probe.c') @($luaInc) @($luaLib)
+
+            $boost = Get-ChildItem packages -Directory | Where-Object { $_.Name -eq 'boost.1.87.0' } | Select-Object -First 1
+            $boostFs = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'boost_filesystem-vc143.*' } | Select-Object -First 1
+            $boostLibDir = Get-ChildItem -Recurse $boostFs.FullName -Filter "libboost_filesystem-vc143-mt-s-${{ matrix.boost_suffix }}-1_87.lib" | Select-Object -First 1
+            $probes += Build-Probe 'boost' 'cl' @('/EHsc', 'neverd-user-library-probes/boost_probe.cpp') @((Join-Path $boost.FullName 'include')) @($boostLibDir.FullName)
+          }
+
+          if ('${{ matrix.arch }}' -eq 'x64') {
+            $pb = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'protobuf.*' -and $_.Name -notlike 'protobuf-native*' } | Select-Object -First 1
+            $pbn = Get-ChildItem packages -Directory | Where-Object { $_.Name -like 'protobuf-native.*' } | Select-Object -First 1
+            $pbInc = Get-ChildItem -Recurse $pb.FullName -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'google/protobuf/message_lite.h') } | Select-Object -First 1
+            $pbLibs = Get-ChildItem (Join-Path $pbn.FullName 'lib/windows/x64/release') -Filter '*.lib' | ForEach-Object { $_.FullName }
+            $probes += Build-Probe 'protobuf' 'cl' @('/EHsc', '/std:c++17', 'neverd-user-library-probes/protobuf_probe.cpp') @($pbInc.FullName) $pbLibs
+          }
+
+          $failed = $false
+          foreach ($exe in $probes) {
+            $json = [System.IO.Path]::ChangeExtension($exe, '.json')
+            & $neverd sigs --json --no-debug --sig-dir $sigdir $exe | Set-Content -Encoding utf8 $json
+            if ($LASTEXITCODE -ne 0) { throw "neverd failed for $exe" }
+            python neverd-user-library-probes/score_new_packs.py signatures $json $exe
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          }
+          if ($failed) { throw 'a new pack named a function the linker map does not give' }
+      - name: Retain probe maps and match JSON
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: neverd-msvc-probes-${{ matrix.arch }}-${{ github.run_attempt }}
+          path: work/
+          if-no-files-found: warn
+          retention-days: 14
