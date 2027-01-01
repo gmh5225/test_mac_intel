@@ -277,8 +277,9 @@ jobs:
             echo "UE_PAT_KEY secret is required" >&2
             exit 1
           fi
-          python3 -m pip install --user py7zr==1.1.5
-          python3 - <<'PY'
+          python3 -m venv "$RUNNER_TEMP/py7zr-venv"
+          "$RUNNER_TEMP/py7zr-venv/bin/pip" install py7zr==1.1.5
+          "$RUNNER_TEMP/py7zr-venv/bin/python" - <<'PY'
           import os
           from pathlib import Path
           import py7zr
