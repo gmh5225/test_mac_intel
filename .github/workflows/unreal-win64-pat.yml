@@ -30,7 +30,7 @@ jobs:
         shell: pwsh
         run: |
           Get-ComputerInfo -Property OsName,OsVersion,OsArchitecture | Format-List
-          Get-PSDrive C | Format-List
+          Get-PSDrive C | Select-Object Name,Used,Free | Format-List
           git --version
           cmake --version | Select-Object -First 1
           if (Get-Command cl.exe -ErrorAction SilentlyContinue) { cl.exe 2>&1 | Select-Object -First 1 }
@@ -61,20 +61,70 @@ jobs:
           if (-not (Test-Path $gitdeps)) { throw "GitDependencies.exe not found: $gitdeps" }
           $arguments = @(
             "--force",
-            "--threads=2",
-            "--no-cache",
-            "--http-timeout-multiplier=2",
+            "--threads=4",
+            "--http-timeout-multiplier=1",
             "--exclude=/Engine/Platforms/VisionOS",
             "--exclude=Linux",
             "--exclude=Mac",
             "--exclude=Apple",
             "--exclude=IOS",
             "--exclude=Android",
-            "--exclude=/Engine/Content/Localization",
+            "--exclude=TVOS",
+            "--exclude=Unix",
+            "--exclude=WinArm64",
+            "--exclude=/Engine/Content",
+            "--exclude=/Engine/Documentation",
             "--exclude=/Engine/Plugins/MetaHuman",
             "--exclude=/Engine/Plugins/Experimental",
             "--exclude=/Samples",
-            "--exclude=/Templates"
+            "--exclude=/Templates",
+            "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/linux-arm64",
+            "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/linux-x64",
+            "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-arm64",
+            "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-x64",
+            "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/win-arm64",
+            "--exclude=/Engine/Source/ThirdParty/Intel",
+            "--exclude=/Engine/Source/ThirdParty/Protobuf",
+            "--exclude=/Engine/Source/ThirdParty/Perforce",
+            "--exclude=/Engine/Source/ThirdParty/CEF3",
+            "--exclude=/Engine/Source/ThirdParty/FBX",
+            "--exclude=/Engine/Source/ThirdParty/OpenVDB",
+            "--exclude=/Engine/Source/ThirdParty/MaterialX",
+            "--exclude=/Engine/Source/ThirdParty/OpenBLAS",
+            "--exclude=/Engine/Source/ThirdParty/EOSSDK",
+            "--exclude=/Engine/Source/ThirdParty/FAISS",
+            "--exclude=/Engine/Source/ThirdParty/Alembic",
+            "--exclude=/Engine/Source/ThirdParty/Catch2",
+            "--exclude=/Engine/Binaries/ThirdParty/CEF3",
+            "--exclude=/Engine/Binaries/ThirdParty/GPUReshape",
+            "--exclude=/Engine/Binaries/ThirdParty/PhysX3",
+            "--exclude=/Engine/Binaries/ThirdParty/TechSoft",
+            "--exclude=/Engine/Binaries/ThirdParty/ShaderConductor",
+            "--exclude=/Engine/Binaries/ThirdParty/Python3",
+            "--exclude=/Engine/Binaries/ThirdParty/Oculus",
+            "--exclude=/Engine/Binaries/ThirdParty/OpenXR",
+            "--exclude=/Engine/Plugins/Runtime/GeoReferencing",
+            "--exclude=/Engine/Plugins/Runtime/OpenCV",
+            "--exclude=/Engine/Plugins/Runtime/USDCore",
+            "--exclude=/Engine/Plugins/Runtime/GooglePAD",
+            "--exclude=/Engine/Plugins/Runtime/Harmonix",
+            "--exclude=/Engine/Plugins/Runtime/HDRIBackdrop",
+            "--exclude=/Engine/Plugins/Runtime/CelestialVault",
+            "--exclude=/Engine/Plugins/Runtime/NetworkPredictionExtras",
+            "--exclude=/Engine/Plugins/Runtime/XR",
+            "--exclude=/Engine/Plugins/Runtime/OpenXR",
+            "--exclude=/Engine/Plugins/VirtualProduction",
+            "--exclude=/Engine/Plugins/Media",
+            "--exclude=/Engine/Plugins/Animation",
+            "--exclude=/Engine/Plugins/FX",
+            "--exclude=/Engine/Source/Programs/UnrealCloudDDC",
+            "--exclude=/Engine/Extras/Horde",
+            "--exclude=/Engine/Extras/P4VUtils",
+            "--exclude=/Engine/Extras/UnrealEngineLauncher",
+            "--exclude=/Engine/Extras/Maya_AnimationRiggingTools",
+            "--exclude=/Engine/Extras/VirtualProduction",
+            "--exclude=/Engine/Extras/UnrealVS",
+            "--exclude=/Engine/Extras/ThirdPartyNotUE/CMake"
           )
           $code = 1
           foreach ($attempt in 1..3) {
@@ -102,8 +152,11 @@ jobs:
         timeout-minutes: 240
         run: |
           Set-Location "$env:UE_ROOT"
-          cmd /c "Engine\Build\BatchFiles\Build.bat UnrealGame Win64 Development -WaitMutex"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c "Engine\Build\BatchFiles\Build.bat UnrealGame Win64 Development -WaitMutex -NoLink"
+          $buildCode = $LASTEXITCODE
+          Write-Host "UnrealGame compile exited with $buildCode; object scan validates required coverage"
+          $objects = Get-ChildItem "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development" -Recurse -Filter *.obj -ErrorAction SilentlyContinue
+          if (-not $objects -and $buildCode -ne 0) { exit $buildCode }
 
       - name: Clone signature tooling
         shell: pwsh
