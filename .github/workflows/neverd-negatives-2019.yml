@@ -17,7 +17,7 @@ jobs:
             validation
           persist-credentials: false
       - shell: pwsh
-        run: ./scripts/Build-ValidationProbes.ps1 -VersionRange '[17.0,18.0)' -Arch x86,x64,arm64 -Label vs2019 -VcvarsVersion 14.29 -WindowsSdk 10.0.19041.0 -OutputDirectory "$env:RUNNER_TEMP/probes"
+        run: ./scripts/Build-ValidationProbes.ps1 -VersionRange '[17.0,18.0)' -Arch x86,x64,arm64 -Label vs2019 -VcvarsVersion 14.29 -WindowsSdk 10.0.19041.0 -NoMfc -OutputDirectory "$env:RUNNER_TEMP/probes"
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:

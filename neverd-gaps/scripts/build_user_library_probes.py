@@ -205,7 +205,7 @@ class Builder:
 
 def tasks(b: Builder):
     if b.arch == "arm64":
-        return [lambda: b.openssl("heldssl353", "3.5.3")]
+        return [lambda: b.openssl("heldssl354", "3.5.4")]  # 3.5.3 has no ARM64 build
     jobs = []
     for name, kind, version, opt in TRAINING + HELD_OUT:
         if name == "pb321" and b.arch == "x86":
