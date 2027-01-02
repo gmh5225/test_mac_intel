@@ -471,7 +471,7 @@ jobs:
           if (-not (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe")) { throw 'UnrealBuildTool.exe was not produced' }
 
       - name: Provision legacy Visual C++ toolchain shim
-        if: inputs.engine_series == '4.0' || inputs.engine_series == '4.1' || inputs.engine_series == '4.2' || inputs.engine_series == '4.3' || inputs.engine_series == '4.4' || inputs.engine_series == '4.5' || inputs.engine_series == '4.6' || inputs.engine_series == '4.7' || inputs.engine_series == '4.8' || inputs.engine_series == '4.9' || inputs.engine_series == '4.10' || inputs.engine_series == '4.11'
+        if: inputs.engine_series == '4.0' || inputs.engine_series == '4.1' || inputs.engine_series == '4.2' || inputs.engine_series == '4.3' || inputs.engine_series == '4.4' || inputs.engine_series == '4.5' || inputs.engine_series == '4.6' || inputs.engine_series == '4.7' || inputs.engine_series == '4.8' || inputs.engine_series == '4.9' || inputs.engine_series == '4.10' || inputs.engine_series == '4.11' || inputs.engine_series == '4.12' || inputs.engine_series == '4.13' || inputs.engine_series == '4.14'
         shell: pwsh
         timeout-minutes: 20
         run: |
@@ -526,6 +526,10 @@ jobs:
             New-Item -Path $vcReg -Force | Out-Null
             New-ItemProperty -Path $vcReg -Name '12.0' -PropertyType String -Value "$fakeVC\" -Force | Out-Null
             New-ItemProperty -Path $vcReg -Name '14.0' -PropertyType String -Value "$fakeVC\" -Force | Out-Null
+          }
+          foreach ($vs7Reg in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\SxS\VS7', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\SxS\VS7')) {
+            New-Item -Path $vs7Reg -Force | Out-Null
+            New-ItemProperty -Path $vs7Reg -Name '14.0' -PropertyType String -Value "$fakeVS\" -Force | Out-Null
           }
           foreach ($sdkReg in @('HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v8.1', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v10.0', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows SDKs\v10.0')) {
             New-Item -Path $sdkReg -Force | Out-Null
