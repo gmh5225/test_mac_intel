@@ -53,6 +53,9 @@ jobs:
           git clone --depth 1 --branch release https://github.com/UnrealEngine/UnrealEngine.git "$env:UE_ROOT"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Set-Location "$env:UE_ROOT"
+          $latestGitDeps = Join-Path $env:RUNNER_TEMP 'GitDependencies-win-x64-latest'
+          Copy-Item "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64" $latestGitDeps -Recurse -Force
+          "LATEST_GITDEPS_EXE=$(Join-Path $latestGitDeps 'GitDependencies.exe')" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
           $head = git rev-parse HEAD
           if ($head -ne $env:ENGINE_COMMIT) {
             git fetch --depth 1 origin "$env:ENGINE_COMMIT"
@@ -70,6 +73,7 @@ jobs:
         run: |
           Set-Location "$env:UE_ROOT"
           $gitdepsCandidates = @(
+            $env:LATEST_GITDEPS_EXE,
             "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64\GitDependencies.exe",
             "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe"
           )
@@ -100,7 +104,6 @@ jobs:
             "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-x64",
             "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/win-arm64",
             "--exclude=/Engine/Source/ThirdParty/Intel/Embree",
-            "--exclude=/Engine/Source/ThirdParty/Intel/OIDN",
             "--exclude=/Engine/Source/ThirdParty/Intel/oneAPILevelZero",
             "--exclude=/Engine/Source/ThirdParty/Intel/ISPCTexComp",
             "--exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.16.1",
@@ -186,7 +189,7 @@ jobs:
           Set-Location "$env:UE_ROOT"
           $target = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Game' } else { 'UnrealGame' }
           "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
-          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink -Module=Core+CoreUObject+Engine+UMG"
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink -Module=Core -Module=CoreUObject -Module=Engine -Module=UMG"
           $buildCode = $LASTEXITCODE
           Write-Host "$target compile exited with $buildCode; object scan validates required coverage"
           $bases = @(
