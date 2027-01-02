@@ -425,7 +425,18 @@ jobs:
 
           "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
           if ($objectRoot) { "UE_OBJECT_ROOT_SOURCE=$objectRoot" | Out-File -Append -Encoding ascii $env:GITHUB_ENV }
-          if (-not $objects -and $buildCode -ne 0) { exit $buildCode }
+          if ($objectRoot) {
+            $allFiles = @(Get-ChildItem $objectRoot -Recurse -File -ErrorAction SilentlyContinue)
+            Write-Host "Object root contains $($allFiles.Count) files; extension counts: $(($allFiles | Group-Object Extension | Sort-Object Count -Descending | Select-Object -First 8 | ForEach-Object { "$($_.Name)=$($_.Count)" }) -join ' ')"
+            $allFiles | Select-Object -First 8 | ForEach-Object { Write-Host "object-root sample: $($_.FullName)" }
+          }
+          $win64Root = "$env:UE_ROOT\Engine\Intermediate\Build\Win64"
+          if (Test-Path $win64Root) {
+            $allObjects = @(Get-ChildItem $win64Root -Recurse -Filter *.obj -ErrorAction SilentlyContinue)
+            Write-Host "Win64 intermediate contains $($allObjects.Count) .obj files"
+            $allObjects | Select-Object -First 8 | ForEach-Object { Write-Host "obj sample: $($_.FullName)" }
+          }
+          if (-not $objects) { throw "No .obj files were produced below $objectRoot" }
 
       - name: Preserve objects and free engine tree
         shell: pwsh
