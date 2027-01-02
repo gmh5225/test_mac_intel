@@ -353,6 +353,14 @@ jobs:
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild.exe not found' }
+          $frameworkRoot = "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework"
+          $targetFramework = Get-ChildItem $frameworkRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+          if (-not $targetFramework) { throw "No .NET Framework reference assemblies found below $frameworkRoot" }
+          $project = "Programs\UnrealBuildTool\UnrealBuildTool.csproj"
+          $projectText = Get-Content $project -Raw
+          $projectText = [regex]::Replace($projectText, '<TargetFrameworkVersion>v[0-9.]+</TargetFrameworkVersion>', "<TargetFrameworkVersion>$targetFramework</TargetFrameworkVersion>", 1)
+          Set-Content $project $projectText -NoNewline
+          Write-Host "Building legacy UnrealBuildTool against $targetFramework reference assemblies"
           & $msbuild /nologo /verbosity:minimal Programs\UnrealBuildTool\UnrealBuildTool.csproj /property:Configuration=Development /property:Platform=AnyCPU
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe")) { throw 'UnrealBuildTool.exe was not produced' }
