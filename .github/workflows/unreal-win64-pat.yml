@@ -501,14 +501,28 @@ jobs:
           New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x64" -Value "$kitRoot\bin\$sdkVersion\x64" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x86" -Value "$kitRoot\bin\$sdkVersion\x86" | Out-Null
 
-          $vsReg = 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\14.0'
-          New-Item -Path $vsReg -Force | Out-Null
-          New-ItemProperty -Path $vsReg -Name InstallDir -PropertyType String -Value "$fakeVS\Common7\IDE\" -Force | Out-Null
+          New-Item -ItemType Directory -Force -Path "$fakeVS\VC\bin\x86_amd64" | Out-Null
+          $vcvarsLines = @(
+            '@echo off'
+            "set INCLUDE=$msvcRoot\include;$kitRoot\include\$sdkVersion\shared;$kitRoot\include\$sdkVersion\um;$kitRoot\include\$sdkVersion\winrt;$kitRoot\include\$sdkVersion\ucrt"
+            "set LIB=$msvcRoot\lib\x64;$kitRoot\lib\$sdkVersion\um\x64;$kitRoot\lib\$sdkVersion\ucrt\x64"
+            "set PATH=$x64Tools;$kitRoot\bin\$sdkVersion\x64;%PATH%"
+            'set FrameworkDir=C:\Windows\Microsoft.NET\Framework64\'
+            'set FrameworkVersion=v4.0.30319'
+          )
+          Set-Content "$fakeVS\VC\bin\x86_amd64\vcvarsx86_amd64.bat" ($vcvarsLines -join "`r`n") -Encoding ascii
+
+          foreach ($vsVersion in @('12.0', '14.0')) {
+            $vsReg = "HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\$vsVersion"
+            New-Item -Path $vsReg -Force | Out-Null
+            New-ItemProperty -Path $vsReg -Name InstallDir -PropertyType String -Value "$fakeVS\Common7\IDE\" -Force | Out-Null
+          }
           foreach ($vcReg in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\SxS\VC7', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\SxS\VC7')) {
             New-Item -Path $vcReg -Force | Out-Null
+            New-ItemProperty -Path $vcReg -Name '12.0' -PropertyType String -Value "$fakeVC\" -Force | Out-Null
             New-ItemProperty -Path $vcReg -Name '14.0' -PropertyType String -Value "$fakeVC\" -Force | Out-Null
           }
-          foreach ($sdkReg in @('HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v10.0', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows SDKs\v10.0')) {
+          foreach ($sdkReg in @('HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v8.1', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v10.0', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows SDKs\v10.0')) {
             New-Item -Path $sdkReg -Force | Out-Null
             New-ItemProperty -Path $sdkReg -Name InstallationFolder -PropertyType String -Value "$fakeSDK\" -Force | Out-Null
           }
