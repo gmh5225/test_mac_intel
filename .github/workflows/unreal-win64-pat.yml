@@ -716,7 +716,10 @@ jobs:
           }
 
           if ($env:ENGINE_SERIES -like '4.*') {
-            $env:PATH = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\UnrealHeaderTool\Development;$env:UE_ROOT\Engine\Binaries\Win64;$env:PATH"
+            $icuDllDirs = @(Get-ChildItem "$env:UE_ROOT\Engine\Binaries\ThirdParty\ICU" -Recurse -Directory -Filter 'VS*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+            $uhtPathPrefixes = @("$env:UE_ROOT\Engine\Intermediate\Build\Win64\UnrealHeaderTool\Development", "$env:UE_ROOT\Engine\Binaries\Win64") + $icuDllDirs
+            $env:PATH = (($uhtPathPrefixes + @($env:PATH)) -join ';')
+            if ($icuDllDirs.Count -gt 0) { Write-Host "Added ICU runtime paths: $($icuDllDirs -join ', ')" }
           }
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
           $gameLog = "$env:RUNNER_TEMP\ue-$target-build.log"
