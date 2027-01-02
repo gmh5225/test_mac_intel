@@ -244,7 +244,7 @@ jobs:
         timeout-minutes: 180
         run: |
           $objects = $env:UE_OBJECTS
-          python C:\signatures\scripts\unreal_pat.py generate-module "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-module-win64.pat" --machine x64 --tail 65535 --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-module-generate.json"
+          python C:\signatures\scripts\unreal_pat.py generate-module "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-module-win64.pat" --machine x64 --tail 0 --compact --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-module-generate.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Summarize coverage
