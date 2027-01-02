@@ -132,6 +132,7 @@ jobs:
             --exclude=/Engine/Extras/UnrealVS
             --exclude=/Engine/Extras/ThirdPartyNotUE/CMake
           )
+          mkdir -p "$HOME/Library/Services"
           code=1
           for attempt in 1 2 3; do
             echo "GitDependencies attempt $attempt"
