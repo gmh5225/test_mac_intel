@@ -594,23 +594,33 @@ jobs:
           }
 
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
-          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink $moduleArgs"
+          $gameLog = "$env:RUNNER_TEMP\ue-$target-build.log"
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink $moduleArgs" 2>&1 | Tee-Object $gameLog
           $buildCode = $LASTEXITCODE
-          Write-Host "$target compile exited with $buildCode; object scan validates required coverage"
+          $gameHasErrors = Select-String -Path $gameLog -Pattern 'ERROR:' -Quiet
+          $gameFailed = ($buildCode -ne 0) -or $gameHasErrors
+          Write-Host "$target compile exited with $buildCode; error marker: $gameHasErrors"
           $objectRoot = Find-ObjectRoot $target
           $objects = if ($objectRoot) { Get-ChildItem $objectRoot -Recurse -Filter *.obj -ErrorAction SilentlyContinue } else { @() }
 
-          if (-not $objects) {
-            Write-Host "No $target objects produced; retrying requested modules through $editorTarget"
-            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink $moduleArgs"
+          if (-not $objects -or $gameFailed) {
+            Write-Host "$target did not produce a clean object set; retrying requested modules through $editorTarget"
+            $editorLog = "$env:RUNNER_TEMP\ue-$editorTarget-build.log"
+            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink $moduleArgs" 2>&1 | Tee-Object $editorLog
             $editorCode = $LASTEXITCODE
-            Write-Host "$editorTarget compile exited with $editorCode; object scan validates required coverage"
+            $editorHasErrors = Select-String -Path $editorLog -Pattern 'ERROR:' -Quiet
+            $editorFailed = ($editorCode -ne 0) -or $editorHasErrors
+            Write-Host "$editorTarget compile exited with $editorCode; error marker: $editorHasErrors"
             $editorRoot = Find-ObjectRoot $editorTarget
             $editorObjects = if ($editorRoot) { Get-ChildItem $editorRoot -Recurse -Filter *.obj -ErrorAction SilentlyContinue } else { @() }
-            if ($editorObjects) {
+            if ($editorObjects -and -not $editorFailed) {
               $target = $editorTarget
               $objectRoot = $editorRoot
               $objects = $editorObjects
+            } elseif ($gameFailed) {
+              throw "$target compile reported errors; see $gameLog"
+            } elseif ($editorFailed) {
+              throw "$editorTarget compile reported errors; see $editorLog"
             } elseif ($buildCode -ne 0) {
               exit $buildCode
             } else {
