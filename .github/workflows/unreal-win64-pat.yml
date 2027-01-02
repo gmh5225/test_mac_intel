@@ -350,7 +350,11 @@ jobs:
               $setupText = Get-Content $compilerSetup -Raw
               if (-not $setupText.Contains('#pragma warning(disable : 4456 4457 4458 4464)')) {
                 Add-Content $compilerSetup "`r`n#pragma warning(disable : 4456 4457 4458 4464)"
-                Write-Host 'Disabled legacy shadow-member warning promotion'
+              }
+              $demotedSetupText = [regex]::Replace($setupText, '#pragma warning\s*\(\s*error\s*:', '#pragma warning (once:')
+              if ($demotedSetupText -ne $setupText) {
+                Set-Content $compilerSetup $demotedSetupText -NoNewline
+                Write-Host 'Demoted legacy blanket warning errors for modern MSVC'
               }
             }
             $externalExecution = "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\System\ExternalExecution.cs"
