@@ -358,7 +358,7 @@ jobs:
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
           if (-not $msbuild) { throw 'MSBuild.exe not found' }
           $frameworkRoot = "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework"
-          $targetFramework = Get-ChildItem $frameworkRoot -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+          $targetFramework = Get-ChildItem $frameworkRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^v[0-9]+(\.[0-9]+)*$' } | Sort-Object { [version]($_.Name.TrimStart('v')) } -Descending | Select-Object -First 1 -ExpandProperty Name
           if (-not $targetFramework) { throw "No .NET Framework reference assemblies found below $frameworkRoot" }
           $project = "Programs\UnrealBuildTool\UnrealBuildTool.csproj"
           $projectText = Get-Content $project -Raw
