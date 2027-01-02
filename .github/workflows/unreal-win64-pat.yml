@@ -294,14 +294,18 @@ jobs:
         run: |
           $targetRules = "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Configuration\UEBuildTarget.cs"
           $text = Get-Content $targetRules -Raw
-          $binaryCall = 'Binary.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
+          $binaryCalls = @(
+            'Binary.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);',
+            'Binary.PrepareRuntimeDependencies(ExeDir);'
+          )
           $toolchainCall = 'TargetToolChain.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
-          $count = ([regex]::Matches($text, [regex]::Escape($binaryCall))).Count + ([regex]::Matches($text, [regex]::Escape($toolchainCall))).Count
+          $count = ([regex]::Matches($text, [regex]::Escape($toolchainCall))).Count
+          foreach ($binaryCall in $binaryCalls) { $count += ([regex]::Matches($text, [regex]::Escape($binaryCall))).Count }
           if ($count -lt 1) {
             Write-Host "No runtime dependency preparation calls in this engine version; nothing to disable"
             return
           }
-          $text = $text.Replace($binaryCall, '// PAT-NOLINK: ' + $binaryCall)
+          foreach ($binaryCall in $binaryCalls) { $text = $text.Replace($binaryCall, '// PAT-NOLINK: ' + $binaryCall) }
           $text = $text.Replace($toolchainCall, '// PAT-NOLINK: ' + $toolchainCall)
           Set-Content $targetRules $text -NoNewline
           Write-Host "Disabled runtime dependency staging for -NoLink object generation"
