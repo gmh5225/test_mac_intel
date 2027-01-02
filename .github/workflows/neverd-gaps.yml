@@ -9,8 +9,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64]
-    runs-on: windows-11-arm
+        arch: [x86, x64]
+    runs-on: windows-2022
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -23,7 +23,7 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
       - name: Build libraries and probes
-        run: python -u neverd-gaps/scripts/build_user_library_probes.py ${{ matrix.arch }} --output out --work src
+        run: python -u neverd-gaps/scripts/build_user_library_probes.py ${{ matrix.arch }} --output out --work src --legacy
       - name: Retain libraries and probes
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
