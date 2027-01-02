@@ -1,4 +1,5 @@
 name: unreal-win64-pat
+run-name: ue${{ inputs.engine_series }}-win64 ${{ inputs.runner_os }}
 
 on:
   workflow_dispatch:
