@@ -496,8 +496,13 @@ jobs:
           $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
           $sdkVersion = Get-ChildItem "$kitRoot\include" -Directory | Where-Object { $_.Name -match '^[0-9]+(\.[0-9]+)+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
           if (-not $sdkVersion) { throw "Windows 10/11 SDK include versions missing below $kitRoot" }
-          New-Item -ItemType Junction -Force -Path "$fakeSDK\include" -Value "$kitRoot\include" | Out-Null
-          New-Item -ItemType Junction -Force -Path "$fakeSDK\lib" -Value "$kitRoot\lib" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$fakeSDK\include", "$fakeSDK\lib" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\$sdkVersion" -Value "$kitRoot\include\$sdkVersion" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\shared" -Value "$kitRoot\include\$sdkVersion\shared" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\um" -Value "$kitRoot\include\$sdkVersion\um" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\winrt" -Value "$kitRoot\include\$sdkVersion\winrt" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\lib\$sdkVersion" -Value "$kitRoot\lib\$sdkVersion" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\lib\winv6.3" -Value "$kitRoot\lib\$sdkVersion" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x64" -Value "$kitRoot\bin\$sdkVersion\x64" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x86" -Value "$kitRoot\bin\$sdkVersion\x86" | Out-Null
 
