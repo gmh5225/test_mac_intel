@@ -410,7 +410,10 @@ jobs:
               )
             }
             foreach ($base in $bases) {
-              if ((Test-Path $base) -and @(Get-ChildItem $base -Recurse -Filter *.obj -ErrorAction SilentlyContinue | Select-Object -First 1).Count -gt 0) { return $base }
+              if (Test-Path $base) {
+                $objectProbe = @(Get-ChildItem $base -Recurse -Filter *.obj -ErrorAction SilentlyContinue | Select-Object -First 1)
+                if ($objectProbe.Count -gt 0) { return $base }
+              }
             }
             return $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
           }
