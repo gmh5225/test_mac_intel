@@ -142,6 +142,9 @@ jobs:
           Invoke-WebRequest -Headers $downloadHeaders $asset.url -OutFile $referencePath
           python $scriptPath "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml" $referencePath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # UE4.6-4.10 also carry a retired Promoted manifest. It is not needed
+          # for object-only engine module compilation and still points at dead packs.
+          Remove-Item "$env:UE_ROOT\Engine\Build\Promoted.gitdeps.xml" -Force -ErrorAction SilentlyContinue
 
       - name: Remove known-dead dependency packs
         shell: pwsh
