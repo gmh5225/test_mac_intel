@@ -209,7 +209,7 @@ class Builder:
         libs = []
         for part in BOOST_PARTS:
             package = self.nuget(f"boost_{part}-{toolset}", version)
-                if int(tag.split("_")[1]) < 66:  # older packages keep the width in the path
+            if int(tag.split("_")[1]) < 66:  # older packages keep the width in the path
                 model = "64" if self.arch == "x64" else "32"
                 libs.append(package / f"lib/native/address-model-{model}/lib/"
                             f"libboost_{part}-{toolset}-mt-s-{tag}.lib")
