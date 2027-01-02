@@ -81,6 +81,7 @@ jobs:
           if (-not $gitdeps) { throw "GitDependencies.exe not found below Engine\Binaries\DotNET" }
           $arguments = @(
             "--force",
+            "--root=$env:UE_ROOT",
             "--threads=4",
             "--http-timeout-multiplier=1",
             "--exclude=/Engine/Platforms/VisionOS",
@@ -171,8 +172,11 @@ jobs:
           if ($code -ne 0) { exit $code }
           $dotnet = Get-ChildItem "$env:UE_ROOT\Engine\Binaries\ThirdParty\DotNet" -Recurse -Filter dotnet.exe -ErrorAction SilentlyContinue |
             Where-Object { $_.FullName -match 'win(64|-x64)' } | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $dotnet) { throw "Bundled Windows .NET runtime missing after dependency setup" }
-          & $dotnet --info | Select-Object -First 8
+          if ($dotnet) {
+            & $dotnet --info | Select-Object -First 8
+          } else {
+            Write-Host "No bundled Windows .NET runtime; older engines use .NET Framework MSBuild"
+          }
 
       - name: Generate project files
         shell: pwsh
