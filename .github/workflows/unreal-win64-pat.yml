@@ -697,7 +697,11 @@ jobs:
             if (-not (Test-Path $uhtDir)) { return }
             $dumpbin = @(Get-ChildItem 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName)
             if (-not $dumpbin) { Write-Host 'dumpbin not found for UHT dependency diagnostics'; return }
-            $binaries = @(Get-ChildItem $uhtDir -Include 'UnrealHeaderTool.exe','UnrealHeaderTool*.dll' -File -ErrorAction SilentlyContinue)
+            $binaries = @()
+            foreach ($binaryName in @('UnrealHeaderTool.exe') + @((Get-ChildItem $uhtDir -Filter 'UnrealHeaderTool*.dll' -File -ErrorAction SilentlyContinue).Name)) {
+              $binaryPath = Join-Path $uhtDir $binaryName
+              if (Test-Path $binaryPath) { $binaries += Get-Item $binaryPath }
+            }
             foreach ($binary in $binaries) {
               Write-Host "UHT dependency diagnostics for $($binary.FullName)"
               $dependentLines = & $dumpbin[0] /dependents $binary.FullName 2>&1
