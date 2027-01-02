@@ -353,6 +353,10 @@ jobs:
         shell: pwsh
         timeout-minutes: 30
         run: |
+          if (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe") {
+            Write-Host 'Using official dependency UnrealBuildTool.exe'
+            return
+          }
           Set-Location "$env:UE_ROOT\Engine\Source"
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
@@ -367,11 +371,6 @@ jobs:
           }
           $project = "Programs\UnrealBuildTool\UnrealBuildTool.csproj"
           $projectText = Get-Content $project -Raw
-          # Legacy RPCUtilHelper is only used by retired Mac remote-build support and is
-          # otherwise dead build-tool code. Exclude it so local object-only builds do not
-          # depend on the unavailable RPCUtility assembly.
-          $projectText = [regex]::Replace($projectText, '(?ms)^\s*<Reference Include="RPCUtility">.*?<\/Reference>\s*', '')
-          $projectText = [regex]::Replace($projectText, '(?m)^\s*<Compile Include="System\\RPCUtilHelper\.cs"\s*/>\s*', '')
           Set-Content $project $projectText -NoNewline
           Write-Host "Building legacy UnrealBuildTool against $targetFramework reference assemblies"
           & $msbuild /nologo /verbosity:minimal Programs\UnrealBuildTool\UnrealBuildTool.csproj /property:Configuration=Development /property:Platform=AnyCPU
