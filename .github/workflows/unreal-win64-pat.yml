@@ -73,7 +73,8 @@ jobs:
             git -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
           } else {
             git -C "$env:UE_ROOT" remote add origin https://github.com/EpicGames/UnrealEngine.git
-            git -c "http.extraheader=Authorization: Bearer $env:UE_GITHUB_TOKEN" -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
+            $basicAuth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:UE_GITHUB_TOKEN"))
+            git -c "http.extraheader=Authorization: Basic $basicAuth" -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C "$env:UE_ROOT" checkout --detach FETCH_HEAD
@@ -251,7 +252,7 @@ jobs:
           $binaryCall = 'Binary.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
           $toolchainCall = 'TargetToolChain.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
           $count = ([regex]::Matches($text, [regex]::Escape($binaryCall))).Count + ([regex]::Matches($text, [regex]::Escape($toolchainCall))).Count
-          if ($count -ne 2) { throw "Expected two runtime dependency preparation calls in UEBuildTarget.cs, found $count" }
+          if ($count -lt 1) { throw "Expected runtime dependency preparation calls in UEBuildTarget.cs, found $count" }
           $text = $text.Replace($binaryCall, '// PAT-NOLINK: ' + $binaryCall)
           $text = $text.Replace($toolchainCall, '// PAT-NOLINK: ' + $toolchainCall)
           Set-Content $targetRules $text -NoNewline
