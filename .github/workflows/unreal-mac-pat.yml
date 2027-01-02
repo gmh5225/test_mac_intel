@@ -61,7 +61,7 @@ jobs:
           cd "$UE_ROOT"
           arguments=(
             --force
-            --threads=4
+            --threads=8
             --http-timeout-multiplier=1
             --exclude=/Engine/Platforms/VisionOS
             --exclude=Linux
