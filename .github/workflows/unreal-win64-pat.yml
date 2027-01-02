@@ -286,7 +286,8 @@ jobs:
         timeout-minutes: 30
         run: |
           Set-Location "$env:UE_ROOT"
-          cmd /c GenerateProjectFiles.bat
+          $projectArgs = if ($env:ENGINE_SERIES -notlike '4.*' -and $env:ENGINE_SERIES -ne '5.0') { ' -2022' } else { '' }
+          cmd /c "GenerateProjectFiles.bat$projectArgs"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build game modules Win64 Development
