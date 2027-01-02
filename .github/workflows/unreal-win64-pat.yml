@@ -142,6 +142,15 @@ jobs:
             "--exclude=/Engine/Extras/UnrealVS",
             "--exclude=/Engine/Extras/ThirdPartyNotUE/CMake"
           )
+          $gitdepsXml = Get-Content "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml" -Raw
+          $dotnetRoots = [regex]::Matches($gitdepsXml, 'Engine/Binaries/ThirdParty/DotNet/[^/<"]+/[^/<"]+') |
+            ForEach-Object { $_.Value } | Sort-Object -Unique
+          foreach ($root in $dotnetRoots) {
+            if ($root -match '/(linux|mac-arm64|mac-x64|win-arm64)$') {
+              $arguments += "--exclude=/$root"
+            }
+          }
+          Write-Host "Dynamic dotnet exclusions: $(@($arguments | Where-Object { $_ -like '--exclude=/Engine/Binaries/ThirdParty/DotNet/*' }).Count)"
           $code = 1
           foreach ($attempt in 1..3) {
             Write-Host "GitDependencies attempt $attempt"
