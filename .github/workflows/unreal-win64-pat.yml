@@ -400,10 +400,18 @@ jobs:
           $moduleArgs = ($modules | ForEach-Object { "-Module=$_" }) -join ' '
 
           function Find-ObjectRoot($TargetName) {
-            $bases = @(
-              "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\$TargetName\Development",
-              "$env:UE_ROOT\Engine\Intermediate\Build\Win64\$TargetName\Development"
-            )
+            $appNames = @($TargetName)
+            if ($env:ENGINE_SERIES -like '4.*' -and $TargetName -eq 'UE4Game') { $appNames = @('UE4', 'UE4Game') }
+            $bases = @()
+            foreach ($appName in $appNames) {
+              $bases += @(
+                "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\$appName\Development",
+                "$env:UE_ROOT\Engine\Intermediate\Build\Win64\$appName\Development"
+              )
+            }
+            foreach ($base in $bases) {
+              if ((Test-Path $base) -and @(Get-ChildItem $base -Recurse -Filter *.obj -ErrorAction SilentlyContinue | Select-Object -First 1).Count -gt 0) { return $base }
+            }
             return $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
           }
 
