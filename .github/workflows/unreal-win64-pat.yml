@@ -220,6 +220,19 @@ jobs:
             Write-Host "No bundled Windows .NET runtime; older engines use .NET Framework MSBuild"
           }
 
+      - name: Limit managed Oodle copies to Win64
+        shell: pwsh
+        run: |
+          $project = "$env:UE_ROOT\Engine\Source\Programs\Shared\EpicGames.Oodle\EpicGames.Oodle.csproj"
+          if (Test-Path $project) {
+            $lines = Get-Content $project
+            $kept = $lines | Where-Object { $_ -notmatch '<None\s+Include="Sdk\\.*\\(linux|linuxarm|mac|win32|winuwp)\\' }
+            if ($kept.Count -ne $lines.Count) {
+              Write-Host "Removed $($lines.Count - $kept.Count) non-Win64 Oodle copy entries"
+              Set-Content $project $kept
+            }
+          }
+
       - name: Generate project files
         shell: pwsh
         timeout-minutes: 30
