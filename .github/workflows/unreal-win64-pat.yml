@@ -14,6 +14,11 @@ on:
         required: true
         type: string
         default: "5.9"
+      release_tag:
+        description: "Optional official Epic release tag with updated dependency manifest"
+        required: false
+        type: string
+        default: ""
       runner_os:
         description: "GitHub Windows runner label"
         required: true
@@ -37,6 +42,7 @@ jobs:
       ENGINE_SERIES: ${{ inputs.engine_series }}
       UE_ROOT: C:\ue
       OUT_ROOT: C:\ue-pat-output
+      UE_GITHUB_TOKEN: ${{ secrets.UE_GITHUB_TOKEN }}
     steps:
       - name: Runner information
         shell: pwsh
@@ -62,8 +68,13 @@ jobs:
 
           git init "$env:UE_ROOT"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          git -C "$env:UE_ROOT" remote add origin https://github.com/UnrealEngine/UnrealEngine.git
-          git -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
+          if ([string]::IsNullOrEmpty($env:UE_GITHUB_TOKEN)) {
+            git -C "$env:UE_ROOT" remote add origin https://github.com/UnrealEngine/UnrealEngine.git
+            git -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
+          } else {
+            git -C "$env:UE_ROOT" remote add origin https://github.com/EpicGames/UnrealEngine.git
+            git -c "http.extraheader=Authorization: Bearer $env:UE_GITHUB_TOKEN" -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
+          }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           git -C "$env:UE_ROOT" checkout --detach FETCH_HEAD
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -71,8 +82,21 @@ jobs:
           if ($head -ne $env:ENGINE_COMMIT) { throw "Unexpected Unreal Engine commit $head" }
           Write-Host "Unreal Engine commit: $head"
 
+      - name: Use official release dependency manifest
+        if: inputs.release_tag != ''
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $headers = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+          $release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/${{ inputs.release_tag }}"
+          $asset = @($release.assets | Where-Object { $_.name -eq 'Commit.gitdeps.xml' }) | Select-Object -First 1
+          if (-not $asset) { throw "Official release ${{ inputs.release_tag }} has no Commit.gitdeps.xml asset" }
+          $downloadHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/octet-stream' }
+          Invoke-WebRequest -Headers $downloadHeaders $asset.url -OutFile "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml"
+          Write-Host "Using official dependency manifest asset $($asset.id) for ${{ inputs.release_tag }}"
+
       - name: Rebase retired dependencies onto live Epic CDN blobs
-        if: startsWith(inputs.engine_series, '4.') || inputs.engine_series == '5.0' || inputs.engine_series == '5.1' || inputs.engine_series == '5.2' || inputs.engine_series == '5.3'
+        if: inputs.release_tag == '' && (startsWith(inputs.engine_series, '4.') || inputs.engine_series == '5.0' || inputs.engine_series == '5.1' || inputs.engine_series == '5.2' || inputs.engine_series == '5.3')
         shell: pwsh
         timeout-minutes: 10
         run: |
