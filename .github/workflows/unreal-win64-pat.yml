@@ -322,6 +322,22 @@ jobs:
               Write-Host 'Patched ASAN feature detection for MSVC object-only build'
             }
           }
+          if ($env:ENGINE_SERIES -like '4.*') {
+            foreach ($toolchain in @(
+              "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Windows\VCToolChain.cs",
+              "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Platform\Windows\VCToolChain.cs"
+            )) {
+              if (Test-Path $toolchain) {
+                $text = Get-Content $toolchain -Raw
+                $updated = $text.Replace('Arguments.Append(" /W4");', 'Arguments.Append(" /W3");')
+                $updated = $updated.Replace('Arguments.Append(" /wd4819");', "Arguments.Append(`" /wd4819`");`r`n`t`t`tArguments.Append(`" /wd4458`");")
+                if ($updated -ne $text) {
+                  Set-Content $toolchain $updated -NoNewline
+                  Write-Host "Relaxed legacy warning level in $toolchain"
+                }
+              }
+            }
+          }
 
       - name: Install .NET Core 3.1 runtime for early UE5
         if: inputs.engine_series == '5.0' || inputs.engine_series == '5.1'
