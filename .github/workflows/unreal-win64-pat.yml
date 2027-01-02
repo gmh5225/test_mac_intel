@@ -386,6 +386,20 @@ jobs:
           $projectText = Get-Content $project -Raw
           $projectText = [regex]::Replace($projectText, '(?ms)^\s*<Reference Include="RPCUtility">.*?<\/Reference>\s*', '')
           Set-Content $project $projectText -NoNewline
+          # UE4's module filter gathers prerequisite actions through linked module
+          # output items.  In object-only builds there are deliberately no linked
+          # outputs, so teach UBT to map the module to its object inputs instead.
+          $buildBinary = "Programs\UnrealBuildTool\Configuration\UEBuildBinary.cs"
+          if (Test-Path $buildBinary) {
+            $binaryText = Get-Content $buildBinary -Raw
+            $binaryPattern = '(?s)(if\s*\(Target\.bDisableLinking\)\s*\{\s*)return BinaryLinkEnvironment\.InputFiles;'
+            $binaryReplacement = '$1if (Target.LinkType == TargetLinkType.Modular)' + [Environment]::NewLine + '            {' + [Environment]::NewLine + '                Makefile.ModuleNameToOutputItems[PrimaryModule.Name] = BinaryLinkEnvironment.InputFiles.ToArray();' + [Environment]::NewLine + '            }' + [Environment]::NewLine + '            return BinaryLinkEnvironment.InputFiles;'
+            $patchedBinaryText = [regex]::Replace($binaryText, $binaryPattern, $binaryReplacement)
+            if ($patchedBinaryText -ne $binaryText) {
+              Set-Content $buildBinary $patchedBinaryText -NoNewline
+              Write-Host 'Mapped object-only module outputs for legacy UBT module filtering'
+            }
+          }
           # The retired RPCUtility assembly is only needed for remote Mac/iOS builds.
           # Replace its helper with an inert local stub; Windows object-only builds only
           # need OnThreadComplete, while remote entry points fail cleanly if ever used.
