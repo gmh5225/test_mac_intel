@@ -722,8 +722,21 @@ jobs:
           }
 
           if ($env:ENGINE_SERIES -like '4.*') {
-            $icuDllDirs = @(Get-ChildItem "$env:UE_ROOT\Engine\Binaries\ThirdParty\ICU" -Recurse -Directory -Filter 'VS*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
-            $uhtPathPrefixes = @("$env:UE_ROOT\Engine\Intermediate\Build\Win64\UnrealHeaderTool\Development", "$env:UE_ROOT\Engine\Binaries\Win64") + $icuDllDirs
+            # Prefer VS2015+ ICU runtime DLLs: they use the still-installed
+            # vcruntime140 lineage, while VS2012/VS2013 runtime dependencies
+            # are absent on modern hosted runners. Copying beside the host
+            # executable avoids depending on directory ordering in PATH.
+            $icuDllDirs = @(Get-ChildItem "$env:UE_ROOT\Engine\Binaries\ThirdParty\ICU" -Recurse -Directory -Filter 'VS*' -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -ne 'VS2012' -and $_.Name -ne 'VS2013' } |
+              Sort-Object Name -Descending | ForEach-Object { $_.FullName })
+            $uhtBinDir = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\UnrealHeaderTool\Development"
+            foreach ($icuDir in $icuDllDirs) {
+              foreach ($dll in Get-ChildItem $icuDir -Filter '*.dll' -ErrorAction SilentlyContinue) {
+                Copy-Item $dll.FullName "$env:UE_ROOT\Engine\Binaries\Win64\$($dll.Name)" -Force -ErrorAction SilentlyContinue
+                if (Test-Path $uhtBinDir) { Copy-Item $dll.FullName "$uhtBinDir\$($dll.Name)" -Force -ErrorAction SilentlyContinue }
+              }
+            }
+            $uhtPathPrefixes = @($uhtBinDir, "$env:UE_ROOT\Engine\Binaries\Win64") + $icuDllDirs
             $env:PATH = (($uhtPathPrefixes + @($env:PATH)) -join ';')
             if ($icuDllDirs.Count -gt 0) { Write-Host "Added ICU runtime paths: $($icuDllDirs -join ', ')" }
           }
