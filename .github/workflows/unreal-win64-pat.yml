@@ -335,7 +335,11 @@ jobs:
           Set-Location "$env:UE_ROOT"
           $target = if ($env:ENGINE_SERIES -like '4.*' -or $env:ENGINE_SERIES -eq '5.0') { 'UE4Game' } else { 'UnrealGame' }
           "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
-          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink -Module=Core -Module=CoreUObject -Module=Engine -Module=UMG"
+          $modules = @('Core', 'CoreUObject', 'Engine')
+          if ($env:ENGINE_SERIES -ne '4.0' -and $env:ENGINE_SERIES -ne '4.1') { $modules += 'UMG' }
+          $moduleArgs = ($modules | ForEach-Object { "-Module=$_" }) -join ' '
+          Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink $moduleArgs"
           $buildCode = $LASTEXITCODE
           Write-Host "$target compile exited with $buildCode; object scan validates required coverage"
           $bases = @(
