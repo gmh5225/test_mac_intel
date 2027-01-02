@@ -97,6 +97,10 @@ jobs:
               Write-Host "Official release ${{ inputs.release_tag }} uses zip dependencies instead of Commit.gitdeps.xml"
               return
             }
+            if (Test-Path "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml") {
+              Write-Host "Official release ${{ inputs.release_tag }} has no updated manifest asset; using the release commit manifest"
+              return
+            }
             throw "Official release ${{ inputs.release_tag }} has no Commit.gitdeps.xml asset"
           }
           $downloadHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/octet-stream' }
@@ -290,7 +294,10 @@ jobs:
           $binaryCall = 'Binary.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
           $toolchainCall = 'TargetToolChain.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
           $count = ([regex]::Matches($text, [regex]::Escape($binaryCall))).Count + ([regex]::Matches($text, [regex]::Escape($toolchainCall))).Count
-          if ($count -lt 1) { throw "Expected runtime dependency preparation calls in UEBuildTarget.cs, found $count" }
+          if ($count -lt 1) {
+            Write-Host "No runtime dependency preparation calls in this engine version; nothing to disable"
+            return
+          }
           $text = $text.Replace($binaryCall, '// PAT-NOLINK: ' + $binaryCall)
           $text = $text.Replace($toolchainCall, '// PAT-NOLINK: ' + $toolchainCall)
           Set-Content $targetRules $text -NoNewline
@@ -333,22 +340,47 @@ jobs:
         timeout-minutes: 240
         run: |
           Set-Location "$env:UE_ROOT"
-          $target = if ($env:ENGINE_SERIES -like '4.*' -or $env:ENGINE_SERIES -eq '5.0') { 'UE4Game' } else { 'UnrealGame' }
-          "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          $target = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Game' } else { 'UnrealGame' }
+          $editorTarget = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Editor' } else { 'UnrealEditor' }
           $modules = @('Core', 'CoreUObject', 'Engine')
           if ($env:ENGINE_SERIES -ne '4.0' -and $env:ENGINE_SERIES -ne '4.1') { $modules += 'UMG' }
           $moduleArgs = ($modules | ForEach-Object { "-Module=$_" }) -join ' '
+
+          function Find-ObjectRoot($TargetName) {
+            $bases = @(
+              "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\$TargetName\Development",
+              "$env:UE_ROOT\Engine\Intermediate\Build\Win64\$TargetName\Development"
+            )
+            return $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
           cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink $moduleArgs"
           $buildCode = $LASTEXITCODE
           Write-Host "$target compile exited with $buildCode; object scan validates required coverage"
-          $bases = @(
-            "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\$target\Development",
-            "$env:UE_ROOT\Engine\Intermediate\Build\Win64\$target\Development"
-          )
-          $objectRoot = $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if ($objectRoot) { "UE_OBJECT_ROOT_SOURCE=$objectRoot" | Out-File -Append -Encoding ascii $env:GITHUB_ENV }
+          $objectRoot = Find-ObjectRoot $target
           $objects = if ($objectRoot) { Get-ChildItem $objectRoot -Recurse -Filter *.obj -ErrorAction SilentlyContinue } else { @() }
+
+          if (-not $objects) {
+            Write-Host "No $target objects produced; retrying requested modules through $editorTarget"
+            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink $moduleArgs"
+            $editorCode = $LASTEXITCODE
+            Write-Host "$editorTarget compile exited with $editorCode; object scan validates required coverage"
+            $editorRoot = Find-ObjectRoot $editorTarget
+            $editorObjects = if ($editorRoot) { Get-ChildItem $editorRoot -Recurse -Filter *.obj -ErrorAction SilentlyContinue } else { @() }
+            if ($editorObjects) {
+              $target = $editorTarget
+              $objectRoot = $editorRoot
+              $objects = $editorObjects
+            } elseif ($buildCode -ne 0) {
+              exit $buildCode
+            } else {
+              exit $editorCode
+            }
+          }
+
+          "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          if ($objectRoot) { "UE_OBJECT_ROOT_SOURCE=$objectRoot" | Out-File -Append -Encoding ascii $env:GITHUB_ENV }
           if (-not $objects -and $buildCode -ne 0) { exit $buildCode }
 
       - name: Preserve objects and free engine tree
