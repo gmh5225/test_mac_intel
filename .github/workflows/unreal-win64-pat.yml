@@ -494,7 +494,7 @@ jobs:
           New-Item -ItemType Junction -Force -Path "$fakeVC\lib\amd64" -Value "$msvcRoot\lib\x64" | Out-Null
 
           $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
-          $sdkVersion = Get-ChildItem "$kitRoot\include" -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+          $sdkVersion = Get-ChildItem "$kitRoot\include" -Directory | Where-Object { $_.Name -match '^[0-9]+(\.[0-9]+)+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
           if (-not $sdkVersion) { throw "Windows 10/11 SDK include versions missing below $kitRoot" }
           New-Item -ItemType Junction -Force -Path "$fakeSDK\include" -Value "$kitRoot\include" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeSDK\lib" -Value "$kitRoot\lib" | Out-Null
