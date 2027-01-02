@@ -662,8 +662,9 @@ jobs:
             if (Test-Path $gameTargetFile) {
               $targetText = Get-Content $gameTargetFile -Raw
               if (-not $targetText.Contains('ExtraModuleNames.Add("UMG");')) {
-                $moduleLines = ($modules | ForEach-Object { "`t`tExtraModuleNames.Add(`"$_`");" }) -join "`r`n"
-                $targetText = $targetText.Replace('ExtraModuleNames.Add("UE4Game");', "ExtraModuleNames.Add(`"UE4Game`");`r`n$moduleLines")
+                $moduleListName = if ($targetText.Contains('OutExtraModuleNames.Add("UE4Game");')) { 'OutExtraModuleNames' } else { 'ExtraModuleNames' }
+                $moduleLines = ($modules | ForEach-Object { "`t`t$moduleListName.Add(`"$_`");" }) -join "`r`n"
+                $targetText = $targetText.Replace("$moduleListName.Add(`"UE4Game`");", "$moduleListName.Add(`"UE4Game`");`r`n$moduleLines")
                 Set-Content $gameTargetFile $targetText -NoNewline
                 Write-Host "Added requested engine modules to UE4Game target roots"
               }
