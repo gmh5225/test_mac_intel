@@ -50,20 +50,24 @@ jobs:
       - name: Clone pinned Unreal Engine release
         shell: pwsh
         run: |
-          git clone --depth 1 --branch release https://github.com/UnrealEngine/UnrealEngine.git "$env:UE_ROOT"
+          $latestRoot = Join-Path $env:RUNNER_TEMP 'ue-latest-gitdeps'
+          git clone --depth 1 --filter=blob:none --sparse --branch release https://github.com/UnrealEngine/UnrealEngine.git $latestRoot
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Set-Location "$env:UE_ROOT"
+          git -C $latestRoot sparse-checkout set Engine/Binaries/DotNET/GitDependencies/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $latestGitDeps = Join-Path $env:RUNNER_TEMP 'GitDependencies-win-x64-latest'
-          Copy-Item "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64" $latestGitDeps -Recurse -Force
+          Copy-Item (Join-Path $latestRoot 'Engine\Binaries\DotNET\GitDependencies\win-x64') $latestGitDeps -Recurse -Force
           "LATEST_GITDEPS_EXE=$(Join-Path $latestGitDeps 'GitDependencies.exe')" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
-          $head = git rev-parse HEAD
-          if ($head -ne $env:ENGINE_COMMIT) {
-            git fetch --depth 1 origin "$env:ENGINE_COMMIT"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            git checkout --detach FETCH_HEAD
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            $head = git rev-parse HEAD
-          }
+          Remove-Item $latestRoot -Recurse -Force
+
+          git init "$env:UE_ROOT"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C "$env:UE_ROOT" remote add origin https://github.com/UnrealEngine/UnrealEngine.git
+          git -C "$env:UE_ROOT" fetch --depth 1 origin "$env:ENGINE_COMMIT"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git -C "$env:UE_ROOT" checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $head = git -C "$env:UE_ROOT" rev-parse HEAD
           if ($head -ne $env:ENGINE_COMMIT) { throw "Unexpected Unreal Engine commit $head" }
           Write-Host "Unreal Engine commit: $head"
 
