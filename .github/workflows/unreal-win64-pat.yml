@@ -634,7 +634,12 @@ jobs:
           $editorTarget = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Editor' } else { 'UnrealEditor' }
           $modules = @('Core', 'CoreUObject', 'Engine')
           if ($env:ENGINE_SERIES -ne '4.0' -and $env:ENGINE_SERIES -ne '4.1') { $modules += 'UMG' }
-          $moduleArgs = ($modules | ForEach-Object { "-Module=$_" }) -join ' '
+          $legacyModuleSeries = @('4.0', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14', '4.15', '4.16', '4.17', '4.18')
+          $moduleArgs = if ($env:ENGINE_SERIES -in $legacyModuleSeries) {
+            ($modules | ForEach-Object { "-Module $_" }) -join ' '
+          } else {
+            ($modules | ForEach-Object { "-Module=$_" }) -join ' '
+          }
           $legacyPchSeries = @('4.0', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14')
           $noPchArg = if ($env:ENGINE_SERIES -in $legacyPchSeries) { ' -NoPCH' } else { '' }
 
