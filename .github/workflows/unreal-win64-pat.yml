@@ -329,8 +329,7 @@ jobs:
             )) {
               if (Test-Path $toolchain) {
                 $text = Get-Content $toolchain -Raw
-                $updated = $text.Replace('Arguments.Append(" /W4");', 'Arguments.Append(" /W3");')
-                $updated = $updated.Replace('Arguments.Append(" /wd4819");', "Arguments.Append(`" /wd4819`");`r`n`t`t`tArguments.Append(`" /wd4458`");")
+                $updated = $text.Replace('Arguments.Append(" /W4");', 'Arguments.Append(" /W3 /wd4458");')
                 if ($updated -ne $text) {
                   Set-Content $toolchain $updated -NoNewline
                   Write-Host "Relaxed legacy warning level in $toolchain"
@@ -392,6 +391,8 @@ jobs:
           # need OnThreadComplete, while remote entry points fail cleanly if ever used.
           $initializeReturn = 'RemoteToolChain.RemoteToolChainErrorCode'
           $initializeResult = 'return RemoteToolChain.RemoteToolChainErrorCode.ServerNotResponding;'
+          $initializeParameters = 'string InMacName'
+          $rpcClassDeclaration = 'public class RPCUtilHelper'
           if ($env:ENGINE_SERIES -in @('4.0', '4.1', '4.2', '4.3')) {
             $initializeReturn = 'void'
             $initializeResult = 'return;'
@@ -399,13 +400,17 @@ jobs:
             $initializeReturn = 'int'
             $initializeResult = 'return 2;'
           }
+          if ($env:ENGINE_SERIES -in @('4.16', '4.17', '4.18', '4.19', '4.20')) {
+            $initializeParameters = 'string InMacName, bool bFlushBuildDir'
+            $rpcClassDeclaration = 'class RPCUtilHelper'
+          }
           $rpcStubLines = @(
             'using System;'
             'using System.Collections;'
             ''
             'namespace UnrealBuildTool'
             '{'
-            '    public class RPCUtilHelper'
+            "    $($rpcClassDeclaration)"
             '    {'
             '        [Flags]'
             '        public enum ECopyOptions'
@@ -416,7 +421,7 @@ jobs:
             '            DoNotUnpack = 1 << 2'
             '        }'
             ''
-            '        static public __INITIALIZE_RETURN__ Initialize(string InMacName)'
+            '        static public __INITIALIZE_RETURN__ Initialize(__INITIALIZE_PARAMETERS__)'
             '        {'
             '            __INITIALIZE_RESULT__'
             '        }'
@@ -479,7 +484,7 @@ jobs:
             '}'
           )
           $rpcStub = ($rpcStubLines -join [Environment]::NewLine)
-          $rpcStub = $rpcStub.Replace('__INITIALIZE_RETURN__', $initializeReturn).Replace('__INITIALIZE_RESULT__', $initializeResult)
+          $rpcStub = $rpcStub.Replace('__INITIALIZE_RETURN__', $initializeReturn).Replace('__INITIALIZE_RESULT__', $initializeResult).Replace('__INITIALIZE_PARAMETERS__', $initializeParameters)
           Set-Content "Programs\UnrealBuildTool\System\RPCUtilHelper.cs" $rpcStub
           Write-Host "Building legacy UnrealBuildTool against $targetFramework reference assemblies"
           & $msbuild /nologo /verbosity:minimal Programs\UnrealBuildTool\UnrealBuildTool.csproj /property:Configuration=Development /property:Platform=AnyCPU
@@ -506,6 +511,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$fakeVS\Common7\IDE", "$fakeVS\Common7\Tools", "$fakeVS\VC\bin", "$fakeVC\lib", "$fakeSDK\bin" | Out-Null
           Copy-Item "$x86Tools\*" "$fakeVS\VC\bin" -Recurse -Force
           New-Item -ItemType Junction -Force -Path "$fakeVS\VC\bin\amd64" -Value $x64Tools | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeVC\bin" -Value "$fakeVS\VC\bin" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeVC\include" -Value "$msvcRoot\include" | Out-Null
           New-Item -ItemType Junction -Force -Path "$fakeVC\lib\amd64" -Value "$msvcRoot\lib\x64" | Out-Null
 
@@ -553,6 +559,39 @@ jobs:
           }
           Write-Host "Provisioned VS2015-compatible shim using MSVC $msvcRoot and SDK $sdkVersion"
 
+      - name: Register modern Visual Studio for early VS2017 UBT
+        if: inputs.engine_series == '4.15' || inputs.engine_series == '4.16' || inputs.engine_series == '4.17' || inputs.engine_series == '4.18' || inputs.engine_series == '4.19' || inputs.engine_series == '4.20'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vsPath) { throw 'Modern Visual C++ installation not found' }
+          foreach ($vcReg in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\SxS\VC7', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\SxS\VC7')) {
+            New-Item -Path $vcReg -Force | Out-Null
+            New-ItemProperty -Path $vcReg -Name '15.0' -PropertyType String -Value "$vsPath\VC\" -Force | Out-Null
+          }
+          foreach ($vs7Reg in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\SxS\VS7', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\SxS\VS7')) {
+            New-Item -Path $vs7Reg -Force | Out-Null
+            New-ItemProperty -Path $vs7Reg -Name '15.0' -PropertyType String -Value "$vsPath\" -Force | Out-Null
+          }
+
+          $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $sdkVersion = Get-ChildItem "$kitRoot\include" -Directory | Where-Object { $_.Name -match '^[0-9]+(\.[0-9]+)+$' } | Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1 -ExpandProperty Name
+          if (-not $sdkVersion) { throw "Windows 10/11 SDK include versions missing below $kitRoot" }
+          $fakeSDK = "$env:RUNNER_TEMP\vs2017-shim\SDK"
+          New-Item -ItemType Directory -Force -Path "$fakeSDK\include", "$fakeSDK\lib", "$fakeSDK\bin" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\shared" -Value "$kitRoot\include\$sdkVersion\shared" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\um" -Value "$kitRoot\include\$sdkVersion\um" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include\winrt" -Value "$kitRoot\include\$sdkVersion\winrt" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\lib\winv6.3" -Value "$kitRoot\lib\$sdkVersion" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x64" -Value "$kitRoot\bin\$sdkVersion\x64" | Out-Null
+          foreach ($sdkReg in @('HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v8.1')) {
+            New-Item -Path $sdkReg -Force | Out-Null
+            New-ItemProperty -Path $sdkReg -Name InstallationFolder -PropertyType String -Value "$fakeSDK\" -Force | Out-Null
+          }
+          Write-Host "Registered modern Visual Studio as VS2017 for legacy UBT with SDK $sdkVersion"
+
       - name: Generate project files
         if: startsWith(inputs.engine_series, '4.') == false
         shell: pwsh
@@ -591,6 +630,19 @@ jobs:
               }
             }
             return $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+
+          if ($env:ENGINE_SERIES -like '4.*') {
+            $gameTargetFile = "$env:UE_ROOT\Engine\Source\UE4Game.Target.cs"
+            if (Test-Path $gameTargetFile) {
+              $targetText = Get-Content $gameTargetFile -Raw
+              if (-not $targetText.Contains('ExtraModuleNames.Add("UMG");')) {
+                $moduleLines = ($modules | ForEach-Object { "`t`tExtraModuleNames.Add(`"$_`");" }) -join "`r`n"
+                $targetText = $targetText.Replace('ExtraModuleNames.Add("UE4Game");', "ExtraModuleNames.Add(`"UE4Game`");`r`n$moduleLines")
+                Set-Content $gameTargetFile $targetText -NoNewline
+                Write-Host "Added requested engine modules to UE4Game target roots"
+              }
+            }
           }
 
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
