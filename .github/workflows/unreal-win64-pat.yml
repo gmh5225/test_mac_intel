@@ -323,6 +323,15 @@ jobs:
             }
           }
           if ($env:ENGINE_SERIES -like '4.*') {
+            $icuSource = "$env:UE_ROOT\Engine\Source\Runtime\Core\Private\Internationalization\ICUInternationalization.cpp"
+            if (Test-Path $icuSource) {
+              $icuText = Get-Content $icuSource -Raw
+              $patchedIcuText = $icuText.Replace('#if _MSC_VER == 1900', '#if _MSC_VER >= 1900')
+              if ($patchedIcuText -ne $icuText) {
+                Set-Content $icuSource $patchedIcuText -NoNewline
+                Write-Host 'Accepted post-VS2015 MSVC in legacy ICU runtime selection'
+              }
+            }
             foreach ($toolchain in @(
               "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Windows\VCToolChain.cs",
               "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Platform\Windows\VCToolChain.cs"
@@ -626,6 +635,8 @@ jobs:
           $modules = @('Core', 'CoreUObject', 'Engine')
           if ($env:ENGINE_SERIES -ne '4.0' -and $env:ENGINE_SERIES -ne '4.1') { $modules += 'UMG' }
           $moduleArgs = ($modules | ForEach-Object { "-Module=$_" }) -join ' '
+          $legacyPchSeries = @('4.0', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14')
+          $noPchArg = if ($env:ENGINE_SERIES -in $legacyPchSeries) { ' -NoPCH' } else { '' }
 
           function Find-ObjectRoot($TargetName) {
             $appNames = @($TargetName)
@@ -661,7 +672,7 @@ jobs:
 
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
           $gameLog = "$env:RUNNER_TEMP\ue-$target-build.log"
-          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink $moduleArgs" 2>&1 | Tee-Object $gameLog
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink$noPchArg $moduleArgs" 2>&1 | Tee-Object $gameLog
           $buildCode = $LASTEXITCODE
           $gameHasErrors = Select-String -Path $gameLog -Pattern 'ERROR:' -Quiet
           $gameFailed = ($buildCode -ne 0) -or $gameHasErrors
@@ -672,7 +683,7 @@ jobs:
           if (-not $objects -or $gameFailed) {
             Write-Host "$target did not produce a clean object set; retrying requested modules through $editorTarget"
             $editorLog = "$env:RUNNER_TEMP\ue-$editorTarget-build.log"
-            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink $moduleArgs" 2>&1 | Tee-Object $editorLog
+            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink$noPchArg $moduleArgs" 2>&1 | Tee-Object $editorLog
             $editorCode = $LASTEXITCODE
             $editorHasErrors = Select-String -Path $editorLog -Pattern 'ERROR:' -Quiet
             $editorFailed = ($editorCode -ne 0) -or $editorHasErrors
