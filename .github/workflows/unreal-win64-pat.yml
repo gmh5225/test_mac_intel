@@ -470,6 +470,50 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe")) { throw 'UnrealBuildTool.exe was not produced' }
 
+      - name: Provision legacy Visual C++ toolchain shim
+        if: inputs.engine_series == '4.0' || inputs.engine_series == '4.1' || inputs.engine_series == '4.2' || inputs.engine_series == '4.3' || inputs.engine_series == '4.4' || inputs.engine_series == '4.5' || inputs.engine_series == '4.6' || inputs.engine_series == '4.7' || inputs.engine_series == '4.8' || inputs.engine_series == '4.9' || inputs.engine_series == '4.10' || inputs.engine_series == '4.11'
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | Select-Object -First 1
+          if (-not $vsPath) { throw 'Modern Visual C++ installation not found' }
+          $msvcRoot = Get-ChildItem "$vsPath\VC\Tools\MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+          $x86Tools = "$msvcRoot\bin\Hostx86\x86"
+          $x64Tools = "$msvcRoot\bin\Hostx64\x64"
+          if (-not (Test-Path "$x86Tools\cl.exe")) { throw "32-bit MSVC tools missing: $x86Tools" }
+          if (-not (Test-Path "$x64Tools\cl.exe")) { throw "64-bit MSVC tools missing: $x64Tools" }
+
+          $fakeVS = "$env:RUNNER_TEMP\vs2015-shim\VS"
+          $fakeVC = "$env:RUNNER_TEMP\vs2015-shim\VC"
+          $fakeSDK = "$env:RUNNER_TEMP\vs2015-shim\SDK"
+          New-Item -ItemType Directory -Force -Path "$fakeVS\Common7\IDE", "$fakeVS\Common7\Tools", "$fakeVS\VC\bin", "$fakeVC\lib", "$fakeSDK\bin" | Out-Null
+          Copy-Item "$x86Tools\*" "$fakeVS\VC\bin" -Recurse -Force
+          New-Item -ItemType Junction -Force -Path "$fakeVS\VC\bin\amd64" -Value $x64Tools | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeVC\include" -Value "$msvcRoot\include" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeVC\lib\amd64" -Value "$msvcRoot\lib\x64" | Out-Null
+
+          $kitRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $sdkVersion = Get-ChildItem "$kitRoot\include" -Directory | Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty Name
+          if (-not $sdkVersion) { throw "Windows 10/11 SDK include versions missing below $kitRoot" }
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\include" -Value "$kitRoot\include" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\lib" -Value "$kitRoot\lib" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x64" -Value "$kitRoot\bin\$sdkVersion\x64" | Out-Null
+          New-Item -ItemType Junction -Force -Path "$fakeSDK\bin\x86" -Value "$kitRoot\bin\$sdkVersion\x86" | Out-Null
+
+          $vsReg = 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\14.0'
+          New-Item -Path $vsReg -Force | Out-Null
+          New-ItemProperty -Path $vsReg -Name InstallDir -PropertyType String -Value "$fakeVS\Common7\IDE\" -Force | Out-Null
+          foreach ($vcReg in @('HKLM:\SOFTWARE\Microsoft\VisualStudio\SxS\VC7', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\VisualStudio\SxS\VC7')) {
+            New-Item -Path $vcReg -Force | Out-Null
+            New-ItemProperty -Path $vcReg -Name '14.0' -PropertyType String -Value "$fakeVC\" -Force | Out-Null
+          }
+          foreach ($sdkReg in @('HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows\v10.0', 'HKLM:\SOFTWARE\Wow6432Node\Microsoft\Microsoft SDKs\Windows SDKs\v10.0')) {
+            New-Item -Path $sdkReg -Force | Out-Null
+            New-ItemProperty -Path $sdkReg -Name InstallationFolder -PropertyType String -Value "$fakeSDK\" -Force | Out-Null
+          }
+          Write-Host "Provisioned VS2015-compatible shim using MSVC $msvcRoot and SDK $sdkVersion"
+
       - name: Generate project files
         if: startsWith(inputs.engine_series, '4.') == false
         shell: pwsh
