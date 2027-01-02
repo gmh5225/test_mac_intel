@@ -329,7 +329,21 @@ jobs:
             }
           }
 
+      - name: Build legacy UnrealBuildTool
+        if: startsWith(inputs.engine_series, '4.')
+        shell: pwsh
+        timeout-minutes: 30
+        run: |
+          Set-Location "$env:UE_ROOT\Engine\Source"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+          if (-not $msbuild) { throw 'MSBuild.exe not found' }
+          & $msbuild /nologo /verbosity:minimal Programs\UnrealBuildTool\UnrealBuildTool.csproj /property:Configuration=Development /property:Platform=AnyCPU
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe")) { throw 'UnrealBuildTool.exe was not produced' }
+
       - name: Generate project files
+        if: not startsWith(inputs.engine_series, '4.')
         shell: pwsh
         timeout-minutes: 30
         run: |

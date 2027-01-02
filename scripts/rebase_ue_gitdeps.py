@@ -18,7 +18,11 @@ KNOWN_DEAD_PACKS = {"60079f44b8b7b6c3f432fb78bff5b16074a33000"}
 # Build-tool-only compatibility substitutions. cl-filter.exe does not compile or
 # link engine objects; it only launches MSVC and filters diagnostics. UE4.26/5.0
 # expect a retired build of this wrapper, while UE5.1+ use the currently live one.
-BUILD_TOOL_SUBSTITUTIONS = {"Engine/Build/Windows/cl-filter/cl-filter.exe"}
+BUILD_TOOL_SUBSTITUTIONS = {
+    "Engine/Build/Windows/cl-filter/cl-filter.exe",
+    "Engine/Binaries/DotNET/Ionic.Zip.Reduced.dll",
+    "Engine/Binaries/DotNET/RPCUtility.exe",
+}
 
 
 def load_xml(source):
