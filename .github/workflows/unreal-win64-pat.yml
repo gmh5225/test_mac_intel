@@ -239,6 +239,14 @@ jobs:
           python C:\signatures\scripts\unreal_pat.py generate-globals "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-globals-win64.pat" --machine x64 --tail 65535 --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-globals-generate.json"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Generate and verify full module PAT
+        shell: pwsh
+        timeout-minutes: 180
+        run: |
+          $objects = $env:UE_OBJECTS
+          python C:\signatures\scripts\unreal_pat.py generate-module "$objects" --sigmaker "$env:NEVERD_EXE" --output "$env:OUT_ROOT\unreal-module-win64.pat" --machine x64 --tail 65535 --neverd-source C:\NeverD > "$env:OUT_ROOT\unreal-module-generate.json"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Summarize coverage
         shell: pwsh
         run: |
@@ -247,6 +255,8 @@ jobs:
           $result = Get-Content "$env:OUT_ROOT\unreal-pat-generate.json" | ConvertFrom-Json
           $globalManifest = Get-Content "$env:OUT_ROOT\unreal-globals-win64.sources.json" | ConvertFrom-Json
           $globalResult = Get-Content "$env:OUT_ROOT\unreal-globals-generate.json" | ConvertFrom-Json
+          $moduleManifest = Get-Content "$env:OUT_ROOT\unreal-module-win64.sources.json" | ConvertFrom-Json
+          $moduleResult = Get-Content "$env:OUT_ROOT\unreal-module-generate.json" | ConvertFrom-Json
           $summary = [ordered]@{
             engine_commit = $env:ENGINE_COMMIT
             target = "UnrealGame Win64 Development"
@@ -267,6 +277,12 @@ jobs:
             local_data_anchors = $globalManifest.local_data_anchors
             global_settlement = $globalManifest.settlement
             globals_pat_sha256 = (Get-FileHash "$env:OUT_ROOT\unreal-globals-win64.pat" -Algorithm SHA256).Hash.ToLowerInvariant()
+            module_input_files = $moduleResult.inputs
+            module_output_lines = $moduleResult.lines
+            module_generated_lines = $moduleManifest.generated_lines
+            module_settlement = $moduleManifest.settlement
+            module_pat_sha256 = (Get-FileHash "$env:OUT_ROOT\unreal-module-win64.pat" -Algorithm SHA256).Hash.ToLowerInvariant()
+            module_pat_bytes = (Get-Item "$env:OUT_ROOT\unreal-module-win64.pat").Length
           }
           $summary | ConvertTo-Json -Depth 8 | Set-Content "$env:OUT_ROOT\unreal-pat-summary.json" -Encoding ascii
           $summary | ConvertTo-Json -Depth 8
@@ -286,7 +302,9 @@ jobs:
             "$env:OUT_ROOT\unreal-api-win64.pat",
             "$env:OUT_ROOT\unreal-api-win64.sources.json",
             "$env:OUT_ROOT\unreal-globals-win64.pat",
-            "$env:OUT_ROOT\unreal-globals-win64.sources.json"
+            "$env:OUT_ROOT\unreal-globals-win64.sources.json",
+            "$env:OUT_ROOT\unreal-module-win64.pat",
+            "$env:OUT_ROOT\unreal-module-win64.sources.json"
           )
           & $sevenZip a -t7z -mhe=on "-p$env:UE_PAT_KEY" $archive @evidence | Select-Object -Last 8
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
