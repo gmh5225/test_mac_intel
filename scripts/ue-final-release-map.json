@@ -1,0 +1,230 @@
+{
+  "4.0": {
+    "tag": "4.0.2-release",
+    "tag_ref": "488f3e727e5c02bbca9ba351ad26c39c5a5f150a",
+    "tag_type": "lightweight",
+    "commit": "488f3e727e5c02bbca9ba351ad26c39c5a5f150a"
+  },
+  "4.1": {
+    "tag": "4.1.1-release",
+    "tag_ref": "e0b4b20ae3e94b36f8b37d2fc5a7bb7c43ca2ff6",
+    "tag_type": "lightweight",
+    "commit": "e0b4b20ae3e94b36f8b37d2fc5a7bb7c43ca2ff6"
+  },
+  "4.2": {
+    "tag": "4.2.1-release",
+    "tag_ref": "a2a5e2711ea27d0ecaaca2527f39243c8aba6115",
+    "tag_type": "lightweight",
+    "commit": "a2a5e2711ea27d0ecaaca2527f39243c8aba6115"
+  },
+  "4.3": {
+    "tag": "4.3.1-release",
+    "tag_ref": "98a5131cc7c8cb4c10e9d9cbb14b2d04b9c76c27",
+    "tag_type": "lightweight",
+    "commit": "98a5131cc7c8cb4c10e9d9cbb14b2d04b9c76c27"
+  },
+  "4.4": {
+    "tag": "4.4.3-release",
+    "tag_ref": "0a12a71bad53db4947370c278f372cb4b407ed55",
+    "tag_type": "lightweight",
+    "commit": "0a12a71bad53db4947370c278f372cb4b407ed55"
+  },
+  "4.5": {
+    "tag": "4.5.1-release",
+    "tag_ref": "890cefeee330dec714271af1cd07969f0a60848e",
+    "tag_type": "lightweight",
+    "commit": "890cefeee330dec714271af1cd07969f0a60848e"
+  },
+  "4.6": {
+    "tag": "4.6.1-release",
+    "tag_ref": "a56889f061d0d897f4bc3f1736afb27a0bf10358",
+    "tag_type": "lightweight",
+    "commit": "a56889f061d0d897f4bc3f1736afb27a0bf10358"
+  },
+  "4.7": {
+    "tag": "4.7.6-release",
+    "tag_ref": "e607ba4d978c08a26e8e8e629dec0884bb161770",
+    "tag_type": "lightweight",
+    "commit": "e607ba4d978c08a26e8e8e629dec0884bb161770"
+  },
+  "4.8": {
+    "tag": "4.8.3-release",
+    "tag_ref": "d049f041989d62f6d6d4840d58e084a52f0558a9",
+    "tag_type": "lightweight",
+    "commit": "d049f041989d62f6d6d4840d58e084a52f0558a9"
+  },
+  "4.9": {
+    "tag": "4.9.2-release",
+    "tag_ref": "bc977d8b723d03a225765ac3d5c4d5b06b692fda",
+    "tag_type": "annotated",
+    "commit": "a27ad66f0a075f3b74ef8f68a4b2b0da4882425e"
+  },
+  "4.10": {
+    "tag": "4.10.4-release",
+    "tag_ref": "82c6eea538307a7e5059086b9340a8f785e787d0",
+    "tag_type": "lightweight",
+    "commit": "82c6eea538307a7e5059086b9340a8f785e787d0"
+  },
+  "4.11": {
+    "tag": "4.11.2-release",
+    "tag_ref": "a52c974504fc8fafd58d23b57fca678fa768a3ef",
+    "tag_type": "annotated",
+    "commit": "c07c63dcdedb7e8ced9a81dfb864505d5db5afa3"
+  },
+  "4.12": {
+    "tag": "4.12.5-release",
+    "tag_ref": "ace17d4c5f72eac856b139f011545e13afb3c711",
+    "tag_type": "annotated",
+    "commit": "a208e88e79be953f00b034ed4554276d5df70e95"
+  },
+  "4.13": {
+    "tag": "4.13.2-release",
+    "tag_ref": "2d8b15b29e80a86ff06a3332e6ed0f89edbcc598",
+    "tag_type": "annotated",
+    "commit": "b0ab09624e14c9dcf58bb6c63ae4d880361403e7"
+  },
+  "4.14": {
+    "tag": "4.14.3-release",
+    "tag_ref": "7afea14c9d49e5eb4cea2179fd6045a81bdeedc0",
+    "tag_type": "annotated",
+    "commit": "0f251f67cbcda3832e640de58582e0ee915969cd"
+  },
+  "4.15": {
+    "tag": "4.15.3-release",
+    "tag_ref": "45b44a7d0a673026332a2f11d80ad762a1b82d4c",
+    "tag_type": "annotated",
+    "commit": "1af04ab337a53d1c734bca4698f3a7b39fdc303f"
+  },
+  "4.16": {
+    "tag": "4.16.3-release",
+    "tag_ref": "d12c56b5315c5073b17d8b689ae5831cc334e3ad",
+    "tag_type": "annotated",
+    "commit": "534456f5a4f2898aeb8059118ee1c1a9fbe691eb"
+  },
+  "4.17": {
+    "tag": "4.17.2-release",
+    "tag_ref": "fbee937b71554ed7aa6e456591f870944b9c83f0",
+    "tag_type": "annotated",
+    "commit": "8c46d0805b8efa845cc693b76030b7cab2796c0a"
+  },
+  "4.18": {
+    "tag": "4.18.3-release",
+    "tag_ref": "1222d6579a6d6d5e7200b026ae71d834b015a238",
+    "tag_type": "annotated",
+    "commit": "0a14a8d537a31ecc77488ced41dbaa0166612ef8"
+  },
+  "4.19": {
+    "tag": "4.19.2-release",
+    "tag_ref": "c49ca9c19cd18f739c61af5c9be121a75acc6c64",
+    "tag_type": "annotated",
+    "commit": "b243bb66ce6eef74caac71282b566f1b39661e87"
+  },
+  "4.20": {
+    "tag": "4.20.3-release",
+    "tag_ref": "72680e7588fa5587cffdd25147785977083cc997",
+    "tag_type": "annotated",
+    "commit": "5e997dc7b5a4efb7f1be22fa8c4875c9c0034394"
+  },
+  "4.21": {
+    "tag": "4.21.2-release",
+    "tag_ref": "d15bb4ed2f5ec2d910588fed11fe5f624229d374",
+    "tag_type": "annotated",
+    "commit": "811c1ce579564fa92ecc22d9b70cbe9c8a8e4b9a"
+  },
+  "4.22": {
+    "tag": "4.22.3-release",
+    "tag_ref": "f6e9ea325f0c2a4cfc81257e9d7d3cbd72f11a23",
+    "tag_type": "annotated",
+    "commit": "375ba9730e72bf85b383c07a5e4a7ba98774bcb9"
+  },
+  "4.23": {
+    "tag": "4.23.1-release",
+    "tag_ref": "25cf738dba24b0e7f392876e46856676d886ab7a",
+    "tag_type": "annotated",
+    "commit": "5677c544747daa1efc3b5ede31642176644518a6"
+  },
+  "4.24": {
+    "tag": "4.24.3-release",
+    "tag_ref": "bb5f4d9e93defd440f75b47b5b8db415e2cf8697",
+    "tag_type": "annotated",
+    "commit": "feeb3c7469e8e881cd4fb67dbcd830d6f94e5e8b"
+  },
+  "4.25": {
+    "tag": "4.25.4-release",
+    "tag_ref": "77a1dd751a72054d19b1751581f6ec7388ba57c7",
+    "tag_type": "annotated",
+    "commit": "2671f219561dbcebf9777275e5ff62c7f84668a8"
+  },
+  "4.26": {
+    "tag": "4.26.2-release",
+    "tag_ref": "c3caf7b6bf12ae4c8e09b606f10a09776b4d1f38",
+    "tag_type": "lightweight",
+    "commit": "c3caf7b6bf12ae4c8e09b606f10a09776b4d1f38"
+  },
+  "4.27": {
+    "tag": "4.27.2-release",
+    "tag_ref": "0b760823284f22fefa8513a31843e5af416493b6",
+    "tag_type": "annotated",
+    "commit": "d94b38ae3446da52224bedd2568c078f828b4039"
+  },
+  "5.0": {
+    "tag": "5.0.3-release",
+    "tag_ref": "66aa5d954f46bb2b46abae064221af579d837ee8",
+    "tag_type": "annotated",
+    "commit": "d9d435c9c280b99a6c679b517adedd3f4b02cfd7"
+  },
+  "5.1": {
+    "tag": "5.1.1-release",
+    "tag_ref": "bd14f12b6ec2153ef168a4ae958be8f68d3cd68b",
+    "tag_type": "annotated",
+    "commit": "5ca9da84c694c6eee288c30a547fcaa1a40aed9b"
+  },
+  "5.2": {
+    "tag": "5.2.1-release",
+    "tag_ref": "9f0f3602c8d2d3479263f06edbb3ed27b7ebd5c7",
+    "tag_type": "annotated",
+    "commit": "463443057fb97f1af0d2951705324ce8818d2a55"
+  },
+  "5.3": {
+    "tag": "5.3.2-release",
+    "tag_ref": "09004393eaf3a1b4fc070dffe1ef892a1344faea",
+    "tag_type": "annotated",
+    "commit": "072300df18a94f18077ca20a14224b5d99fee872"
+  },
+  "5.4": {
+    "tag": "5.4.4-release",
+    "tag_ref": "272f9f46f6c191dc4742e6512d99f1e8fc7dc9b6",
+    "tag_type": "annotated",
+    "commit": "40eea367040d50aadd9f030ed5909fc890c159c2"
+  },
+  "5.5": {
+    "tag": "5.5.4-release",
+    "tag_ref": "f05afee3d173d875e6c92ca5999efd9f6eb254e4",
+    "tag_type": "annotated",
+    "commit": "2d53fcab0066b1f16dd956b227720841cad0f6f7"
+  },
+  "5.6": {
+    "tag": "5.6.1-release",
+    "tag_ref": "cef1527368284855f68e631bec945b262bdfb050",
+    "tag_type": "annotated",
+    "commit": "6978b63c8951e57d97048d8424a0bebd637dde1d"
+  },
+  "5.7": {
+    "tag": "5.7.4-release",
+    "tag_ref": "9222b05dd9b7d87d329b2df924ef85fb212b882b",
+    "tag_type": "annotated",
+    "commit": "260bb2e1c5610b31c63a36206eedd289409c5f11"
+  },
+  "5.8": {
+    "tag": "5.8.4-release",
+    "tag_ref": "82f8143183f2244176f775ad5a13e8a0224c8f81",
+    "tag_type": "annotated",
+    "commit": "f45729c0b6f097038e72b52d366a62baeca3275b"
+  },
+  "5.9": {
+    "tag": "5.9.0-release",
+    "tag_ref": "235cb0df573cd3c0608881169a47407e64f4b28e",
+    "tag_type": "annotated",
+    "commit": "3eff67728f3af055923319b71972e86b39cc77bd"
+  }
+}
