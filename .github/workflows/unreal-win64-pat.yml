@@ -317,7 +317,7 @@ jobs:
           if (Test-Path $header) {
             $text = Get-Content $header -Raw
             $old = '#elif __has_feature(address_sanitizer)'
-            $new = '#elif defined(__has_feature) && __has_feature(address_sanitizer)'
+            $new = '#elif 0'
             if ($text.Contains($old)) {
               $text = $text.Replace($old, $new)
               Set-Content $header $text -NoNewline
