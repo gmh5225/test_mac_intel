@@ -8,6 +8,11 @@ on:
         required: true
         type: string
         default: "57158df66100894d30bfab1ef1050c8ca62b4707"
+      engine_series:
+        description: "Unreal Engine minor series label"
+        required: true
+        type: string
+        default: "5.9"
       signatures_ref:
         description: "NeverSight/signatures branch, tag, or commit"
         required: true
@@ -23,6 +28,7 @@ jobs:
     timeout-minutes: 360
     env:
       ENGINE_COMMIT: ${{ inputs.engine_commit }}
+      ENGINE_SERIES: ${{ inputs.engine_series }}
       UE_ROOT: C:\ue
       OUT_ROOT: C:\ue-pat-output
     steps:
@@ -57,8 +63,12 @@ jobs:
         timeout-minutes: 90
         run: |
           Set-Location "$env:UE_ROOT"
-          $gitdeps = "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64\GitDependencies.exe"
-          if (-not (Test-Path $gitdeps)) { throw "GitDependencies.exe not found: $gitdeps" }
+          $gitdepsCandidates = @(
+            "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64\GitDependencies.exe",
+            "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe"
+          )
+          $gitdeps = $gitdepsCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $gitdeps) { throw "GitDependencies.exe not found below Engine\Binaries\DotNET" }
           $arguments = @(
             "--force",
             "--threads=4",
@@ -141,8 +151,9 @@ jobs:
             Write-Host "GitDependencies exited with $code"
           }
           if ($code -ne 0) { exit $code }
-          $dotnet = "$env:UE_ROOT\Engine\Binaries\ThirdParty\DotNet\10.0\win-x64\dotnet.exe"
-          if (-not (Test-Path $dotnet)) { throw "Bundled .NET runtime missing after dependency setup: $dotnet" }
+          $dotnet = Get-ChildItem "$env:UE_ROOT\Engine\Binaries\ThirdParty\DotNet" -Recurse -Filter dotnet.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'win(64|-x64)' } | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $dotnet) { throw "Bundled Windows .NET runtime missing after dependency setup" }
           & $dotnet --info | Select-Object -First 8
 
       - name: Generate project files
@@ -153,23 +164,31 @@ jobs:
           cmd /c GenerateProjectFiles.bat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build UnrealGame Win64 Development
+      - name: Build game modules Win64 Development
         shell: pwsh
         timeout-minutes: 240
         run: |
           Set-Location "$env:UE_ROOT"
-          cmd /c "Engine\Build\BatchFiles\Build.bat UnrealGame Win64 Development -WaitMutex -NoLink -Module=Core+CoreUObject+Engine+UMG"
+          $target = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Game' } else { 'UnrealGame' }
+          "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink -Module=Core+CoreUObject+Engine+UMG"
           $buildCode = $LASTEXITCODE
-          Write-Host "UnrealGame compile exited with $buildCode; object scan validates required coverage"
-          $objects = Get-ChildItem "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development" -Recurse -Filter *.obj -ErrorAction SilentlyContinue
+          Write-Host "$target compile exited with $buildCode; object scan validates required coverage"
+          $bases = @(
+            "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\$target\Development",
+            "$env:UE_ROOT\Engine\Intermediate\Build\Win64\$target\Development"
+          )
+          $objectRoot = $bases | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if ($objectRoot) { "UE_OBJECT_ROOT_SOURCE=$objectRoot" | Out-File -Append -Encoding ascii $env:GITHUB_ENV }
+          $objects = if ($objectRoot) { Get-ChildItem $objectRoot -Recurse -Filter *.obj -ErrorAction SilentlyContinue } else { @() }
           if (-not $objects -and $buildCode -ne 0) { exit $buildCode }
 
       - name: Preserve objects and free engine tree
         shell: pwsh
         timeout-minutes: 30
         run: |
-          $objects = "$env:UE_ROOT\Engine\Intermediate\Build\Win64\x64\UnrealGame\Development"
-          if (-not (Test-Path $objects)) { throw "Object intermediate directory not found: $objects" }
+          $objects = $env:UE_OBJECT_ROOT_SOURCE
+          if (-not $objects -or -not (Test-Path $objects)) { throw "Object intermediate directory not found" }
           Remove-Item C:\ue-objects -Recurse -Force -ErrorAction SilentlyContinue
           Move-Item $objects C:\ue-objects
           cmd /c rmdir /s /q "C:\ue"
@@ -259,7 +278,7 @@ jobs:
           $moduleResult = Get-Content "$env:OUT_ROOT\unreal-module-generate.json" | ConvertFrom-Json
           $summary = [ordered]@{
             engine_commit = $env:ENGINE_COMMIT
-            target = "UnrealGame Win64 Development"
+            target = "$env:UE_TARGET Win64 Development"
             candidate_files = $scan.candidate_files
             input_files = $result.inputs
             output_lines = $result.lines
