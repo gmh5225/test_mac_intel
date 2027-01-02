@@ -71,6 +71,16 @@ jobs:
           if ($head -ne $env:ENGINE_COMMIT) { throw "Unexpected Unreal Engine commit $head" }
           Write-Host "Unreal Engine commit: $head"
 
+      - name: Rebase UE4 dependencies onto live Epic CDN blobs
+        if: startsWith(inputs.engine_series, '4.')
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $scriptPath = Join-Path $env:RUNNER_TEMP 'rebase_ue_gitdeps.py'
+          Invoke-WebRequest "https://raw.githubusercontent.com/gmh5225/test_mac_intel/$env:GITHUB_SHA/scripts/rebase_ue_gitdeps.py" -OutFile $scriptPath
+          python $scriptPath "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml" "https://raw.githubusercontent.com/UnrealEngine/UnrealEngine/a1b9077dc55da607a181c09d964336f6ee50df0f/Engine/Build/Commit.gitdeps.xml"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Remove known-dead dependency packs
         shell: pwsh
         run: |
