@@ -341,6 +341,17 @@ jobs:
             --neverd-source /home/runner/NeverD \
             > "$OUT_ROOT/unreal-pat-generate.json"
 
+      - name: Generate and verify full module PAT
+        shell: bash
+        timeout-minutes: 120
+        run: |
+          python3 /home/runner/signatures/scripts/unreal_pat.py generate-module /home/runner/ue-macos-x64-extracted/objects \
+            --sigmaker "$NEVERD_EXE" \
+            --output "$OUT_ROOT/unreal-module-macos-x64.pat" \
+            --machine x64 --tail 0 --compact \
+            --neverd-source /home/runner/NeverD \
+            > "$OUT_ROOT/unreal-module-generate.json"
+
       - name: Summarize coverage
         shell: bash
         run: |
@@ -351,6 +362,8 @@ jobs:
           scan = json.loads((root / "unreal-object-scan.json").read_text())
           manifest = json.loads((root / "unreal-api-macos-x64.sources.json").read_text())
           result = json.loads((root / "unreal-pat-generate.json").read_text())
+          module_manifest = json.loads((root / "unreal-module-macos-x64.sources.json").read_text())
+          module_result = json.loads((root / "unreal-module-generate.json").read_text())
           summary = {
               "engine_commit": os.environ["ENGINE_COMMIT"],
               "target": "UnrealGame Mac Development x64",
@@ -361,6 +374,12 @@ jobs:
               "missing_symbols": result["missing_symbols"],
               "settlement": manifest["settlement"],
               "pat_sha256": hashlib.sha256((root / "unreal-api-macos-x64.pat").read_bytes()).hexdigest(),
+              "module_input_files": module_result["inputs"],
+              "module_output_lines": module_result["lines"],
+              "module_generated_lines": module_manifest["generated_lines"],
+              "module_settlement": module_manifest["settlement"],
+              "module_pat_sha256": hashlib.sha256((root / "unreal-module-macos-x64.pat").read_bytes()).hexdigest(),
+              "module_pat_bytes": (root / "unreal-module-macos-x64.pat").stat().st_size,
           }
           text = json.dumps(summary, indent=2)
           (root / "unreal-pat-summary.json").write_text(text + "\n")
@@ -384,6 +403,8 @@ jobs:
           with py7zr.SevenZipFile(archive, "w", password=os.environ["UE_PAT_KEY"]) as output:
               output.write(root / "unreal-api-macos-x64.pat", "unreal-api-macos-x64.pat")
               output.write(root / "unreal-api-macos-x64.sources.json", "unreal-api-macos-x64.sources.json")
+              output.write(root / "unreal-module-macos-x64.pat", "unreal-module-macos-x64.pat")
+              output.write(root / "unreal-module-macos-x64.sources.json", "unreal-module-macos-x64.sources.json")
           if not archive.is_file():
               raise SystemExit("Encrypted PAT archive missing")
           PY
