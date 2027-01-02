@@ -22,6 +22,7 @@ jobs:
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
         with:
           arch: ${{ matrix.arch }}
+      - run: choco install nasm -y --no-progress; "C:\Program Files\NASM" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - name: Build libraries and probes
         run: python -u neverd-gaps/scripts/build_user_library_probes.py ${{ matrix.arch }} --output out --work src --legacy
       - name: Retain libraries and probes

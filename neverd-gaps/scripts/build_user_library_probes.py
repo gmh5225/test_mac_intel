@@ -7,6 +7,7 @@ Run from a Visual Studio developer prompt for the target architecture:
 
 Training builds leave `<name>.lib` beside `<name>-<arch>-probe.{exe,map}`.
 Builds named `held*` are evaluation only and leave just the probe.
+`--legacy` builds OpenSSL from source and needs Perl and NASM on PATH.
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from pathlib import Path
 PROBES = Path(__file__).resolve().parents[1] / "validation" / "user-library"
 
 SOURCES = {
+    "openssl-1.1.0k": ("https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_0k/openssl-1.1.0k.tar.gz",
+                       "efa4965f4f773574d6cbda1cf874dbbe455ab1c0d4f906115f867d30444470b1"),
     "openssl-1.1.0l": ("https://github.com/openssl/openssl/releases/download/OpenSSL_1_1_0l/openssl-1.1.0l.tar.gz",
                        "74a2f756c64fd7386a29184dc0344f4831192d61dc2481a93a4c5dd727f41148"),
     "protobuf-2.6.0": ("https://github.com/protocolbuffers/protobuf/releases/download/v2.6.0/protobuf-2.6.0.tar.gz",
@@ -221,9 +224,11 @@ class Builder:
 
     def openssl110(self, name):
         package = self.nuget("openssl110g_static_vc140_md", "1.1.0") / f"build/native/{self.arch}"
-        width = self.arch[1:]
+        width = "64" if self.arch == "x64" else "32"
         libs = [package / f"lib/lib{part}{width}MT.lib" for part in ("ssl", "crypto")]
-        self.probe(name, "openssl_probe.c", [package / "include"], [*libs, *SSL_LIBS])
+        # Despite the package name, its objects come from Visual Studio 2013.
+        self.probe(name, "openssl110_probe.c", [package / "include"],
+                   [*libs, *SSL_LIBS, "legacy_stdio_definitions.lib"])
 
     def openssl_source(self, name, version):
         root = self.source(f"openssl-{version}")
@@ -262,11 +267,8 @@ class Builder:
 
 def legacy_tasks(b: Builder):
     return [lambda: b.openssl110("ssl110g"),
-            lambda: b.protobuf2_nuget("pb261v140"),
-            lambda: b.protobuf2("pb261", "2.6.1"),
-            lambda: b.protobuf2("heldpb260", "2.6.0"),
-            lambda: b.boost("heldboost163", "vc140", "1.63.0"),
-            lambda: b.openssl_source("heldssl110l", "1.1.0l")]
+            lambda: b.openssl_source("ssl110l", "1.1.0l"),
+            lambda: b.openssl_source("heldssl110k", "1.1.0k")]
 
 
 def tasks(b: Builder):
