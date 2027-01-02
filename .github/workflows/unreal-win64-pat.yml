@@ -189,11 +189,13 @@ jobs:
             "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies\win-x64\GitDependencies.exe",
             "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe"
           )
+          $usingLegacyGitDependencies = $false
           if ($env:ENGINE_SERIES -in @('4.6', '4.7', '4.8', '4.9', '4.10')) {
             $gitdeps411Url = 'https://api.github.com/repos/EpicGames/UnrealEngine/contents/Engine/Binaries/DotNET/GitDependencies.exe?ref=c07c63dcdedb7e8ced9a81dfb864505d5db5afa3'
             $gitdepsHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/vnd.github.raw+json' }
             Invoke-WebRequest $gitdeps411Url -Headers $gitdepsHeaders -OutFile "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe"
             $gitdepsCandidates = @("$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe") + ($gitdepsCandidates | Where-Object { $_ -ne "$env:UE_ROOT\Engine\Binaries\DotNET\GitDependencies.exe" })
+            $usingLegacyGitDependencies = $true
             Write-Host 'Using UE4.11-era GitDependencies for hash-exact legacy dependency packs'
           }
           $gitdeps = $gitdepsCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -275,6 +277,10 @@ jobs:
             if ($root -match '/(linux|mac-arm64|mac-x64|win-arm64)$') {
               $arguments += "--exclude=/$root"
             }
+          }
+          if ($usingLegacyGitDependencies) {
+            $arguments = @($arguments | Where-Object { $_ -ne '--http-timeout-multiplier=1' })
+            Write-Host 'Removed unsupported timeout argument for legacy GitDependencies'
           }
           Write-Host "Dynamic dotnet exclusions: $(@($arguments | Where-Object { $_ -like '--exclude=/Engine/Binaries/ThirdParty/DotNet/*' }).Count)"
           $code = 1
