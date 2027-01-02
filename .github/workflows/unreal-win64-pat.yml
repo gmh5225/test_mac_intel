@@ -358,7 +358,7 @@ jobs:
           if (-not (Test-Path "$env:UE_ROOT\Engine\Binaries\DotNET\UnrealBuildTool.exe")) { throw 'UnrealBuildTool.exe was not produced' }
 
       - name: Generate project files
-        if: not startsWith(inputs.engine_series, '4.')
+        if: !startsWith(inputs.engine_series, '4.')
         shell: pwsh
         timeout-minutes: 30
         run: |
