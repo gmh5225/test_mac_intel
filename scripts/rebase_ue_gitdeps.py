@@ -15,6 +15,11 @@ import xml.etree.ElementTree as ET
 
 KNOWN_DEAD_PACKS = {"60079f44b8b7b6c3f432fb78bff5b16074a33000"}
 
+# Build-tool-only compatibility substitutions. cl-filter.exe does not compile or
+# link engine objects; it only launches MSVC and filters diagnostics. UE4.26/5.0
+# expect a retired build of this wrapper, while UE5.1+ use the currently live one.
+BUILD_TOOL_SUBSTITUTIONS = {"Engine/Build/Windows/cl-filter/cl-filter.exe"}
+
 
 def load_xml(source):
     if source.startswith(("http://", "https://")):
@@ -50,20 +55,32 @@ def main():
     old_files = [dict(row.attrib) for row in array_element(old_root, "Files")]
     reference_blobs = {}
     reference_packs = {}
+    reference_files = {}
     for row in array_element(reference_root, "Blobs"):
         if row.attrib.get("PackHash") not in KNOWN_DEAD_PACKS:
             reference_blobs[row.attrib["Hash"]] = dict(row.attrib)
     for row in array_element(reference_root, "Packs"):
         if row.attrib.get("Hash") not in KNOWN_DEAD_PACKS:
             reference_packs[row.attrib["Hash"]] = dict(row.attrib)
+    for row in array_element(reference_root, "Files"):
+        if row.attrib.get("Hash") in reference_blobs:
+            reference_files[row.attrib["Name"]] = dict(row.attrib)
 
     retained_files = []
     missing_files = []
+    substituted_files = []
     for row in old_files:
         if row.get("Hash") in reference_blobs:
             retained_files.append(row)
-        else:
-            missing_files.append(row)
+            continue
+        reference = reference_files.get(row.get("Name", ""))
+        if row.get("Name") in BUILD_TOOL_SUBSTITUTIONS and reference:
+            substituted = dict(row)
+            substituted["Hash"] = reference["Hash"]
+            retained_files.append(substituted)
+            substituted_files.append(row["Name"])
+            continue
+        missing_files.append(row)
 
     retained_hashes = {row["Hash"] for row in retained_files}
     blobs = []
@@ -95,6 +112,9 @@ def main():
 
     print(f"retained exact-hash files: {len(retained_files)}")
     print(f"omitted unavailable files: {len(missing_files)}")
+    print(f"substituted build-tool files: {len(substituted_files)}")
+    for name in substituted_files:
+        print(f"substituted build-tool file: {name}")
     print(f"referenced live packs: {len(packs)}")
     print(f"pack upper-bound compressed bytes: {compressed}")
     print(f"pack upper-bound uncompressed bytes: {uncompressed}")

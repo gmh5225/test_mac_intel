@@ -146,7 +146,6 @@ jobs:
             "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-arm64",
             "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/mac-x64",
             "--exclude=/Engine/Binaries/ThirdParty/DotNet/10.0/win-arm64",
-            "--exclude=/Engine/Source/ThirdParty/Intel/Embree",
             "--exclude=/Engine/Source/ThirdParty/Intel/oneAPILevelZero",
             "--exclude=/Engine/Source/ThirdParty/Intel/ISPCTexComp",
             "--exclude=/Engine/Source/ThirdParty/Intel/ISPC/ispc-1.16.1",
@@ -220,6 +219,16 @@ jobs:
             Write-Host "No bundled Windows .NET runtime; older engines use .NET Framework MSBuild"
           }
 
+      - name: Install .NET Core 3.1 runtime for early UE5
+        if: inputs.engine_series == '5.0' || inputs.engine_series == '5.1'
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $installer = Join-Path $env:RUNNER_TEMP 'dotnet-runtime-3.1.32-win-x64.exe'
+          Invoke-WebRequest "https://builds.dotnet.microsoft.com/dotnet/Runtime/3.1.32/dotnet-runtime-3.1.32-win-x64.exe" -OutFile $installer
+          $install = Start-Process $installer -ArgumentList '/install','/quiet','/norestart' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { exit $install.ExitCode }
+
       - name: Limit managed Oodle copies to Win64
         shell: pwsh
         run: |
@@ -246,7 +255,7 @@ jobs:
         timeout-minutes: 240
         run: |
           Set-Location "$env:UE_ROOT"
-          $target = if ($env:ENGINE_SERIES -like '4.*') { 'UE4Game' } else { 'UnrealGame' }
+          $target = if ($env:ENGINE_SERIES -like '4.*' -or $env:ENGINE_SERIES -eq '5.0') { 'UE4Game' } else { 'UnrealGame' }
           "UE_TARGET=$target" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
           cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink -Module=Core -Module=CoreUObject -Module=Engine -Module=UMG"
           $buildCode = $LASTEXITCODE
