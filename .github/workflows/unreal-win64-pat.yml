@@ -91,10 +91,36 @@ jobs:
           $headers = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
           $release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/${{ inputs.release_tag }}"
           $asset = @($release.assets | Where-Object { $_.name -eq 'Commit.gitdeps.xml' }) | Select-Object -First 1
-          if (-not $asset) { throw "Official release ${{ inputs.release_tag }} has no Commit.gitdeps.xml asset" }
+          if (-not $asset) {
+            $required = @($release.assets | Where-Object { $_.name -like 'Required_*of2.zip' })
+            if ($required.Count -eq 2) {
+              Write-Host "Official release ${{ inputs.release_tag }} uses zip dependencies instead of Commit.gitdeps.xml"
+              return
+            }
+            throw "Official release ${{ inputs.release_tag }} has no Commit.gitdeps.xml asset"
+          }
           $downloadHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/octet-stream' }
           Invoke-WebRequest -Headers $downloadHeaders $asset.url -OutFile "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml"
           Write-Host "Using official dependency manifest asset $($asset.id) for ${{ inputs.release_tag }}"
+
+      - name: Download and extract official zip dependencies
+        if: inputs.engine_series == '4.0' || inputs.engine_series == '4.1' || inputs.engine_series == '4.2' || inputs.engine_series == '4.3' || inputs.engine_series == '4.4' || inputs.engine_series == '4.5'
+        shell: pwsh
+        timeout-minutes: 90
+        run: |
+          $headers = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+          $release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/${{ inputs.release_tag }}"
+          $required = @($release.assets | Where-Object { $_.name -like 'Required_*of2.zip' } | Sort-Object name)
+          if ($required.Count -ne 2) { throw "Expected two official Required dependency zips for ${{ inputs.release_tag }}" }
+          $downloadHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/octet-stream' }
+          foreach ($asset in $required) {
+            $zip = Join-Path $env:RUNNER_TEMP $asset.name
+            Write-Host "Downloading $($asset.name) ($($asset.size) bytes)"
+            Invoke-WebRequest -Headers $downloadHeaders $asset.url -OutFile $zip
+            Write-Host "Extracting $($asset.name)"
+            Expand-Archive $zip -DestinationPath "$env:UE_ROOT" -Force
+            Remove-Item $zip -Force
+          }
 
       - name: Rebase retired dependencies onto live Epic CDN blobs
         if: inputs.release_tag == '' && (startsWith(inputs.engine_series, '4.') || inputs.engine_series == '5.0' || inputs.engine_series == '5.1' || inputs.engine_series == '5.2' || inputs.engine_series == '5.3')
@@ -110,6 +136,10 @@ jobs:
         shell: pwsh
         run: |
           $manifestPath = "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml"
+          if (-not (Test-Path $manifestPath)) {
+            Write-Host "No gitdeps manifest present; zip dependency layout"
+            return
+          }
           [xml]$manifest = Get-Content $manifestPath -Raw
           $deadPacks = @('60079f44b8b7b6c3f432fb78bff5b16074a33000')
           $deadBlobHashes = @()
@@ -135,6 +165,7 @@ jobs:
           $manifest.Save($manifestPath)
 
       - name: Download Unreal dependencies
+        if: inputs.engine_series != '4.0' && inputs.engine_series != '4.1' && inputs.engine_series != '4.2' && inputs.engine_series != '4.3' && inputs.engine_series != '4.4' && inputs.engine_series != '4.5'
         shell: pwsh
         timeout-minutes: 90
         run: |
