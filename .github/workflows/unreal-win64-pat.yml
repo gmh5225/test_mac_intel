@@ -385,85 +385,86 @@ jobs:
             $initializeReturn = 'int'
             $initializeResult = 'return 2;'
           }
-          $rpcStub = @'
-using System;
-using System.Collections;
-
-namespace UnrealBuildTool
-{
-    public class RPCUtilHelper
-    {
-        [Flags]
-        public enum ECopyOptions
-        {
-            None = 0,
-            IsUpload = 1 << 0,
-            DoNotReplace = 1 << 1,
-            DoNotUnpack = 1 << 2
-        }
-
-        static public __INITIALIZE_RETURN__ Initialize(string InMacName)
-        {
-            __INITIALIZE_RESULT__
-        }
-
-        public static void OnThreadComplete()
-        {
-        }
-
-        static public void RPCActionHandler(Action Action, out int ExitCode, out string Output)
-        {
-            ExitCode = -1;
-            Output = "RPC remote builds are unavailable in this local object-only build";
-        }
-
-        public static bool GetRemoteFileInfo(string RemotePath, out DateTime ModificationTime, out long Length)
-        {
-            ModificationTime = DateTime.MinValue;
-            Length = 0;
-            return false;
-        }
-
-        public static void MakeDirectory(string Directory)
-        {
-        }
-
-        public static void CopyFile(string Source, string Dest, bool bIsUpload)
-        {
-        }
-
-        public static void CopyDirectory(string Source, string Dest, ECopyOptions Options)
-        {
-        }
-
-        public static void BatchUpload(string[] Commands)
-        {
-        }
-
-        public static void BatchFileInfo(FileItem[] Files)
-        {
-        }
-
-        public static int GetCommandSlots()
-        {
-            return 1;
-        }
-
-        public static Hashtable Command(string WorkingDirectory, string CommandWithArgs, string RemoteOutputPath)
-        {
-            return Command(WorkingDirectory, CommandWithArgs, string.Empty, RemoteOutputPath);
-        }
-
-        public static Hashtable Command(string WorkingDirectory, string Command, string CommandArgs, string RemoteOutputPath)
-        {
-            Hashtable Results = new Hashtable();
-            Results["ExitCode"] = (long)-1;
-            Results["CommandOutput"] = string.Empty;
-            return Results;
-        }
-    }
-}
-'@
+          $rpcStubLines = @(
+            'using System;'
+            'using System.Collections;'
+            ''
+            'namespace UnrealBuildTool'
+            '{'
+            '    public class RPCUtilHelper'
+            '    {'
+            '        [Flags]'
+            '        public enum ECopyOptions'
+            '        {'
+            '            None = 0,'
+            '            IsUpload = 1 << 0,'
+            '            DoNotReplace = 1 << 1,'
+            '            DoNotUnpack = 1 << 2'
+            '        }'
+            ''
+            '        static public __INITIALIZE_RETURN__ Initialize(string InMacName)'
+            '        {'
+            '            __INITIALIZE_RESULT__'
+            '        }'
+            ''
+            '        public static void OnThreadComplete()'
+            '        {'
+            '        }'
+            ''
+            '        static public void RPCActionHandler(Action Action, out int ExitCode, out string Output)'
+            '        {'
+            '            ExitCode = -1;'
+            '            Output = "RPC remote builds are unavailable in this local object-only build";'
+            '        }'
+            ''
+            '        public static bool GetRemoteFileInfo(string RemotePath, out DateTime ModificationTime, out long Length)'
+            '        {'
+            '            ModificationTime = DateTime.MinValue;'
+            '            Length = 0;'
+            '            return false;'
+            '        }'
+            ''
+            '        public static void MakeDirectory(string Directory)'
+            '        {'
+            '        }'
+            ''
+            '        public static void CopyFile(string Source, string Dest, bool bIsUpload)'
+            '        {'
+            '        }'
+            ''
+            '        public static void CopyDirectory(string Source, string Dest, ECopyOptions Options)'
+            '        {'
+            '        }'
+            ''
+            '        public static void BatchUpload(string[] Commands)'
+            '        {'
+            '        }'
+            ''
+            '        public static void BatchFileInfo(FileItem[] Files)'
+            '        {'
+            '        }'
+            ''
+            '        public static int GetCommandSlots()'
+            '        {'
+            '            return 1;'
+            '        }'
+            ''
+            '        public static Hashtable Command(string WorkingDirectory, string CommandWithArgs, string RemoteOutputPath)'
+            '        {'
+            '            return Command(WorkingDirectory, CommandWithArgs, string.Empty, RemoteOutputPath);'
+            '        }'
+            ''
+            '        public static Hashtable Command(string WorkingDirectory, string Command, string CommandArgs, string RemoteOutputPath)'
+            '        {'
+            '            Hashtable Results = new Hashtable();'
+            '            Results["ExitCode"] = (long)-1;'
+            '            Results["CommandOutput"] = string.Empty;'
+            '            return Results;'
+            '        }'
+            '    }'
+            '}'
+          )
+          $rpcStub = ($rpcStubLines -join [Environment]::NewLine)
           $rpcStub = $rpcStub.Replace('__INITIALIZE_RETURN__', $initializeReturn).Replace('__INITIALIZE_RESULT__', $initializeResult)
           Set-Content "Programs\UnrealBuildTool\System\RPCUtilHelper.cs" $rpcStub
           Write-Host "Building legacy UnrealBuildTool against $targetFramework reference assemblies"
