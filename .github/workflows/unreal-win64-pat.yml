@@ -219,6 +219,20 @@ jobs:
             Write-Host "No bundled Windows .NET runtime; older engines use .NET Framework MSBuild"
           }
 
+      - name: Skip runtime dependency staging for object-only build
+        shell: pwsh
+        run: |
+          $targetRules = "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\Configuration\UEBuildTarget.cs"
+          $text = Get-Content $targetRules -Raw
+          $binaryCall = 'Binary.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
+          $toolchainCall = 'TargetToolChain.PrepareRuntimeDependencies(RuntimeDependencies, RuntimeDependencyTargetFileToSourceFile, ExeDir);'
+          $count = ([regex]::Matches($text, [regex]::Escape($binaryCall))).Count + ([regex]::Matches($text, [regex]::Escape($toolchainCall))).Count
+          if ($count -ne 2) { throw "Expected two runtime dependency preparation calls in UEBuildTarget.cs, found $count" }
+          $text = $text.Replace($binaryCall, '// PAT-NOLINK: ' + $binaryCall)
+          $text = $text.Replace($toolchainCall, '// PAT-NOLINK: ' + $toolchainCall)
+          Set-Content $targetRules $text -NoNewline
+          Write-Host "Disabled runtime dependency staging for -NoLink object generation"
+
       - name: Install .NET Core 3.1 runtime for early UE5
         if: inputs.engine_series == '5.0' || inputs.engine_series == '5.1'
         shell: pwsh
