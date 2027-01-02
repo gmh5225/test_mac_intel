@@ -160,7 +160,7 @@ jobs:
         run: |
           cd "$UE_ROOT"
           set +e
-          ./Engine/Build/BatchFiles/Mac/Build.sh UnrealGame Mac Development -WaitMutex -NoLink -Module=CoreUObject+Engine+UMG -architecture=host
+          ./Engine/Build/BatchFiles/Mac/Build.sh UnrealGame Mac Development -WaitMutex -NoLink -Module=Core -Module=CoreUObject -Module=Engine -Module=UMG -architecture=host
           build_code=$?
           set -e
           echo "UnrealGame compile exited with $build_code; object scan validates required coverage"

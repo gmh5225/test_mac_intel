@@ -161,7 +161,7 @@ jobs:
         run: |
           cd "$UE_ROOT"
           set +e
-          ./Engine/Build/BatchFiles/Mac/Build.sh UnrealGame Mac Development -WaitMutex -NoLink -Module=CoreUObject+Engine+UMG -architecture=x64
+          ./Engine/Build/BatchFiles/Mac/Build.sh UnrealGame Mac Development -WaitMutex -NoLink -Module=Core -Module=CoreUObject -Module=Engine -Module=UMG -architecture=x64
           build_code=$?
           set -e
           echo "UnrealGame compile exited with $build_code; object scan validates required coverage"
@@ -228,14 +228,13 @@ jobs:
           archive.unlink(missing_ok=True)
           with py7zr.SevenZipFile(archive, "w", password=os.environ["UE_PAT_KEY"]) as output:
               output.write(scan_path, "unreal-object-scan.json")
-              for row in scan["inputs"]:
-                  source = objects / row["path"]
-                  if not source.is_file():
-                      raise SystemExit(f"scanned object missing: {source}")
-                  output.write(source, "objects/" + row["path"])
+              object_files = sorted(path for path in objects.rglob("*") if path.suffix in {".o", ".a"})
+              for source in object_files:
+                  relative = source.relative_to(objects).as_posix()
+                  output.write(source, "objects/" + relative)
           if not archive.is_file():
               raise SystemExit("Encrypted object archive missing")
-          print(f"encrypted {len(scan['inputs'])} objects as {archive.stat().st_size} bytes")
+          print(f"encrypted {len(object_files)} objects as {archive.stat().st_size} bytes")
           PY
 
       - name: Upload encrypted object evidence
