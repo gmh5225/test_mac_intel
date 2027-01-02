@@ -348,16 +348,19 @@ jobs:
             $compilerSetup = "$env:UE_ROOT\Engine\Source\Runtime\Core\Public\Windows\WindowsPlatformCompilerSetup.h"
             if (Test-Path $compilerSetup) {
               $setupText = Get-Content $compilerSetup -Raw
-              if (-not $setupText.Contains('#pragma warning(disable : 4458)')) {
-                Add-Content $compilerSetup "`r`n#pragma warning(disable : 4458)"
+              if (-not $setupText.Contains('#pragma warning(disable : 4456 4457 4458 4464)')) {
+                Add-Content $compilerSetup "`r`n#pragma warning(disable : 4456 4457 4458 4464)"
                 Write-Host 'Disabled legacy shadow-member warning promotion'
               }
             }
             $externalExecution = "$env:UE_ROOT\Engine\Source\Programs\UnrealBuildTool\System\ExternalExecution.cs"
             if (Test-Path $externalExecution) {
               $executionText = Get-Content $externalExecution -Raw
-              $mutexLine = 'UBTArguments.Append(" -NoMutex");'
-              if (($executionText.Contains($mutexLine)) -and (-not $executionText.Contains('Environment.CommandLine.IndexOf("-nopch"'))) {
+              $mutexLine = $null
+              foreach ($mutexCandidate in @('UBTArguments.Append(" -NoMutex");', 'UBTArguments.Append( " -NoMutex" );')) {
+                if ($executionText.Contains($mutexCandidate)) { $mutexLine = $mutexCandidate; break }
+              }
+              if (($mutexLine) -and (-not $executionText.Contains('Environment.CommandLine.IndexOf("-nopch"'))) {
                 $noPchPropagation = @'
 
 
