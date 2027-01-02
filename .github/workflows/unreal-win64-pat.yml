@@ -360,9 +360,13 @@ jobs:
           $frameworkRoot = "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework"
           $targetFramework = Get-ChildItem $frameworkRoot -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^v[0-9]+(\.[0-9]+)*$' } | Sort-Object { [version]($_.Name.TrimStart('v')) } -Descending | Select-Object -First 1 -ExpandProperty Name
           if (-not $targetFramework) { throw "No .NET Framework reference assemblies found below $frameworkRoot" }
+          foreach ($projectFile in Get-ChildItem Programs -Recurse -Filter *.csproj) {
+            $projectText = Get-Content $projectFile.FullName -Raw
+            $retargeted = [regex]::Replace($projectText, '<TargetFrameworkVersion>v[0-9.]+</TargetFrameworkVersion>', "<TargetFrameworkVersion>$targetFramework</TargetFrameworkVersion>")
+            if ($retargeted -ne $projectText) { Set-Content $projectFile.FullName $retargeted -NoNewline }
+          }
           $project = "Programs\UnrealBuildTool\UnrealBuildTool.csproj"
           $projectText = Get-Content $project -Raw
-          $projectText = [regex]::Replace($projectText, '<TargetFrameworkVersion>v[0-9.]+</TargetFrameworkVersion>', "<TargetFrameworkVersion>$targetFramework</TargetFrameworkVersion>", 1)
           # Legacy RPCUtilHelper is only used by retired Mac remote-build support and is
           # otherwise dead build-tool code. Exclude it so local object-only builds do not
           # depend on the unavailable RPCUtility assembly.
