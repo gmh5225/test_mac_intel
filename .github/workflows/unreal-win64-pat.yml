@@ -351,11 +351,11 @@ jobs:
             if (Test-Path $externalExecution) {
               $executionText = Get-Content $externalExecution -Raw
               $mutexLine = 'UBTArguments.Append(" -NoMutex");'
-              if (($executionText.Contains($mutexLine)) -and (-not $executionText.Contains('CommandLineContains("-nopch")'))) {
+              if (($executionText.Contains($mutexLine)) -and (-not $executionText.Contains('Environment.CommandLine.IndexOf("-nopch"'))) {
                 $noPchPropagation = @'
 
 
-                        if (UnrealBuildTool.CommandLineContains("-nopch"))
+                        if (Environment.CommandLine.IndexOf("-nopch", StringComparison.InvariantCultureIgnoreCase) >= 0)
                         {
                             UBTArguments.Append(" -NoPCH");
                         }
