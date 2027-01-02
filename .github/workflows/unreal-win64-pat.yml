@@ -306,6 +306,21 @@ jobs:
           Set-Content $targetRules $text -NoNewline
           Write-Host "Disabled runtime dependency staging for -NoLink object generation"
 
+      - name: Patch compiler compatibility for object-only build
+        shell: pwsh
+        run: |
+          $header = "$env:UE_ROOT\Engine\Source\Runtime\Core\Public\Experimental\ConcurrentLinearAllocator.h"
+          if (Test-Path $header) {
+            $text = Get-Content $header -Raw
+            $old = '#elif __has_feature(address_sanitizer)'
+            $new = '#elif defined(__has_feature) && __has_feature(address_sanitizer)'
+            if ($text.Contains($old)) {
+              $text = $text.Replace($old, $new)
+              Set-Content $header $text -NoNewline
+              Write-Host 'Patched ASAN feature detection for MSVC object-only build'
+            }
+          }
+
       - name: Install .NET Core 3.1 runtime for early UE5
         if: inputs.engine_series == '5.0' || inputs.engine_series == '5.1'
         shell: pwsh
