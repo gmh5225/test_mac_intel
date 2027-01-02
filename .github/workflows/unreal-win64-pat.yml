@@ -262,6 +262,9 @@ jobs:
             covered_global_count = $globalResult.covered
             covered_globals = $globalManifest.covered_globals
             missing_globals = $globalResult.missing_globals
+            covered_internal_accessor_count = $globalResult.covered_internal_accessors
+            covered_internal_data = $globalManifest.covered_internal_data
+            local_data_anchors = $globalManifest.local_data_anchors
             global_settlement = $globalManifest.settlement
             globals_pat_sha256 = (Get-FileHash "$env:OUT_ROOT\unreal-globals-win64.pat" -Algorithm SHA256).Hash.ToLowerInvariant()
           }
