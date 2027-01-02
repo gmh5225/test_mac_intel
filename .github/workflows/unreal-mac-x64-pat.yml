@@ -191,20 +191,122 @@ jobs:
           git -C /Users/runner/signatures fetch --depth 1 origin "${{ inputs.signatures_ref }}"
           git -C /Users/runner/signatures checkout --detach FETCH_HEAD
           git -C /Users/runner/signatures sparse-checkout set scripts engines/unreal
-          git clone --depth 1 --filter=blob:none --sparse --branch dev https://github.com/NeverSight/NeverD.git /Users/runner/NeverD
-          git -C /Users/runner/NeverD sparse-checkout set scripts/signatures
+
+      - name: Scan catalogued Unreal object definitions
+        shell: bash
+        run: |
+          mkdir -p "$OUT_ROOT"
+          objects="$UE_OBJECTS"
+          if [ ! -d "$objects" ]; then
+            echo "Object intermediate directory not found: $objects" >&2
+            exit 1
+          fi
+          python3 /Users/runner/signatures/scripts/unreal_pat.py scan "$objects" > "$OUT_ROOT/unreal-object-scan.json"
+
+
+      - name: Encrypt catalogued object evidence
+        shell: bash
+        env:
+          UE_PAT_KEY: ${{ secrets.UE_PAT_KEY }}
+        run: |
+          if [ -z "$UE_PAT_KEY" ]; then
+            echo "UE_PAT_KEY secret is required" >&2
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/py7zr-venv"
+          "$RUNNER_TEMP/py7zr-venv/bin/pip" install py7zr==1.1.5
+          "$RUNNER_TEMP/py7zr-venv/bin/python" - <<'PY'
+          import json, os
+          from pathlib import Path
+          import py7zr
+          root = Path(os.environ["OUT_ROOT"])
+          objects = Path(os.environ["UE_OBJECTS"])
+          scan_path = root / "unreal-object-scan.json"
+          scan = json.loads(scan_path.read_text())
+          archive = root / "unreal-macos-x64-objects.7z"
+          archive.unlink(missing_ok=True)
+          with py7zr.SevenZipFile(archive, "w", password=os.environ["UE_PAT_KEY"]) as output:
+              output.write(scan_path, "unreal-object-scan.json")
+              for row in scan["inputs"]:
+                  source = objects / row["path"]
+                  if not source.is_file():
+                      raise SystemExit(f"scanned object missing: {source}")
+                  output.write(source, "objects/" + row["path"])
+          if not archive.is_file():
+              raise SystemExit("Encrypted object archive missing")
+          print(f"encrypted {len(scan['inputs'])} objects as {archive.stat().st_size} bytes")
+          PY
+
+      - name: Upload encrypted object evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unreal-macos-x64-objects
+          path: |
+            ${{ env.OUT_ROOT }}/unreal-macos-x64-objects.7z
+            ${{ env.OUT_ROOT }}/unreal-object-scan.json
+          retention-days: 1
+          if-no-files-found: error
+
+  generate:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      ENGINE_COMMIT: ${{ inputs.engine_commit }}
+      OUT_ROOT: /home/runner/ue-pat-output
+    steps:
+      - name: Download encrypted object evidence
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: unreal-macos-x64-objects
+          path: /home/runner/ue-macos-x64-evidence
+
+      - name: Decrypt catalogued object evidence
+        shell: bash
+        env:
+          UE_PAT_KEY: ${{ secrets.UE_PAT_KEY }}
+        run: |
+          if [ -z "$UE_PAT_KEY" ]; then
+            echo "UE_PAT_KEY secret is required" >&2
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/py7zr-venv"
+          "$RUNNER_TEMP/py7zr-venv/bin/pip" install py7zr==1.1.5
+          "$RUNNER_TEMP/py7zr-venv/bin/python" - <<'PY'
+          import os
+          from pathlib import Path
+          import py7zr
+          evidence = Path("/home/runner/ue-macos-x64-evidence")
+          output = Path("/home/runner/ue-macos-x64-extracted")
+          output.mkdir(parents=True, exist_ok=True)
+          with py7zr.SevenZipFile(evidence / "unreal-macos-x64-objects.7z", "r", password=os.environ["UE_PAT_KEY"]) as archive:
+              archive.extractall(output)
+          if not (output / "objects").is_dir():
+              raise SystemExit("decrypted object directory missing")
+          print("decrypted", len(list((output / "objects").rglob("*.o"))), "objects")
+          PY
+
+      - name: Clone signature tooling
+        shell: bash
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/NeverSight/signatures.git /home/runner/signatures
+          git -C /home/runner/signatures fetch --depth 1 origin "${{ inputs.signatures_ref }}"
+          git -C /home/runner/signatures checkout --detach FETCH_HEAD
+          git -C /home/runner/signatures sparse-checkout set scripts engines/unreal
+          git clone --depth 1 --filter=blob:none --sparse --branch dev https://github.com/NeverSight/NeverD.git /home/runner/NeverD
+          git -C /home/runner/NeverD sparse-checkout set scripts/signatures
 
       - name: Download and verify NeverD CLI
         shell: bash
         run: |
-          mkdir -p /Users/runner/neverd-cli/extracted
-          cd /Users/runner/neverd-cli
+          mkdir -p /home/runner/neverd-cli/extracted
+          cd /home/runner/neverd-cli
           base="https://github.com/NeverSight/NeverD/releases/download/v3389.0.1-nightly.20270101"
-          name="neverd-3389.0.1-nightly.20270101-cli-macos-arm64.tar.xz"
+          name="neverd-3389.0.1-nightly.20270101-cli-linux-x86_64.tar.xz"
           curl -fL --retry 3 -o "$name" "$base/$name"
           curl -fL --retry 3 -o SHA256SUMS "$base/SHA256SUMS"
-          expected=$(grep "$name" SHA256SUMS | awk '{print $1}' | head -1)
-          actual=$(shasum -a 256 "$name" | awk '{print $1}')
+          expected=$(grep " $name" SHA256SUMS | awk '{print $1}' | head -1)
+          actual=$(sha256sum "$name" | awk '{print $1}')
           if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
             echo "NeverD CLI hash mismatch: $actual != $expected" >&2
             exit 1
@@ -220,26 +322,22 @@ jobs:
           echo "NEVERD_EXE=$neverd" >> "$GITHUB_ENV"
           "$neverd" sigmaker --help | head -3
 
-      - name: Scan catalogued Unreal object definitions
+      - name: Rescan catalogued Unreal object definitions
         shell: bash
         run: |
           mkdir -p "$OUT_ROOT"
-          objects="$UE_OBJECTS"
-          if [ ! -d "$objects" ]; then
-            echo "Object intermediate directory not found: $objects" >&2
-            exit 1
-          fi
-          python3 /Users/runner/signatures/scripts/unreal_pat.py scan "$objects" > "$OUT_ROOT/unreal-object-scan.json"
+          python3 /home/runner/signatures/scripts/unreal_pat.py scan /home/runner/ue-macos-x64-extracted/objects \
+            > "$OUT_ROOT/unreal-object-scan.json"
 
       - name: Generate and verify catalogued PAT
         shell: bash
         timeout-minutes: 60
         run: |
-          python3 /Users/runner/signatures/scripts/unreal_pat.py generate "$UE_OBJECTS" \
+          python3 /home/runner/signatures/scripts/unreal_pat.py generate /home/runner/ue-macos-x64-extracted/objects \
             --sigmaker "$NEVERD_EXE" \
             --output "$OUT_ROOT/unreal-api-macos-x64.pat" \
             --catalog-only --machine x64 --tail 65535 \
-            --neverd-source /Users/runner/NeverD \
+            --neverd-source /home/runner/NeverD \
             > "$OUT_ROOT/unreal-pat-generate.json"
 
       - name: Summarize coverage
@@ -273,13 +371,9 @@ jobs:
         env:
           UE_PAT_KEY: ${{ secrets.UE_PAT_KEY }}
         run: |
-          if [ -z "$UE_PAT_KEY" ]; then
-            echo "UE_PAT_KEY secret is required" >&2
-            exit 1
-          fi
-          python3 -m venv "$RUNNER_TEMP/py7zr-venv"
-          "$RUNNER_TEMP/py7zr-venv/bin/pip" install py7zr==1.1.5
-          "$RUNNER_TEMP/py7zr-venv/bin/python" - <<'PY'
+          python3 -m venv "$RUNNER_TEMP/py7zr-pat-venv"
+          "$RUNNER_TEMP/py7zr-pat-venv/bin/pip" install py7zr==1.1.5
+          "$RUNNER_TEMP/py7zr-pat-venv/bin/python" - <<'PY'
           import os
           from pathlib import Path
           import py7zr
