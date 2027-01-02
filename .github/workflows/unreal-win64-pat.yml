@@ -399,7 +399,7 @@ jobs:
           # output items.  In object-only builds there are deliberately no linked
           # outputs, so teach UBT to map the module to its object inputs instead.
           $buildBinary = "Programs\UnrealBuildTool\Configuration\UEBuildBinary.cs"
-          if (Test-Path $buildBinary) {
+          if (($env:ENGINE_SERIES -in @('4.22', '4.23', '4.24', '4.25', '4.26')) -and (Test-Path $buildBinary)) {
             $binaryText = Get-Content $buildBinary -Raw
             $binaryPattern = '(?s)(if\s*\(Target\.bDisableLinking\)\s*\{\s*)return BinaryLinkEnvironment\.InputFiles;'
             $binaryReplacement = '$1if (Target.LinkType == TargetLinkType.Modular)' + [Environment]::NewLine + '            {' + [Environment]::NewLine + '                Makefile.ModuleNameToOutputItems[PrimaryModule.Name] = BinaryLinkEnvironment.InputFiles.ToArray();' + [Environment]::NewLine + '            }' + [Environment]::NewLine + '            return BinaryLinkEnvironment.InputFiles;'
