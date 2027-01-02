@@ -675,6 +675,12 @@ jobs:
           }
           $legacyPchSeries = @('4.0', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14')
           $noPchArg = if ($env:ENGINE_SERIES -in $legacyPchSeries) { ' -NoPCH' } else { '' }
+          # UE4 game targets are commonly monolithic, where -Module filtering
+          # cannot resolve individual module outputs. Compile the complete
+          # object-only game target instead; the editor fallback still uses
+          # module filtering because editor targets are modular.
+          $gameModuleArgs = if ($env:ENGINE_SERIES -like '4.*') { '' } else { " $moduleArgs" }
+          $editorModuleArgs = " $moduleArgs"
 
           function Find-ObjectRoot($TargetName) {
             $appNames = @($TargetName)
@@ -714,7 +720,7 @@ jobs:
           }
           Write-Host "Building $target for UE $env:ENGINE_SERIES with modules $($modules -join ',')"
           $gameLog = "$env:RUNNER_TEMP\ue-$target-build.log"
-          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink$noPchArg $moduleArgs" 2>&1 | Tee-Object $gameLog
+          cmd /c "Engine\Build\BatchFiles\Build.bat $target Win64 Development -WaitMutex -NoLink$noPchArg$gameModuleArgs" 2>&1 | Tee-Object $gameLog
           $buildCode = $LASTEXITCODE
           $gameHasErrors = Select-String -Path $gameLog -Pattern 'ERROR:' -Quiet
           $gameFailed = ($buildCode -ne 0) -or $gameHasErrors
@@ -725,7 +731,7 @@ jobs:
           if (-not $objects -or $gameFailed) {
             Write-Host "$target did not produce a clean object set; retrying requested modules through $editorTarget"
             $editorLog = "$env:RUNNER_TEMP\ue-$editorTarget-build.log"
-            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink$noPchArg $moduleArgs" 2>&1 | Tee-Object $editorLog
+            cmd /c "Engine\Build\BatchFiles\Build.bat $editorTarget Win64 Development -WaitMutex -NoLink$noPchArg$editorModuleArgs" 2>&1 | Tee-Object $editorLog
             $editorCode = $LASTEXITCODE
             $editorHasErrors = Select-String -Path $editorLog -Pattern 'ERROR:' -Quiet
             $editorFailed = ($editorCode -ne 0) -or $editorHasErrors
