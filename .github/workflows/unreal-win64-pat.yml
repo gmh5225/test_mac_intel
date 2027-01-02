@@ -129,7 +129,14 @@ jobs:
         run: |
           $scriptPath = Join-Path $env:RUNNER_TEMP 'rebase_ue_gitdeps.py'
           Invoke-WebRequest "https://raw.githubusercontent.com/gmh5225/test_mac_intel/$env:GITHUB_SHA/scripts/rebase_ue_gitdeps.py" -OutFile $scriptPath
-          python $scriptPath "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml" "https://raw.githubusercontent.com/UnrealEngine/UnrealEngine/e5655910115c4ae5d3467112b9ec5247cb4aead0/Engine/Build/Commit.gitdeps.xml"
+          $headers = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/vnd.github+json' }
+          $release = Invoke-RestMethod -Headers $headers "https://api.github.com/repos/EpicGames/UnrealEngine/releases/tags/4.11.2-release"
+          $asset = @($release.assets | Where-Object { $_.name -eq 'Commit.gitdeps.xml' }) | Select-Object -First 1
+          if (-not $asset) { throw 'Official 4.11.2 release has no Commit.gitdeps.xml asset' }
+          $referencePath = Join-Path $env:RUNNER_TEMP 'Reference-4.11.gitdeps.xml'
+          $downloadHeaders = @{ Authorization = "Bearer $env:UE_GITHUB_TOKEN"; Accept = 'application/octet-stream' }
+          Invoke-WebRequest -Headers $downloadHeaders $asset.url -OutFile $referencePath
+          python $scriptPath "$env:UE_ROOT\Engine\Build\Commit.gitdeps.xml" $referencePath
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Remove known-dead dependency packs
